@@ -7,11 +7,13 @@ local DIR = APP_DIR .. '/data'
 local snap, wetQ, sessType, t, lastMsg, freed = nil, nil, nil, 0, -99, false
 
 local function file() return DIR .. '/parcferme_' .. (PF.key ~= '' and PF.key or 'x') .. '.ini' end
+-- libres en parc ferme : essence, pneus (gomme et pressions)
+local function free(n) n = tostring(n):upper(); return n:find('FUEL', 1, true) or n:find('COMPOUND', 1, true) or n:find('PRESSURE', 1, true) end
 local function spinners()
   local ok, list = pcall(ac.getSetupSpinners)
   local out = {}
   -- l'essence reste libre en parc ferme (en F1 on peut ajuster le carburant)
-  if ok and list then for _, s in ipairs(list) do if s and s.name and not s.readOnly and not tostring(s.name):upper():find('FUEL', 1, true) then out[#out + 1] = s end end end
+  if ok and list then for _, s in ipairs(list) do if s and s.name and not s.readOnly and not free(s.name) then out[#out + 1] = s end end end
   return out
 end
 local function say(txt)
