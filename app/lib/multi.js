@@ -8,7 +8,8 @@ const os = require('os');
 const cp = require('child_process');
 const crypto = require('crypto');
 
-const WRAP_PORT = 8050, DUO_PORT = 8798, AC_PORT = 9600, AC_HTTP = 8081;
+const WRAP_PORT = 8050, DUO_PORT = 8798, GHOST_PORT = 8799, AC_PORT = 9600, AC_HTTP = 8081;
+const dgram = require('dgram');
 const WIN = process.platform === 'win32';
 
 function readJson(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } }
@@ -180,7 +181,7 @@ function Multi(env) {
   function firewall() {
     if (!WIN) return;
     const rules = 'netsh advfirewall firewall add rule name="AC F1 Edition TCP" dir=in action=allow protocol=TCP localport=' + AC_PORT + ',' + AC_HTTP + ',' + WRAP_PORT + ',' + DUO_PORT + ' profile=any; ' +
-      'netsh advfirewall firewall add rule name="AC F1 Edition UDP" dir=in action=allow protocol=UDP localport=' + AC_PORT + ' profile=any';
+      'netsh advfirewall firewall add rule name="AC F1 Edition UDP" dir=in action=allow protocol=UDP localport=' + AC_PORT + ',' + GHOST_PORT + ' profile=any';
     cp.spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Start-Process powershell -Verb RunAs -WindowStyle Hidden -ArgumentList \'-NoProfile\',\'-Command\',\'' + rules.replace(/'/g, "''") + '\''], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   }
 
@@ -341,11 +342,54 @@ function Multi(env) {
   function duoView() {
     const d = duoCfg();
     if (!d) return null;
-    return { role: d.role, name: d.name, mode: d.mode, mePid: d.mePid, saveId: d.saveId || null, players: d.players || {}, blueprint: d.blueprint, code: duoCode(), pending: !!d.pending, hostPid: d.hostPid };
+    return { role: d.role, name: d.name, mode: d.mode, mePid: d.mePid, saveId: d.saveId || null, players: d.players || {}, blueprint: d.blueprint, code: duoCode(), pending: !!d.pending, hostPid: d.hostPid, ghost: !!d.ghost, ghostStatus: ghostStatus() };
   }
+
+  // ------------------------------------------------------------ pilote distant (experimental)
+  // L'appli en jeu ecrit sa position dans f1e_mp_out.json ; on l'envoie en UDP a l'ami, et on ecrit ce qu'on recoit dans f1e_mp_in.json.
+  let gh = null;
+  const appDir = () => path.join(acRoot(), 'apps', 'lua', 'Gaby_Strategie_IA');
+  function ghostStart() {
+    const d = duoCfg();
+    if (!d) throw new Error('Pas de carrière à deux');
+    ghostStop();
+    const dir0 = appDir();
+    if (!fs.existsSync(dir0)) throw new Error('Appli Stratégie IA introuvable');
+    const outF = path.join(dir0, 'f1e_mp_out.json'), inF = path.join(dir0, 'f1e_mp_in.json');
+    try { fs.writeFileSync(inF, ''); } catch (e) { /* */ }
+    const sock = dgram.createSocket('udp4');
+    const g = { sock, peer: d.role === 'guest' ? { address: d.host.ip, port: GHOST_PORT } : null, sent: 0, recv: 0, lastRecv: 0, last: '', timers: [], started: Date.now() };
+    sock.on('error', () => { /* port deja pris : on réessaie au prochain lancement */ });
+    sock.on('message', (m, r) => {
+      const t = m.toString('utf8');
+      if (t === 'H') { g.peer = { address: r.address, port: r.port }; return; }
+      if (t.startsWith('P,')) { if (!g.peer) g.peer = { address: r.address, port: r.port }; g.recv++; g.lastRecv = Date.now(); try { fs.writeFileSync(inF, t.slice(2)); } catch (e) { /* le jeu lit en meme temps */ } }
+    });
+    sock.bind(GHOST_PORT, '0.0.0.0');
+    g.timers.push(setInterval(() => {
+      try {
+        const t = fs.readFileSync(outF, 'utf8');
+        if (t && t !== g.last && g.peer) { g.last = t; sock.send('P,' + t, g.peer.port, g.peer.address); g.sent++; }
+      } catch (e) { /* fichier en cours d'ecriture */ }
+    }, 20));
+    g.timers.push(setInterval(() => { if (g.peer && d.role === 'guest' && Date.now() - g.lastRecv > 1500) { try { sock.send('H', g.peer.port, g.peer.address); } catch (e) { /* */ } } }, 1000));
+    g.timers.push(setTimeout(ghostStop, 3 * 3600e3));
+    gh = g;
+    return ghostStatus();
+  }
+  function ghostStop() {
+    if (!gh) return ghostStatus();
+    for (const t of gh.timers) { clearInterval(t); clearTimeout(t); }
+    try { gh.sock.close(); } catch (e) { /* */ }
+    try { fs.writeFileSync(path.join(appDir(), 'f1e_mp_in.json'), ''); } catch (e) { /* */ }
+    gh = null;
+    return ghostStatus();
+  }
+  function ghostStatus() { return gh ? { running: true, sent: gh.sent, recv: gh.recv, live: gh.lastRecv && Date.now() - gh.lastRecv < 2000, peer: !!gh.peer } : { running: false }; }
+  function duoSetGhost(on) { const d = duoCfg(); if (!d) throw new Error('Pas de carrière à deux'); d.ghost = !!on; duoSave(d); if (!on) ghostStop(); return duoView(); }
   function resume() { const d = duoCfg(); if (d && d.role === 'host') startRelay(); }
 
-  return { liveStart, liveStop, liveStatus, liveJoin, parseCode, installWrapper, addresses, duoHost, duoJoin, duoLeave, duoAttach, duoReport, duoSync, duoView, duoCode, resume, wrapperReady, WRAP_PORT, DUO_PORT };
+  return { liveStart, liveStop, liveStatus, liveJoin, parseCode, installWrapper, addresses, duoHost, duoJoin, duoLeave, duoAttach, duoReport, duoSync, duoView, duoCode, resume, ghostStart, ghostStop, ghostStatus, duoSetGhost, wrapperReady, WRAP_PORT, DUO_PORT };
 }
 
 module.exports = Multi;

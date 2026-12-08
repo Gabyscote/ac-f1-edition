@@ -19,6 +19,8 @@ local okPc, PitClock = pcall(require, 'pitclock')
 PitOn = okPc and type(PitClock) == 'table'
 local okMic, Mic = pcall(require, 'mic')
 MicOn = okMic and type(Mic) == 'table'
+local okRem, Remote = pcall(require, 'remote')
+RemoteOn = okRem and type(Remote) == 'table'
 local okErs, Ers = pcall(require, 'ers')
 ErsOn = okErs and type(Ers) == 'table'
 local ersErrLogged = false
@@ -73,6 +75,7 @@ local function readLauncherConfig()
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
   if cfg.VOICE then Radio.voice = cfg.VOICE ~= 0 end
   if cfg.VOICE_VOL then Radio.volume = math.max(0, math.min(1, cfg.VOICE_VOL / 100)) end
+  if RemoteOn then pcall(Remote.configure, cfg) end
   Team.radio = Radio
   Team.setMate(cfg.MATE and math.floor(cfg.MATE) or -1)
   Team.status = cfg.STATUS and math.floor(cfg.STATUS) or 0
@@ -986,6 +989,8 @@ function script.update(dt)
     scBaseline = nil
     scArmed = false
   end
+
+  if RemoteOn then pcall(Remote.update, dt) end
 
   scTimer = scTimer + dt
   if scTimer >= 0.5 then

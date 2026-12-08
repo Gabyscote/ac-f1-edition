@@ -611,9 +611,10 @@ function launchNext(save, opts) {
   ev.f1ePenalties = st.penalties !== false;
   try { Apps.writeAiConfig(CFG.acRoot, { assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: (() => { const pi = ev.entries.findIndex(e => e.isPlayer); return pi < 0 ? -1 : ev.entries.findIndex((e, k) => k !== pi && e.teamId === ev.entries[pi].teamId); })(),
-    radio: 0, laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
+    mpGhost: mpGhostIndex(save, ev), radio: 0, laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: false, voiceVol: 0, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
     setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
+  try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }
   try { Apps.writeGrid(CFG.acRoot, ev.entries, save.season && save.season.year); } catch (e) { /* widgets facultatifs */ }
   try { const ob = objectivesFor(save, ev); Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { console.error('Objectifs', e.message); }
   // voix de l'ingenieur : noms des pilotes de cette course (en arriere-plan, pret en quelques secondes)
@@ -1162,6 +1163,7 @@ function afterApply(save) {
   save.summary = summaryOf(save);
   save.card = cardOf(save);
   store.save(save);
+  try { MP.ghostStop(); } catch (e) { /* */ }
   mpAfter(save);
 }
 
@@ -1174,11 +1176,12 @@ function mpSnapshot(save) {
   for (const r of s.calendar) for (const res of Object.values(r.results || {})) if (res && res.playerId) pid = res.playerId;
   const i = pid ? st.drivers.findIndex(d => d.id === pid) : -1;
   const pl = store.profile() || {};
+  const cp0 = (s.cfg && s.cfg.player) || {};
   const row = i >= 0 ? st.drivers[i] : null;
   const trow = row ? st.teams.find(t => t.id === row.team) : null;
   const results = {};
   if (row) (row.results || []).forEach((v, k) => { if (v != null) results[k] = v; });
-  return { name: pl.name || 'Pilote', team: row ? row.teamName : '', color: row ? row.color : '', points: row ? row.points : 0, rank: i >= 0 ? i + 1 : null, wins: row ? row.wins : 0, podiums: row ? row.podiums : 0, poles: row ? row.poles : 0, dnfs: row ? row.dnfs : 0,
+  return { name: pl.name || 'Pilote', teamId: cp0.team || null, seat: cp0.seat === 1 ? 1 : 0, team: row ? row.teamName : '', color: row ? row.color : '', points: row ? row.points : 0, rank: i >= 0 ? i + 1 : null, wins: row ? row.wins : 0, podiums: row ? row.podiums : 0, poles: row ? row.poles : 0, dnfs: row ? row.dnfs : 0,
     teamPoints: trow ? trow.points : 0, results, done: st.done, total: st.total, gps: s.calendar.map(r => r.gp), label: s.label };
 }
 function mpAfter(save) {
@@ -1188,6 +1191,20 @@ function mpAfter(save) {
     const snap = mpSnapshot(save);
     if (snap) MP.duoReport(snap).catch(() => {});
   } catch (e) { /* le multijoueur ne bloque jamais la carriere */ }
+}
+// experimental : place de l'ami dans la grille (sa voiture est recopiee en direct dans cette course)
+function mpGhostIndex(save, ev) {
+  try {
+    const v = MP.duoView();
+    if (!v || !v.ghost || v.saveId !== save.id) return -1;
+    const pi = ev.entries.findIndex(e => e.isPlayer);
+    if (pi < 0) return -1;
+    const other = Object.values(v.players || {}).find(x => x.pid !== v.mePid);
+    let k = -1;
+    if (other && other.teamId) k = ev.entries.findIndex((e, i) => i !== pi && e.teamId === other.teamId && e.seat === other.seat);
+    if (k < 0 && v.mode === 'mates') k = ev.entries.findIndex((e, i) => i !== pi && e.teamId === ev.entries[pi].teamId);
+    return k;
+  } catch (e) { return -1; }
 }
 function mpBlueprint(save) {
   if (!save || !save.season) throw new Error('Partie introuvable');
@@ -1642,7 +1659,7 @@ async function api(req, res, url) {
         store.save(save);
         return send(res, 200, saveView(save));
       }
-      if (sub === '/event/cancel') { save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
+      if (sub === '/event/cancel') { try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
       if (sub === '/dev') { Modes.ensureCareerDev(save); const r = Modes.DEV.buy(save, b.area); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
       if (sub === '/rd') { const r = Modes.buyRd(save, b.item); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
       if (sub === '/apply') { const r = Modes.applyTo(ctx(), save, b.team); store.save(save); return send(res, 200, Object.assign(saveView(save), { application: r })); }
@@ -1748,7 +1765,8 @@ async function api(req, res, url) {
     }
     if (p === '/api/mp/duo/attach' && req.method === 'POST') { const b = await readBody(req); MP.duoAttach(b.saveId); mpAfter(store.load(b.saveId)); return send(res, 200, { duo: MP.duoView() }); }
     if (p === '/api/mp/duo/sync' && req.method === 'POST') { const v = MP.duoView(); if (v && v.saveId) mpAfter(store.load(v.saveId)); await MP.duoSync(); const w = MP.duoView(); if (w && w.saveId) { try { w.me = mpSnapshot(store.load(w.saveId)); } catch (e) { /* */ } } return send(res, 200, { duo: w }); }
-    if (p === '/api/mp/duo/leave' && req.method === 'POST') return send(res, 200, MP.duoLeave());
+    if (p === '/api/mp/duo/ghost' && req.method === 'POST') { const b = await readBody(req); MP.duoSetGhost(!!b.on); return send(res, 200, { duo: MP.duoView() }); }
+    if (p === '/api/mp/duo/leave' && req.method === 'POST') { MP.ghostStop(); return send(res, 200, MP.duoLeave()); }
     if (p === '/api/quit' && req.method === 'POST') { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 300); return; }
     return fail(res, 'Route inconnue', 404);
   } catch (e) {
