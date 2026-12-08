@@ -694,8 +694,7 @@ local function aiPenalize(i, sec, why)
   rec.pens[i] = (rec.pens[i] or 0) + sec
   rec.dirty = true
   aiPenStore()
-  local okn, nm = pcall(ac.getDriverName, i)
-  f1eMsg(why .. ' · ' .. ((okn and nm and nm ~= '') and nm or 'IA') .. ' +' .. sec .. ' s')
+  -- pas de message a l'ecran : le carre rouge ne concerne que toi, la penalite de l'IA apparait au classement
 end
 -- qui est fautif entre deux voitures ? (a tape b par l'arriere, ou a se rabat sur b)
 local function judge(a, b)
