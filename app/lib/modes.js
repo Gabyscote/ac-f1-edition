@@ -323,6 +323,7 @@ function storeResult(save, ev, data) {
   }
   const res = Object.assign({ drivers: {}, weather: ev.weather, simulated: false, laps: (ev.sessions.find(x => x.type === 'R') || {}).laps }, data);
   for (const e of ev.entries) res.drivers[e.id] = driverInfo(e);
+  res.playerId = (ev.entries.find(e => e.isPlayer) || {}).id || null;
   round.results[ev.step] = res;
   if (round.resume && round.resume.step === ev.step) { if (round.resume.quali && !data.quali) res.quali = round.resume.quali; delete round.resume; }
   if (ev.step === 'sprint' && s.year <= 2022) round.gpGrid = res.order.map(x => x.id);

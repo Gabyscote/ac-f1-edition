@@ -301,3 +301,7 @@ body.kbnav .mi.gpf .ic { color: var(--red2); }
   .mi .d { display: none; }
   .mi.small-mi { padding: 7px 16px; }
 }
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
+.grid2 label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted,#9aa)}
+.grid2 input,.grid2 select{width:100%}
+@media(max-width:800px){.grid2{grid-template-columns:1fr}}

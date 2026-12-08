@@ -51,3 +51,13 @@ CMRT HUD
 * Ingénieur vocal : fenêtre « Ingenieur radio (voix) » dans la barre des applis du jeu. Elle ouvre le micro tout de suite
   (« Où est Hamilton ? », « écarts », « pneus », « essence », « mon coéquipier », « qui est devant ? », « météo », « répète »).
   Question écrite possible. Touche : Options > Commandes > « Gaby MIC ». Utilise la reconnaissance vocale de Windows (français).
+
+--- 123 : MULTIJOUEUR (1.3.0) ---
+Menu > Multijoueur.
+- Course en direct : « Créer » prépare un serveur Assetto Corsa sur ton PC (une seule fois, il installe l'outil de partage via npm),
+  met les voitures et le circuit en archive et affiche un code. Ton ami colle le code dans « Rejoindre » : Content Manager s'ouvre
+  et propose « Install missing content » (téléchargement direct depuis ton PC). Fonctionne dans les deux sens.
+  Ports à ouvrir (le launcher demande l'autorisation Windows une fois) : 9600 TCP/UDP, 8081, 8050, 8798. Tailscale recommandé.
+- Carrière à deux : « Créer » partage une de tes parties (championnat ou carrière) et donne un code. Ton ami « Rejoint » puis crée sa
+  carrière avec les mêmes réglages (équipiers = même écurie, rivaux = chacun la sienne). Chacun joue chez soi contre les IA ;
+  le classement commun se met à jour après chaque course (l'invité envoie ses résultats à l'hôte, PC de l'hôte allumé).

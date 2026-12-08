@@ -281,6 +281,7 @@ function renderHome() {
     ['quick', 'Course rapide', 'Un Grand Prix ou un week-end, tout de suite, en F1 ou dans une autre monoplace', '#/rapide'],
     ['clock', 'Contre-la-montre', 'Seul en piste contre ton fantôme : bats tes records', '#/contre-la-montre'],
     ['car', 'Showroom', 'Les vraies voitures et livrées en 3D, sous tous les angles', '#/showroom'],
+    ['quick', 'Multijoueur', 'Une course en direct avec un ami, ou une carrière à deux avec un classement commun', '#/multi'],
   ];
   const sec = [['saves', 'Sauvegardes', '#/parties'], ['driver', 'Mon pilote', '#/pilote'], ['settings', 'Réglages', '#/reglages'], ['diag', 'Analyse IA', '#/analyse-ia'], ['diag', 'Diagnostic', '#/diag']];
   view(h('div', { class: 'home' },
@@ -2889,7 +2890,7 @@ async function route() {
   if (!STATE) await loadState();
   const m = hsh.match(/^#\/partie\/([^/]+)(?:\/(\w+))?/);
   if (m) return safe(() => renderHub(m[1], m[2]));
-  const R = { '#/': renderHome, '#/rapide': renderQuick, '#/championnat': renderChampionship, '#/carriere': renderCareer, '#/ecurie': renderMyTeam, '#/analyse-ia': renderAiAnalysis, '#/parties': renderSaves, '#/pilote': renderProfile, '#/reglages': renderSettings, '#/diag': renderDiag, '#/contenu': renderMissing, '#/contre-la-montre': renderTimeTrial, '#/showroom': renderShowroom };
+  const R = { '#/': renderHome, '#/rapide': renderQuick, '#/championnat': renderChampionship, '#/carriere': renderCareer, '#/ecurie': renderMyTeam, '#/analyse-ia': renderAiAnalysis, '#/parties': renderSaves, '#/pilote': renderProfile, '#/reglages': renderSettings, '#/diag': renderDiag, '#/contenu': renderMissing, '#/contre-la-montre': renderTimeTrial, '#/showroom': renderShowroom, '#/multi': renderMulti };
   return safe(() => (R[hsh] || renderHome)());
 }
 window.addEventListener('hashchange', () => { NAVN++; route(); });
@@ -2910,3 +2911,148 @@ fetch('/api/ping').then(r => r.json()).then(p => { BUILD_SEEN = p.build; }).catc
   updateChip(); setInterval(updateChip, 30 * 60 * 1000);
   try { const mc = await API.get('/missing'); if (mc.missingCount && !(STATE.settings && STATE.settings.hideMissing)) toast(mc.missingCount + ' élément(s) de contenu à installer : Diagnostic > Contenu à installer'); } catch (e) { /* */ }
 })();
+
+// ------------------------------------------------------------------ multijoueur
+let MPTAB = 'live', MPPOLL = null;
+function mpCopy(txt) { try { navigator.clipboard.writeText(txt); toast('Copié', true); } catch (e) { window.prompt('Copie ce code :', txt); } }
+async function renderMulti() {
+  crumbs('Menu', 'Multijoueur');
+  if (MPPOLL) { clearInterval(MPPOLL); MPPOLL = null; }
+  const pg = h('div', { class: 'page' });
+  view(pg);
+  const draw = async () => {
+    pg.innerHTML = '';
+    pg.append(h('h1', null, 'Multijoueur'),
+      h('div', { class: 'muted' }, 'Joue avec un ami : en direct sur la même piste, ou chacun sa carrière avec un classement commun. Pour que ça marche à distance, vous devez tous les deux avoir Tailscale (même réseau privé).'),
+      h('div', { class: 'tabs mt' }, [['live', 'Course en direct'], ['duo', 'Carrière à deux']].map(([k, l]) => h('div', { class: 'tab' + (MPTAB === k ? ' on' : ''), onclick: () => { MPTAB = k; draw(); } }, l))));
+    const body = h('div', { class: 'mt2' }); pg.append(body);
+    if (MPTAB === 'live') await mpLive(body); else await mpDuo(body);
+  };
+  await draw();
+}
+
+async function mpLive(body) {
+  let st = await API.get('/mp/live');
+  const again = () => { if (MPPOLL) clearInterval(MPPOLL); MPPOLL = setInterval(async () => { if (!location.hash.startsWith('#/multi')) { clearInterval(MPPOLL); return; } if (MPTAB !== 'live') return; const n = await API.get('/mp/live').catch(() => null); if (n && (n.state !== st.state || n.msg !== st.msg)) { st = n; body.innerHTML = ''; await mpLive(body); } else if (n) { const pb = $('#mpprog'); if (pb) pb.style.width = Math.round((n.progress || 0) * 100) + '%'; } }, 2500); };
+  // rejoindre
+  const code = h('input', { type: 'text', placeholder: 'Colle ici le code de ton ami (F1E-…)', style: { width: '100%', maxWidth: '520px' } });
+  body.append(h('div', { class: 'panel' }, h('h2', null, 'Rejoindre la course de mon ami'),
+    h('div', { class: 'muted small' }, 'Content Manager s\'ouvre sur sa partie. S\'il te manque une voiture ou un circuit, clique sur « Install missing content » : tout est téléchargé directement depuis son PC.'),
+    h('div', { class: 'row mt' }, code, h('button', { class: 'btn pri', onclick: () => safe(async () => { const r = await API.post('/mp/live/join', { code: code.value }); toast('Content Manager s\'ouvre…', true); }) }, 'Rejoindre ▸'))));
+  if (st.state === 'running' && st.info) {
+    const i = st.info;
+    body.append(h('div', { class: 'panel mt' }, h('h2', null, 'Ta partie est en ligne'),
+      h('div', { class: 'muted' }, 'Donne ce code à ton ami (par message). Il le colle dans « Rejoindre » sur son launcher.'),
+      h('div', { class: 'row mt' }, h('code', { style: { fontSize: '15px', padding: '8px 12px', background: 'rgba(255,255,255,.08)', borderRadius: '8px', wordBreak: 'break-all' } }, i.code), h('button', { class: 'btn', onclick: () => mpCopy(i.code) }, 'Copier')),
+      h('div', { class: 'muted small mt' }, 'Adresse : ' + i.ip + (i.password ? ' · mot de passe : ' + i.password : '') + ' · ' + i.ips.map(a => a.ip + (a.kind === 'tailscale' ? ' (Tailscale)' : '')).join(', ')),
+      h('table', { class: 'tb mt' }, i.entries.map(e => h('tr', null, h('td', null, '#' + (e.number || '')), h('td', null, h('b', null, e.name || '—')), h('td', { class: 'muted' }, e.team), h('td', { class: 'muted small' }, e.car + ' / ' + e.skin)))),
+      h('div', { class: 'row mt2' },
+        h('button', { class: 'btn pri big', onclick: () => safe(async () => { await API.post('/mp/live/join', { code: i.code }); toast('Content Manager s\'ouvre sur ta partie', true); }) }, 'Jouer moi aussi ▸'),
+        h('button', { class: 'btn', onclick: () => safe(async () => { await API.post('/mp/live/stop'); body.innerHTML = ''; await mpLive(body); }) }, 'Arrêter le serveur')),
+      st.log && st.log.length ? h('pre', { class: 'muted small mt', style: { maxHeight: '120px', overflow: 'auto' } }, st.log.join('\n')) : null));
+    again(); return;
+  }
+  if (st.state === 'preparing' || st.state === 'installing') {
+    body.append(h('div', { class: 'panel mt' }, h('h2', null, 'Préparation…'), h('div', { class: 'muted' }, st.msg || ''),
+      h('div', { style: { height: '8px', background: 'rgba(255,255,255,.1)', borderRadius: '4px', marginTop: '12px' } }, h('div', { id: 'mpprog', style: { height: '8px', width: Math.round((st.progress || 0) * 100) + '%', background: 'var(--red)', borderRadius: '4px', transition: 'width .4s' } })),
+      h('div', { class: 'muted small mt' }, 'Les voitures et le circuit sont mis en archive pour que ton ami puisse les télécharger. La première fois, ça peut prendre quelques minutes.')));
+    again(); return;
+  }
+  if (st.state === 'error') body.append(h('div', { class: 'panel mt', style: { borderColor: 'var(--red)' } }, h('b', null, 'Problème : '), st.msg));
+  // creer
+  const packs = STATE.packs.slice().sort((a, b) => b.year - a.year);
+  const tracks = (await API.get('/tracks')).circuits.filter(c => c.installed);
+  const F = { packId: (packs[0] || {}).id, track: '', layout: '', laps: 5, me: null, friend: null, password: '', hour: 14 };
+  const prof = (STATE.profile || {}).name || 'Moi';
+  let detail = null;
+  const form = h('div', { class: 'panel mt' }); body.append(form);
+  const drawForm = async () => {
+    detail = detail && detail.id === F.packId ? detail : await API.get('/pack/' + encodeURIComponent(F.packId));
+    const seats = [];
+    for (const t of detail.teams) t.drivers.slice(0, 2).forEach((d, k) => seats.push([t.id + '|' + k, t.name + ' — #' + d.number + ' ' + d.name]));
+    if (!F.me) F.me = seats[0][0];
+    if (!F.friend) F.friend = (seats[1] || seats[0])[0];
+    form.innerHTML = '';
+    const friendName = h('input', { type: 'text', value: F.friendName || 'Mon ami', oninput: e => { F.friendName = e.target.value; } });
+    form.append(h('h2', null, 'Créer une course en direct'),
+      h('div', { class: 'muted small' }, 'Toi et ton ami roulez ensemble sur la même piste, avec les voitures de la saison choisie. Il n\'y a pas d\'IA en ligne : c\'est vous deux (ou plus) en piste.'),
+      h('div', { class: 'grid2 mt' },
+        h('label', null, 'Saison', selectEl(packs.map(p => [p.id, p.label || (p.year + '')]), F.packId, v => { F.packId = v; F.me = F.friend = null; drawForm(); })),
+        h('label', null, 'Circuit', selectEl([['', 'Choisir…']].concat(tracks.map(t => [t.id, t.gp ? t.gp + ' — ' + t.name : t.name])), F.circuit || '', v => { F.circuit = v; const t = tracks.find(x => x.id === v); F.track = t ? t.track : ''; F.layout = t ? t.layout : ''; })),
+        h('label', null, 'Ma voiture', selectEl(seats, F.me, v => { F.me = v; })),
+        h('label', null, 'Voiture de mon ami', selectEl(seats, F.friend, v => { F.friend = v; })),
+        h('label', null, 'Son prénom', friendName),
+        h('label', null, 'Tours de course', h('input', { type: 'number', min: 1, max: 60, value: F.laps, oninput: e => { F.laps = +e.target.value; } })),
+        h('label', null, 'Mot de passe (facultatif)', h('input', { type: 'text', value: F.password, oninput: e => { F.password = e.target.value; } }))),
+      h('div', { class: 'row mt2' }, h('button', { class: 'btn pri big', onclick: () => safe(async () => {
+        if (!F.track) return toast('Choisis un circuit');
+        const sp = v => { const [t, k] = v.split('|'); return { team: t, seat: +k }; };
+        await API.post('/mp/live/start', { packId: F.packId, track: F.track, layout: F.layout, laps: F.laps, password: F.password, hour: F.hour,
+          entries: [Object.assign(sp(F.me), { name: prof }), Object.assign(sp(F.friend), { name: F.friendName || 'Mon ami' })] });
+        body.innerHTML = ''; await mpLive(body);
+      }) }, 'Lancer le serveur ▸')));
+  };
+  await drawForm();
+}
+
+async function mpDuo(body) {
+  const d = (await API.get('/mp/duo')).duo;
+  const poll = () => { if (MPPOLL) clearInterval(MPPOLL); MPPOLL = setInterval(async () => { if (!location.hash.startsWith('#/multi')) { clearInterval(MPPOLL); return; } if (MPTAB !== 'duo') return; const n = await API.post('/mp/duo/sync').catch(() => null); if (n && n.duo) { body.innerHTML = ''; await mpDuoDraw(body, n.duo); } }, 25000); };
+  body.innerHTML = '';
+  await mpDuoDraw(body, d);
+  if (d) poll();
+}
+
+async function mpDuoDraw(body, d) {
+  if (!d) {
+    const code = h('input', { type: 'text', placeholder: 'Code de la carrière (F1E-D-…)', style: { width: '100%', maxWidth: '520px' } });
+    const mine = (STATE.saves || []).filter(s => s.type === 'championship' || s.type === 'career');
+    const F = { save: mine[0] && mine[0].id, mode: 'mates' };
+    body.append(
+      h('div', { class: 'panel' }, h('h2', null, 'Rejoindre la carrière de mon ami'),
+        h('div', { class: 'row mt' }, code, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/mp/duo/join', { code: code.value }); body.innerHTML = ''; await mpDuo(body); }) }, 'Rejoindre ▸'))),
+      h('div', { class: 'panel mt' }, h('h2', null, 'Créer une carrière à deux'),
+        h('div', { class: 'muted small' }, 'Chacun joue sa carrière chez soi, avec exactement les mêmes réglages, la même saison et les mêmes évolutions que d\'habitude. Un classement commun compare vos résultats après chaque course.'),
+        mine.length ? h('div', { class: 'grid2 mt' },
+          h('label', null, 'Ma partie à partager', selectEl(mine.map(s => [s.id, s.name]), F.save, v => { F.save = v; })),
+          h('label', null, 'Mode', selectEl([['mates', 'Équipiers : même écurie, on s\'additionne'], ['rivals', 'Rivaux : chacun son écurie, on s\'affronte']], F.mode, v => { F.mode = v; }))) : h('div', { class: 'muted mt' }, 'Crée d\'abord un championnat ou une carrière, puis reviens ici pour la partager.'),
+        mine.length ? h('div', { class: 'row mt2' }, h('button', { class: 'btn pri big', onclick: () => safe(async () => { await API.post('/mp/duo/host', { saveId: F.save, mode: F.mode, name: (mine.find(s => s.id === F.save) || {}).name }); body.innerHTML = ''; await mpDuo(body); }) }, 'Créer et obtenir le code ▸')) : null));
+    return;
+  }
+  const bp = d.blueprint || {};
+  const me = d.me, pl = d.players || {};
+  const mine = pl[d.mePid] || me;
+  const others = Object.values(pl).filter(x => x.pid !== d.mePid);
+  const rows = [mine].concat(others).filter(Boolean);
+  const head = h('div', { class: 'panel' }, h('h2', null, d.name), h('div', { class: 'muted' }, (d.mode === 'mates' ? 'Équipiers' : 'Rivaux') + ' · ' + (bp.label || '')),
+    d.role === 'host' && d.code ? h('div', { class: 'mt' }, h('div', { class: 'muted small' }, 'Code à donner à ton ami (il doit avoir Tailscale et ton PC doit être allumé) :'),
+      h('div', { class: 'row mt' }, h('code', { style: { fontSize: '14px', padding: '8px 12px', background: 'rgba(255,255,255,.08)', borderRadius: '8px', wordBreak: 'break-all' } }, d.code), h('button', { class: 'btn', onclick: () => mpCopy(d.code) }, 'Copier'))) : null,
+    d.pending ? h('div', { class: 'muted small mt' }, 'Ton dernier résultat sera envoyé dès que l\'hôte est joignable.') : null,
+    h('div', { class: 'row mt2' }, d.saveId ? h('button', { class: 'btn pri', onclick: () => go('#/partie/' + d.saveId) }, 'Ouvrir ma carrière ▸') : null,
+      h('button', { class: 'btn', onclick: () => safe(async () => { const n = await API.post('/mp/duo/sync'); body.innerHTML = ''; await mpDuoDraw(body, n.duo); toast('Mis à jour', true); }) }, 'Actualiser'),
+      h('button', { class: 'btn ghost', onclick: () => safe(async () => { if (!confirm('Quitter la carrière à deux ? Ta partie reste intacte.')) return; await API.post('/mp/duo/leave'); body.innerHTML = ''; await mpDuo(body); }) }, 'Quitter')));
+  body.append(head);
+  if (!d.saveId) {
+    const sel = { team: (bp.teams[0] || {}).id };
+    body.append(h('div', { class: 'panel mt' }, h('h2', null, 'Ma carrière'),
+      d.mode === 'mates' ? h('div', { class: 'muted' }, 'Tu prends le deuxième baquet de ton ami, dans la même écurie : ' + ((bp.teams || []).find(t => t.id === bp.hostTeam) || {}).name + '.')
+        : h('label', { class: 'mt' }, 'Mon écurie', selectEl((bp.teams || []).map(t => [t.id, t.name]), sel.team, v => { sel.team = v; })),
+      h('div', { class: 'row mt2' }, h('button', { class: 'btn pri big', onclick: () => safe(async () => { const r = await API.post('/mp/duo/create', { team: sel.team }); toast('Carrière créée avec les mêmes réglages', true); go('#/partie/' + r.saveId); }) }, 'Créer ma carrière ▸'),
+        (STATE.saves || []).some(s => s.type === bp.type) ? h('button', { class: 'btn', onclick: () => safe(async () => { const sv = STATE.saves.filter(s => s.type === bp.type); const id = prompt('Utiliser une partie existante ? Tape le numéro :\n' + sv.map((s, i) => (i + 1) + ' — ' + s.name).join('\n')); const s = sv[(+id || 0) - 1]; if (!s) return; await API.post('/mp/duo/attach', { saveId: s.id }); body.innerHTML = ''; await mpDuo(body); }) }, 'Utiliser une partie existante') : null)));
+  }
+  if (rows.length) {
+    const total = bp.total || 0;
+    body.append(h('div', { class: 'panel mt' }, h('h2', null, 'Classement entre vous'),
+      h('table', { class: 'tb mt' }, h('tr', null, ['#', 'Pilote', 'Écurie', 'Points', 'Rang champ.', 'Victoires', 'Podiums', 'Abandons', 'Manches'].map(x => h('th', null, x))),
+        rows.slice().sort((a, b) => (b.points || 0) - (a.points || 0)).map((r, i) => h('tr', { style: r.pid === d.mePid ? { background: 'rgba(225,6,0,.12)' } : {} }, h('td', null, i + 1), h('td', null, h('b', null, r.name || '?'), r.pid === d.mePid ? ' (toi)' : ''), h('td', { style: { color: r.color || '' } }, r.team || ''),
+          h('td', null, h('b', null, r.points != null ? r.points : '—')), h('td', null, r.rank || '—'), h('td', null, r.wins != null ? r.wins : ''), h('td', null, r.podiums != null ? r.podiums : ''), h('td', null, r.dnfs != null ? r.dnfs : ''), h('td', { class: 'muted' }, (r.done || 0) + ' / ' + (r.total || total))))),
+      d.mode === 'mates' && rows.length > 1 ? h('div', { class: 'mt' }, 'Total de l\'équipe (vous deux) : ', h('b', null, rows.reduce((a, r) => a + (r.points || 0), 0) + ' pts')) : null));
+    const gps = (mine && mine.gps) || (others[0] && others[0].gps) || [];
+    if (gps.length) {
+      const hdr = h('tr', null, [h('th', null, 'Pilote')].concat(gps.map((g, i) => h('th', { title: g, class: 'small' }, i + 1))));
+      const lines = rows.map(r => h('tr', null, [h('td', null, h('b', null, r.name || '?'))].concat(gps.map((g, i) => { const v = (r.results || {})[i]; return h('td', { class: v === 'Ab' ? 'muted' : '' }, v == null ? '·' : (v === 'Ab' ? 'Ab' : 'P' + v)); }))));
+      body.append(h('div', { class: 'panel mt' }, h('h2', null, 'Manche par manche'), h('div', { style: { overflowX: 'auto' } }, h('table', { class: 'tb mt' }, hdr, lines)),
+        h('div', { class: 'muted small mt' }, 'Chacun roule contre les IA sur sa propre course ; on compare vos places et vos points après chaque Grand Prix.')));
+    }
+  }
+}

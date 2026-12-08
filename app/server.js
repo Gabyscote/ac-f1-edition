@@ -67,6 +67,7 @@ function loadConfig() {
   return cfg;
 }
 let CFG = loadConfig();
+const MP = require('./lib/multi')({ data: DATA, acRoot: () => CFG.acRoot, content: () => S.content, packs: () => S.packs });
 
 // ------------------------------------------------------------ contenu
 const S = { content: null, packs: [], juniors: [], scanning: false, error: null, playerSkins: [] };
@@ -1161,6 +1162,45 @@ function afterApply(save) {
   save.summary = summaryOf(save);
   save.card = cardOf(save);
   store.save(save);
+  mpAfter(save);
+}
+
+// ------------------------------------------------------------ multijoueur : carriere a deux
+const MP_KEYS = ['difficulty', 'spread', 'aggression', 'distancePct', 'format', 'practiceMin', 'qualiMin', 'sprints', 'weather', 'safetyCar', 'safetyCarModel', 'development', 'allTeams', 'perfMode', 'perfScale', 'penalties', 'components', 'parcFerme', 'startPos'];
+function mpSnapshot(save) {
+  if (!save || !save.season) return null;
+  const s = save.season, st = Modes.standings(s);
+  let pid = null;
+  for (const r of s.calendar) for (const res of Object.values(r.results || {})) if (res && res.playerId) pid = res.playerId;
+  const i = pid ? st.drivers.findIndex(d => d.id === pid) : -1;
+  const pl = store.profile() || {};
+  const row = i >= 0 ? st.drivers[i] : null;
+  const trow = row ? st.teams.find(t => t.id === row.team) : null;
+  const results = {};
+  if (row) (row.results || []).forEach((v, k) => { if (v != null) results[k] = v; });
+  return { name: pl.name || 'Pilote', team: row ? row.teamName : '', color: row ? row.color : '', points: row ? row.points : 0, rank: i >= 0 ? i + 1 : null, wins: row ? row.wins : 0, podiums: row ? row.podiums : 0, poles: row ? row.poles : 0, dnfs: row ? row.dnfs : 0,
+    teamPoints: trow ? trow.points : 0, results, done: st.done, total: st.total, gps: s.calendar.map(r => r.gp), label: s.label };
+}
+function mpAfter(save) {
+  try {
+    const v = MP.duoView();
+    if (!v || v.saveId !== save.id) return;
+    const snap = mpSnapshot(save);
+    if (snap) MP.duoReport(snap).catch(() => {});
+  } catch (e) { /* le multijoueur ne bloque jamais la carriere */ }
+}
+function mpBlueprint(save) {
+  if (!save || !save.season) throw new Error('Partie introuvable');
+  if (save.type !== 'championship' && save.type !== 'career') throw new Error('Seuls un championnat ou une carrière peuvent se jouer à deux');
+  const s = save.season, pl = s.cfg.player || {};
+  const settings = {};
+  for (const k of MP_KEYS) if (save.settings && save.settings[k] !== undefined) settings[k] = save.settings[k];
+  const pack = Modes.getPack(ctx(), s);
+  const teams = pack ? pack.teams.filter(t => t.official !== false).map(t => ({ id: t.id, name: t.name, color: t.color })) : [];
+  const events = s.calendar.map(r => r.event).filter(Boolean);
+  const body = save.type === 'career' ? { stages: save.career.path, format: save.career.format, rounds: events, settings, template: undefined }
+    : { packId: s.packId, rounds: events, settings };
+  return { type: save.type, body, label: s.label, hostTeam: pl.team, hostSeat: pl.seat === 1 ? 1 : 0, teams, total: s.calendar.length };
 }
 
 // ------------------------------------------------------------ routes
@@ -1679,6 +1719,36 @@ async function api(req, res, url) {
       return send(res, 200, { ok: true });
     }
     if (p === '/api/missing') return send(res, 200, CAT.missing(S.content, CFG.acRoot));
+    // ---- multijoueur
+    if (p === '/api/mp/live') return send(res, 200, MP.liveStatus());
+    if (p === '/api/mp/live/start' && req.method === 'POST') return send(res, 200, await MP.liveStart(await readBody(req)));
+    if (p === '/api/mp/live/stop' && req.method === 'POST') return send(res, 200, MP.liveStop());
+    if (p === '/api/mp/live/join' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, MP.liveJoin(b.code)); }
+    if (p === '/api/mp/duo') { const v = MP.duoView(); if (v && v.saveId) { try { const sv = store.load(v.saveId); v.me = mpSnapshot(sv); v.saveName = sv && sv.name; } catch (e) { /* partie supprimee */ } } return send(res, 200, { duo: v }); }
+    if (p === '/api/mp/duo/host' && req.method === 'POST') {
+      const b = await readBody(req);
+      const sv = store.load(b.saveId);
+      const v = MP.duoHost({ saveId: b.saveId, mode: b.mode, name: b.name, blueprint: mpBlueprint(sv) });
+      mpAfter(sv);
+      return send(res, 200, { duo: MP.duoView() });
+    }
+    if (p === '/api/mp/duo/join' && req.method === 'POST') { const b = await readBody(req); await MP.duoJoin(b.code); return send(res, 200, { duo: MP.duoView() }); }
+    if (p === '/api/mp/duo/create' && req.method === 'POST') {
+      const b = await readBody(req);
+      const v = MP.duoView();
+      if (!v || !v.blueprint) return fail(res, 'Rejoins d\'abord une carrière à deux');
+      const bp = v.blueprint;
+      const body = Object.assign({}, bp.body);
+      if (v.mode === 'mates') { body.team = bp.hostTeam; body.seat = bp.hostSeat === 1 ? 0 : 1; }
+      else { body.team = b.team || (bp.teams[0] || {}).id; body.seat = body.team === bp.hostTeam ? (bp.hostSeat === 1 ? 0 : 1) : (b.seat === 1 ? 1 : 0); }
+      body.name = v.name + ' (à deux)';
+      const sv = createSave(bp.type, body);
+      MP.duoAttach(sv.id);
+      return send(res, 200, { saveId: sv.id, duo: MP.duoView() });
+    }
+    if (p === '/api/mp/duo/attach' && req.method === 'POST') { const b = await readBody(req); MP.duoAttach(b.saveId); mpAfter(store.load(b.saveId)); return send(res, 200, { duo: MP.duoView() }); }
+    if (p === '/api/mp/duo/sync' && req.method === 'POST') { const v = MP.duoView(); if (v && v.saveId) mpAfter(store.load(v.saveId)); await MP.duoSync(); const w = MP.duoView(); if (w && w.saveId) { try { w.me = mpSnapshot(store.load(w.saveId)); } catch (e) { /* */ } } return send(res, 200, { duo: w }); }
+    if (p === '/api/mp/duo/leave' && req.method === 'POST') return send(res, 200, MP.duoLeave());
     if (p === '/api/quit' && req.method === 'POST') { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 300); return; }
     return fail(res, 'Route inconnue', 404);
   } catch (e) {
@@ -1845,6 +1915,7 @@ function start() {
     console.log('Dossier AC : ' + CFG.acRoot);
     console.log('Documents AC : ' + CFG.docsAc);
     ensureSteam();
+    try { MP.resume(); } catch (e) { /* */ }
     if (!process.env.F1E_NOWINDOW) openWindow(url);
     try { fs.writeFileSync(path.join(DATA, 'engine.json'), JSON.stringify({ pid: process.pid, build: BUILD, started: new Date().toISOString() })); } catch (e) { /* ignore */ }
     // menage : les fichiers de lancement des seances photo (rendu_*.ini) ne servent qu'une fois ; on garde les 2 derniers jours

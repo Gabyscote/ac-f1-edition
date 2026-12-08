@@ -1,1 +1,1 @@
-{ "version": "1.2.0", "date": "2026-12-08" }
+{ "version": "1.3.0", "date": "2026-12-08", "notes": "Multijoueur : course en direct à deux (téléchargement automatique des voitures et circuits manquants depuis le PC de l hôte) et carrière à deux avec classement commun." }
