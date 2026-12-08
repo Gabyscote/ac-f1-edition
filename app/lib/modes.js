@@ -336,7 +336,8 @@ function storeResult(save, ev, data) {
       const full = (CI.calendar(s.year) || []).length;
       const tr = {};
       for (const e of ev.entries || []) if (e.teamId) tr[e.teamId] = e.teamRating != null ? e.teamRating : 90;
-      PU.afterGp(save, ev.roundIdx, res, full, tid => tr[tid] != null ? tr[tid] : 90);
+      const rs = (ev.sessions || []).find(x => x.type === 'R');
+      PU.afterGp(save, ev.roundIdx, res, full, tid => tr[tid] != null ? tr[tid] : 90, { played: !!ev.puChecked, puFail: ev.puFail || null, totalLaps: rs && rs.laps || 0 });
     } catch (e) { /* composants : jamais bloquant */ }
   }
   afterRound(save, ev.roundIdx);
@@ -921,7 +922,8 @@ function finishSeason(ctx, save) {
   return summary;
 }
 
+function puFull(save) { try { return (CI.calendar(save.season.year) || []).length; } catch (e) { return 0; } }
 module.exports = {
-  setNextStage, stepDone, PU, resumeOptions, setResume, seriesVariant, buildReport, buildCalendar, newSeason, nextStep, roundSteps, sessionsFor, prepareEvent, applyParsed, simulateEvent, standings, getPack, juniorPack,
+  setNextStage, stepDone, PU, resumeOptions, setResume, seriesVariant, buildReport, buildCalendar, newSeason,  puFull,nextStep, roundSteps, sessionsFor, prepareEvent, applyParsed, simulateEvent, standings, getPack, juniorPack,
   careerTemplates, careerOffers, applyTo, EXTRA, ensureCareerDev, pickRounds, formatCount, DEV, freeDrivers, fillSeat, startCareerStage, finishSeason, seasonReview, buyRd, rdInfo, applyMyTeam, RD, packHint, lapsFor,
 };

@@ -576,6 +576,7 @@ function launchNext(save, opts) {
     save.pending = null;
   }
   Modes.ensureCareerDev(save);
+  try { Modes.PU.autoFit(save, Modes.puFull(save)); } catch (e) { /* */ }
   const c = ctx();
   const ev = Modes.prepareEvent(c, save);
   if (opts.simulate) {
@@ -609,9 +610,21 @@ function launchNext(save, opts) {
     if (fp) fuelL = fp.litres;
   } catch (e) { console.error('Essence', e.message); }
   ev.f1ePenalties = st.penalties !== false;
+  // pieces du joueur : perte de puissance liee a l'usure + panne eventuelle decidee ici (declenchee en jeu par l'appli Lua)
+  ev.puFail = null; ev.puChecked = true;
+  try {
+    const pl = Modes.PU.prelaunch(save, ev, Modes.puFull(save));
+    const pe = pl && ev.entries.find(e => e.isPlayer);
+    if (pe && pl.loss > 0) {
+      const tot = (pe.restrictor || 0) + pl.loss, r0 = Math.floor(tot + 0.5);
+      pe.restrictor = r0; pe.ballast = Math.round((pe.ballast || 0) + Math.max(0, tot - r0) * 7.5);
+    }
+    if (pl && pl.fail) ev.puFail = pl.fail;
+    ev.puLoss = pl ? pl.loss : 0;
+  } catch (e) { console.error('Pieces', e.message); }
   try { Apps.writeAiConfig(CFG.acRoot, { assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: (() => { const pi = ev.entries.findIndex(e => e.isPlayer); return pi < 0 ? -1 : ev.entries.findIndex((e, k) => k !== pi && e.teamId === ev.entries[pi].teamId); })(),
-    mpGhost: mpGhostIndex(save, ev), radio: 0, laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
+    mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, radio: 0, laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: false, voiceVol: 0, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
     setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
   try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }
@@ -1616,6 +1629,15 @@ async function api(req, res, url) {
         store.save(save);
         return send(res, 200, saveView(save));
       }
+      if (sub === '/parts') {
+        const full = Modes.puFull(save);
+        if (req.method === 'POST') {
+          if (b.auto != null) save.settings.partsAuto = !!b.auto;
+          if (b.kind) { try { Modes.PU.fit(save, b.kind, b.which, full); if (save.pending && save.pending.status !== 'done' && !Game.isAcRunning()) save.pending = null; } catch (e) { return fail(res, e.message); } }
+          store.save(save);
+        }
+        return send(res, 200, Modes.PU.view(save, full));
+      }
       if (sub === '/launch') { const ev = launchNext(save, {}); return send(res, 200, { event: ev, save: saveView(save) }); }
       if (sub === '/simulate') {
         if (save.pending) save.pending = null;
@@ -1672,7 +1694,8 @@ async function api(req, res, url) {
         // saison pas encore commencee : on rechoisit le format (%) et les circuits
         const se = save.season;
         if (!se) return fail(res, 'Pas de saison');
-        if (save.pending || se.calendar.some(r => r.status === 'done' || (r.results && (r.results.gp || r.results.sprint)))) return fail(res, 'La saison a déjà commencé');
+        if (se.calendar.some(r => r.status === 'done' || (r.results && (r.results.gp || r.results.sprint)))) return fail(res, 'La saison a déjà commencé');
+        if (save.pending) { try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; } // week-end prepare mais rien couru : on l'abandonne
         const pk = Modes.getPack(ctx(), se);
         const full = Modes.buildCalendar(ctx(), se.year, se.level, pk).rounds;
         let evs = Array.isArray(b.rounds) && b.rounds.length ? b.rounds : (b.format && b.format < 100 ? Modes.pickRounds(full, +b.format) : full.map(r => r.event));

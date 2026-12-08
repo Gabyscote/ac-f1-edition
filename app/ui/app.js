@@ -1844,6 +1844,41 @@ function stageLabel(st) {
   return seriesTitle(st.level) + ' ' + st.year + (v ? ' · ' + v.carName : '');
 }
 
+
+// Pieces du joueur : exemplaires de moteur / boite, usure, effets, choix du montage pour le prochain Grand Prix
+function partsBox(s) {
+  const box = h('div', { class: 'mt' });
+  const draw = v => {
+    box.innerHTML = '';
+    if (!v || !v.enabled) { box.append(h('div', { class: 'muted small' }, 'Pas de gestion de pièces pour cette saison.')); return; }
+    const call = body => safe(async () => { draw(await API.post('/save/' + s.id + '/parts', body)); });
+    box.append(h('div', { class: 'row' }, h('div', { class: 'grow muted small' }, v.round ? 'Montage pour le ' + v.round + ' — ' + (v.locked ? v.locked : 'choisis tes pièces avant de lancer le week-end.') : (v.locked || '')),
+      h('label', { class: 'small', title: 'L\'écurie change toute seule une pièce usée à 80 % ou plus avant le week-end' }, h('input', { type: 'checkbox', checked: v.auto, onchange: e => call({ auto: e.target.checked }) }), ' Automatique (l\'écurie décide)')));
+    for (const p of v.parts) {
+      const cur = p.units.find(u => u.n === p.cur) || { wear: 0 };
+      const chips = p.units.map(u => {
+        const isCur = u.n === p.cur;
+        const col = u.dead ? 'var(--muted, #888)' : u.wear >= 85 ? '#e10600' : u.wear >= 60 ? '#e8a317' : '#2fb36d';
+        return h('button', { class: 'btn sm' + (isCur ? ' pri' : ' ghost'), disabled: u.dead || !!v.locked || isCur, style: { marginRight: '6px', marginTop: '4px', borderColor: col },
+          title: u.dead ? 'Hors d\'usage' : isCur ? 'Montée actuellement' : 'Remonter cet exemplaire', onclick: () => call({ kind: p.kind, which: u.n }) },
+          'n°' + u.n + ' · ' + (u.dead ? 'HS' : u.wear + ' %') + (isCur ? ' ✔' : ''));
+      });
+      const over = p.used + 1 > p.quota;
+      box.append(h('div', { class: 'panel mt', style: { padding: '10px' } },
+        h('div', { class: 'row' }, h('b', { class: 'grow' }, p.label + ' — ' + p.used + ' / ' + p.quota + ' ' + p.plural + ' utilisé' + (p.used > 1 ? 's' : '')),
+          h('span', { class: 'badge ' + (p.risk >= 25 ? 'red' : p.risk >= 10 ? 'warn' : 'ok') }, 'panne ' + p.risk + ' %'), h('span', { class: 'badge', style: { marginLeft: '6px' } }, p.loss > 0 ? '−' + String(p.loss).replace('.', ',') + ' % de puissance' : 'performance pleine')),
+        h('div', { class: 'mt' }, chips),
+        h('div', { class: 'row', style: { marginTop: '8px' } },
+          h('button', { class: 'btn sm', disabled: !!v.locked, onclick: () => call({ kind: p.kind, which: 'new' }) }, 'Monter un exemplaire neuf (n°' + (p.used + 1) + ')'),
+          h('span', { class: 'small ' + (over ? 'red' : 'muted'), style: { marginLeft: '8px' } }, over ? '+' + p.newPenalty + ' places de pénalité sur la grille (quota dépassé)' : 'dans le quota : aucune pénalité'),
+          p.fitted && p.fitted.created ? h('span', { class: 'small okc', style: { marginLeft: '8px' } }, 'exemplaire neuf monté') : null)));
+    }
+    box.append(h('div', { class: 'muted small mt' }, 'Plus une pièce est usée, plus tu perds en puissance, et plus le risque de panne en course grimpe (la panne arrive en piste, c\'est un abandon). Un exemplaire déjà sorti peut être remonté plus tard. Dépasser le quota coûte des places sur la grille.'));
+  };
+  API.get('/save/' + s.id + '/parts').then(draw).catch(() => box.append(h('div', { class: 'muted small' }, 'Pièces indisponibles.')));
+  return box;
+}
+
 // Moteurs et boites : tes pieces (usure) et les penalites de grille de la prochaine manche
 function componentsPanel(s, r) {
   if (s.settings.components === false || (s.season.level && s.season.level !== 'F1') || s.type === 'quick') return null;
@@ -1857,8 +1892,7 @@ function componentsPanel(s, r) {
   const pct = v => Math.min(100, Math.round((v || 0) * 100)) + ' %';
   const list = Object.entries(pens).sort((a, b) => b[1] - a[1]);
   return h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Moteurs et boîtes de vitesses'), h('span', { class: 'muted small' }, 'Règles ' + y + ' : ' + rule.e + (rule.g ? ' · ' + rule.g : '') + ' (ramené au nombre de courses de ta saison)')),
-    me ? h('div', { class: 'kv mt' }, h('b', null, 'Ton moteur'), h('span', null, 'n° ' + me.eng.n + ' · usure ' + pct(me.eng.wear)), rule.g ? h('b', null, 'Ta boîte') : null, rule.g ? h('span', null, 'n° ' + me.gb.n + ' · usure ' + pct(me.gb.wear)) : null)
-      : h('div', { class: 'muted small mt' }, 'Tes pièces s\'useront au fil des Grands Prix.'),
+    partsBox(s),
     list.length ? h('div', { class: 'mt' }, h('b', null, 'Pénalités de grille pour ' + r.gp + ' : '), list.map(([id, p]) => h('span', { class: 'badge ' + (id === 'player' ? 'red' : 'warn'), style: { marginRight: '6px' } }, (id === 'player' ? 'Toi' : names[id] || id) + ' ' + (p >= 99 ? 'fond de grille' : '+' + p + ' places'))),
       h('div', { class: 'muted small mt' }, (s.settings.format || 'full') === 'race' ? 'Appliquées à la grille de départ.' : 'Ce Grand Prix se joue en deux lancements : essais + qualifications, puis la course sur la grille pénalisée.')) : null);
 }
@@ -1968,7 +2002,7 @@ function hubCalendar(s, body) {
         !(s.pending && s.pending.roundIdx === i) ? h('button', { class: 'btn sm', title: 'Choisir une autre version du circuit (année, ancien tracé) ou un autre circuit', onclick: () => safe(() => trackChoice(s, i)) }, 'Tracé…') : null) :
         h('button', { class: 'btn sm', style: { marginTop: '6px' }, onclick: () => showRound(s, i) }, 'Résultats'));
   })));
-  const started = cal.some(r => r.status === 'done') || s.pending;
+  const started = cal.some(r => r.status === 'done' || (r.results && (r.results.gp || r.results.sprint)));
   if (!started && (!s.season.level || s.season.level === 'F1')) body.append(h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Saison pas encore commencée'), h('div', { class: 'muted small' }, 'Tu peux encore choisir le pourcentage de la saison et les circuits.')), h('button', { class: 'btn pri', onclick: () => safe(() => reconfigureSeason(s)) }, 'Format et circuits…'))));
   if (s.next) body.append(h('div', { class: 'row mt2' }, h('button', { class: 'btn', onclick: () => { if (confirm('Simuler toutes les manches restantes ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate-all', {}); renderHub(s.id); }); } }, 'Simuler le reste de la saison')));
 }

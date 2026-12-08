@@ -36,8 +36,141 @@ function state(season, id) {
   return season.components[id] || (season.components[id] = { eng: { n: 1, wear: 0 }, gb: { n: 1, wear: 0 }, pens: 0 });
 }
 
+
+// ---- exemplaires (le joueur choisit lesquels monter) ----
+const KINDS = { eng: { key: 'eng', label: 'Moteur', plural: 'moteurs' }, gb: { key: 'gb', label: 'Boîte de vitesses', plural: 'boîtes' } };
+function ensure(st, k) {
+  const c = st[k];
+  if (!c.units) { c.units = []; for (let i = 1; i <= c.n; i++) c.units.push({ n: i, wear: i === c.n ? c.wear : 1, dead: i !== c.n }); }
+  return c.units;
+}
+function used(st, k) { return st[k].units ? st[k].units.length : st[k].n; }
+function syncCur(st, k) { const c = st[k]; if (c.units && c.units[c.n - 1]) c.units[c.n - 1].wear = c.wear; }
+// pose un exemplaire neuf (l'ancien reste dans la caisse, use)
+function pushNew(st, k) {
+  const c = st[k]; ensure(st, k); syncCur(st, k);
+  if (c.wear >= 1) c.units[c.n - 1].dead = true;
+  c.units.push({ n: c.units.length + 1, wear: 0 });
+  c.n = c.units.length; c.wear = 0;
+}
+// usure -> perte de puissance (%) ; risque de panne selon l'usure en fin de course
+function lossPct(w, kind) { const x = Math.max(0, Math.min(1, (w - 0.35) / 0.65)); return (kind === 'eng' ? 5 : 1.5) * Math.pow(x, 1.6); }
+function failProb(wEnd) { const x = Math.max(0, Math.min(1, (wEnd - 0.85) / 0.45)); return 0.01 + 0.99 * x * x; }
+function wearStep(I, k) { const R = k === 'eng' ? I.engine : I.gearbox; return R ? 1.05 / R.life : 0; }
+function penaltyFor(I, k, usedAfter) {
+  const R = k === 'eng' ? I.engine : I.gearbox;
+  if (!R || usedAfter <= R.quota) return 0;
+  return k === 'eng' ? (usedAfter === R.quota + 1 ? I.rules.pen.engineFirst : I.rules.pen.engineNext) : I.rules.pen.gearbox;
+}
+function nextRoundIdx(s) {
+  for (let k = 0; k < (s.calendar || []).length; k++) { const r = s.calendar[k]; if (r.status === 'skipped' || r.status === 'missing' || r.status === 'done' || r.sprint) continue; return k; }
+  return -1;
+}
+function locked(save, s, idx) {
+  if (idx < 0) return 'Plus de Grand Prix à venir';
+  const r = s.calendar[idx];
+  if (r.qualif || (r.results && Object.keys(r.results).length)) return 'Week-end entamé : pièces verrouillées (parc fermé)';
+  return null;
+}
+function addPen(r, pens) { r.gridPens = r.gridPens || {}; const v = (r.gridPens.player || 0) + pens; r.gridPens.player = v; return v; }
+// vue pour l'interface
+function view(save, fullRounds) {
+  const s = save.season;
+  if (!s || (s.level && s.level !== 'F1') || (save.settings && save.settings.components === false)) return { enabled: false };
+  const I = info(s, fullRounds);
+  const st = state(s, 'player');
+  const idx = nextRoundIdx(s);
+  const out = { enabled: true, auto: !!(save.settings && save.settings.partsAuto), roundIdx: idx, round: idx >= 0 ? s.calendar[idx].gp : null, locked: locked(save, s, idx), parts: [] };
+  const fit = idx >= 0 ? ((s.calendar[idx].puFit) || {}) : {};
+  for (const k of ['eng', 'gb']) {
+    const R = k === 'eng' ? I.engine : I.gearbox;
+    if (!R) continue;
+    ensure(st, k); syncCur(st, k);
+    const c = st[k];
+    const mid = Math.min(1.3, c.wear + wearStep(I, k) / 2), end = c.wear + wearStep(I, k);
+    out.parts.push({
+      kind: k, label: KINDS[k].label, plural: KINDS[k].plural, quota: R.quota, used: c.units.length, cur: c.n,
+      units: c.units.map(u => ({ n: u.n, wear: Math.round((u.n === c.n ? c.wear : u.wear) * 100), dead: !!u.dead || (u.n !== c.n && u.wear >= 1) })),
+      loss: Math.round(lossPct(mid, k) * 10) / 10, risk: Math.round(failProb(end) * 100),
+      newPenalty: penaltyFor(I, k, c.units.length + 1), fitted: fit[k] || null });
+  }
+  out.gridPen = idx >= 0 && s.calendar[idx].gridPens ? (s.calendar[idx].gridPens.player || 0) : 0;
+  return out;
+}
+// monte un exemplaire pour la prochaine manche : which = 'new' ou numero d'un exemplaire deja sorti
+function fit(save, kind, which, fullRounds) {
+  const s = save.season;
+  if (!KINDS[kind]) throw new Error('Pièce inconnue');
+  const I = info(s, fullRounds);
+  const idx = nextRoundIdx(s);
+  const lock = locked(save, s, idx);
+  if (lock) throw new Error(lock);
+  const r = s.calendar[idx];
+  const st = state(s, 'player');
+  const R = kind === 'eng' ? I.engine : I.gearbox;
+  if (!R) throw new Error('Pas de ' + KINDS[kind].label.toLowerCase() + ' à gérer cette année');
+  ensure(st, kind); syncCur(st, kind);
+  r.puFit = r.puFit || {};
+  // annule le montage precedent de ce week-end (exemplaire neuf encore intact -> on le retire, penalite rendue)
+  const prev = r.puFit[kind];
+  if (prev) {
+    const c0 = st[kind];
+    if (prev.created && c0.units.length === prev.created && c0.units[c0.units.length - 1].wear === 0) {
+      c0.units.pop();
+      if (prev.places) { r.gridPens.player = Math.max(0, (r.gridPens.player || 0) - prev.places); if (!r.gridPens.player) delete r.gridPens.player; if (!Object.keys(r.gridPens).length) delete r.gridPens; }
+      if (r.gridNotes) r.gridNotes = r.gridNotes.filter(n => !(n.id === 'player' && n.kind === kind));
+      c0.n = prev.from; c0.wear = c0.units[prev.from - 1].wear;
+    }
+    delete r.puFit[kind];
+  }
+  const c = st[kind];
+  if (which === 'new') {
+    const from = c.n, places = penaltyFor(I, kind, c.units.length + 1);
+    pushNew(st, kind);
+    r.puFit[kind] = { created: c.units.length, from, places };
+    if (places) { const t = addPen(r, places); if (t > I.rules.pen.back) r.gridPens.player = 99; r.gridNotes = (r.gridNotes || []).concat([{ id: 'player', kind, places, why: KINDS[kind].label.toLowerCase() + ' n°' + c.units.length + ' (' + R.quota + ' autorisé' + (R.quota > 1 ? 's' : '') + ')' }]); }
+  } else {
+    const n = +which, u = c.units[n - 1];
+    if (!u) throw new Error('Exemplaire introuvable');
+    if (u.dead || (n !== c.n && u.wear >= 1)) throw new Error('Cet exemplaire est hors d\'usage');
+    syncCur(st, kind);
+    c.n = n; c.wear = u.wear;
+    r.puFit[kind] = { reused: n };
+  }
+  return view(save, fullRounds);
+}
+// mode automatique : l'ecurie change une piece trop usee avant le week-end
+function autoFit(save, fullRounds) {
+  if (!(save.settings && save.settings.partsAuto)) return;
+  const s = save.season;
+  if (!s || (s.level && s.level !== 'F1')) return;
+  const v = view(save, fullRounds);
+  if (!v.enabled || v.locked) return;
+  for (const p of v.parts) { const cur = p.units.find(u => u.n === p.cur); if (cur && cur.wear >= 80 && !(p.fitted && p.fitted.created)) { try { fit(save, p.kind, 'new', fullRounds); } catch (e) { /* */ } } }
+}
+// avant le lancement : perte de puissance et panne eventuelle de la course
+function prelaunch(save, ev, fullRounds) {
+  const s = save.season;
+  if (!s || (s.level && s.level !== 'F1') || (save.settings && save.settings.components === false) || save.type === 'quick') return null;
+  const I = info(s, fullRounds);
+  const st = state(s, 'player');
+  const rnd = U.rng('pf_' + (ev.id || '') + '_' + ev.roundIdx);
+  let loss = 0, fail = null;
+  for (const k of ['eng', 'gb']) {
+    const R = k === 'eng' ? I.engine : I.gearbox;
+    if (!R) continue;
+    const w0 = st[k].wear, dw = wearStep(I, k);
+    loss += lossPct(w0 + dw / 2, k);
+    if (ev.sessions && ev.sessions.some(x => x.type === 'R')) {
+      if (rnd() < failProb(w0 + dw)) { const frac = Math.round((0.18 + 0.72 * rnd()) * 100) / 100; if (!fail || frac < fail.frac) fail = { kind: k, frac }; }
+    }
+  }
+  return { loss: Math.round(loss * 100) / 100, fail };
+}
+
 // apres un Grand Prix : usure de tous les partants, puis pieces a changer et penalites pour la manche suivante
-function afterGp(save, roundIdx, res, fullRounds, teamRating) {
+function afterGp(save, roundIdx, res, fullRounds, teamRating, extra) {
+  extra = extra || {};
   const s = save.season;
   if (!s || !res || !res.order || (s.level && s.level !== 'F1')) return;
   if (save.settings && save.settings.components === false) return;
@@ -49,8 +182,25 @@ function afterGp(save, roundIdx, res, fullRounds, teamRating) {
     const rate = teamRating ? teamRating(d && d.team) : 90;
     const rel = U.clamp(1 + (92 - (rate || 90)) / 80, 0.85, 1.25); // petites ecuries : pieces moins fiables
     const f = (0.92 + rnd() * 0.34) * rel;
-    if (I.engine) { st.eng.wear += f / I.engine.life; if (rnd() < 0.03 * rel) { st.eng.wear = Math.max(st.eng.wear, 1); st.eng.failed = (st.eng.failed || 0) + 1; } }
-    if (I.gearbox) { st.gb.wear += (0.92 + rnd() * 0.3) * rel / I.gearbox.life; if (rnd() < 0.02 * rel) { st.gb.wear = Math.max(st.gb.wear, 1); st.gb.failed = (st.gb.failed || 0) + 1; } }
+    const mine = o.id === 'player';
+    const w0e = st.eng.wear, w0g = st.gb.wear;
+    if (I.engine) { st.eng.wear += f / I.engine.life; }
+    if (I.gearbox) { st.gb.wear += (0.92 + rnd() * 0.3) * rel / I.gearbox.life; }
+    // pannes : joueur en course reelle = celle decidee avant le depart (lancee en jeu) ; sinon tirage selon l'usure
+    const rE = rnd(), rG = rnd();
+    if (mine && extra.played) {
+      const pf = extra.puFail;
+      const ran = pf && (o.dnf ? (o.laps == null || !extra.totalLaps || o.laps / extra.totalLaps >= pf.frac - 0.06) : (o.laps != null && extra.totalLaps && o.laps < extra.totalLaps));
+      if (ran) { const k = pf.kind; st[k].wear = Math.max(st[k].wear, 1); st[k].failed = (st[k].failed || 0) + 1; }
+    } else if (mine) {
+      if (I.engine && rE < failProb(st.eng.wear)) { st.eng.wear = Math.max(st.eng.wear, 1); st.eng.failed = (st.eng.failed || 0) + 1; }
+      if (I.gearbox && rG < failProb(st.gb.wear)) { st.gb.wear = Math.max(st.gb.wear, 1); st.gb.failed = (st.gb.failed || 0) + 1; }
+    } else {
+      if (I.engine && rE < 0.03 * rel) { st.eng.wear = Math.max(st.eng.wear, 1); st.eng.failed = (st.eng.failed || 0) + 1; }
+      if (I.gearbox && rG < 0.02 * rel) { st.gb.wear = Math.max(st.gb.wear, 1); st.gb.failed = (st.gb.failed || 0) + 1; }
+    }
+    if (mine && st.eng.units) syncCur(st, 'eng');
+    if (mine && st.gb.units) syncCur(st, 'gb');
   }
   // manche suivante (on saute les sprints : la penalite attend le prochain Grand Prix classique)
   let next = -1;
@@ -65,11 +215,11 @@ function afterGp(save, roundIdx, res, fullRounds, teamRating) {
     let p = 0;
     const why = [];
     if (I.engine && st.eng.wear >= 1) {
-      st.eng.n++; st.eng.wear = 0;
+      ensure(st, 'eng'); pushNew(st, 'eng');
       if (st.eng.n > I.engine.quota) { const first = st.eng.n === I.engine.quota + 1; p += first ? I.rules.pen.engineFirst : I.rules.pen.engineNext; why.push('moteur n°' + st.eng.n + ' (' + I.engine.quota + ' autorisés)'); }
     }
     if (I.gearbox && st.gb.wear >= 1) {
-      st.gb.n++; st.gb.wear = 0;
+      ensure(st, 'gb'); pushNew(st, 'gb');
       if (st.gb.n > I.gearbox.quota) { p += I.rules.pen.gearbox; why.push('boîte n°' + st.gb.n + ' (' + I.gearbox.quota + ' autorisées)'); }
     }
     if (p > 0) { pens[id] = p > I.rules.pen.back ? 99 : p; notes.push({ id, places: pens[id], why: why.join(' + ') }); st.pens = (st.pens || 0) + 1; }
@@ -89,4 +239,4 @@ function applyGrid(order, pens) {
   return keyed.map(x => x.id);
 }
 
-module.exports = { rules, info, state, afterGp, applyGrid };
+module.exports = { rules, info, state, afterGp, applyGrid, view, fit, autoFit, prelaunch, nextRoundIdx };

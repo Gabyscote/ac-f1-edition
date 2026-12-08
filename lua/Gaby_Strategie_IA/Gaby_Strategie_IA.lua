@@ -200,6 +200,33 @@ local function isRaceSession()
   return s ~= nil and s.type == ac.SessionType.Race
 end
 
+-- panne mecanique du joueur (moteur ou boite) decidee par le launcher : PUFAIL = fraction de course, PUKIND = eng|gb
+local puFailDone, puWarned, puLast = false, false, 0
+local function puFailUpdate(dt, sim)
+  local c = launcherCfg
+  if not c or puFailDone then return end
+  local frac = tonumber(c.PUFAIL) or -1
+  if frac <= 0 or not isRaceSession() then return end
+  local car = ac.getCar(0)
+  local laps = tonumber(c.LAPS) or 0
+  if not car or laps <= 0 or car.isInPit and car.lapCount == 0 then return end
+  local prog = (car.lapCount + (car.splinePosition or 0)) / laps
+  local kind = tostring(c.PUKIND or 'eng')
+  local nom = kind == 'gb' and 'boite de vitesses' or 'moteur'
+  if not puWarned and prog >= frac - 0.06 then
+    puWarned = true
+    pcall(ac.setMessage, 'Ingenieur', 'Attention : le ' .. nom .. ' montre des signes de fatigue.')
+  end
+  if prog >= frac then
+    puFailDone = true
+    pcall(physics.setCarEngineLife, 0, 0)
+    pcall(physics.setEngineStallEnabled, 0, true)
+    pcall(physics.setEngineRPM, 0, 0)
+    pcall(ac.setMessage, 'PANNE', 'Panne de ' .. nom .. ' : abandon.')
+    ac.log('[F1E] panne ' .. nom .. ' a ' .. string.format('%.2f', prog))
+  end
+end
+
 local function readFile(path)
   local t = io.load(path, '')
   return string.upper(t or '')
@@ -991,6 +1018,7 @@ function script.update(dt)
   end
 
   if RemoteOn then pcall(Remote.update, dt) end
+  pcall(puFailUpdate, dt, sim)
 
   scTimer = scTimer + dt
   if scTimer >= 0.5 then
