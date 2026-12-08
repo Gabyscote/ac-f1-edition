@@ -2067,11 +2067,12 @@ function hubCalendar(s, body) {
       h('div', { class: 'muted small' }, r.trackName),
       win ? h('div', { class: 'small mt' }, '🏁 ', win, me >= 0 ? h('span', { class: 'red' }, '  · toi P' + (me + 1) + (gp.simulated ? ' (simulé)' : '')) : null) : null,
       r.status !== 'done' ? h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'btn sm', onclick: () => safe(async () => { await API.post('/save/' + s.id + '/round/' + i, { skip: r.status !== 'skipped' }); renderHub(s.id); }) }, r.status === 'skipped' ? 'Réintégrer' : 'Retirer'),
-        !(s.pending && s.pending.roundIdx === i) ? h('button', { class: 'btn sm', title: 'Choisir une autre version du circuit (année, ancien tracé) ou un autre circuit', onclick: () => safe(() => trackChoice(s, i)) }, 'Tracé…') : null) :
+        h('button', { class: 'btn sm', title: 'Choisir une autre version du circuit (année, ancien tracé) ou un autre circuit', onclick: () => safe(() => trackChoice(s, i)) }, 'Tracé…')) :
         h('button', { class: 'btn sm', style: { marginTop: '6px' }, onclick: () => showRound(s, i) }, 'Résultats'));
   })));
   const started = cal.some(r => r.status === 'done' || (r.results && (r.results.gp || r.results.sprint)));
   if (!started && (!s.season.level || s.season.level === 'F1')) body.append(h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Saison pas encore commencée'), h('div', { class: 'muted small' }, 'Tu peux encore choisir le pourcentage de la saison et les circuits.')), h('button', { class: 'btn', style: { marginRight: '8px' }, onclick: () => safe(() => changeYear(s)) }, 'Année des voitures…'), h('button', { class: 'btn pri', onclick: () => safe(() => reconfigureSeason(s)) }, 'Format et circuits…'))));
+  body.append(h('div', { class: 'row mt2' }, h('button', { class: 'btn ghost', title: 'Efface tous les résultats : mêmes voitures, écurie, circuits et tracés choisis', onclick: () => { if (confirm('Recommencer cette saison de zéro ? Tous les résultats, pièces et développements de la saison seront effacés (voitures, écurie et circuits gardés).')) safe(async () => { await API.post('/save/' + s.id + '/restart'); toast('Saison remise à zéro', true); renderHub(s.id, 'cal'); }); } }, 'Recommencer la saison')));
   if (s.next) body.append(h('div', { class: 'row mt2' }, h('button', { class: 'btn', onclick: () => { if (confirm('Simuler toutes les manches restantes ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate-all', {}); renderHub(s.id); }); } }, 'Simuler le reste de la saison')));
 }
 

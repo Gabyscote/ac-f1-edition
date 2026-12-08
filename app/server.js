@@ -1608,7 +1608,10 @@ async function api(req, res, url) {
       if ((mm = sub.match(/^\/round\/(\d+)$/))) {
         const r = save.season.calendar[+mm[1]];
         if (!r) return fail(res, 'Manche introuvable');
-        if (b.track && (r.status === 'done' || (save.pending && save.pending.roundIdx === +mm[1]))) return fail(res, 'Cette manche est déjà courue ou en cours : tracé non modifiable');
+        const played = r.status === 'done' || Object.keys(r.results || {}).length > 0 || !!r.qualif;
+        if (b.track && played) return fail(res, 'Cette manche est déjà courue : tracé non modifiable');
+        // lancement prepare mais rien couru : on l'abandonne pour pouvoir changer le trace
+        if (b.track && save.pending && save.pending.roundIdx === +mm[1]) { if (Game.isAcRunning()) return fail(res, 'Assetto Corsa est encore ouvert : ferme-le avant de changer le tracé.'); save.pending = null; }
         if (b.track) {
           const L0 = S.content.tracks[b.track] && S.content.tracks[b.track].layouts[b.layout || ''];
           if (!L0) return fail(res, 'Tracé introuvable');
@@ -1757,6 +1760,23 @@ async function api(req, res, url) {
         save.summary = summaryOf(save);
         store.save(save);
         return send(res, 200, Object.assign(saveView(save), { droppedRounds: dropped, addedRounds: added, newFull: newFull.length }));
+      }
+      if (sub === '/restart') {
+        // repartir de zero sur la saison en cours : memes voitures, ecurie, baquet, circuits et traces choisis, resultats effaces
+        const old = save.season;
+        if (!old) return fail(res, 'Pas de saison');
+        if (save.pending && Game.isAcRunning()) return fail(res, 'Assetto Corsa est encore ouvert : ferme-le avant de recommencer.');
+        const cfg = JSON.parse(JSON.stringify(old.cfg || {})); const player = cfg.player; delete cfg.player;
+        const ns = Modes.newSeason(ctx(), { level: old.level, packId: old.packId, year: old.year, car: old.car, team: player && player.team, seat: player && player.seat, cfg, rounds: old.calendar.map(r => r.event) });
+        ns.cfg.player = player;
+        const KEEP = ['track', 'layout', 'trackName', 'pitboxes', 'lenKm', 'len', 'weather', 'hour', 'sprint', 'circuit'];
+        ns.calendar.forEach(r => { const o = old.calendar.find(x => x.event === r.event); if (o) for (const k of KEEP) if (o[k] !== undefined) r[k] = o[k]; });
+        ns.label = old.label; ns.trust = 60;
+        save.pending = null; save.season = ns; save.seasonOver = false; delete ns.dev;
+        try { Modes.ensureCareerDev(save); } catch (e) { /* hors carriere */ }
+        save.summary = summaryOf(save);
+        store.save(save);
+        return send(res, 200, saveView(save));
       }
       if (sub === '/next-stage') {
         const c = save.career;
