@@ -41,10 +41,16 @@ async function check(appDir, force) {
   const cur = localVersion(appDir);
   let r;
   try {
-    const rel = JSON.parse(await get('https://api.github.com/repos/' + REPO + '/releases/latest'));
-    const asset = (rel.assets || []).find(a => a.name === ASSET);
-    const latest = String(rel.tag_name || '').replace(/^v/i, '');
-    r = { current: cur.version, latest, available: !!asset && cmp(latest, cur.version) > 0, notes: rel.body || '', url: asset && asset.browser_download_url, size: asset && asset.size, repo: REPO };
+    let rel = null;
+    try { rel = JSON.parse(await get('https://api.github.com/repos/' + REPO + '/releases/latest')); } catch (e) { rel = null; }
+    const asset = rel && (rel.assets || []).find(a => a.name === ASSET);
+    if (asset) {
+      const latest = String(rel.tag_name || '').replace(/^v/i, '');
+      r = { current: cur.version, latest, available: cmp(latest, cur.version) > 0, notes: rel.body || '', url: asset.browser_download_url, size: asset.size, repo: REPO };
+    } else {
+      const v = JSON.parse(await get('https://raw.githubusercontent.com/' + REPO + '/main/app/version.json'));
+      r = { current: cur.version, latest: v.version, available: cmp(v.version, cur.version) > 0, notes: v.notes || '', url: 'https://codeload.github.com/' + REPO + '/zip/refs/heads/main', repo: REPO, branch: true };
+    }
   } catch (e) { r = { current: cur.version, available: false, error: e.message, repo: REPO }; }
   cache = { t: Date.now(), r };
   return r;
@@ -65,6 +71,8 @@ async function apply(o) {
     "if (Test-Path \"$w\\x\") { Remove-Item -Recurse -Force \"$w\\x\" }",
     "Expand-Archive -LiteralPath \"$w\\maj.zip\" -DestinationPath \"$w\\x\" -Force",
     "$src = Join-Path $w 'x'",
+    "$sub = Get-ChildItem -LiteralPath $src -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'app') } | Select-Object -First 1",
+    "if ($sub) { $src = $sub.FullName }",
     "& robocopy (Join-Path $src 'app') '" + o.appDir.replace(/'/g, "''") + "' /E /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null",
     o.acRoot ? "if (Test-Path (Join-Path $src 'lua\\Gaby_Strategie_IA')) { & robocopy (Join-Path $src 'lua\\Gaby_Strategie_IA') '" + path.join(o.acRoot, 'apps', 'lua', 'Gaby_Strategie_IA').replace(/'/g, "''") + "' /E /XD data voix_bono /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null }" : '',
     "Start-Process -FilePath '" + o.relaunch.replace(/'/g, "''") + "' -WorkingDirectory '" + path.dirname(o.relaunch).replace(/'/g, "''") + "'",
