@@ -1,0 +1,53 @@
+
+Résultats de course complets
+  AC n'enregistre parfois aucun tour de la course. L'appli Stratégie IA les note donc en direct (tours, meilleur tour, écarts, abandons)
+  et le launcher les relit à la fin de la course.
+
+Carrière : argent et développement
+  Onglet « Développement » d'une carrière : ton argent (gardé d'une saison à l'autre), ton salaire par course, les primes et l'objectif de saison.
+  5 domaines à améliorer (aéro, moteur, châssis, suspension, fiabilité). Toutes les voitures commencent la saison avec du lest et de la bride
+  moteur ; chaque amélioration en retire, dans le jeu. Les écuries IA se développent aussi, celles qui sont derrière rattrapent un peu.
+  Nouvelle carrière : format 25 / 50 / 75 / 100 % de la saison et choix des circuits de la première saison.
+
+Pénalités
+  Les pénalités de coupe d'AC sont coupées. À la place : 3 tours invalidés (sortie des limites de piste) tolérés, puis +10 s au temps final
+  à la 4e infraction (et encore à la 8e, etc.). Un message s'affiche dans le jeu à chaque avertissement.
+
+Showroom 3D
+  Menu « Showroom » : les vraies voitures d'AC (modèle 3D + livrée) à faire tourner à la souris, toutes les saisons détectées.
+  Aussi : vitrine de l'accueil, choix d'écurie (aperçu au survol), onglet « Garage » de la carrière, fiche d'un pilote (clic dans le
+  classement, avec son casque en 3D) et « Mon pilote » (aperçu 3D du casque avant de le choisir).
+  La première fois qu'une voiture s'affiche, ses textures sont préparées (quelques secondes), puis gardées dans data\showroom.
+
+Radio de l'ingénieur et ordres au coéquipier (en course)
+  L'ingénieur parle (messages à l'écran) : écarts devant/derrière, positions gagnées, pneus usés, essence, pluie, safety car,
+  mi-course, dernier tour, arrivée. Réglage « Radio de l'ingénieur » : tout / important seulement / coupée.
+  Fenêtre « Ordres coéquipier » (barre des applis de CSP) : laisse passer, garde ta position, n'attaque pas, augmente le rythme,
+  attaque, course libre. L'ordre agit vraiment sur le niveau et l'agressivité de l'IA de ton coéquipier.
+
+Transferts
+  En fin de saison : les offres affichent le salaire et l'objectif, ton écurie actuelle est signalée, et tu peux postuler
+  auprès des autres écuries (acceptée ou refusée selon ta réputation, une fois par écurie).
+
+Voix de l'ingénieur
+  L'ingénieur parle vraiment (voix française de Windows, avec un effet radio) : écarts, positions, pneus, essence, pluie, safety car,
+  limites de piste, réponses du coéquipier. Les phrases sont préparées par le launcher dans apps\lua\Gaby_Strategie_IA\voice
+  (la première fois : environ une minute en arrière-plan, puis les noms des pilotes à chaque course). Réglages : voix oui/non, volume.
+  Si aucune voix française n'est installée dans Windows, c'est la voix par défaut (Paramètres Windows > Heure et langue > Voix).
+
+Carrière : briefing, paddock, statut, fin de saison
+  Briefing de l'ingénieur avant chaque course (objectif, stratégie, rival, duel avec le coéquipier, état de la voiture).
+  « Dans le paddock » : défis de sponsors, rumeurs, évolutions offertes par l'usine, tension avec le coéquipier (primes et réputation).
+  Statut dans l'écurie (n°1 / égalité / n°2) selon ta réputation et tes duels : en n°1, ton coéquipier te laisse passer s'il te bloque.
+  Fiche de course : « L'avis de l'ingénieur ». Fin de saison : podium du championnat et bilan.
+
+CMRT HUD
+  La fausse pénalité d'entrée des stands du HUD CMRT (drapeau + son « penalty » à chaque arrêt) est coupée automatiquement.
+
+--- Mise à jour 114 ---
+* Format et circuits : avant la 1re course d'une saison, onglet Calendrier > « Format et circuits… » (25/50/75/100 % + choix des Grands Prix).
+  En carrière, à la signature de la saison suivante, la fenêtre de choix s'ouvre maintenant toujours (même à 100 %).
+* Course rapide > « Plateau personnalisé… » : tu composes la grille avec des écuries (2 pilotes + voiture) de n'importe quelles saisons.
+* Ingénieur vocal : fenêtre « Ingenieur radio (voix) » dans la barre des applis du jeu. Elle ouvre le micro tout de suite
+  (« Où est Hamilton ? », « écarts », « pneus », « essence », « mon coéquipier », « qui est devant ? », « météo », « répète »).
+  Question écrite possible. Touche : Options > Commandes > « Gaby MIC ». Utilise la reconnaissance vocale de Windows (français).

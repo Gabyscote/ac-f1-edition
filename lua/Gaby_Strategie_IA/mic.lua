@@ -1,0 +1,290 @@
+-- Ingenieur a la voix : tu parles (ou tu ecris), il repond avec sa voix et dans le widget radio.
+-- Reconnaissance vocale : moteur Windows (System.Speech) lance en tache de fond ; aucune connexion internet.
+-- Gabriel Roger & Claude, 2026
+local M = {}
+
+M.radio = nil            -- module radio
+M.continuous = true      -- reste a l'ecoute tant que la fenetre est ouverte
+M.state = 'idle'         -- idle | listening | thinking
+M.heard = ''
+M.answer = ''
+M.err = nil
+M.text = ''
+M.log = {}
+
+local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
+local DATA_DIR = APP_DIR .. '/data'
+local NAMES = DATA_DIR .. '/mic_noms.txt'
+local OUT = DATA_DIR .. '/mic_sortie.txt'
+local LISTEN_S = 7
+
+local lastDraw = -99
+local nextListen = 0
+local proc = nil
+local startedAt = 0
+local fails = 0
+local btn = nil
+
+-- ---------- texte : minuscules sans accents ----------
+local ACC = { ['é']='e', ['è']='e', ['ê']='e', ['ë']='e', ['à']='a', ['â']='a', ['ä']='a', ['î']='i', ['ï']='i', ['ô']='o', ['ö']='o', ['ù']='u', ['û']='u', ['ü']='u', ['ç']='c',
+  ['É']='e', ['È']='e', ['À']='a', ['Ç']='c', ['ø']='o', ['ö']='o', ['ñ']='n', ['ó']='o', ['á']='a', ['í']='i', ['ú']='u', ['ć']='c', ['š']='s', ['č']='c', ['ž']='z', ['ł']='l' }
+local function norm(s)
+  s = tostring(s or '')
+  for k, v in pairs(ACC) do s = s:gsub(k, v) end
+  s = s:lower():gsub('[^%w]+', ' '):gsub('^%s+', ''):gsub('%s+$', '')
+  return s
+end
+local function lastName(i) local n = ac.getDriverName(i) or ''; return n:match('(%S+)$') or n end
+
+-- ---------- les pilotes en piste ----------
+local function drivers()
+  local sim = ac.getSim()
+  local list = {}
+  for i = 0, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if c and c.isConnected ~= false then
+      local n = ac.getDriverName(i) or ''
+      if n ~= '' then list[#list + 1] = { i = i, name = n, last = lastName(i), key = norm(lastName(i)), full = norm(n) } end
+    end
+  end
+  return list
+end
+
+local function writeNames()
+  local seen, out = {}, {}
+  for _, d in ipairs(drivers()) do
+    if d.last ~= '' and not seen[d.last] and #d.last >= 3 then seen[d.last] = true; out[#out + 1] = d.last end
+  end
+  pcall(function() local f = io.open(NAMES, 'w'); if f then f:write(table.concat(out, '\n')); f:close() end end)
+end
+
+local function findDriver(text)
+  local t = ' ' .. norm(text) .. ' '
+  local best, bl
+  for _, d in ipairs(drivers()) do
+    if d.key ~= '' and #d.key >= 3 and t:find(' ' .. d.key .. ' ', 1, true) and (not bl or #d.key > bl) then best, bl = d, #d.key end
+  end
+  return best
+end
+
+-- ---------- classement ----------
+local function isRace()
+  local ok, ty = pcall(function() return ac.getSession(ac.getSim().currentSessionIndex).type end)
+  return ok and ty == ac.SessionType.Race
+end
+local function rankOf(i)
+  local c = ac.getCar(i)
+  if not c then return 0 end
+  if isRace() and (c.racePosition or 0) > 0 then return c.racePosition end
+  -- essais / qualifs : classement au meilleur tour
+  local list = {}
+  for k = 0, ac.getSim().carsCount - 1 do
+    local x = ac.getCar(k)
+    if x and x.isConnected ~= false then list[#list + 1] = { k = k, t = (x.bestLapTimeMs and x.bestLapTimeMs > 0) and x.bestLapTimeMs or 1e12 } end
+  end
+  table.sort(list, function(a, b) return a.t < b.t end)
+  for p, e in ipairs(list) do if e.k == i then return p end end
+  return 0
+end
+local function fmtLap(ms)
+  if not ms or ms <= 0 then return '—' end
+  local m = math.floor(ms / 60000)
+  local s = (ms - m * 60000) / 1000
+  return (string.format('%d:%06.3f', m, s):gsub('%.', ','))
+end
+local function fmtGap(s) return (string.format('%.1f', math.abs(s)):gsub('%.', ',')) end
+
+-- ---------- reponses ----------
+local function speak(segs, plain)
+  local R = M.radio
+  if not R then return end
+  M.answer = plain
+  if R.ask then R.ask(segs, plain) else R.post('INGÉNIEUR', plain) end
+end
+local function textOnly(plain)
+  M.answer = plain
+  local R = M.radio
+  if R and R.post then pcall(R.post, 'INGÉNIEUR', plain) end
+end
+
+local function whereIs(d)
+  local R = M.radio
+  local sim = ac.getSim()
+  local c = ac.getCar(d.i)
+  if not c then return textOnly('Je ne trouve pas ' .. d.name .. '.') end
+  if d.i == 0 then
+    local p = rankOf(0)
+    return speak({ { f = 'you_are' }, { p = p } }, 'Tu es P' .. p .. '.')
+  end
+  if c.isRetired then return textOnly(d.last .. ' est hors course.') end
+  local pos, mine = rankOf(d.i), rankOf(0)
+  if not isRace() then
+    local me = ac.getCar(0)
+    local bt = c.bestLapTimeMs
+    local txt = d.last .. ' : P' .. pos .. ' au chrono'
+    if bt and bt > 0 then txt = txt .. ', meilleur tour ' .. fmtLap(bt) end
+    if bt and bt > 0 and me and me.bestLapTimeMs and me.bestLapTimeMs > 0 then
+      local g = (bt - me.bestLapTimeMs) / 1000
+      txt = txt .. (g < 0 and (', ' .. fmtGap(g) .. ' s plus rapide que toi') or (', ' .. fmtGap(g) .. ' s plus lent que toi'))
+    end
+    if c.isInPitlane then txt = txt .. ' (aux stands)' end
+    return textOnly(txt .. '.')
+  end
+  local ahead = pos < mine
+  local g
+  if R and R.gapBetween then g = ahead and R.gapBetween(d.i, 0) or R.gapBetween(0, d.i) end
+  local segs = { { n = d.i }, { p = pos }, { f = ahead and 'ahead' or 'behind' }, { g = g or 99 } }
+  local plain = d.last .. ', P' .. pos .. (ahead and ', devant à ' or ', derrière à ') .. (g and (fmtGap(g) .. ' s') or 'plus de 10 s') .. '.'
+  if c.isInPitlane then return textOnly(d.last .. ' est aux stands, P' .. pos .. '.') end
+  speak(segs, plain)
+end
+
+local function byPos(p)
+  for _, d in ipairs(drivers()) do if rankOf(d.i) == p then return d end end
+end
+
+local function has(t, ...)
+  for _, w in ipairs({ ... }) do if t:find(w, 1, true) then return true end end
+  return false
+end
+
+function M.ask(text)
+  text = tostring(text or '')
+  M.heard = text
+  local t = ' ' .. norm(text) .. ' '
+  local R = M.radio
+  if t == '  ' then return end
+  table.insert(M.log, 1, text); if #M.log > 8 then M.log[#M.log] = nil end
+  local d = findDriver(text)
+  local mate = R and R.lastCtx and R.lastCtx.mate
+  -- pilote cite d'abord (ou « coequipier »)
+  -- rythme d'un pilote
+  if d and has(t, ' rythme', ' chrono', ' temps') then
+    local c = ac.getCar(d.i)
+    if c then return textOnly(d.last .. ' : dernier tour ' .. fmtLap(c.previousLapTimeMs) .. ', meilleur ' .. fmtLap(c.bestLapTimeMs) .. '.') end
+  end
+  if has(t, ' tours restant', ' combien de tour', ' reste ') then
+    local ok, ses = pcall(ac.getSession, ac.getSim().currentSessionIndex)
+    local me = ac.getCar(0)
+    if ok and ses and ses.laps and ses.laps > 0 and me then return textOnly('Encore ' .. math.max(0, ses.laps - me.lapCount) .. ' tours.') end
+    return textOnly('Séance au temps, pas au nombre de tours.')
+  end
+  if has(t, ' plan', ' strategie') then
+    local me = ac.getCar(0)
+    local st = M.stops or 0
+    return textOnly('Plan : ' .. st .. ' arrêt' .. (st > 1 and 's' or '') .. ' fait' .. (st > 1 and 's' or '') .. ' pour l\'instant. Demande « pneus » pour l\'usure et « essence » pour le carburant.')
+  end
+  if has(t, ' coequipier') and not has(t, ' ecart') then if R then R.request('mate', R.lastCtx) end; return end
+  if d then return whereIs(d) end
+  if has(t, ' radio check', ' check radio') then if R then R.request('check', R.lastCtx) end; return end
+  if has(t, ' repete') then if R then R.request('repeat', R.lastCtx) end; return end
+  if has(t, ' pneu') then if R then R.request('tyres', R.lastCtx) end; return end
+  if has(t, ' essence', ' carburant') then if R then R.request('fuel', R.lastCtx) end; return end
+  if has(t, ' meteo', ' pluie') then if R then R.request('weather', R.lastCtx) end; return end
+  if has(t, ' stand', ' rentre') then if R then R.request('box', R.lastCtx) end; return end
+  if has(t, ' ecart') then if R then R.request('gaps', R.lastCtx) end; return end
+  if has(t, ' tete', ' premier', ' leader') then local x = byPos(1); if x then return whereIs(x) end end
+  if has(t, ' devant') then local x = byPos(rankOf(0) - 1); if x then return whereIs(x) end; return textOnly('Tu es en tête.') end
+  if has(t, ' derriere') then local x = byPos(rankOf(0) + 1); if x then return whereIs(x) end; return textOnly('Personne derrière toi.') end
+  if has(t, ' position', ' suis je') then
+    local p = rankOf(0)
+    return speak({ { f = 'you_are' }, { p = p } }, 'Tu es P' .. p .. '.')
+  end
+  if has(t, ' meilleur tour', ' record') then
+    local best, bt
+    for _, x in ipairs(drivers()) do local c = ac.getCar(x.i); if c and c.bestLapTimeMs and c.bestLapTimeMs > 0 and (not bt or c.bestLapTimeMs < bt) then best, bt = x, c.bestLapTimeMs end end
+    if best then return textOnly('Meilleur tour : ' .. best.last .. ' en ' .. fmtLap(bt) .. '.') end
+    return textOnly('Pas encore de tour chronométré.')
+  end
+  textOnly('Je n\'ai pas compris « ' .. text .. ' ». Essaie : « Où est Hamilton ? », « écarts », « pneus », « essence ».')
+end
+
+-- ---------- micro ----------
+local function finish(out)
+  proc = nil
+  local kind, msg = tostring(out or ''):match('^(%u+)|(.*)')
+  msg = (msg or ''):gsub('[\r\n]+$', '')
+  if kind == 'HEARD' and msg ~= '' then
+    fails = 0; M.err = nil; M.state = 'idle'
+    M.ask(msg)
+  elseif kind == 'ERR' then
+    M.err = msg; M.state = 'idle'; fails = fails + 1
+  else
+    M.state = 'idle'
+  end
+end
+
+function M.listen()
+  if proc or M.state == 'listening' then return end
+  if not os.runConsoleProcess then M.err = 'Cette version de CSP ne sait pas lancer le micro.'; return end
+  writeNames()
+  pcall(function() local f = io.open(OUT, 'w'); if f then f:write(''); f:close() end end)
+  M.state = 'listening'; M.err = nil; startedAt = os.clock()
+  local ok, p = pcall(os.runConsoleProcess, {
+    filename = 'powershell.exe',
+    arguments = { '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', APP_DIR .. '/mic.ps1', NAMES, tostring(LISTEN_S), OUT },
+    workingDirectory = APP_DIR, terminateWithScript = true, timeout = (LISTEN_S + 10) * 1000,
+  }, function(err, data)
+    local out = data and data.stdout or ''
+    if (not out or out == '') then pcall(function() local f = io.open(OUT, 'r'); if f then out = f:read('*a') or ''; f:close() end end) end
+    if err and (not out or out == '') then out = 'ERR|' .. tostring(err) end
+    finish(out)
+  end)
+  if not ok or not p then M.state = 'idle'; M.err = 'Impossible de lancer le micro (' .. tostring(p) .. ')' else proc = p end
+end
+
+function M.init(radio)
+  M.radio = radio
+  if ac.ControlButton and not btn then
+    local ok, b = pcall(ac.ControlButton, '__APP_GABY_MIC')
+    if ok and b then btn = b end
+  end
+end
+
+local wasPit = false
+function M.update(dt)
+  local si = ac.getSim().currentSessionIndex
+  if si ~= M.sess then M.sess = si; M.stops = 0; wasPit = true end
+  local me0 = ac.getCar(0)
+  if me0 then if me0.isInPitlane and not wasPit then M.stops = (M.stops or 0) + 1 end; wasPit = me0.isInPitlane end
+  if btn then
+    local ok, p = pcall(function() return btn:pressed() end)
+    if ok and p then M.listen() end
+  end
+  if M.state == 'listening' and os.clock() - startedAt > LISTEN_S + 12 then proc = nil; M.state = 'idle' end
+  -- ecoute continue tant que la fenetre est ouverte
+  local open = os.clock() - lastDraw < 0.6
+  if open and M.continuous and M.state == 'idle' and not M.err and fails < 3 and os.clock() > nextListen then
+    if not (M.radio and M.radio.speaking and M.radio.speaking()) then M.listen() end
+  end
+end
+
+-- fenetre « Ingenieur radio »
+function M.draw()
+  local t = os.clock()
+  if t - lastDraw > 0.8 then nextListen = t + 0.4; fails = 0; M.err = nil end   -- fenetre (re)ouverte : le micro s'allume
+  lastDraw = t
+  ui.pushFont(ui.Font.Title); ui.text('Ingénieur radio'); ui.popFont()
+  local col = M.state == 'listening' and rgbm(0.2, 0.9, 0.3, 1) or rgbm(0.7, 0.7, 0.7, 1)
+  ui.textColored(M.state == 'listening' and '● Micro ouvert : parle…' or '○ Micro fermé', col)
+  if ui.button(M.state == 'listening' and 'Écoute en cours…' or 'Parler à l\'ingénieur') then M.listen() end
+  ui.sameLine()
+  if ui.checkbox('Écoute continue', M.continuous) then M.continuous = not M.continuous end
+  if M.err then
+    ui.textColored('Micro indisponible : ' .. M.err, rgbm(1, 0.6, 0.2, 1))
+    if ui.button('Réessayer le micro') then M.err = nil; fails = 0 end
+  end
+  ui.separator()
+  ui.text('Tu peux aussi écrire ta question :')
+  local nt, changed, enter = ui.inputText('##question', M.text, ui.InputTextFlags.EnterReturnsTrue)
+  M.text = nt or M.text
+  if enter and M.text ~= '' then M.ask(M.text); M.text = '' end
+  ui.separator()
+  if M.heard ~= '' then ui.textWrapped('Toi : ' .. M.heard) end
+  if M.answer ~= '' then ui.textWrapped('Ingénieur : ' .. M.answer) end
+  ui.separator()
+  ui.textWrapped('Exemples : « Où est Hamilton ? » · « Écarts » · « Pneus » · « Essence » · « Mon coéquipier » · « Qui est devant ? » · « Météo » · « Répète » · « Rythme de Leclerc » · « Combien de tours ? » · « Le plan ».')
+  ui.textWrapped('Touche : Options > Commandes > chercher « Gaby MIC » pour assigner un bouton (volant ou clavier).')
+end
+
+return M

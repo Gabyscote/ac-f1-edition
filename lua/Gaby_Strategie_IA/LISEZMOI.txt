@@ -1,0 +1,75 @@
+STRATEGIE IA 1.3  -  Gabriel Roger & Claude, novembre 2026
+=====================================================
+
+Version 1.3 : tout automatique
+------------------------------
+- Quand la course est lancee par AC F1 Edition, il n'y a plus rien a regler :
+  chaque IA choisit ses pneus et ses arrets toute seule, l'appli n'affiche que
+  les strategies. Les curseurs de pneus/strategie de Nuzzis Pit App sont
+  remplaces par un message et sa fenetre de reglages ne s'ouvre plus seule
+  (c'est ce qui pouvait entrer en conflit avant).
+- Le launcher active aussi tout seul la « Track Physics » du circuit
+  (plus besoin du bouton « Enable Track Physics » de Nuzzi).
+
+Ce que fait l'appli
+-------------------
+- Elle apprend pendant TOUTES les sessions (essais, qualifs, course), sur toutes
+  les voitures, toi compris : rythme de chaque gomme, vitesse a laquelle elle
+  s'use et perd du temps, temps perdu a chaque arret au stand.
+  Ce qu'elle apprend est garde par circuit dans le dossier "data".
+- Avant le depart de la course, chaque IA choisit sa strategie :
+  gomme de depart, nombre d'arrets, tours d'arret et gommes montees.
+  Elles ne font pas toutes pareil : chacune pioche parmi les strategies les plus
+  rapides (reglage "Variete").
+- Pendant la course, une IA avance son arret :
+    * s'il y a une safety car ou une VSC et que son arret prevu est proche
+      (il faut Nuzzis FIA App) ;
+    * si ses pneus s'usent plus vite que prevu.
+- Sans donnees (premiere course sur un circuit), elle utilise des valeurs F1
+  realistes, puis s'ameliore a chaque session.
+
+IA plus stables (version 1.2 : anti-glisse)
+-------------------------------------------
+- Des qu'une IA commence a glisser, elle recoit un peu d'adherence en plus
+  (jusqu'a +22 %) le temps de rattraper la voiture, puis tout revient a la
+  normale en 2 secondes. Elle ne va pas plus vite : elle ne perd juste plus
+  la voiture. C'est ce qui evite les IA qui partent seules dans le decor ou
+  qui driftent en sortie de virage.
+- Pneus froids (depart, sortie des stands) et piste mouillee : un petit
+  supplement d'adherence au lieu de lever le pied (sinon tout le peloton se
+  bouscule derriere elles).
+- Virages pieges : l'appli retient ou les IA glissent sur chaque circuit et
+  leur donne un peu plus d'adherence a l'approche (et -2 % de niveau au plus).
+- Premier tour et relance apres safety car : agressivite reduite pendant
+  25 secondes pour eviter les carambolages, puis normale.
+- Reglage "Aide anti-glisse" : 0 coupee, 1 normale, 2 forte. Le launcher
+  AC F1 Edition peut le regler pour toi (fichier f1e_ia.ini).
+- Rien de tout ca n'est touche par les apps de Nuzzi : pas de conflit avec la
+  safety car, la VSC ou les drapeaux bleus.
+- Sur un CSP trop ancien (sans la fonction d'adherence), l'appli revient a
+  l'ancien mode : les IA levent un peu le pied.
+
+Comment s'en servir
+-------------------
+1. Il faut que Nuzzis Pit App tourne, et que la physique du circuit soit activee
+   (bouton dans Nuzzis Pit App, comme avant).
+2. Ouvre la fenetre "Strategie IA" dans la barre des applis.
+3. Case "Mode auto" cochee : les IA decident seules.
+   Case decochee : c'est la strategie reglee a la main dans Nuzzis Pit App qui
+   s'applique, comme avant.
+4. Fais des essais ou des qualifs avant la course : plus les IA roulent, plus
+   elles apprennent.
+
+Modification de Nuzzis Pit App
+------------------------------
+Nuzzis Pit App fait rouler les IA jusqu'a leur stand ; elle a ete modifiee pour
+lire les strategies de cette appli quand le mode auto est actif (lignes marquees
+"[GABY STRAT]"). L'original est garde a cote :
+  apps\lua\Nuzzis_Pit_App\Nuzzis_Pit_App.lua.bak_20261116
+Si Nuzzi sort une mise a jour de son appli, la modification sera effacee :
+il faudra la remettre (demande a Claude).
+
+Desinstaller
+------------
+Supprime le dossier apps\lua\Gaby_Strategie_IA et remets le fichier .bak de
+Nuzzis Pit App a la place de Nuzzis_Pit_App.lua.

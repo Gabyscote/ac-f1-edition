@@ -1,0 +1,147 @@
+-- Phrases de l'ingenieur (AC F1 Edition). Une famille = plusieurs variantes : nom_1, nom_2, ...
+-- Le launcher lit ce fichier pour enregistrer la voix de chaque phrase (synthese vocale Windows).
+-- Pas de guillemets doubles dans les textes.
+return {
+  -- depart / seances
+  start_1 = "Feux éteints, c'est parti !",
+  start_2 = "Et c'est parti ! Reste propre au premier virage.",
+  start_3 = "Go, go, go ! Attention dans le premier virage.",
+  lap1_1 = "Premier tour bouclé.",
+  lap1_2 = "Premier tour terminé, bon départ.",
+  lap1_3 = "Premier tour dans la boîte.",
+  practice_1 = "Séance d'essais. Prends tes repères, on regarde les données.",
+  practice_2 = "Essais libres. On travaille le rythme, tranquillement.",
+  quali_1 = "Qualifications. On attaque, pneus chauds au départ du tour.",
+  quali_2 = "C'est la qualif. Un tour propre, c'est tout ce qu'il faut.",
+  qpos_1 = "Provisoirement",
+  qpos_2 = "Pour l'instant, tu es",
+  deleted_1 = "Tour supprimé, limites de piste.",
+  deleted_2 = "Ce tour ne compte pas, limites de piste.",
+
+  -- morceaux de phrases (positions, ecarts)
+  you_are_1 = "Tu es",
+  you_are_2 = "Tu es maintenant",
+  ahead_1 = "devant à",
+  behind_1 = "derrière à",
+  mate_is_1 = "Ton coéquipier est",
+  mate_is_2 = "Ton équipier est",
+
+  -- ecarts qui evoluent
+  closing_1 = "Tu reviens sur",
+  closing_2 = "Tu reprends du temps sur",
+  closing_3 = "L'écart fond avec",
+  pressure_1 = "est dans ton DRS, défends ta position.",
+  pressure_2 = "est juste derrière, à moins d'une seconde. Défends.",
+  pressure_3 = "te met la pression. Garde la tête froide, défends l'intérieur.",
+  pulling_1 = "Tu creuses l'écart sur",
+  pulling_2 = "Tu prends le large sur",
+  drs_on_1 = "Tu es dans la seconde de",
+  drs_on_2 = "DRS disponible sur",
+  drs_on_3 = "Tu as le DRS sur",
+
+  -- positions
+  pos_up_1 = "Belle manœuvre !",
+  pos_up_2 = "Excellent dépassement !",
+  pos_up_3 = "Superbe, une place de gagnée !",
+  pos_up_4 = "Bien joué, c'est passé !",
+  pos_dn_1 = "On a perdu une place, on reste concentré.",
+  pos_dn_2 = "Il est passé. On garde notre rythme.",
+  pos_dn_3 = "Une place de perdue, on va la reprendre.",
+  out_ahead_1 = "est hors course devant toi, une place de gagnée.",
+  out_ahead_2 = "abandonne, tu gagnes une place.",
+  mate_out_1 = "Ton coéquipier a abandonné.",
+  mate_out_2 = "On a perdu l'autre voiture, ton coéquipier est hors course.",
+
+  -- tours / rythme
+  pb_1 = "Meilleur tour personnel.",
+  pb_2 = "Nouveau meilleur tour personnel, continue comme ça.",
+  pb_3 = "Tour personnel, très bon rythme.",
+  fastest_1 = "Meilleur tour en course !",
+  fastest_2 = "C'est le meilleur tour de la course, magnifique.",
+  half_1 = "Mi-course.",
+  half_2 = "On est à mi-course.",
+  five_left_1 = "Plus que cinq tours.",
+  five_left_2 = "Cinq tours restants, on garde la concentration.",
+  lastlap_1 = "Dernier tour ! Ramène-la à la maison.",
+  lastlap_2 = "Dernier tour, reste propre jusqu'au drapeau.",
+
+  -- pneus / stands / essence / meteo
+  wear1_1 = "Les pneus commencent à s'user. Gère-les dans les virages rapides.",
+  wear1_2 = "Dégradation en hausse, ménage les pneus arrière.",
+  wear2_1 = "Pneus très usés. Box, box, quand tu peux.",
+  wear2_2 = "Il n'y a plus de gomme, il faut rentrer.",
+  pit_in_1 = "Box, box. Attention au limiteur.",
+  pit_in_2 = "On t'attend au stand, limiteur dans la voie des stands.",
+  pit_out_1 = "Bon arrêt. Pneus froids, vas-y doucement ce tour-ci.",
+  pit_out_2 = "Arrêt propre. Attention, les gommes neuves sont froides.",
+  fuel_1 = "Attention à l'essence, il faut économiser. Lève le pied avant les freinages.",
+  fuel_2 = "On est juste en carburant. Économise, roue libre avant les freinages.",
+  rain_light_1 = "Il commence à pleuvoir. Attention aux freinages.",
+  rain_light_2 = "Quelques gouttes sur la piste, prudence dans les virages.",
+  rain_heavy_1 = "La pluie s'intensifie, la piste devient très glissante.",
+  rain_heavy_2 = "Grosse averse. Les pneus pluie seront bientôt plus rapides.",
+  rain_dry_1 = "La piste sèche. Une trajectoire se forme, pense aux slicks.",
+  rain_dry_2 = "Ça sèche. Les slicks vont redevenir plus rapides.",
+  sc_on_1 = "Safety car déployée. Ralentis, pas de dépassement, garde le delta positif.",
+  sc_on_2 = "Safety car, safety car. Respecte le delta, on regarde pour un arrêt.",
+  sc_off_1 = "La safety car rentre à la fin de ce tour. Prépare la relance, chauffe les pneus.",
+  sc_off_2 = "Safety car à la fin du tour. Garde de la température dans les pneus.",
+
+  -- arrivee
+  win_1 = "VICTOIRE ! Énorme course, merci !",
+  win_2 = "Tu gagnes ! Quelle course, bravo !",
+  podium_1 = "C'est le podium ! Superbe travail.",
+  podium_2 = "Podium ! Très belle course, merci.",
+  points_1 = "Dans les points. Bon boulot.",
+  points_2 = "On marque des points, c'est une bonne journée.",
+  finish_1 = "Drapeau à damier. On va analyser tout ça.",
+  finish_2 = "Course terminée. On débriefe et on revient plus forts.",
+
+  -- penalites
+  pen_warn1_1 = "Limites de piste. Premier avertissement.",
+  pen_warn2_1 = "Limites de piste. Deuxième avertissement.",
+  pen_warn3_1 = "Limites de piste. Dernier avertissement, la prochaine, c'est la pénalité.",
+  pen_10s_1 = "Pénalité de dix secondes pour les limites de piste. Elles seront ajoutées à ton temps final.",
+
+  -- reponses aux demandes du menu au volant
+  radio_check_1 = "Radio claire, je t'entends cinq sur cinq.",
+  tyres_ok_1 = "Les pneus sont en bon état, tu peux pousser.",
+  tyres_mid_1 = "Usure moyenne, ça tient encore quelques tours.",
+  tyres_bad_1 = "Les pneus sont finis, il faut s'arrêter bientôt.",
+  fuel_ok_1 = "Le carburant est bon jusqu'à l'arrivée.",
+  fuel_low_1 = "On est juste en essence, il faut économiser.",
+  box_now_1 = "Compris, box ce tour. On prépare les pneus.",
+  box_now_2 = "Reçu, rentre au stand à la fin du tour, on est prêts.",
+  weather_dry_1 = "Pas de pluie pour l'instant, piste sèche.",
+  weather_wet_1 = "La piste est mouillée, reste prudent.",
+  no_mate_1 = "Pas de coéquipier dans cette course.",
+
+  -- drapeaux (repris du HUD CMRT)
+  flag_yellow_1 = "Drapeau jaune, prudence.",
+  flag_yellow_2 = "Jaune, jaune. Pas de dépassement.",
+  flag_green_1 = "Drapeau vert.",
+  flag_clear_1 = "Drapeau vert, la piste est dégagée.",
+  flag_blue_1 = "Drapeau bleu, laisse passer la voiture qui arrive.",
+  flag_blue_2 = "Bleu, bleu. Laisse passer le leader.",
+  flag_red_1 = "Drapeau rouge ! Drapeau rouge, ralentis.",
+  flag_black_1 = "Drapeau noir. Rentre aux stands.",
+  flag_pen_1 = "Pénalité.",
+  flag_white_1 = "Voiture lente sur la piste.",
+
+  -- spotter
+  sp_left_1 = "Voiture à gauche.",
+  sp_right_1 = "Voiture à droite.",
+  sp_both_1 = "Une de chaque côté.",
+  sp_three_1 = "Trois de front !",
+  sp_clear_1 = "C'est clair.",
+  sp_still_1 = "Toujours là.",
+  sp_hold_1 = "Tiens ta ligne.",
+
+  -- coequipier (reponses aux consignes)
+  m_free_1 = "Compris, je cours librement.",
+  m_swap_1 = "Compris, je te laisse passer.",
+  m_hold_1 = "Reçu, on garde les positions.",
+  m_noatt_1 = "D'accord, je ne t'attaque pas.",
+  m_push_1 = "Je pousse, je donne tout.",
+  m_attack_1 = "Compris, j'attaque !",
+}

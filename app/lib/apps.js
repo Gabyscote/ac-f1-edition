@@ -1,0 +1,651 @@
+'use strict';
+// Reglages des apps CSP liees aux regles F1 (DRS, VSC, Safety Car) + diagnostic de l'installation
+const fs = require('fs');
+const path = require('path');
+const U = require('./util');
+
+function patchVar(file, re, value) {
+  if (!U.exists(file)) return { ok: false, reason: 'absent' };
+  const txt = fs.readFileSync(file, 'utf8');
+  if (!re.test(txt)) return { ok: false, reason: 'variable introuvable' };
+  const out = txt.replace(re, (m, a, b) => a + value);
+  if (out === txt) return { ok: true, changed: false };
+  const bak = file + '.bak_f1e';
+  if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
+  fs.writeFileSync(file, out, 'utf8');
+  return { ok: true, changed: true };
+}
+
+// Regles F1 de l'epoque -> apps de Nuzzi
+function applyF1Rules(acRoot, rules) {
+  const lua = path.join(acRoot, 'apps', 'lua');
+  const res = {};
+  try { res.scFix = patchFiaApp(acRoot); } catch (e) { res.scFix = { ok: false, reason: e.message }; }
+  try { res.drsFix = patchDrsApp(acRoot); } catch (e) { res.drsFix = { ok: false, reason: e.message }; }
+  try { res.cmrt = patchCmrt(acRoot); } catch (e) { res.cmrt = { ok: false, reason: e.message }; }
+  try { res.nuzziMenus = hideNuzziSettings(acRoot); } catch (e) { res.nuzziMenus = { ok: false, reason: e.message }; }
+  try { res.ers = patchBatteryApp(acRoot); } catch (e) { res.ers = { ok: false, reason: e.message }; }
+  if (rules.drsLap != null) {
+    res.drs = patchVar(path.join(lua, 'Nuzzis_FIA_DRS_App', 'Nuzzis_FIA_DRS_App.lua'), /(local\s+lapDrsBecomesEnabledOn\s*=\s*)(\d+)/, String(Math.max(1, Math.round(rules.drsLap))));
+  }
+  if (rules.vsc != null) {
+    res.vsc = patchVar(path.join(lua, 'Nuzzis_FIA_App', 'Nuzzis_FIA_App.lua'), /(local\s+virtualSafetyCarEnabled\s*=\s*)(true|false)/, rules.vsc ? 'true' : 'false');
+  }
+  if (rules.sc != null) {
+    res.sc = patchVar(path.join(lua, 'Nuzzis_FIA_App', 'Nuzzis_FIA_App.lua'), /(local\s+safetyCarEnabled\s*=\s*)(true|false)/, rules.sc ? 'true' : 'false');
+  }
+  return res;
+}
+
+
+// ERS des IA : gere par Gaby_Strategie_IA (ers.lua). La gestion de Nuzzis AI Battery Control App est coupee (le KERS a bouton
+// des anciennes voitures reste a Nuzzi) : elle laissait les IA a 1-10 % de batterie toute la course.
+function patchBatteryApp(acRoot) {
+  const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_AI_Battery_Control_App', 'Nuzzis_AI_Battery_Control_App.lua');
+  const own = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'ers.lua');
+  if (!U.exists(file)) return { ok: false, reason: 'absent' };
+  let t = fs.readFileSync(file, 'utf8');
+  if (/F1E : ERS des IA/.test(t)) return { ok: true, changed: false };
+  if (!U.exists(own)) return { ok: false, reason: 'ers.lua absent' };
+  const re = /^([ \t]*)ManageAllAiErs\(dt\)[ \t]*(\r?)$/m;
+  if (!re.test(t)) return { ok: false, reason: 'bloc introuvable' };
+  const bak = file + '.bak_f1e';
+  if (!U.exists(bak)) fs.copyFileSync(file, bak);
+  t = t.replace(re, '$1-- F1E : ERS des IA gere par Gaby_Strategie_IA (ers.lua)$2\n$1-- ManageAllAiErs(dt)$2');
+  fs.writeFileSync(file, t, 'utf8');
+  return { ok: true, changed: true };
+}
+
+// ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
+// Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
+// du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
+const CMRT_VER = 'F1E_CMRT_V14';
+const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
+function cmrtFile(acRoot, rel, transform) {
+  const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
+  if (!U.exists(file)) return 'absent';
+  const bak = file + '.bak_f1e';
+  let cur = fs.readFileSync(file, 'utf8');
+  if (cur.includes(CMRT_VER)) return 'ok';
+  if (!U.exists(bak)) fs.writeFileSync(bak, cur, 'utf8');
+  const orig = fs.readFileSync(bak, 'utf8');
+  const nl = orig.includes('\r\n') ? '\r\n' : '\n';
+  const out = transform(orig, nl);
+  if (!out) return 'introuvable';
+  fs.writeFileSync(file, out, 'utf8');
+  return 'modifié';
+}
+function patchCmrt(acRoot) {
+  const r = {};
+  const rep = (txt, re, by) => (re.test(txt) ? txt.replace(re, by) : null);
+  // 1) fausse penalite d'entree des stands
+  r.pit = cmrtFile(acRoot, 'pit/first.lua', (t, nl) => rep(t, /local fake_penalty_active = are_tyres_worn_for_pit_widget\(\)[^\r\n]*/,
+    'local fake_penalty_active = false -- ' + CMRT_VER + ' : fausse penalite d\'entree des stands coupee par AC F1 Edition'));
+  // 2) annonces vocales -> ingenieur F1 Edition (en francais)
+  r.voice = cmrtFile(acRoot, 'common/audio_queue.lua', (t, nl) => rep(t, /(function audio_queue\.enqueue\(name, volume, priority\)\r?\n)/, '$1' + [
+    '    -- ' + CMRT_VER + ' : l\'ingenieur AC F1 Edition dit cette annonce en francais (sinon, son anglais habituel)',
+    '    if true then -- F1E : voix CMRT (Bono) coupee',
+    '        audio_queue._f1e = (audio_queue._f1e or 0) + 1',
+    '        audio_queue._f1eLog = audio_queue._f1eLog or {}',
+    '        table.insert(audio_queue._f1eLog, audio_queue._f1e .. \':\' .. tostring(name))',
+    '        if #audio_queue._f1eLog > 6 then table.remove(audio_queue._f1eLog, 1) end',
+    '        ac.store(\'gabyStrat.cmrt\', table.concat(audio_queue._f1eLog, \';\'))',
+    '        return',
+    '    end', ''].join(nl)));
+  // 3) classement : bandeau SAFETY CAR / VSC (Nuzzi) et bandeau bleu de depassement
+  r.leaderboard = cmrtFile(acRoot, 'leaderboard/first.lua', (t, nl) => lbF1Tv(rep(t, /(\r?\n)(    if flag_text == '' then\r?\n        show_banner = false)/, '$1' + [
+    '    -- ' + CMRT_VER + ' : safety car / VSC de Nuzzi (ce ne sont pas des drapeaux d\'AC) et bandeau bleu quand tu prends un tour a quelqu\'un',
+    '    do',
+    '        local f1eSc = ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0',
+    '        local me = ac.getCar(0)',
+    '        if me and sim_info.isSessionStarted and sim_info.raceSessionType == ac.SessionType.Race then',
+    '            F1E_lapRel = F1E_lapRel or {}',
+    '            local md = me.lapCount + me.splinePosition',
+    '            for i = 1, sim_info.carsCount - 1 do',
+    '                local c = ac.getCar(i)',
+    '                if c then',
+    '                    local rel = md - (c.lapCount + c.splinePosition)',
+    '                    local prev = F1E_lapRel[i]',
+    '                    if prev and prev < 1 and rel >= 1 and rel < 1.2 and not c.isInPitlane and not c.isInPit and c.speedKmh > 30 and not me.isInPitlane then',
+    '                        local n = ac.getDriverName(i) or \'\'',
+    '                        F1E_ovText = \'TOUR PRIS · \' .. string.upper((n:gsub(\'^.* \', \'\')))',
+    '                        F1E_ovUntil = Time + 3',
+    '                    end',
+    '                    F1E_lapRel[i] = rel',
+    '                end',
+    '            end',
+    '        end',
+    '        if f1eSc > 0 and flagtype ~= ac.FlagType.Finished then',
+    '            flag_text = f1eSc == 2 and \'VIRTUAL SAFETY CAR\' or \'SAFETY CAR\'; flag_background = colors.YELLOW; flagtext_color = colors.BLACK',
+    '        elseif F1E_ovUntil and Time < F1E_ovUntil and (flagtype == ac.FlagType.None or flagtype == ac.FlagType.Start) then',
+    '            flag_text = F1E_ovText; flag_background = colors.BLUE; flagtext_color = colors.WHITE',
+    '        end',
+    '    end', ''].join(nl) + '$2'), nl));
+  // 4) drapeaux : la safety car / VSC de Nuzzi s'affiche en drapeau jaune
+  r.flags = cmrtFile(acRoot, 'flags/first.lua', (t, nl) => rep(t, /elseif race_flag == ac\.FlagType\.Caution then/,
+    'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0) > 0 then -- ' + CMRT_VER));
+  // 5) DRS : memes regles que l'appli DRS (tour d'activation de la saison, pas de DRS sous safety car Nuzzi, ni avant 2011)
+  r.drs = cmrtFile(acRoot, 'drs/first.lua', (t, nl) => {
+    let x = rep(t, /local is_first_lap = is_race_session and player_lapcount < 1/,
+      'local f1eDrsLap = ac.load and tonumber(ac.load(\'gabyStrat.drsLap\') or 0) or 0 -- ' + CMRT_VER + nl +
+      '    local is_first_lap = is_race_session and (f1eDrsLap >= 900 or player_lapcount < (f1eDrsLap > 0 and f1eDrsLap - 1 or 1))');
+    if (!x) return null;
+    return rep(x, /local currently_under_sc = sim\.raceFlagType == ac\.FlagType\.Caution/,
+      'local currently_under_sc = sim.raceFlagType == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0) > 0');
+  });
+  // 6) penalites : celles du launcher (avertissements de limites de piste, puis +10 s)
+  r.penalty = cmrtFile(acRoot, 'penalty/first.lua', (t, nl) => {
+    const fix = x => x.replace(/\n/g, nl);
+    let x = rep(t, /    local penalty_time = RareData\.timePenalty\[my_car\.index\] or 0\r?\n/, () => fix(CMRT_SNIP('pen_main.lua')));
+    return x && rep(x, /(\r?\n)(    -- Assuming APPNAMES)/, (m, a, b) => a + fix(CMRT_SNIP('pen_place.lua')) + b);
+  });
+  // 6a) Penalites + Radio dans la liste des fenetres connues du HUD : sinon le verrou (clic droit) et le placement auto ne marchent pas
+  r.common = cmrtFile(acRoot, 'common/settings.lua', (t, nl) => rep(t, /(    APPNAMES\.draggy,\r?\n)/, (m, a) => a + '    APPNAMES.penalty, -- ' + CMRT_VER + nl +  '    APPNAMES.f1menu,' + nl));
+  // 6b) mode placement : quand la fenetre « CMRT Settings » est ouverte, les widgets caches (penalites, radio) s'affichent pour etre deplaces
+  r.settings = cmrtFile(acRoot, 'settings/first.lua', (t, nl) => rep(t, /(\r?\nfunction mod\.main\(\)\r?\n)/, (m, a) => a + '    F1E_SETTINGS_SEEN = Time -- ' + CMRT_VER + ' : mode placement des widgets AC F1 Edition' + nl));
+  // 7) Dragy (entrainement aux departs) retire de la barre d'applis (dans les 3 versions du manifeste)
+  const noDragy = (t, nl) => rep(t, /\[WINDOW_\.\.\.\]\r?\nNAME = CMRT Dragy\r?\n(?:[A-Z_]+ = [^\r\n]*\r?\n)+/, '; ' + CMRT_VER + ' : CMRT Dragy retire par AC F1 Edition (original : .bak_f1e)' + nl);
+  r.manifest = cmrtFile(acRoot, 'manifest.ini', noDragy);
+  r.autoResize = cmrtFile(acRoot, 'auto_resize.ini', noDragy);
+  r.manualResize = cmrtFile(acRoot, 'manual_resize.ini', noDragy);
+  // 8) radio de l'ingenieur dans le HUD CMRT (fenetre « CMRT Radio », style CMRT)
+  r.radio = cmrtRadio(acRoot);
+  return r;
+}
+
+// Classement CMRT facon F1 TV (pneus + arrets, couleur d'ecurie, coequipier surligne, tag +10 s)
+function lbF1Tv(t, nl) {
+  if (!t) return null;
+  const fix = x => x.replace(/\n/g, nl);
+  const steps = [
+    [/(\r?\n)(function module\.main\(\)\r?\n)/, () => '$1' + fix(CMRT_SNIP('lb_helpers.lua')) + '$2    pcall(f1eUpdate, ac.getSim())' + nl],
+    [/(\r?\n)(    if Leaderboard_ShowTyres then\r?\n        max_leftside_width)/, () => '$1    if F1E_TYRES then longest_compound_shortname = normal_fontsize * 2.2 end -- ' + CMRT_VER + nl + '    if Leaderboard_ShowTyres or F1E_TYRES then' + nl + '        max_leftside_width'],
+    [/(\r?\n)            if Leaderboard_ShowTyres then(\r?\n                local tire_shortname = nil)/, () => '$1' + fix(CMRT_SNIP('lb_tyre.lua')).replace(/\r?\n$/, '') + '$2'],
+    [/(\r?\n)(            local mouse_in_line = settings\.is_inside\()/, () => '$1' + fix(CMRT_SNIP('lb_team.lua')) + '$2'],
+    [/(ui\.endGradientShade\([^\r\n]*\r?\n                end\r?\n)(            end\r?\n            ui\.popDWriteFont\(\))/, () => '$1' + fix(CMRT_SNIP('lb_pen.lua')) + '$2'],
+  ];
+  for (const [re, mk] of steps) {
+    if (!re.test(t)) return null;
+    const by = mk();
+    t = t.replace(re, (...m) => by.replace(/\$(\d)/g, (_, k) => m[+k]));
+  }
+  return t;
+}
+
+// Fenetre « CMRT Radio » : module ajoute au HUD + declaration dans le script principal et les 3 manifestes
+// Fenetres ajoutees au HUD CMRT par AC F1 Edition : « CMRT Radio » (ingenieur) et « CMRT Menu F1 » (menu au volant)
+const F1E_WINDOWS = [
+  { key: 'f1menu', name: 'CMRT Menu F1', dir: 'f1menu', snip: 'menu_first.lua', v: 'f1e_menu', fn: 'f1eMenu', size: '340, 400', what: 'menu au volant AC F1 Edition' },
+];
+function cmrtRadio(acRoot) {
+  const base = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD');
+  if (!U.exists(base)) return 'absent';
+  const res = {};
+  for (const W of F1E_WINDOWS) {
+    fs.mkdirSync(path.join(base, W.dir), { recursive: true });
+    const mod = path.join(base, W.dir, 'first.lua');
+    const want = CMRT_SNIP(W.snip).replace(/\n/g, '\r\n');
+    if (!U.exists(mod) || fs.readFileSync(mod, 'utf8') !== want) { fs.writeFileSync(mod, want, 'utf8'); res[W.key] = 'écrit'; } else res[W.key] = 'ok';
+  }
+  res.main = cmrtFile(acRoot, 'CMRT-Complete-HUD.lua', (t, nl) => {
+    for (const W of F1E_WINDOWS) {
+      t = rep2(t, /(    penalty     = "CMRT Penalty",\r?\n)/, '$1' + '    ' + W.key + '      = "' + W.name + '", -- ' + CMRT_VER + nl);
+      if (!t) return null;
+      t = rep2(t, /(local penalty = require\('penalty\.first'\)[^\r\n]*\r?\n)/, '$1' + 'local ' + W.v + " = require('" + W.dir + ".first') -- " + CMRT_VER + ' : ' + W.what + nl);
+      if (!t) return null;
+      t = rep2(t, /(function penaltyHide\(dt\)[^\r\n]*\r?\n)/, '$1' + [
+        'function ' + W.fn + 'Main(dt) runGC("ign") call_protected_function(' + W.v + '.main) runGC("2 main ' + W.key + '") end',
+        'function ' + W.fn + 'Show(dt) call_protected_function(' + W.v + '.on_open) end',
+        'function ' + W.fn + 'Hide(dt) call_protected_function(' + W.v + '.on_close) end', ''].join(nl));
+      if (!t) return null;
+    }
+    return t;
+  });
+  // les fenetres sont ajoutees juste apres « CMRT Penalty » (meme style de fenetre), dans les 3 versions du manifeste
+  const addWins = (t, nl) => {
+    const m = t.match(/\[WINDOW_\.\.\.\]\r?\nNAME = CMRT Penalty\r?\n(?:[A-Z_]+ = [^\r\n]*\r?\n)+/);
+    if (!m) return null;
+    let extra = '';
+    for (const W of F1E_WINDOWS) {
+      if (t.includes('NAME = ' + W.name + '\n') || t.includes('NAME = ' + W.name + '\r\n')) continue;
+      extra += nl + '; ' + CMRT_VER + ' : ' + W.what + nl + m[0].replace('CMRT Penalty', W.name).replace('penaltyMain', W.fn + 'Main').replace('penaltyShow', W.fn + 'Show').replace('penaltyHide', W.fn + 'Hide').replace(/SIZE = [^\r\n]*/, 'SIZE = ' + W.size).replace(', FIXED_SIZE', '');
+    }
+    return extra ? t.replace(m[0], () => m[0] + extra) : t;
+  };
+  res.windows = ['manifest.ini', 'auto_resize.ini', 'manual_resize.ini'].map(f => {
+    const file = path.join(base, f);
+    if (!U.exists(file)) return 'absent';
+    const cur = fs.readFileSync(file, 'utf8');
+    const nl = cur.includes('\r\n') ? '\r\n' : '\n';
+    const out = addWins(cur, nl);
+    if (!out) return 'introuvable';
+    if (out === cur) return 'ok';
+    fs.writeFileSync(file, out, 'utf8');
+    return 'modifié';
+  });
+  return res;
+}
+function rep2(txt, re, by) { return re.test(txt) ? txt.replace(re, by) : null; }
+
+
+// Apps Nuzzi : leur petit menu d'options avant la session (fenetres « settings ») est retire : tout est regle automatiquement par le launcher.
+// Sauvegarde .bak_f1e_menu a cote de chaque manifeste ; supprimer le fichier .bak et remettre l'original pour les retrouver.
+const NUZZI_MENUS = ['Nuzzis_Pit_App', 'Nuzzis_Rolling_Start_App', 'Nuzzis_Mechanical_Failure_App', 'Nuzzis_FIA_App'];
+function hideNuzziSettings(acRoot) {
+  const res = {};
+  for (const app of NUZZI_MENUS) {
+    const file = path.join(acRoot, 'apps', 'lua', app, 'manifest.ini');
+    if (!U.exists(file)) { res[app] = 'absent'; continue; }
+    const txt = fs.readFileSync(file, 'utf8');
+    const re = /(\r?\n)\[WINDOW_\.\.\.\]\r?\nID\s*=\s*(settings_setup|settings)\r?\n(?:(?!\[)[^\r\n]*(?:\r?\n|$))*/g;
+    if (!re.test(txt)) { res[app] = 'ok'; continue; }
+    re.lastIndex = 0;
+    const bak = file + '.bak_f1e_menu';
+    if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
+    fs.writeFileSync(file, txt.replace(re, '$1'), 'utf8');
+    res[app] = 'menu retiré';
+  }
+  return res;
+}
+
+// CMRT HUD : sa « pénalité » d'entrée des stands (drapeau + son « penalty ») compare la vitesse AVANT la ligne d'entrée
+// à la limite des stands : elle se déclenche presque à chaque arrêt sans raison. On la coupe (les vraies pénalités d'AC restent affichées).
+function patchCmrtPit(acRoot) {
+  const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'pit', 'first.lua');
+  if (!U.exists(file)) return { ok: false, reason: 'absent' };
+  let txt = fs.readFileSync(file, 'utf8');
+  if (txt.includes('F1E_NOFAKEPEN')) return { ok: true, changed: false };
+  const re = /local fake_penalty_active = are_tyres_worn_for_pit_widget\(\)[^\r\n]*/;
+  if (!re.test(txt)) return { ok: false, reason: 'ligne introuvable' };
+  const bak = file + '.bak_f1e';
+  if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
+  txt = txt.replace(re, 'local fake_penalty_active = false -- F1E_NOFAKEPEN : fausse penalite d\'entree des stands coupee par AC F1 Edition');
+  fs.writeFileSync(file, txt, 'utf8');
+  return { ok: true, changed: true };
+}
+
+// CMRT HUD : ses annonces vocales (drapeaux, spotter, depart, arrivee, en anglais) passent a l'ingenieur F1 Edition,
+// qui les dit en francais avec la meme voix. Le HUD garde tout son affichage. Si l'ingenieur n'a pas de voix, le CMRT parle comme avant.
+function patchCmrtVoice(acRoot) {
+  const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'common', 'audio_queue.lua');
+  if (!U.exists(file)) return { ok: false, reason: 'absent' };
+  let txt = fs.readFileSync(file, 'utf8');
+  if (txt.includes('F1E_VOICE')) return { ok: true, changed: false };
+  const re = /(function audio_queue\.enqueue\(name, volume, priority\)\r?\n)/;
+  if (!re.test(txt)) return { ok: false, reason: 'fonction introuvable' };
+  const bak = file + '.bak_f1e';
+  if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
+  const nl = txt.includes('\r\n') ? '\r\n' : '\n';
+  txt = txt.replace(re, '$1' + [
+    '    -- F1E_VOICE : l\'ingenieur AC F1 Edition dit cette annonce en francais (sinon, son anglais habituel)',
+    '    if true then -- F1E : voix CMRT (Bono) coupee',
+    '        audio_queue._f1e = (audio_queue._f1e or 0) + 1',
+    '        audio_queue._f1eLog = audio_queue._f1eLog or {}',
+    '        table.insert(audio_queue._f1eLog, audio_queue._f1e .. \':\' .. tostring(name))',
+    '        if #audio_queue._f1eLog > 6 then table.remove(audio_queue._f1eLog, 1) end',
+    '        ac.store(\'gabyStrat.cmrt\', table.concat(audio_queue._f1eLog, \';\'))',
+    '        return',
+    '    end', ''].join(nl));
+  fs.writeFileSync(file, txt, 'utf8');
+  return { ok: true, changed: true };
+}
+
+// CMRT HUD (classement) : bandeau bleu « DÉPASSEMENT · P5 » / « POSITION PERDUE · P6 » pendant 3 s quand ta position change
+function patchCmrtLeaderboard(acRoot) {
+  const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'leaderboard', 'first.lua');
+  if (!U.exists(file)) return { ok: false, reason: 'absent' };
+  let txt = fs.readFileSync(file, 'utf8');
+  if (txt.includes('F1E_OVERTAKE')) return { ok: true, changed: false };
+  const re = /(\r?\n)(    if flag_text == '' then\r?\n        show_banner = false)/;
+  if (!re.test(txt)) return { ok: false, reason: 'bloc introuvable' };
+  const bak = file + '.bak_f1e';
+  if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
+  const nl = txt.includes('\r\n') ? '\r\n' : '\n';
+  const add = [
+    '    -- F1E_OVERTAKE : ta position change (depassement fait ou subi) -> bandeau bleu pendant 3 s (ajoute par AC F1 Edition)',
+    '    do',
+    '        local me = ac.getCar(0)',
+    '        if me and sim_info.isSessionStarted and me.racePosition and me.racePosition > 0 then',
+    '            if F1E_lastPos and me.racePosition ~= F1E_lastPos and not me.isInPitlane and sim_info.raceSessionType == ac.SessionType.Race then',
+    '                F1E_ovUntil = Time + 3',
+    '                F1E_ovText = (me.racePosition < F1E_lastPos and \'DÉPASSEMENT · P\' or \'POSITION PERDUE · P\') .. me.racePosition',
+    '            end',
+    '            F1E_lastPos = me.racePosition',
+    '        end',
+    '        if F1E_ovUntil and Time < F1E_ovUntil and (flagtype == ac.FlagType.None or flagtype == ac.FlagType.Start) then',
+    '            flag_text = F1E_ovText; flag_background = colors.BLUE; flagtext_color = colors.WHITE',
+    '        end',
+    '    end', ''].join(nl);
+  txt = txt.replace(re, '$1' + add + '$2');
+  fs.writeFileSync(file, txt, 'utf8');
+  return { ok: true, changed: true };
+}
+
+// Correctif DRS (app Nuzzi) : en course, le DRS restait ouvert depuis les qualifs jusqu'au tour d'activation, et le sprint
+// etait traite comme une seance libre (DRS partout). On le coupe explicitement tant que la regle ne l'autorise pas.
+function patchDrsApp(acRoot) {
+  const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_DRS_App', 'Nuzzis_FIA_DRS_App.lua');
+  if (!U.exists(file)) return { ok: false, reason: 'absent' };
+  let txt = fs.readFileSync(file, 'utf8');
+  if (txt.includes('F1E_FIX')) return drsFix2(file, txt);
+  const crlf = txt.includes('\r\n');
+  let t = txt.replace(/\r\n/g, '\n');
+  const cond = 'ac.getSessionName(ac.getSim().currentSessionIndex) == "Quick Race" or ac.getSessionName(ac.getSim().currentSessionIndex) == "Race"';
+  const n0 = t.split(cond).length - 1;
+  if (n0 < 1) return { ok: false, reason: 'structure inconnue' };
+  t = t.split(cond).join('IsRaceSession()');
+  const elseOld = '    else\n      WriteExternalCommsFile("FIA_DRS=DISABLED")\n    end\n\n\n  else -- All other session types';
+  if (!t.includes(elseOld)) return { ok: false, reason: 'structure inconnue (else)' };
+  t = t.replace(elseOld, '    else\n      WriteExternalCommsFile("FIA_DRS=DISABLED")\n      DisableAllDrs() -- F1E_FIX : DRS ferme tant que la regle ne l\'autorise pas\n    end\n\n\n  else -- All other session types');
+  // sous safety car / VSC : DRS ferme
+  t = t.replace('    if minNumRaceLapsCompleted == true and CheckTrackIsDry() == true then', '    if minNumRaceLapsCompleted == true and CheckTrackIsDry() == true and not F1ESafetyActive() then');
+  t += '\n\n-- F1E_FIX\nfunction IsRaceSession()\n  local ok, s = pcall(ac.getSession, ac.getSim().currentSessionIndex)\n  if ok and s ~= nil and s.type == ac.SessionType.Race then return true end\n  local n = ac.getSessionName(ac.getSim().currentSessionIndex)\n  return n == "Quick Race" or n == "Race" or n == "Sprint"\nend\n\nfunction F1ESafetyActive()\n  local f = io.open(ac.getFolder(ac.FolderID.ACAppsLua) .. "/Nuzzis_FIA_App/ExternalCommunications.txt", "r")\n  if f == nil then return false end\n  local x = f:read("*a") or ""\n  f:close()\n  return x:find("SC ACTIVE", 1, true) ~= nil or x:find("SC ENDING", 1, true) ~= nil or x:find("VSC", 1, true) ~= nil\nend\n';
+  const bak = file + '.bak_f1e';
+  if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
+  fs.writeFileSync(file, crlf ? t.replace(/\n/g, '\r\n') : t, 'utf8');
+  return drsFix2(file, fs.readFileSync(file, 'utf8'));
+}
+
+// DRS (2e passe) : verification au point de detection a chaque instant (et non une fois par seconde : DRS en retard),
+// voitures aux stands ignorees (DRS sans personne devant), retardataires compris (1 s calculee sur la piste, plus 40 m)
+function drsFix2(file, txt) {
+  if (txt.includes('F1E_FIX2')) return { ok: true, changed: false };
+  const crlf = txt.includes('\r\n');
+  let t = txt.replace(/\r\n/g, '\n');
+  const re = /if logicTimer > 1 then/;
+  if (!re.test(t)) return { ok: false, reason: 'structure inconnue (minuteur)' };
+  t = t.replace(re, 'if logicTimer > 0.1 then -- F1E_FIX2 : 10 fois par seconde');
+  t += `
+
+-- F1E_FIX2 : ecart en secondes de la voiture a (derriere) sur la voiture b (devant) ; nil si b n'est pas juste devant en piste
+function F1EGapBehind(a, b)
+  local ca, cb = ac.getCar(a), ac.getCar(b)
+  if ca == nil or cb == nil then return nil end
+  if cb.isInPitlane or cb.isInPit then return nil end
+  if ca.lapCount == cb.lapCount then
+    local ok, g = pcall(ac.getGapBetweenCars, a, b)
+    if ok and g ~= nil and g > 0 then return g end
+  end
+  local d = cb.splinePosition - ca.splinePosition
+  if d < 0 then d = d + 1 end
+  if d <= 0 or d > 0.05 then return nil end
+  local len = ac.getSim().trackLengthM
+  if len == nil or len < 1000 then len = 5000 end
+  local v = math.max(ca.speedKmh, 80) / 3.6
+  return d * len / v
+end
+
+function CheckIndividualDriversAreInRangeOfAnotherDriver()
+  for driverA = 0, ac.getSim().carsCount - 1, 1 do
+    local inRange = false
+    for driverB = 0, ac.getSim().carsCount - 1, 1 do
+      if driverB ~= driverA then
+        local g = F1EGapBehind(driverA, driverB)
+        if g ~= nil and g < 1 then inRange = true break end
+      end
+    end
+    driversInRangeOfOtherCar[driverA] = inRange
+  end
+end
+`;
+  fs.writeFileSync(file, crlf ? t.replace(/\n/g, '\r\n') : t, 'utf8');
+  return { ok: true, changed: true };
+}
+
+// Correctif safety car (app Nuzzi FIA) : la sortie etait relancee a chaque image (duree tiree au hasard 1 a 2 tours en plus),
+// et toutes les voitures roulaient a la meme vitesse (pas de regroupement). Maintenant : 1 tour de plus que celui de la sortie,
+// et chaque voiture ralentit progressivement en approchant de la safety car (rampe selon la distance derriere elle).
+function patchFiaApp(acRoot) {
+  const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_App', 'Nuzzis_FIA_App.lua');
+  if (!U.exists(file)) return { ok: false, reason: 'absent' };
+  const txt = fs.readFileSync(file, 'utf8');
+  if (txt.includes('F1E_SC')) return { ok: true, changed: false };
+  const crlf = txt.includes('\r\n');
+  let t = txt.replace(/\r\n/g, '\n');
+  const relOld = '    local chanceValue = math.random(100)\n    if chanceValue >= 70 then\n      safetyCarPitLap = ac.getSim().leaderLapCount + 2\n    else\n      safetyCarPitLap = ac.getSim().leaderLapCount + 1\n    end\n';
+  if (!t.includes(relOld)) return { ok: false, reason: 'structure inconnue (sortie)' };
+  t = t.replace(relOld, '    if safetyCarPitLap == nil then -- F1E_SC : une seule fois, pas a chaque image\n      safetyCarPitLap = ac.getSim().leaderLapCount + 1\n    end\n');
+  const spOld = '          local speedLimit = 1000\n          if IsCloseBehindSafetyCar(i) == true then\n            speedLimit = (safetyCarSpeedLimit - 10)\n          else\n            speedLimit = (safetyCarSpeedLimit * 1.5)\n          end\n';
+  if (!t.includes(spOld)) return { ok: false, reason: 'structure inconnue (vitesse)' };
+  t = t.replace(spOld, '          local speedLimit = F1EPackSpeedLimit(i)\n');
+  t += `
+
+-- F1E_SC : vitesse max d'une voiture derriere la safety car, selon la distance qui l'en separe
+function F1EPackSpeedLimit(carI)
+  local base = safetyCarSpeedLimit
+  local sc = ac.getCar(safetyCarDriverNum)
+  local car = ac.getCar(carI)
+  if sc == nil or car == nil or sc.isInPitlane == true then return base * 1.5 end
+  local L = ac.getSim().trackLengthM or 5000
+  local d = ((sc.splinePosition - car.splinePosition) % 1) * L -- metres derriere la safety car
+  if d > L - 600 then return base - 15 end -- juste devant elle : on attend qu'elle revienne
+  if d < 40 then return base - 15 end
+  if d >= 300 then return base * 1.8 end
+  local t = (d - 40) / 260
+  return (base - 15) + t * (base * 1.8 - (base - 15))
+end
+`;
+  const bak = file + '.bak_f1e_sc';
+  if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
+  fs.writeFileSync(file, crlf ? t.replace(/\n/g, '\r\n') : t, 'utf8');
+  return drsFix2(file, fs.readFileSync(file, 'utf8'));
+}
+
+// DRS (2e passe) : verification au point de detection a chaque instant (et non une fois par seconde : DRS en retard),
+// voitures aux stands ignorees (DRS sans personne devant), retardataires compris (1 s calculee sur la piste, plus 40 m)
+function drsFix2(file, txt) {
+  if (txt.includes('F1E_FIX2')) return { ok: true, changed: false };
+  const crlf = txt.includes('\r\n');
+  let t = txt.replace(/\r\n/g, '\n');
+  const re = /if logicTimer > 1 then/;
+  if (!re.test(t)) return { ok: false, reason: 'structure inconnue (minuteur)' };
+  t = t.replace(re, 'if logicTimer > 0.1 then -- F1E_FIX2 : 10 fois par seconde');
+  t += `
+
+-- F1E_FIX2 : ecart en secondes de la voiture a (derriere) sur la voiture b (devant) ; nil si b n'est pas juste devant en piste
+function F1EGapBehind(a, b)
+  local ca, cb = ac.getCar(a), ac.getCar(b)
+  if ca == nil or cb == nil then return nil end
+  if cb.isInPitlane or cb.isInPit then return nil end
+  if ca.lapCount == cb.lapCount then
+    local ok, g = pcall(ac.getGapBetweenCars, a, b)
+    if ok and g ~= nil and g > 0 then return g end
+  end
+  local d = cb.splinePosition - ca.splinePosition
+  if d < 0 then d = d + 1 end
+  if d <= 0 or d > 0.05 then return nil end
+  local len = ac.getSim().trackLengthM
+  if len == nil or len < 1000 then len = 5000 end
+  local v = math.max(ca.speedKmh, 80) / 3.6
+  return d * len / v
+end
+
+function CheckIndividualDriversAreInRangeOfAnotherDriver()
+  for driverA = 0, ac.getSim().carsCount - 1, 1 do
+    local inRange = false
+    for driverB = 0, ac.getSim().carsCount - 1, 1 do
+      if driverB ~= driverA then
+        local g = F1EGapBehind(driverA, driverB)
+        if g ~= nil and g < 1 then inRange = true break end
+      end
+    end
+    driversInRangeOfOtherCar[driverA] = inRange
+  end
+end
+`;
+  fs.writeFileSync(file, crlf ? t.replace(/\n/g, '\r\n') : t, 'utf8');
+  return { ok: true, changed: true };
+}
+
+// Reglages de l'appli Strategie IA (anti-glisse) : lus par l'appli au debut de chaque session
+// Niveau d'appui aerodynamique typique d'un circuit (pour les reglages automatiques des essais libres)
+const DOWNFORCE = {
+  low: ['monza', 'spa', 'baku', 'jeddah', 'lasvegas', 'montreal', 'sochi', 'austria', 'hockenheim', 'indianapolis', 'valencia', 'miami'],
+  high: ['monaco', 'singapore', 'hungaroring', 'mexico', 'zandvoort', 'barcelona', 'imola', 'suzuka', 'losail', 'mugello', 'sepang', 'magnycours', 'cota'],
+};
+function downforceOf(circuitId) {
+  const c = String(circuitId || '').replace(/^(europe|germany)_/, '');
+  if (DOWNFORCE.low.some(x => c.startsWith(x))) return 'low';
+  if (DOWNFORCE.high.some(x => c.startsWith(x))) return 'high';
+  return 'med';
+}
+function writeAiConfig(acRoot, o) {
+  const dir = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA');
+  if (!U.exists(dir)) return false;
+  const txt = ['; Ecrit par AC F1 Edition avant chaque course', 'ASSIST=' + Math.max(0, Math.min(2, o.assist | 0)), 'STABILITY=' + (o.stability === false ? 0 : 1),
+    'CALM_AGGRESSION=' + (o.calmAggression != null ? o.calmAggression : 0.25), 'FUEL_RACE=' + (o.fuelRace > 0 ? o.fuelRace : 0), 'PENALTIES=' + (o.penalties ? 1 : 0), 'MATE=' + (o.mate != null && o.mate >= 0 ? o.mate : -1), 'RADIO=' + (o.radio != null ? o.radio : 2), 'LAPS=' + (o.laps > 0 ? o.laps : 0), 'VOICE=' + (o.voice === false ? 0 : 1), 'VOICE_VOL=' + (o.voiceVol != null ? o.voiceVol : 80), 'STATUS=' + (o.status || 0), 'DRSLAP=' + (o.drsLap != null ? o.drsLap : 0), 'WEAR=' + (o.wear > 0 ? o.wear : 1), 'DUEL=0', 'SETUP=' + (o.setup === false ? 0 : 1), 'DOWNFORCE=' + (o.downforce || 'med'), 'PARCFERME=' + (o.parcFerme ? 1 : 0), 'TRACKKEY=' + String(o.trackKey || '').replace(/[^\w.-]/g, '_'), ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
+  fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
+  try { fs.unlinkSync(path.join(dir, 'f1e_race.json')); } catch (e) { /* absent */ }
+  return true;
+}
+
+// Objectifs affiches en jeu (fenetre « Objectifs ») : O=type|texte|parametre|detail
+function writeObjectives(acRoot, title, list) {
+  const dir = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA');
+  if (!U.exists(dir)) return false;
+  const clean = x => String(x == null ? '' : x).replace(/[|\r\n]/g, ' ');
+  const lines = ['TITLE=' + clean(title)].concat(list.map(o => 'O=' + [o.kind, o.text, o.a, o.b].map(clean).join('|')));
+  fs.writeFileSync(path.join(dir, 'f1e_objectifs.ini'), lines.join('\r\n'), 'utf8');
+  return true;
+}
+
+// Grille de la course pour les widgets en jeu (classement F1, coequipier) : couleur et ecurie de chaque voiture
+function writeGrid(acRoot, entries, year) {
+  const dir = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA');
+  if (!U.exists(dir)) return false;
+  const lines = ['; Ecrit par AC F1 Edition : couleur et ecurie de chaque voiture (index = CAR_n)'];
+  if (year) lines.push('YEAR=' + (+year)); // annee de la saison : couleurs des pneus de l'epoque dans le classement CMRT
+  entries.forEach((e, i) => {
+    const abbr = String(e.name || '').split(' ').pop().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
+    lines.push('C' + i + '=' + String(e.color || '#888888').replace(/[^#0-9a-fA-F]/g, '') + '|' + abbr + '|' + String(e.teamName || '').replace(/[|\r\n]/g, ' ') + '|' + (e.teamId || '') + '|' + (e.isPlayer ? 1 : 0));
+  });
+  fs.writeFileSync(path.join(dir, 'f1e_grid.ini'), lines.join('\r\n'), 'utf8');
+  return true;
+}
+
+let _speech;
+function speechCheck() {
+  if (process.platform !== 'win32') return null;
+  if (_speech !== undefined) return _speech;
+  try {
+    const r = require('child_process').spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      "Add-Type -AssemblyName System.Speech; ([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | Where-Object { $_.Culture.Name -like 'fr*' }).Count"], { encoding: 'utf8', timeout: 12000, windowsHide: true });
+    _speech = r.status === 0 ? (parseInt(String(r.stdout).trim(), 10) > 0) : null;
+  } catch (e) { _speech = null; }
+  return _speech;
+}
+function diagnose(acRoot, docsAc) {
+  const has = p => U.exists(path.join(acRoot, p));
+  const items = [
+    { id: 'csp', label: 'Custom Shader Patch', ok: has('extension') && has('dwrite.dll'), tip: 'Indispensable (pluie, nuit, apps Lua).' },
+    { id: 'pure', label: 'Pure (météo / lumière)', ok: has('extension/weather/pure') || has('extension/weather-controllers/pureCtrl'), tip: 'Météo réaliste et courses de nuit.' },
+    { id: 'strat', label: 'Stratégie IA (Gaby)', ok: has('apps/lua/Gaby_Strategie_IA'), tip: 'Les IA choisissent leurs pneus et leurs arrêts, et restent stables.' },
+    { id: 'nuzzi_fia', label: 'Nuzzi FIA (SC / VSC / drapeaux bleus)', ok: has('apps/lua/Nuzzis_FIA_App'), tip: 'Voiture de sécurité, VSC, drapeaux.' },
+    { id: 'nuzzi_drs', label: 'Nuzzi DRS / aéro active', ok: has('apps/lua/Nuzzis_FIA_DRS_App'), tip: 'DRS à partir du bon tour, désactivé sous SC.' },
+    { id: 'nuzzi_pit', label: 'Nuzzi Pit (arrêts IA)', ok: has('apps/lua/Nuzzis_Pit_App'), tip: 'Arrêts aux stands des IA.' },
+    { id: 'nuzzi_quali', label: 'Nuzzi Quali', ok: has('apps/lua/Nuzzis_Quali_App'), tip: 'Tours lancés des IA en qualif.' },
+    { id: 'hud', label: 'HUD F1 (CMRT)', ok: has('apps/lua/CMRT-Complete-HUD'), tip: 'Affichage façon TV F1.' },
+    { id: 'sf1000', label: 'Volant SF1000 (télémétrie)', ok: has('apps/python/ac_sf1000'), tip: 'Écran du volant Thrustmaster.' },
+  ];
+  // voix de l'ingenieur (Bono si generee) et micro (reconnaissance vocale Windows en francais)
+  let vver = 0;
+  try { const m = fs.readFileSync(path.join(acRoot, 'apps/lua/Gaby_Strategie_IA/voice/index.ini'), 'utf8').match(/^VERSION=(\d+)/m); vver = m ? +m[1] : 0; } catch (e) { /* */ }
+  items.push({ id: 'voice', label: 'Voix de l\'ingénieur' + (vver >= 5 ? ' (Bono)' : ''), ok: vver > 0, warn: vver > 0 && vver < 5,
+    tip: vver >= 5 ? 'Voix de Bono installée.' : 'Voix française standard. Pour la voix de Bono : double-clic sur GENERER-VOIX-BONO.cmd (dossier Gaby_Strategie_IA\\voix_bono).' });
+  const sp = speechCheck();
+  items.push({ id: 'mic', label: 'Micro de l\'ingénieur (reconnaissance vocale)', ok: has('apps/lua/Gaby_Strategie_IA/mic.ps1') && sp !== false, warn: sp == null,
+    tip: sp === false ? 'Aucune reconnaissance vocale Windows en français : Paramètres Windows > Heure et langue > Voix > ajouter le français (reconnaissance vocale).' : 'Fenêtre « Ingenieur radio (voix) » dans le jeu.' });
+  const raceOut = path.join(docsAc, 'out', 'race_out.json');
+  return { items, docsOk: U.exists(path.join(docsAc, 'cfg')), raceOut: U.exists(raceOut) };
+}
+
+// Autorise les apps Lua (Nuzzi Pit, Strategie IA) a piloter la physique sur ce circuit :
+// meme modification que le bouton « Enable Track Physics » de Nuzzi, faite automatiquement avant la course.
+function surfacesFile(acRoot, track, layout) {
+  const base = path.join(acRoot, 'content', 'tracks', track);
+  const cands = layout ? [path.join(base, layout, 'data', 'surfaces.ini'), path.join(base, 'data', 'surfaces.ini')] : [path.join(base, 'data', 'surfaces.ini')];
+  return cands.find(f => U.exists(f)) || null;
+}
+function trackPhysicsState(acRoot, track, layout) {
+  const f = surfacesFile(acRoot, track, layout);
+  if (!f) return { ok: false, reason: U.exists(path.join(acRoot, 'content', 'tracks', track, layout || '', 'data.acd')) || U.exists(path.join(acRoot, 'content', 'tracks', track, 'data.acd')) ? 'données du circuit chiffrées (data.acd)' : 'surfaces.ini introuvable' };
+  const txt = fs.readFileSync(f, 'utf8');
+  const allow = /^\s*\[_SCRIPTING_PHYSICS\][^\[]*^\s*ALLOW_APPS\s*=\s*1/im.test(txt);
+  const ext = /^\s*\[SURFACE_0\][^\[]*^\s*WAV_PITCH\s*=\s*extended-0/im.test(txt);
+  return { ok: true, file: f, txt, enabled: allow && ext, allow, ext };
+}
+function ensureTrackPhysics(acRoot, track, layout) {
+  const st = trackPhysicsState(acRoot, track, layout);
+  if (!st.ok) return st;
+  if (st.enabled) return { ok: true, changed: false };
+  const nl = /\r\n/.test(st.txt) ? '\r\n' : '\n';
+  let txt = st.txt;
+  if (!st.ext) {
+    const m = txt.match(/^(\s*\[SURFACE_0\][^\[]*)/im);
+    if (m) {
+      const sec = m[1];
+      const nsec = /^\s*WAV_PITCH\s*=.*$/im.test(sec) ? sec.replace(/^(\s*WAV_PITCH\s*=).*$/im, '$1extended-0') : sec.replace(/(\[SURFACE_0\][^\r\n]*\r?\n)/i, '$1WAV_PITCH=extended-0' + nl);
+      txt = txt.replace(sec, nsec);
+    }
+  }
+  if (!st.allow) {
+    if (/^\s*\[_SCRIPTING_PHYSICS\]/im.test(txt)) txt = txt.replace(/^(\s*\[_SCRIPTING_PHYSICS\][^\r\n]*\r?\n)/im, '$1ALLOW_APPS=1' + nl);
+    else txt = txt.replace(/\s*$/, '') + nl + nl + '[_SCRIPTING_PHYSICS]' + nl + 'ALLOW_APPS=1' + nl;
+  }
+  const bak = st.file + '.bak_f1e';
+  if (!U.exists(bak)) fs.writeFileSync(bak, st.txt, 'utf8');
+  fs.writeFileSync(st.file, txt, 'utf8');
+  return { ok: true, changed: true, file: st.file };
+}
+
+// Aides et realisme (degats, usure, essence…) : fichier cfg\assists.ini lu par le jeu au lancement
+const ASSIST_KEYS = ['DAMAGE', 'VISUALDAMAGE', 'TYRE_WEAR', 'FUEL_RATE', 'TYRE_BLANKETS', 'SLIPSTREAM', 'ABS', 'TRACTION_CONTROL', 'STABILITY_CONTROL', 'AUTO_CLUTCH', 'AUTO_SHIFTER', 'AUTO_BLIP', 'AUTO_BRAKE', 'IDEAL_LINE'];
+function readAssists(docsAc) {
+  const ini = U.readIni(path.join(docsAc, 'cfg', 'assists.ini')) || {};
+  const a = ini.ASSISTS || {};
+  const out = {};
+  for (const k of ASSIST_KEYS) if (a[k] != null && a[k] !== '') out[k] = +a[k];
+  return out;
+}
+function writeAssists(docsAc, values) {
+  if (!values) return { ok: false, reason: 'aucun réglage' };
+  const f = path.join(docsAc, 'cfg', 'assists.ini');
+  const txt = U.exists(f) ? fs.readFileSync(f, 'utf8') : '[ASSISTS]\r\n';
+  const nl = /\r\n/.test(txt) ? '\r\n' : '\n';
+  let out = txt;
+  if (!/^\s*\[ASSISTS\]/im.test(out)) out = '[ASSISTS]' + nl + out;
+  for (const k of ASSIST_KEYS) {
+    if (values[k] == null || isNaN(+values[k])) continue;
+    const v = String(Math.round(+values[k]));
+    const re = new RegExp('^(\\s*' + k + '\\s*=).*$', 'im');
+    if (re.test(out)) out = out.replace(re, '$1' + v);
+    else out = out.replace(/^(\s*\[ASSISTS\][^\r\n]*\r?\n)/im, '$1' + k + '=' + v + nl);
+  }
+  if (out === txt) return { ok: true, changed: false };
+  const bak = f + '.bak_f1e';
+  if (U.exists(f) && !U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
+  fs.writeFileSync(f, out, 'utf8');
+  return { ok: true, changed: true };
+}
+
+// Content Manager reecrit cfg\assists.ini avec SES propres aides juste avant de lancer le jeu : nos reglages
+// (degats, usure, essence, ABS…) etaient donc ecrases. On les remet des que CM a fini, pendant tout le chargement.
+let ENFORCE = null;
+function enforceAssists(docsAc, values, ms) {
+  if (!values) return;
+  if (ENFORCE) { clearInterval(ENFORCE.t); ENFORCE = null; }
+  const end = Date.now() + (ms || 180000);
+  const t = setInterval(() => {
+    try {
+      if (Date.now() > end) { clearInterval(t); if (ENFORCE && ENFORCE.t === t) ENFORCE = null; return; }
+      const cur = readAssists(docsAc);
+      for (const k of ASSIST_KEYS) {
+        if (values[k] != null && !isNaN(+values[k]) && cur[k] !== Math.round(+values[k])) { writeAssists(docsAc, values); break; }
+      }
+    } catch (e) { /* ignore */ }
+  }, 100);
+  if (t.unref) t.unref();
+  ENFORCE = { t };
+}
+
+module.exports = { writeObjectives, downforceOf, hideNuzziSettings, writeGrid, patchCmrt, patchCmrtPit, patchCmrtVoice, patchCmrtLeaderboard, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };

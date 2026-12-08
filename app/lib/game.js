@@ -1,0 +1,264 @@
+'use strict';
+// Lancement via Content Manager (acmanager://race/config) et lecture des resultats
+const fs = require('fs');
+const path = require('path');
+const cp = require('child_process');
+const U = require('./util');
+
+const IS_WIN = process.platform === 'win32';
+
+function regQuery(key) {
+  if (!IS_WIN) return null;
+  try {
+    const out = cp.execFileSync('reg', ['query', key, '/ve'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const m = out.match(/REG_[A-Z_]+\s+(.+)\s*$/m);
+    return m ? m[1].trim() : null;
+  } catch (e) { return null; }
+}
+
+// Chemin de Content Manager.exe via l'association du protocole acmanager://
+let _cmCache = null; // la recherche dans le registre lance des processus : on la memorise
+function findContentManager(cfg) {
+  if (cfg && cfg.cmExe && U.exists(cfg.cmExe)) return cfg.cmExe;
+  if (_cmCache && Date.now() - _cmCache.t < 120000) return _cmCache.v;
+  const v = findContentManager0(cfg);
+  _cmCache = { t: Date.now(), v };
+  return v;
+}
+function findContentManager0(cfg) {
+  for (const k of ['HKCU\\Software\\Classes\\acmanager\\shell\\open\\command', 'HKCR\\acmanager\\shell\\open\\command', 'HKLM\\Software\\Classes\\acmanager\\shell\\open\\command']) {
+    const v = regQuery(k);
+    if (!v) continue;
+    const m = v.match(/^"([^"]+\.exe)"/i) || v.match(/^(\S+\.exe)/i);
+    if (m && U.exists(m[1])) return m[1];
+  }
+  return null;
+}
+
+function raceUri(iniFile) {
+  return 'acmanager://race/config?configFile=' + encodeURIComponent(iniFile);
+}
+
+/*
+ launch({ iniText, iniFile, acRoot, docsAc, method: 'cm'|'direct', cmExe })
+ 'cm'     : Content Manager lance la course (Pure, CSP, assistances CM, resultats CM)
+ 'direct' : ecrit cfg/race.ini et lance acs.exe (secours)
+*/
+function launch(opts) {
+  fs.mkdirSync(path.dirname(opts.iniFile), { recursive: true });
+  fs.writeFileSync(opts.iniFile, opts.iniText, 'utf8');
+  const started = Date.now();
+  if (opts.method === 'direct') {
+    const cfgIni = path.join(opts.docsAc, 'cfg', 'race.ini');
+    try { if (U.exists(cfgIni)) fs.copyFileSync(cfgIni, cfgIni + '.f1e_backup'); } catch (e) { /* ignore */ }
+    fs.writeFileSync(cfgIni, opts.iniText, 'utf8');
+    const exe = path.join(opts.acRoot, 'acs.exe');
+    if (!U.exists(exe)) throw new Error('acs.exe introuvable dans ' + opts.acRoot);
+    if (IS_WIN) cp.spawn(exe, [], { cwd: opts.acRoot, detached: true, stdio: 'ignore', windowsHide: false }).unref();
+    return { method: 'direct', started };
+  }
+  const uri = raceUri(opts.iniFile);
+  const cm = findContentManager(opts);
+  if (!IS_WIN) return { method: 'cm', started, uri, simulated: true };
+  if (cm) cp.spawn(cm, [uri], { detached: true, stdio: 'ignore' }).unref();
+  else cp.spawn('rundll32', ['url.dll,FileProtocolHandler', uri], { detached: true, stdio: 'ignore' }).unref();
+  return { method: 'cm', started, uri, cm: cm || 'protocole' };
+}
+
+function isAcRunning() {
+  if (!IS_WIN) return false;
+  try {
+    const out = cp.execFileSync('tasklist', ['/FI', 'IMAGENAME eq acs.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    return /"acs\.exe"/i.test(out);
+  } catch (e) { return false; }
+}
+
+function raceOutFile(docsAc) { return path.join(docsAc, 'out', 'race_out.json'); }
+
+// AC n'ecrit parfois aucun tour de course : l'appli Strategie IA les a notes en direct (f1e_race.json)
+function mergeRecordedLaps(data, acRoot, since) {
+  const rf = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'f1e_race.json');
+  const mt = U.mtime(rf);
+  if (!mt || (since && mt < since - 2000)) return;
+  const rec = U.readJson(rf, null);
+  if (rec && typeof rec.exits === 'number') { data.f1eExits = rec.exits; data.f1eContacts = Array.isArray(rec.contacts) ? rec.contacts : []; data.f1eTyres = Array.isArray(rec.tyres) ? rec.tyres : []; data.f1eNcomp = rec.ncomp || 0; data.f1ePens = rec.pens && typeof rec.pens === 'object' ? rec.pens : null; }
+  if (!rec || !Array.isArray(rec.laps) || !rec.laps.length) return;
+  for (const s of data.sessions || []) {
+    if (s.type !== 3 || (s.laps && s.laps.length)) continue;
+    const n = (data.players || []).length;
+    const cnt = new Array(n).fill(0);
+    s.laps = rec.laps.filter(l => l.car < n).map(l => { cnt[l.car]++; return { car: l.car, time: l.time, cuts: l.cuts || 0, lap: cnt[l.car] }; });
+    s.lapstotal = cnt;
+    s._recorded = true;
+  }
+}
+
+// Lit race_out.json si ecrit apres "since"
+function readResults(docsAc, since, acRoot) {
+  const f = raceOutFile(docsAc);
+  const mt = U.mtime(f);
+  if (!mt || (since && mt < since - 2000)) return null;
+  const data = U.readJson(f, null);
+  if (data && acRoot) { try { mergeRecordedLaps(data, acRoot, since); } catch (e) { /* tant pis */ } }
+  return data ? Object.assign(data, { _mtime: mt }) : null;
+}
+
+// Analyse d'un resultat AC -> classements exploitables (index = numero de CAR_n)
+function parseResults(out, nCars, opts) {
+  opts = opts || {};
+  const res = { quali: null, race: null, practice: null, players: out.players || [] };
+  const n = nCars || (out.players || []).length;
+  for (const s of out.sessions || []) {
+    const laps = s.laps || [];
+    const best = new Array(n).fill(null);
+    const lapCount = new Array(n).fill(0);
+    const total = new Array(n).fill(0);
+    const valid = Array.from({ length: n }, () => []);
+    for (const l of laps) {
+      if (l.car == null || l.car >= n) continue;
+      if (l.time > 0) { lapCount[l.car]++; total[l.car] += l.time; }
+      if (l.time > 0 && !(l.cuts > 0) && (best[l.car] == null || l.time < best[l.car])) best[l.car] = l.time;
+      if (l.time > 0 && !(l.cuts > 0) && lapCount[l.car] > 1) valid[l.car].push(l.time);
+    }
+    // rythme de course : mediane des tours propres (sans le 1er tour, ni les tours lents : stands, safety car)
+    const pace = valid.map((v, k) => {
+      if (v.length < 3 || best[k] == null) return null;
+      const ok = v.filter(t => t < best[k] * 1.04).sort((a, b) => a - b);
+      return ok.length >= 3 ? ok[ok.length >> 1] : null;
+    });
+    if (s.type === 1) res.practice = { best };
+    if (s.type === 2) {
+      const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => {
+        if (best[a] == null && best[b] == null) return a - b;
+        if (best[a] == null) return 1;
+        if (best[b] == null) return -1;
+        return best[a] - best[b];
+      });
+      res.quali = { order, best, anyTime: best.some(x => x != null) };
+      // seance passee (skip) alors que les IA n'ont pas tourne : on leur genere des chronos, d'apres leur niveau
+      try {
+        const fq = opts.fillQuali;
+        if (fq && fq.entries && fq.entries.length === n && res.quali.anyTime) {
+          const ai = fq.entries.map((e, i) => i).filter(i => !fq.entries[i].isPlayer);
+          const timed = ai.filter(i => best[i] != null).length;
+          if (timed < Math.max(3, Math.floor(ai.length * 0.4))) {
+            const SIMM = require('./sim');
+            // temps de reference (pole) : chronos des IA aux essais s'il y en a, sinon estimation d'apres la longueur du circuit
+            let ref = null;
+            const pb = res.practice && res.practice.best ? ai.map(i => res.practice.best[i]).filter(x => x != null) : [];
+            if (pb.length >= 3) ref = Math.min.apply(null, pb) * 0.99;
+            if (ref == null) ref = Math.round((fq.km || 5) / (fq.kmh || 205) * 3600 * 1000);
+            const rnk = SIMM.quali(ai.map(i => fq.entries[i]), fq.seed || 'q', { wet: !!fq.wet });
+            const idxOf = {}; ai.forEach(i => { idxOf[fq.entries[i].id] = i; });
+            const step = ref * 0.0026; // ecart moyen entre deux voitures
+            rnk.forEach((id, k) => { const i = idxOf[id]; if (i != null && best[i] == null) best[i] = Math.round(ref + k * step + ((k * 7919) % 13) * 3); });
+            order.splice(0, order.length);
+            Array.from({ length: n }, (_, i) => i).sort((a, b) => (best[a] == null ? 1e12 : best[a]) - (best[b] == null ? 1e12 : best[b]) || a - b).forEach(i => order.push(i));
+            res.quali.synthetic = true;
+          }
+        }
+      } catch (e) { /* */ }
+    }
+    if (s.type === 3) {
+      const lapsTotal = (s.lapstotal && s.lapstotal.length ? s.lapstotal : lapCount).slice(0, n);
+      const raceLaps = s.lapsCount || 0;
+      let order = (s.raceResult && s.raceResult.length ? s.raceResult : Array.from({ length: n }, (_, i) => i)).filter(i => i < n);
+      for (let i = 0; i < n; i++) if (!order.includes(i)) order.push(i);
+      // tri de securite : tours puis temps total
+      order = order.slice().sort((a, b) => (lapsTotal[b] - lapsTotal[a]) || ((total[a] || 1e12) - (total[b] || 1e12)) || (order.indexOf(a) - order.indexOf(b)));
+      let leaderLaps = Math.max(0, ...lapsTotal);
+      let completed = raceLaps > 0 ? leaderLaps >= raceLaps : leaderLaps > 0;
+      // AC n'a parfois enregistre aucun tour de course (lapstotal a 0 pour tout le monde) alors que l'ordre d'arrivee est la :
+      // on classe d'apres cet ordre (arrivee complete, sans detail des tours) au lieu de mettre tout le monde en abandon
+      const orderOnly = leaderLaps === 0 && !!(s.raceResult && s.raceResult.length >= 2) && raceLaps > 0 && !laps.some(l => l.car != null && l.time > 0 && s.type === 3);
+      if (orderOnly) { for (let i = 0; i < n; i++) lapsTotal[i] = raceLaps; leaderLaps = raceLaps; completed = true; }
+      // Penalites F1 Edition (joueur) : 3 infractions toleres (tours invalides par AC), +10 s au temps final a la 4e, puis toutes les 4
+      let penalty = null;
+      const pc = opts.penaltyCar;
+      if (pc != null && pc < n) {
+        const tol = opts.tolerance != null ? opts.tolerance : 3, sec = opts.seconds || 10;
+        // sorties de piste comptees en direct par l'appli (une par sortie) ; sinon, tours invalides d'AC
+        const inf = out.f1eExits != null ? out.f1eExits : laps.filter(l => l.car === pc && l.time > 0 && l.cuts > 0).length;
+        const count = Math.floor(inf / (tol + 1));
+        let extra = 0;
+        // contacts dont tu es responsable : 5 s (moyen) ou 10 s (gros)
+        const faults = (out.f1eContacts || []).filter(c => c.fault);
+        const contactSec = faults.reduce((a, c) => a + (c.sev === 2 ? (opts.contactBig || 10) : (opts.contactMid || 5)), 0);
+        // pneus : au moins deux types de gommes seches en course (sauf pluie)
+        let tyreSec = 0;
+        const names = (out.f1eTyres || []).map(x => String(x).toLowerCase());
+        const wet = names.some(x => /wet|inter|rain|pluie/.test(x) || x === 'i' || x === 'w');
+        const mine = lapsTotal[pc] || 0;
+        if (opts.tyreRule !== false && (out.f1eNcomp || 0) >= 2 && names.length === 1 && !wet && raceLaps > 0 && mine >= raceLaps * 0.9 && mine >= Math.max(1, leaderLaps - 1)) tyreSec = opts.tyreSeconds || 10;
+        extra = contactSec + tyreSec;
+        penalty = { car: pc, infractions: inf, tolerance: tol, count, seconds: count * sec + extra, exitSeconds: count * sec, contactSeconds: contactSec,
+          contacts: faults.length, contactsAll: (out.f1eContacts || []).length, tyreSeconds: tyreSec, tyres: out.f1eTyres || null };
+        if (penalty.seconds > 0 && total[pc] > 0 && !orderOnly) {
+          total[pc] += penalty.seconds * 1000;
+          const others = order.filter(i => i !== pc);
+          let at = others.findIndex(i => (lapsTotal[i] < lapsTotal[pc]) || (lapsTotal[i] === lapsTotal[pc] && (total[i] || 1e12) > total[pc]));
+          if (at < 0) at = others.length;
+          others.splice(at, 0, pc);
+          order = others;
+        }
+      }
+      // contacts dont le bot est responsable : meme bareme (5 s / 10 s) sur son temps final
+      const botPen = {};
+      if (pc != null && !orderOnly) {
+        // penalites des IA comptees en direct par l'appli (contacts, limites de piste) : prioritaires
+        if (out.f1ePens) for (const [k, v] of Object.entries(out.f1ePens)) { const b = +k; if (b !== pc && b < n && total[b] > 0 && v > 0) botPen[b] = (botPen[b] || 0) + (+v); }
+        else for (const c of (out.f1eContacts || [])) {
+          if (!c.bf || c.other == null || c.other === pc || c.other >= n || !(total[c.other] > 0)) continue;
+          const sec = c.sev === 2 ? (opts.contactBig || 10) : (opts.contactMid || 5);
+          botPen[c.other] = (botPen[c.other] || 0) + sec;
+        }
+        for (const k of Object.keys(botPen)) {
+          const b = +k; total[b] += botPen[k] * 1000;
+          const others = order.filter(i => i !== b);
+          let at = others.findIndex(i => (lapsTotal[i] < lapsTotal[b]) || (lapsTotal[i] === lapsTotal[b] && (total[i] || 1e12) > total[b]));
+          if (at < 0) at = others.length;
+          others.splice(at, 0, b);
+          order = others;
+        }
+        if (penalty) penalty.botPenalties = botPen;
+      }
+      let fastest = null;
+      for (let i = 0; i < n; i++) if (best[i] != null && (fastest == null || best[i] < best[fastest])) fastest = i;
+      const rows = order.map((i, pos) => ({
+        car: i, pos: pos + 1, laps: lapsTotal[i] || 0, time: total[i] || 0, best: best[i],
+        dnf: leaderLaps > 0 ? (lapsTotal[i] || 0) < Math.ceil(leaderLaps * 0.9) : true,
+      }));
+      const lead = rows[0];
+      for (const r of rows) {
+        if (r === lead) { r.gap = ''; continue; }
+        if (r.dnf) { r.gap = 'Abandon'; continue; }
+        if (orderOnly) { r.gap = ''; continue; }
+        const dl = lead.laps - r.laps;
+        r.gap = dl > 0 ? '+' + dl + (dl > 1 ? ' tours' : ' tour') : '+' + ((r.time - lead.time) / 1000).toFixed(3);
+      }
+      // detail tour par tour (fiche de fin de course) : temps, pneus, position a chaque tour
+      const lapTimes = Array.from({ length: n }, () => []);
+      for (const l of laps) if (l.car != null && l.car < n && l.time > 0) lapTimes[l.car].push({ t: l.time, cut: l.cuts > 0, tyre: l.tyre || '' });
+      const cum = lapTimes.map(v => { let c = 0; return v.map(x => (c += x.t)); });
+      const positions = Array.from({ length: n }, () => []);
+      for (let k = 0; k < leaderLaps; k++) {
+        const ranked = Array.from({ length: n }, (_, i) => i).sort((a, b) => {
+          const la = Math.min(cum[a].length, k + 1), lb = Math.min(cum[b].length, k + 1);
+          if (la !== lb) return lb - la;
+          return (cum[a][la - 1] || 1e15) - (cum[b][lb - 1] || 1e15);
+        });
+        ranked.forEach((c, p) => { if (cum[c].length > k) positions[c].push(p + 1); });
+      }
+      res.race = { rows, raceLaps, leaderLaps, completed, fastest, started: leaderLaps > 0, pace, lapTimes, positions, penalty };
+    }
+  }
+  return res;
+}
+
+function fmtTime(ms) {
+  if (ms == null || ms <= 0) return '—';
+  const m = Math.floor(ms / 60000), s = (ms % 60000) / 1000;
+  return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
+}
+
+module.exports = { launch, isAcRunning, readResults, parseResults, findContentManager, raceUri, fmtTime, raceOutFile };

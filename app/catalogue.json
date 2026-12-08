@@ -1,0 +1,2669 @@
+{
+ "generated": "2026-12-08",
+ "apps": [
+  {
+   "id": "csp",
+   "name": "Custom Shaders Patch (CSP)",
+   "path": "extension/config",
+   "how": "Content Manager > Réglages > Custom Shaders Patch"
+  },
+  {
+   "id": "pure",
+   "name": "Pure (météo et lumières)",
+   "path": "extension/weather/pure",
+   "how": "Pure, par Peter Boese (patreon / overtake.gg)"
+  },
+  {
+   "id": "cmrt",
+   "name": "CMRT Complete HUD",
+   "path": "apps/lua/CMRT-Complete-HUD",
+   "how": "CMRT Complete HUD (overtake.gg)"
+  },
+  {
+   "id": "nuzzi_fia",
+   "name": "Nuzzi FIA App",
+   "path": "apps/lua/Nuzzis_FIA_App",
+   "how": "Applis de Nuzzi (overtake.gg)"
+  },
+  {
+   "id": "nuzzi_pit",
+   "name": "Nuzzi Pit App",
+   "path": "apps/lua/Nuzzis_Pit_App",
+   "how": "Applis de Nuzzi (overtake.gg)"
+  },
+  {
+   "id": "nuzzi_drs",
+   "name": "Nuzzi FIA DRS App",
+   "path": "apps/lua/Nuzzis_FIA_DRS_App",
+   "how": "Applis de Nuzzi (overtake.gg)"
+  },
+  {
+   "id": "nuzzi_quali",
+   "name": "Nuzzi Quali App",
+   "path": "apps/lua/Nuzzis_Quali_App",
+   "how": "Applis de Nuzzi (overtake.gg)"
+  },
+  {
+   "id": "nuzzi_start",
+   "name": "Nuzzi Rolling Start App",
+   "path": "apps/lua/Nuzzis_Rolling_Start_App",
+   "how": "Applis de Nuzzi (overtake.gg)"
+  },
+  {
+   "id": "nuzzi_battery",
+   "name": "Nuzzi AI Battery Control",
+   "path": "apps/lua/Nuzzis_AI_Battery_Control_App",
+   "how": "Applis de Nuzzi (overtake.gg)"
+  },
+  {
+   "id": "nuzzi_fail",
+   "name": "Nuzzi Mechanical Failure App",
+   "path": "apps/lua/Nuzzis_Mechanical_Failure_App",
+   "how": "Applis de Nuzzi (overtake.gg)"
+  }
+ ],
+ "seasons": [
+  {
+   "id": "cim_2007",
+   "year": 2007,
+   "label": "2007 — Pack CIM 2007",
+   "cars": [
+    {
+     "id": "cim_2007_ferrari",
+     "name": "F1 2007 - Ferrari F2007",
+     "team": "Ferrari"
+    },
+    {
+     "id": "cim_2007_mclaren",
+     "name": "F1 2007 - Mclaren MP4-22",
+     "team": "McLaren"
+    },
+    {
+     "id": "cim_2007_bmw_sauber",
+     "name": "F1 2007 - BMW Sauber F1.07",
+     "team": "BMW Sauber"
+    },
+    {
+     "id": "cim_2007_renault",
+     "name": "F1 2007 - Renault R27",
+     "team": "Renault"
+    },
+    {
+     "id": "cim_2007_williams",
+     "name": "F1 2007 - Williams FW29",
+     "team": "Williams"
+    },
+    {
+     "id": "cim_2007_redbull",
+     "name": "F1 2007 - Red Bull RB3",
+     "team": "Red Bull"
+    },
+    {
+     "id": "cim_2007_toyota",
+     "name": "F1 2007 - Toyota TF107",
+     "team": "Toyota"
+    },
+    {
+     "id": "cim_2007_tororosso",
+     "name": "F1 2007 - Toro Rosso STR2",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "cim_2007_honda_V2",
+     "name": "F1 2007 - Honda RA107 SPEC2",
+     "team": "Honda"
+    },
+    {
+     "id": "cim_2007_superaguri",
+     "name": "F1 2007 - Super Aguri SA07",
+     "team": "Super Aguri"
+    },
+    {
+     "id": "cim_2007_spyker",
+     "name": "F1 2007 - Spyker F8-VII",
+     "team": "Spyker"
+    }
+   ]
+  },
+  {
+   "id": "cim_2008",
+   "year": 2008,
+   "label": "2008 — Pack CIM 2008",
+   "cars": [
+    {
+     "id": "cim_2008_ferrari",
+     "name": "F1 2008 - Ferrari F2008",
+     "team": "Ferrari"
+    },
+    {
+     "id": "cim_2008_mclaren",
+     "name": "F1 2008 - McLaren MP4-23",
+     "team": "McLaren"
+    },
+    {
+     "id": "F1_mclaren_2008",
+     "name": "McLaren MP4-23",
+     "team": "McLaren"
+    },
+    {
+     "id": "cim_2008_bmw_sauber",
+     "name": "F1 2008 - BMW Sauber F1.08",
+     "team": "BMW Sauber"
+    },
+    {
+     "id": "cim_2008_renault",
+     "name": "F1 2008 - Renault R28",
+     "team": "Renault"
+    },
+    {
+     "id": "cim_2008_williams",
+     "name": "F1 2008 - Williams FW30",
+     "team": "Williams"
+    },
+    {
+     "id": "cim_2008_redbull",
+     "name": "F1 2008 - Red Bull RB4",
+     "team": "Red Bull"
+    },
+    {
+     "id": "cim_2008_toyota",
+     "name": "F1 2008 - Toyota TF108",
+     "team": "Toyota"
+    },
+    {
+     "id": "cim_2008_tororosso",
+     "name": "F1 2008 - Toro Rosso STR3",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "cim_2008_honda",
+     "name": "F1 2008 - Honda RA108",
+     "team": "Honda"
+    },
+    {
+     "id": "cim_2008_superaguri",
+     "name": "F1 2008 - Super Aguri SA08A",
+     "team": "Super Aguri"
+    },
+    {
+     "id": "cim_2008_forceindia",
+     "name": "F1 2008 - Force India VJM01",
+     "team": "Force India"
+    }
+   ]
+  },
+  {
+   "id": "forbys_2009",
+   "year": 2009,
+   "label": "2009 — Pack Forbys 2009",
+   "cars": [
+    {
+     "id": "forbys_2009_ferrari",
+     "name": "F1 2009 - Ferrari F60",
+     "team": "Ferrari"
+    },
+    {
+     "id": "forbys_2009_mclaren",
+     "name": "F1 2009 - McLaren MP4-24",
+     "team": "McLaren"
+    },
+    {
+     "id": "forbys_2009_mclaren_s2",
+     "name": "F1 2009 - McLaren MP4-24 S2",
+     "team": "McLaren"
+    },
+    {
+     "id": "forbys_2009_bmwsauber",
+     "name": "F1 2009 - BMW Sauber F1.09",
+     "team": "BMW Sauber"
+    },
+    {
+     "id": "forbys_2009_renault",
+     "name": "F1 2009 - Renault R29",
+     "team": "Renault"
+    },
+    {
+     "id": "forbys_2009_toyota",
+     "name": "F1 2009 - Toyota TF109",
+     "team": "Toyota"
+    },
+    {
+     "id": "forbys_2009_tororosso",
+     "name": "F1 2009 - Toro Rosso STR4",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "forbys_2009_redbull",
+     "name": "F1 2009 - Red Bull RB5",
+     "team": "Red Bull"
+    },
+    {
+     "id": "forbys_2009_williams",
+     "name": "F1 2009 - Williams FW31",
+     "team": "Williams"
+    },
+    {
+     "id": "forbys_2009_brawngp",
+     "name": "F1 2009 - Brawn GP BGP 001",
+     "team": "Brawn GP"
+    },
+    {
+     "id": "forbys_2009_forceindia",
+     "name": "F1 2009 - Force India VJM02",
+     "team": "Force India"
+    }
+   ]
+  },
+  {
+   "id": "car_vrc_2009_williams_fw31",
+   "year": 2009,
+   "label": "2009 — Williams FW31",
+   "cars": [
+    {
+     "id": "vrc_2009_williams_fw31",
+     "name": "Williams FW31",
+     "team": "Ferrari"
+    }
+   ]
+  },
+  {
+   "id": "car_vrc_2009_williams_fw31_s1",
+   "year": 2009,
+   "label": "2009 — Williams FW31 S1",
+   "cars": [
+    {
+     "id": "vrc_2009_williams_fw31_s1",
+     "name": "Williams FW31 S1",
+     "team": "Ferrari"
+    }
+   ]
+  },
+  {
+   "id": "cim_2010",
+   "year": 2010,
+   "label": "2010 — Pack CIM 2010",
+   "cars": [
+    {
+     "id": "cim_2010_mercedes",
+     "name": "F1 2010 - Mercedes MGP W01",
+     "team": "Mercedes"
+    },
+    {
+     "id": "cim_2010_redbull",
+     "name": "F1 2010 - Red Bull RB6",
+     "team": "Red Bull"
+    },
+    {
+     "id": "cim_2010_redbull_cod",
+     "name": "F1 2010 - Red Bull RB6 | F1 2020 Classic Car",
+     "team": "Red Bull"
+    },
+    {
+     "id": "cim_2010_mclaren",
+     "name": "F1 2010 - Mclaren MP4-25",
+     "team": "McLaren"
+    },
+    {
+     "id": "cim_2010_mclaren_cod",
+     "name": "F1 2010 - Mclaren MP4-25 | F1 2020 Classic Car",
+     "team": "McLaren"
+    },
+    {
+     "id": "cim_2010_ferrari",
+     "name": "F1 2010 - Ferrari F10",
+     "team": "Ferrari"
+    },
+    {
+     "id": "cim_2010_ferrari_cod",
+     "name": "F1 2010 - Ferrari F10b | F1 2020 Classic Car",
+     "team": "Ferrari"
+    },
+    {
+     "id": "cim_2010_sauber",
+     "name": "F1 2010 - Sauber C29",
+     "team": "Sauber"
+    },
+    {
+     "id": "cim_2010_williams",
+     "name": "F1 2010 - Williams FW32",
+     "team": "Williams"
+    },
+    {
+     "id": "cim_2010_williams_s2",
+     "name": "F1 2010 - Williams FW32 - S2",
+     "team": "Williams"
+    },
+    {
+     "id": "cim_2010_renault",
+     "name": "F1 2010 - Renault R30",
+     "team": "Renault"
+    },
+    {
+     "id": "cim_2010_forceindia",
+     "name": "F1 2010 - Force India VJM03",
+     "team": "Force India"
+    },
+    {
+     "id": "cim_2010_tororosso",
+     "name": "F1 2010 - Toro Rosso STR5",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "cim_2010_lotus",
+     "name": "F1 2010 - Lotus T127",
+     "team": "Lotus Racing"
+    },
+    {
+     "id": "cim_2010_hrt",
+     "name": "F1 2010 - HRT F110",
+     "team": "HRT"
+    },
+    {
+     "id": "cim_2010_virgin",
+     "name": "F1 2010 - Virgin VR-01",
+     "team": "Virgin"
+    },
+    {
+     "id": "cim_2010_virgin_s2",
+     "name": "F1 2010 - Virgin VR-01 - S2",
+     "team": "Virgin"
+    }
+   ]
+  },
+  {
+   "id": "cim_2011",
+   "year": 2011,
+   "label": "2011 — Pack CIM 2011",
+   "cars": [
+    {
+     "id": "cim_2011_redbull",
+     "name": "F1 2011 - Red Bull RB7",
+     "team": "Red Bull"
+    },
+    {
+     "id": "cim_2011_mclaren",
+     "name": "F1 2011 - McLaren MP4-26",
+     "team": "McLaren"
+    },
+    {
+     "id": "cim_2011_ferrari",
+     "name": "F1 2011 - Ferrari 150° Italia",
+     "team": "Ferrari"
+    },
+    {
+     "id": "cim_2011_mercedes",
+     "name": "F1 2011 - Mercedes MGP W02",
+     "team": "Mercedes"
+    },
+    {
+     "id": "cim_2011_renault",
+     "name": "F1 2011 - Renault R31",
+     "team": "Lotus Renault GP"
+    },
+    {
+     "id": "cim_2011_williams",
+     "name": "F1 2011 - Williams FW33",
+     "team": "Williams"
+    },
+    {
+     "id": "cim_2011_forceindia",
+     "name": "F1 2011 - Force India VJM04",
+     "team": "Force India"
+    },
+    {
+     "id": "cim_2011_sauber",
+     "name": "F1 2011 - Sauber C30",
+     "team": "Sauber"
+    },
+    {
+     "id": "cim_2011_tororosso",
+     "name": "F1 2011 - Toro Rosso STR6",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "cim_2011_lotus",
+     "name": "F1 2011 - Lotus T128",
+     "team": "Team Lotus"
+    },
+    {
+     "id": "cim_2011_hrt",
+     "name": "F1 2011 - HRT F11",
+     "team": "HRT"
+    },
+    {
+     "id": "cim_2011_virgin",
+     "name": "F1 2011 - Virgin MVR-02",
+     "team": "Virgin"
+    }
+   ]
+  },
+  {
+   "id": "cim_2012",
+   "year": 2012,
+   "label": "2012 — Pack CIM 2012",
+   "cars": [
+    {
+     "id": "cim_2012_redbull",
+     "name": "F1 2012 - Red Bull RB8",
+     "team": "Red Bull"
+    },
+    {
+     "id": "cim_2012_mclaren",
+     "name": "F1 2012 - Mclaren MP4-27",
+     "team": "McLaren"
+    },
+    {
+     "id": "cim_2012_ferrari",
+     "name": "F1 2012 - Ferrari F2012",
+     "team": "Ferrari"
+    },
+    {
+     "id": "cim_2012_mercedes",
+     "name": "F1 2012 - Mercedes F1 W03",
+     "team": "Mercedes"
+    },
+    {
+     "id": "cim_2012_lotus",
+     "name": "F1 2012 - Lotus E20",
+     "team": "Lotus"
+    },
+    {
+     "id": "cim_2012_forceindia",
+     "name": "F1 2012 - Sahara Force India VJM05",
+     "team": "Force India"
+    },
+    {
+     "id": "cim_2012_sauber",
+     "name": "F1 2012 - Sauber C31",
+     "team": "Sauber"
+    },
+    {
+     "id": "cim_2012_tororosso",
+     "name": "F1 2012 - Toro Rosso STR7",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "cim_2012_williams",
+     "name": "F1 2012 - Williams FW34",
+     "team": "Williams"
+    },
+    {
+     "id": "cim_2012_caterham",
+     "name": "F1 2012 - Caterham CT01",
+     "team": "Caterham"
+    },
+    {
+     "id": "cim_2012_hrt",
+     "name": "F1 2012 - HRT F112",
+     "team": "HRT"
+    },
+    {
+     "id": "cim_2012_marussia",
+     "name": "F1 2012 - Marussia MR01",
+     "team": "Marussia"
+    }
+   ]
+  },
+  {
+   "id": "cim_2013",
+   "year": 2013,
+   "label": "2013 — Pack CIM 2013",
+   "cars": [
+    {
+     "id": "cim_2013_redbull",
+     "name": "F1 2013 - Red Bull RB9",
+     "team": "Red Bull"
+    },
+    {
+     "id": "cim_2013_ferrari",
+     "name": "F1 2013 - Ferrari F138",
+     "team": "Ferrari"
+    },
+    {
+     "id": "cim_2013_mclaren",
+     "name": "F1 2013 - McLaren MP4-28",
+     "team": "McLaren"
+    },
+    {
+     "id": "cim_2013_lotus",
+     "name": "F1 2013 - Lotus E21",
+     "team": "Lotus"
+    },
+    {
+     "id": "cim_2013_mercedes",
+     "name": "F1 2013 - Mercedes F1 W04",
+     "team": "Mercedes"
+    },
+    {
+     "id": "cim_2013_sauber",
+     "name": "F1 2013 - Sauber C32",
+     "team": "Sauber"
+    },
+    {
+     "id": "cim_2013_forceindia",
+     "name": "F1 2013 - Force India VJM06",
+     "team": "Force India"
+    },
+    {
+     "id": "cim_2013_williams",
+     "name": "F1 2013 - Williams FW35",
+     "team": "Williams"
+    },
+    {
+     "id": "cim_2013_tororosso",
+     "name": "F1 2013 - Toro Rosso STR8",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "cim_2013_caterham",
+     "name": "F1 2013 - Caterham CT03",
+     "team": "Caterham"
+    },
+    {
+     "id": "cim_2013_marussia",
+     "name": "F1 2013 - Marussia MR02",
+     "team": "Marussia"
+    }
+   ]
+  },
+  {
+   "id": "f1pack_2014",
+   "year": 2014,
+   "label": "2014 — Pack F1 2014",
+   "cars": [
+    {
+     "id": "F1_2014_Red_Bull_RB10",
+     "name": "Red Bull RB10",
+     "team": "Red Bull"
+    },
+    {
+     "id": "F1_2014_Mercedes_W05",
+     "name": "Mercedes W05",
+     "team": "Mercedes"
+    },
+    {
+     "id": "F1_2014_Ferrari_F14_T",
+     "name": "Ferrari F14 T",
+     "team": "Ferrari"
+    },
+    {
+     "id": "F1_2014_Lotus_E22",
+     "name": "Lotus E22",
+     "team": "Lotus"
+    },
+    {
+     "id": "F1_2014_McLaren_MP4_29",
+     "name": "McLaren MP4-29",
+     "team": "McLaren"
+    },
+    {
+     "id": "F1_2014_Force_India_VJM07",
+     "name": "Force India VJM07",
+     "team": "Force India"
+    },
+    {
+     "id": "F1_2014_Sauber_C33",
+     "name": "Sauber C33",
+     "team": "Sauber"
+    },
+    {
+     "id": "F1_2014_Toro_Rosso_STR9",
+     "name": "Toro Rosso STR9",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "F1_2014_Williams_FW36",
+     "name": "Williams FW36",
+     "team": "Williams"
+    },
+    {
+     "id": "F1_2014_Marussia_MR03",
+     "name": "Marussia MR03",
+     "team": "Marussia"
+    },
+    {
+     "id": "F1_2014_Caterham_CT05",
+     "name": "Caterham CT05",
+     "team": "Caterham"
+    }
+   ]
+  },
+  {
+   "id": "s2_2015",
+   "year": 2015,
+   "label": "2015 — Pack S2 2015",
+   "cars": [
+    {
+     "id": "F1_mercedes_2015_S2",
+     "name": "Mercedes_2015_S2",
+     "team": "Mercedes"
+    },
+    {
+     "id": "F1_redbull_2015_S2",
+     "name": "Redbull_2015_S2",
+     "team": "Red Bull"
+    },
+    {
+     "id": "F1_williams_2015_S2",
+     "name": "Williams_2015_S2",
+     "team": "Williams"
+    },
+    {
+     "id": "F1_ferrari_2015_S2",
+     "name": "Ferrari_2015_S2",
+     "team": "Ferrari"
+    },
+    {
+     "id": "F1_mclaren_2015_S2",
+     "name": "Mclaren_2015_S2",
+     "team": "McLaren"
+    },
+    {
+     "id": "F1_forceindia_2015_S2",
+     "name": "Forceindia_2015_S2",
+     "team": "Force India"
+    },
+    {
+     "id": "F1_tororosso_2015_S2",
+     "name": "Tororosso_2015_S2",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "F1_Lotus_2015_S2",
+     "name": "Lotus_2015_S2",
+     "team": "Lotus"
+    },
+    {
+     "id": "F1_Manor_Marussia_2015_S2",
+     "name": "Manor_Marussia_2015_S2",
+     "team": "Marussia"
+    },
+    {
+     "id": "F1_sauber_2015_S2",
+     "name": "Sauber_2015_S2",
+     "team": "Sauber"
+    }
+   ]
+  },
+  {
+   "id": "s2_2016",
+   "year": 2016,
+   "label": "2016 — Pack S2 2016",
+   "cars": [
+    {
+     "id": "F1_mercedes_2016_S2",
+     "name": "Mercedes_2016_S2",
+     "team": "Mercedes"
+    },
+    {
+     "id": "F1_ferrari_2016_S2",
+     "name": "Ferrari_2016_S2",
+     "team": "Ferrari"
+    },
+    {
+     "id": "F1_williams_2016_S2",
+     "name": "Williams_2016_S2",
+     "team": "Williams"
+    },
+    {
+     "id": "F1_redbull_2016_S2",
+     "name": "Redbull_2016_S2",
+     "team": "Red Bull"
+    },
+    {
+     "id": "F1_forceindia_2016_S2",
+     "name": "Forceindia_2016_S2",
+     "team": "Force India"
+    },
+    {
+     "id": "F1_Renault_2016_S2",
+     "name": "Renault_2016_S2",
+     "team": "Renault"
+    },
+    {
+     "id": "F1_tororosso_2016_S2",
+     "name": "Tororosso_2016_S2",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "F1_sauber_2016_S2",
+     "name": "Sauber_2016_S2",
+     "team": "Sauber"
+    },
+    {
+     "id": "F1_mclaren_2016_S2",
+     "name": "Mclaren_2016_S2",
+     "team": "McLaren"
+    },
+    {
+     "id": "F1_manor_2016_S2",
+     "name": "Manor_2016_S2",
+     "team": "Manor"
+    },
+    {
+     "id": "F1_haas_2016_S2",
+     "name": "Haas_2016_S2",
+     "team": "Haas"
+    }
+   ]
+  },
+  {
+   "id": "s2_2017",
+   "year": 2017,
+   "label": "2017 — Pack S2 2017",
+   "cars": [
+    {
+     "id": "F1_mercedes_2017_S2",
+     "name": "Mercedes_2017_S2",
+     "team": "Mercedes"
+    },
+    {
+     "id": "F1_redbull_2017_S2",
+     "name": "Redbull_2017_S2",
+     "team": "Red Bull"
+    },
+    {
+     "id": "F1_ferrari_2017_S2",
+     "name": "Ferrari_2017_S2",
+     "team": "Ferrari"
+    },
+    {
+     "id": "F1_forceindia_2017_S2",
+     "name": "Forceindia_2017_S2",
+     "team": "Force India"
+    },
+    {
+     "id": "F1_williams_2017_S2",
+     "name": "Williams_2017_S2",
+     "team": "Williams"
+    },
+    {
+     "id": "F1_mclaren_2017_S3",
+     "name": "McLaren_2017_S3",
+     "team": "McLaren"
+    },
+    {
+     "id": "F1_tororosso_2017_S2",
+     "name": "Tororosso_2017_S2",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "F1_Haas_2017_S2",
+     "name": "Haas_2017_S2",
+     "team": "Haas"
+    },
+    {
+     "id": "F1_renault_2017_S2",
+     "name": "Renault_2017_S2",
+     "team": "Renault"
+    },
+    {
+     "id": "F1_Sauber_2017_S2",
+     "name": "Sauber_2017_S2",
+     "team": "Sauber"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_2017",
+   "year": 2017,
+   "label": "2017 — Formula Hybrid 2017",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_2017",
+     "name": "Formula Hybrid 2017",
+     "team": "Mercedes"
+    }
+   ]
+  },
+  {
+   "id": "s2_2018",
+   "year": 2018,
+   "label": "2018 — Pack S2 2018",
+   "cars": [
+    {
+     "id": "F1_mercedes_2018_S2",
+     "name": "Mercedes_2018_S2",
+     "team": "Mercedes"
+    },
+    {
+     "id": "F1_ferrari_2018_S2",
+     "name": "Ferrari_2018_S2",
+     "team": "Ferrari"
+    },
+    {
+     "id": "f1_ferrari_2018_s2_goodwood2024",
+     "name": "Ferrari_2018_GoodWood2024",
+     "team": "Ferrari"
+    },
+    {
+     "id": "F1_redbull_2018_S2",
+     "name": "Redbull_2018_S2",
+     "team": "Red Bull"
+    },
+    {
+     "id": "F1_forceindia_2018_S2",
+     "name": "Forceindia_2018_S2",
+     "team": "Force India"
+    },
+    {
+     "id": "F1_williams_2018_S2",
+     "name": "Williams_2018_S2",
+     "team": "Williams"
+    },
+    {
+     "id": "F1_renault_2018_S2",
+     "name": "Renault_2018_S2",
+     "team": "Renault"
+    },
+    {
+     "id": "F1_tororosso_2018_S2",
+     "name": "Tororosso_2018_S2",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "F1_Haas_2018_S2",
+     "name": "Haas_2018_S2",
+     "team": "Haas"
+    },
+    {
+     "id": "F1_mclaren_2018_S2",
+     "name": "McLaren_2018_S2",
+     "team": "McLaren"
+    },
+    {
+     "id": "F1_Sauber_2018_S2",
+     "name": "Sauber_2018_S2",
+     "team": "Sauber"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_2018",
+   "year": 2018,
+   "label": "2018 — Formula Hybrid 2018",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_2018",
+     "name": "Formula Hybrid 2018",
+     "team": "Mercedes"
+    }
+   ]
+  },
+  {
+   "id": "s2_2019",
+   "year": 2019,
+   "label": "2019 — Pack S2 2019",
+   "cars": [
+    {
+     "id": "F1_mercedes_2019_S5",
+     "name": "Mercedes_2019_S5",
+     "team": "Mercedes"
+    },
+    {
+     "id": "F1_ferrari_2019_S4",
+     "name": "Ferrari_2019_S4",
+     "team": "Ferrari"
+    },
+    {
+     "id": "F1_redbull_2019_S2",
+     "name": "Redbull_2019_S2",
+     "team": "Red Bull"
+    },
+    {
+     "id": "F1_renault_2019",
+     "name": "Renault_2019",
+     "team": "Renault"
+    },
+    {
+     "id": "F1_Haas_2019_S2",
+     "name": "Haas_2019_S2",
+     "team": "Haas"
+    },
+    {
+     "id": "F1_mclaren_2019_S3",
+     "name": "McLaren_2019_S3",
+     "team": "McLaren"
+    },
+    {
+     "id": "F1_racingpoint_2019_S4",
+     "name": "Racingpoint_2019_S4",
+     "team": "Racing Point"
+    },
+    {
+     "id": "F1_Alfaromeo_2019_S2",
+     "name": "Alfa romeo_2019_S2",
+     "team": "Alfa Romeo"
+    },
+    {
+     "id": "F1_tororosso_2019_S2",
+     "name": "Tororosso_2019_S2",
+     "team": "Toro Rosso"
+    },
+    {
+     "id": "F1_williams_2019_S2",
+     "name": "Williams_2019_S2",
+     "team": "Williams"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_2019",
+   "year": 2019,
+   "label": "2019 — Formula Hybrid 2019",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_2019",
+     "name": "Formula Hybrid 2019",
+     "team": "Mercedes"
+    }
+   ]
+  },
+  {
+   "id": "s2_2020",
+   "year": 2020,
+   "label": "2020 — Pack S2 2020",
+   "cars": [
+    {
+     "id": "F1_mercedes_2020_S2",
+     "name": "Mercedes_2020_S2",
+     "team": "Mercedes"
+    },
+    {
+     "id": "F1_ferrari_2020_S2",
+     "name": "Ferrari_2020_S2",
+     "team": "Ferrari"
+    },
+    {
+     "id": "F1_redbull_2020_S2",
+     "name": "Redbull_2020_S2",
+     "team": "Red Bull"
+    },
+    {
+     "id": "F1_mclaren_2020_S2",
+     "name": "McLaren_2020_S2",
+     "team": "McLaren"
+    },
+    {
+     "id": "F1_renault_2020_S2",
+     "name": "Renault_2020_S2",
+     "team": "Renault"
+    },
+    {
+     "id": "F1_AlphaTauri_2020_S2",
+     "name": "AlphaTauri_2020_S2",
+     "team": "AlphaTauri"
+    },
+    {
+     "id": "F1_racingpoint_2020_S2",
+     "name": "Racingpoint_2020_S2",
+     "team": "Racing Point"
+    },
+    {
+     "id": "F1_Alfaromeo_2020_S2",
+     "name": "Alfa romeo_2020_S2",
+     "team": "Alfa Romeo"
+    },
+    {
+     "id": "F1_Haas_2020_S2",
+     "name": "Haas_2020_S2",
+     "team": "Haas"
+    },
+    {
+     "id": "F1_williams_2020_S2",
+     "name": "Williams_2020_S2",
+     "team": "Williams"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_2020",
+   "year": 2020,
+   "label": "2020 — Formula Hybrid 2020",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_2020",
+     "name": "Formula Hybrid 2020",
+     "team": "Mercedes"
+    }
+   ]
+  },
+  {
+   "id": "s2_2021",
+   "year": 2021,
+   "label": "2021 — Pack S2 2021",
+   "cars": [
+    {
+     "id": "F1_mercedes_2021_S2",
+     "name": "Mercedes_2021_S2",
+     "team": "Mercedes"
+    },
+    {
+     "id": "F1_redbull_2021_S2",
+     "name": "Redbull_2021_S2",
+     "team": "Red Bull"
+    },
+    {
+     "id": "F1_redbull_2021_Honda_Tribute_TurkishGP",
+     "name": "Redbull_2021_HONDA_Tribute_TurkishGP",
+     "team": "Red Bull"
+    },
+    {
+     "id": "F1_mclaren_2021_S2",
+     "name": "McLaren_2021_S2",
+     "team": "McLaren"
+    },
+    {
+     "id": "f1_mclaren_2021_moanaco",
+     "name": "McLaren_2021_monaco",
+     "team": "McLaren"
+    },
+    {
+     "id": "F1_astonmartin_2021_S2",
+     "name": "Astonmartin_2021_S2",
+     "team": "Aston Martin"
+    },
+    {
+     "id": "F1_Alpine_2021_S2",
+     "name": "Alpine_2021_S2",
+     "team": "Alpine"
+    },
+    {
+     "id": "F1_ferrari_2021_S2",
+     "name": "Ferrari_2021_S2",
+     "team": "Ferrari"
+    },
+    {
+     "id": "F1_AlphaTauri_2021_S2",
+     "name": "AlphaTauri_2021_S2",
+     "team": "AlphaTauri"
+    },
+    {
+     "id": "f1_alfaromeo_2021_s2",
+     "name": "Alfa romeo_2021_S2",
+     "team": "Alfa Romeo"
+    },
+    {
+     "id": "F1_Haas_2021_S2",
+     "name": "Haas_2021_S2",
+     "team": "Haas"
+    },
+    {
+     "id": "F1_williams_2021_S2",
+     "name": "Williams_2021_S2",
+     "team": "Williams"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_2021",
+   "year": 2021,
+   "label": "2021 — Formula Hybrid 2021",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_2021",
+     "name": "Formula Hybrid 2021",
+     "team": "Mercedes"
+    }
+   ]
+  },
+  {
+   "id": "f1pack_2022",
+   "year": 2022,
+   "label": "2022 — Pack F1 2022",
+   "cars": [
+    {
+     "id": "f1_2022_w13",
+     "name": "F1 2022 W13",
+     "team": "Mercedes"
+    },
+    {
+     "id": "gp_2022_w13",
+     "name": "Grand Prix 2022 W13",
+     "team": "Mercedes"
+    },
+    {
+     "id": "f1_2022_rb18",
+     "name": "F1 2022 RB18",
+     "team": "Red Bull"
+    },
+    {
+     "id": "f1_2022_f175",
+     "name": "F1 2022 F1-75",
+     "team": "Ferrari"
+    },
+    {
+     "id": "rss_formula_hybrid_2022",
+     "name": "Formula Hybrid 2022",
+     "team": "Ferrari"
+    },
+    {
+     "id": "f1_2022_mcl36_singapore",
+     "name": "F1 2022 MCL36 Singapore",
+     "team": "McLaren"
+    },
+    {
+     "id": "f1_2022_a522",
+     "name": "F1 2022 A522",
+     "team": "Alpine"
+    },
+    {
+     "id": "f1_2022_at03",
+     "name": "F1 2022 AT03",
+     "team": "AlphaTauri"
+    },
+    {
+     "id": "f1_2022_amr22",
+     "name": "F1 2022 AMR22",
+     "team": "Aston Martin"
+    },
+    {
+     "id": "f1_2022_fw44",
+     "name": "F1 2022 FW44",
+     "team": "Williams"
+    },
+    {
+     "id": "f1_2022_c42",
+     "name": "F1 2022 C42",
+     "team": "Alfa Romeo"
+    },
+    {
+     "id": "f1_2022_vf22",
+     "name": "F1 2022 VF-22",
+     "team": "Haas"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_2022_s",
+   "year": 2022,
+   "label": "2022 — Formula Hybrid 2022 S",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_2022_s",
+     "name": "Formula Hybrid 2022 S",
+     "team": "Mercedes"
+    },
+    {
+     "id": "rss_formula_hybrid_2022",
+     "name": "Formula Hybrid 2022",
+     "team": "Ferrari"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_x_evo",
+   "year": 2022,
+   "label": "2022 — Formula Hybrid X 2022 EVO",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_x_evo",
+     "name": "Formula Hybrid X 2022 EVO",
+     "team": "Mercedes"
+    }
+   ]
+  },
+  {
+   "id": "car_vrc_formula_alpha_2022",
+   "year": 2022,
+   "label": "2022 — VRC Formula Alpha 2022",
+   "cars": [
+    {
+     "id": "vrc_formula_alpha_2022",
+     "name": "VRC Formula Alpha 2022",
+     "team": "Mercedes"
+    }
+   ]
+  },
+  {
+   "id": "s2_2023",
+   "year": 2023,
+   "label": "2023 — Pack S2 2023",
+   "cars": [
+    {
+     "id": "F1_redbull_2023",
+     "name": "Redbull_2023",
+     "team": "Red Bull"
+    },
+    {
+     "id": "F1_ferrari_2023",
+     "name": "Ferrari_2023",
+     "team": "Ferrari"
+    },
+    {
+     "id": "F1_mercedes_2023",
+     "name": "Mercedes_2023",
+     "team": "Mercedes"
+    },
+    {
+     "id": "F1_alpine_2023",
+     "name": "Alpine_2023",
+     "team": "Alpine"
+    },
+    {
+     "id": "F1_mclaren_2023",
+     "name": "Mclaren_2023",
+     "team": "McLaren"
+    },
+    {
+     "id": "F1_alfaromeo_2023",
+     "name": "Alfa Romeo_2023",
+     "team": "Alfa Romeo"
+    },
+    {
+     "id": "F1_alfaromeo_2023_S2",
+     "name": "Alfa Romeo_2023_S2",
+     "team": "Alfa Romeo"
+    },
+    {
+     "id": "F1_astonmartin_2023",
+     "name": "Astonmartin_2023",
+     "team": "Aston Martin"
+    },
+    {
+     "id": "F1_haas_2023",
+     "name": "Haas_2023",
+     "team": "Haas"
+    },
+    {
+     "id": "F1_alphatauri_2023",
+     "name": "Alphatauri_2023",
+     "team": "AlphaTauri"
+    },
+    {
+     "id": "F1_williams_2023",
+     "name": "Williams_2023",
+     "team": "Williams"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_2023",
+   "year": 2023,
+   "label": "2023 — Formula Hybrid® 2023",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_2023",
+     "name": "Formula Hybrid® 2023",
+     "team": "Red Bull"
+    }
+   ]
+  },
+  {
+   "id": "car_vrc_formula_alpha_2023_csp",
+   "year": 2023,
+   "label": "2023 — VRC Formula Alpha 2023 (CSP)",
+   "cars": [
+    {
+     "id": "vrc_formula_alpha_2023_csp",
+     "name": "VRC Formula Alpha 2023 (CSP)",
+     "team": "Red Bull"
+    }
+   ]
+  },
+  {
+   "id": "s2_2024",
+   "year": 2024,
+   "label": "2024 — Pack S2 2024",
+   "cars": [
+    {
+     "id": "f1_redbull_2024_s3",
+     "name": "Redbull_2024_S3",
+     "team": "Red Bull"
+    },
+    {
+     "id": "f1_mercedes_2024_s4",
+     "name": "Mercedes_2024_S4",
+     "team": "Mercedes"
+    },
+    {
+     "id": "F1_ferrari_2024_S2",
+     "name": "Ferrari_2024_S2",
+     "team": "Ferrari"
+    },
+    {
+     "id": "f1_mclaren_2024_s2",
+     "name": "Mclaren_2024_S2",
+     "team": "McLaren"
+    },
+    {
+     "id": "f1_mclaren_2024_s2_chrome",
+     "name": "Mclaren_2024_S2_Chrome",
+     "team": "McLaren"
+    },
+    {
+     "id": "f1_mclaren_2024_s2_singapore",
+     "name": "Mclaren_2024_S2_Singapore",
+     "team": "McLaren"
+    },
+    {
+     "id": "f1_mclaren_2024_senna_tribute",
+     "name": "Mclaren_2024_Senna_tribute",
+     "team": "McLaren"
+    },
+    {
+     "id": "f1_astonmartin_2024_s3",
+     "name": "Astonmartin_2024_S3",
+     "team": "Aston Martin"
+    },
+    {
+     "id": "f1_alpine_2024_s2",
+     "name": "Alpine_2024_S2",
+     "team": "Alpine"
+    },
+    {
+     "id": "f1_williams_2024_s2",
+     "name": "Williams_2024_S2",
+     "team": "Williams"
+    },
+    {
+     "id": "f1_vcarb_2024_s4",
+     "name": "VCARB_2024_S4",
+     "team": "RB"
+    },
+    {
+     "id": "f1_sauber_2024_s2",
+     "name": "Sauber_2024_S2",
+     "team": "Kick Sauber"
+    },
+    {
+     "id": "f1_sauber_2024_s2_lasvegas",
+     "name": "Sauber_2024_S2_Las Vegas",
+     "team": "Kick Sauber"
+    },
+    {
+     "id": "f1_haas_2024_s2",
+     "name": "Haas_2024_S2",
+     "team": "Haas"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_2024",
+   "year": 2024,
+   "label": "2024 — Formula Hybrid® 2024",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_2024",
+     "name": "Formula Hybrid® 2024",
+     "team": "Red Bull"
+    }
+   ]
+  },
+  {
+   "id": "car_vrc_formula_alpha_2024_csp",
+   "year": 2024,
+   "label": "2024 — VRC Formula Alpha 2024",
+   "cars": [
+    {
+     "id": "vrc_formula_alpha_2024_csp",
+     "name": "VRC Formula Alpha 2024",
+     "team": "Red Bull"
+    }
+   ]
+  },
+  {
+   "id": "s2_2025",
+   "year": 2025,
+   "label": "2025 — Pack S2 2025",
+   "cars": [
+    {
+     "id": "f1_mclaren_2025",
+     "name": "Mclaren_2025",
+     "team": "McLaren"
+    },
+    {
+     "id": "f1_mclaren_2025_riviera_inspired",
+     "name": "Mclaren_2025_Riviera-inspired",
+     "team": "McLaren"
+    },
+    {
+     "id": "f1_ferrari_2025",
+     "name": "Ferrari_2025",
+     "team": "Ferrari"
+    },
+    {
+     "id": "f1_redbull_2025_s2",
+     "name": "Redbull_2025_S2",
+     "team": "Red Bull"
+    },
+    {
+     "id": "f1_mercedes_2025",
+     "name": "Mercedes_2025",
+     "team": "Mercedes"
+    },
+    {
+     "id": "f1_astonmartin_2025",
+     "name": "Astonmartin_2025",
+     "team": "Aston Martin"
+    },
+    {
+     "id": "f1_alpine_2025",
+     "name": "Alpine_2025",
+     "team": "Alpine"
+    },
+    {
+     "id": "rss_alpine_a525",
+     "name": "Alpine A525",
+     "team": "Alpine"
+    },
+    {
+     "id": "f1_haas_2025",
+     "name": "Haas_2025",
+     "team": "Haas"
+    },
+    {
+     "id": "f1_rb_2025",
+     "name": "RB_2025",
+     "team": "Racing Bulls"
+    },
+    {
+     "id": "f1_rb_2025_special",
+     "name": "RB_2025_Special",
+     "team": "Racing Bulls"
+    },
+    {
+     "id": "f1_williams_2025",
+     "name": "Williams_2025",
+     "team": "Williams"
+    },
+    {
+     "id": "f1_sauber_2025",
+     "name": "Sauber_2025",
+     "team": "Kick Sauber"
+    },
+    {
+     "id": "f1_sauber_2025_special",
+     "name": "Sauber_2025_Special",
+     "team": "Kick Sauber"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_2025_alpine",
+   "year": 2025,
+   "label": "2025 — Formula Hybrid® Alpine 2025",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_2025_alpine",
+     "name": "Formula Hybrid® Alpine 2025",
+     "team": "McLaren"
+    }
+   ]
+  },
+  {
+   "id": "car_vrc_formula_alpha_2025_csp",
+   "year": 2025,
+   "label": "2025 — VRC Formula Alpha 2025 (Pro)",
+   "cars": [
+    {
+     "id": "vrc_formula_alpha_2025_csp",
+     "name": "VRC Formula Alpha 2025 (Pro)",
+     "team": "McLaren"
+    }
+   ]
+  },
+  {
+   "id": "gp_2026",
+   "year": 2026,
+   "label": "2026 — Pack Grand Prix 2026",
+   "cars": [
+    {
+     "id": "gp_2026_mcl40",
+     "name": "Grand Prix 2026 MCL40",
+     "team": "McLaren"
+    },
+    {
+     "id": "gp_2026_w17",
+     "name": "Grand Prix 2026 W17",
+     "team": "Mercedes"
+    },
+    {
+     "id": "gp_2026_rb22",
+     "name": "Grand Prix 2026 RB22",
+     "team": "Red Bull"
+    },
+    {
+     "id": "gp_2026_sf26",
+     "name": "Grand Prix 2026 SF-26",
+     "team": "Ferrari"
+    },
+    {
+     "id": "gp_2026_fw48",
+     "name": "Grand Prix 2026 FW48",
+     "team": "Williams"
+    },
+    {
+     "id": "gp_2026_vcarb03",
+     "name": "Grand Prix 2026 VCARB 03",
+     "team": "Racing Bulls"
+    },
+    {
+     "id": "gp_2026_amr26",
+     "name": "Grand Prix 2026 AMR26",
+     "team": "Aston Martin"
+    },
+    {
+     "id": "gp_2026_vf26",
+     "name": "Grand Prix 2026 VF-26",
+     "team": "Haas"
+    },
+    {
+     "id": "gp_2026_r26",
+     "name": "Grand Prix 2026 R26",
+     "team": "Audi"
+    },
+    {
+     "id": "gp_2026_a526",
+     "name": "Grand Prix 2026 A526",
+     "team": "Alpine"
+    },
+    {
+     "id": "rss_formula_hybrid_2026",
+     "name": "Formula Hybrid® 2026",
+     "team": "Alpine"
+    },
+    {
+     "id": "gp_2026_cad26",
+     "name": "Grand Prix 2026 MAC-26",
+     "team": "Cadillac"
+    }
+   ]
+  },
+  {
+   "id": "car_formula_ultra_26",
+   "year": 2026,
+   "label": "2026 — Formula Ultra 2026 CSP",
+   "cars": [
+    {
+     "id": "formula_ultra_26",
+     "name": "Formula Ultra 2026 CSP",
+     "team": "McLaren"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_v12-r",
+   "year": 2026,
+   "label": "2026 — Formula Hybrid® V12-R",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_v12-r",
+     "name": "Formula Hybrid® V12-R",
+     "team": "McLaren"
+    }
+   ]
+  },
+  {
+   "id": "car_rss_formula_hybrid_x_2026",
+   "year": 2026,
+   "label": "2026 — Formula 1 2026 Car Concept",
+   "cars": [
+    {
+     "id": "rss_formula_hybrid_x_2026",
+     "name": "Formula 1 2026 Car Concept",
+     "team": "McLaren"
+    }
+   ]
+  },
+  {
+   "id": "car_vrc_formula_alpha_2026_csp",
+   "year": 2026,
+   "label": "2026 — Formula 1 2026",
+   "cars": [
+    {
+     "id": "vrc_formula_alpha_2026_csp",
+     "name": "Formula 1 2026",
+     "team": "McLaren"
+    }
+   ]
+  }
+ ],
+ "tracks": [
+  {
+   "id": "abu_dhabi_2021_chq",
+   "layout": "",
+   "name": "Abu Dhabi 2021 CHQ",
+   "gp": "Grand Prix d'Abou Dabi",
+   "years": [
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2020
+   ]
+  },
+  {
+   "id": "fn_bahrain",
+   "layout": "bahrain_f1_2025",
+   "name": "Bahrain F1 2025",
+   "gp": "Grand Prix de Bahreïn",
+   "years": [
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+   ]
+  },
+  {
+   "id": "fn_bahrain",
+   "layout": "gp",
+   "name": "Bahrain International Circuit - GP",
+   "gp": "Grand Prix de Bahreïn",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2010,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019
+   ]
+  },
+  {
+   "id": "fn_bahrain",
+   "layout": "outer",
+   "name": "Bahrain International Circuit - Outer Loop",
+   "gp": "Grand Prix de Sakhir",
+   "years": [
+    2020
+   ]
+  },
+  {
+   "id": "baku_2022",
+   "layout": "layout_f1_2025",
+   "name": "Baku F1 2025",
+   "gp": "Grand Prix d'Azerbaïdjan",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "baku_2022",
+   "layout": "",
+   "name": "Baku GP 2022",
+   "gp": "Grand Prix d'Europe",
+   "years": [
+    2016,
+    2017,
+    2018,
+    2019
+   ]
+  },
+  {
+   "id": "ks_barcelona",
+   "layout": "layout_moto_fa_2026",
+   "name": "Barcelona - FA 2026",
+   "gp": "Grand Prix d'Espagne",
+   "years": [
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "ks_barcelona",
+   "layout": "layout_gp",
+   "name": "Barcelona - GP",
+   "gp": "Grand Prix d'Espagne",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019
+   ]
+  },
+  {
+   "id": "fn_barcelona",
+   "layout": "barcelona_gp_2023",
+   "name": "Barcelona 2023 - Chicane",
+   "gp": "Grand Prix d'Espagne",
+   "years": [
+    2020,
+    2021,
+    2022
+   ]
+  },
+  {
+   "id": "fn_barcelona",
+   "layout": "layout_gp_2025_fnr",
+   "name": "Barcelona F1 2025 (FNR)",
+   "gp": "Grand Prix d'Espagne",
+   "years": [
+    2023,
+    2024,
+    2025
+   ]
+  },
+  {
+   "id": "fn_barcelona",
+   "layout": "layout_gp_2026_fnr",
+   "name": "Barcelona F1 2026 (FNR)",
+   "gp": "Grand Prix d'Espagne",
+   "years": [
+    2026
+   ]
+  },
+  {
+   "id": "cota_2022",
+   "layout": "f1",
+   "name": "Circuit of The Americas F1",
+   "gp": "Grand Prix des États-Unis",
+   "years": [
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019
+   ]
+  },
+  {
+   "id": "cota_2022",
+   "layout": "layout_f1_2025",
+   "name": "COTA F1 2025",
+   "gp": "Grand Prix des États-Unis",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "rt_fuji_speedway",
+   "layout": "layout_gp",
+   "name": "Fuji Speedway GP",
+   "gp": "Grand Prix du Japon",
+   "years": [
+    2007,
+    2008
+   ]
+  },
+  {
+   "id": "vhe_hockenheim",
+   "layout": "gp",
+   "name": "Hockenheim - GP",
+   "gp": "Grand Prix d'Allemagne",
+   "years": [
+    2008,
+    2010,
+    2012,
+    2014,
+    2016,
+    2018,
+    2019
+   ]
+  },
+  {
+   "id": "fn_hungaroring",
+   "layout": "",
+   "name": "Hungaroring",
+   "gp": "Grand Prix de Hongrie",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017
+   ]
+  },
+  {
+   "id": "fn_hungaroring",
+   "layout": "layout_f1_2025",
+   "name": "Hungaroring F1 2025",
+   "gp": "Grand Prix de Hongrie",
+   "years": [
+    2018,
+    2019,
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "fn_imola",
+   "layout": "imola_f1_2025",
+   "name": "Imola F1 2025",
+   "gp": "Grand Prix d'Émilie-Romagne",
+   "years": [
+    2020,
+    2021,
+    2022,
+    2024,
+    2025
+   ]
+  },
+  {
+   "id": "acu_india",
+   "layout": "layout_f1_2013",
+   "name": "India F1 2013",
+   "gp": "Grand Prix d'Inde",
+   "years": [
+    2011,
+    2012,
+    2013
+   ]
+  },
+  {
+   "id": "istanbul_park",
+   "layout": "1",
+   "name": "Intercity Istanbul Park - GP Circuit",
+   "gp": "Grand Prix de Turquie",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2010,
+    2011
+   ]
+  },
+  {
+   "id": "vhe_interlagos",
+   "layout": "gp",
+   "name": "Interlagos - GP",
+   "gp": "Grand Prix du Brésil",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019
+   ]
+  },
+  {
+   "id": "vhe_interlagos",
+   "layout": "layout_f1_2024",
+   "name": "Interlagos 2024",
+   "gp": "Grand Prix du Brésil",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024
+   ]
+  },
+  {
+   "id": "vhe_interlagos",
+   "layout": "layout_f1_2025",
+   "name": "Interlagos 2025",
+   "gp": "Grand Prix du Brésil",
+   "years": [
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "istanbul_park",
+   "layout": "layout_f1_2023",
+   "name": "Istanbul Park F1 2023",
+   "gp": "Grand Prix de Turquie",
+   "years": [
+    2020,
+    2021
+   ]
+  },
+  {
+   "id": "jeddah_2021_chq",
+   "layout": "jeddah_f1_2025",
+   "name": "Jeddah F1 2025",
+   "gp": "Grand Prix d'Arabie saoudite",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+   ]
+  },
+  {
+   "id": "korea23",
+   "layout": "gp",
+   "name": "Korea 2024 - Grand Prix Circuit",
+   "gp": "Grand Prix de Corée",
+   "years": [
+    2010,
+    2011,
+    2012,
+    2013
+   ]
+  },
+  {
+   "id": "lasvegas23",
+   "layout": "layout_f1_2024",
+   "name": "Las Vegas F1 2024",
+   "gp": "Grand Prix de Las Vegas",
+   "years": [
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "fn_losail",
+   "layout": "",
+   "name": "Losail International Circuit",
+   "gp": "Grand Prix du Qatar",
+   "years": [
+    2021,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "madrid_street_circuit_2026",
+   "layout": "layout_f1_2026",
+   "name": "Madrid F1 2026",
+   "gp": "Grand Prix d'Espagne",
+   "years": [
+    2026
+   ]
+  },
+  {
+   "id": "fn_magnycours",
+   "layout": "",
+   "name": "Magny Cours 2026",
+   "gp": "Grand Prix de France",
+   "years": [
+    2007,
+    2008
+   ]
+  },
+  {
+   "id": "melbourne",
+   "layout": "melbourne_2019",
+   "name": "Melbourne 19",
+   "gp": "Grand Prix d'Australie",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019
+   ]
+  },
+  {
+   "id": "melbourne",
+   "layout": "melbourne22",
+   "name": "Melbourne 22",
+   "gp": "Grand Prix d'Australie",
+   "years": [
+    2022,
+    2023,
+    2024
+   ]
+  },
+  {
+   "id": "melbourne",
+   "layout": "layout_f1_2025",
+   "name": "Melbourne F1 2025",
+   "gp": "Grand Prix d'Australie",
+   "years": [
+    2025
+   ]
+  },
+  {
+   "id": "fn_albertpark",
+   "layout": "layout_f1_2026",
+   "name": "Melbourne F1 2026 (FNR)",
+   "gp": "Grand Prix d'Australie",
+   "years": [
+    2026
+   ]
+  },
+  {
+   "id": "acu_mexico_2021",
+   "layout": "",
+   "name": "Mexico 2021",
+   "gp": "Grand Prix de Mexico",
+   "years": [
+    2015,
+    2016,
+    2017
+   ]
+  },
+  {
+   "id": "acu_mexico_2021",
+   "layout": "layout_f1_2025",
+   "name": "Mexico F1 2025",
+   "gp": "Grand Prix de Mexico",
+   "years": [
+    2018,
+    2019,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "miami_f1",
+   "layout": "layout_f1_2025",
+   "name": "Miami International Autodrome 2025",
+   "gp": "Grand Prix de Miami",
+   "years": [
+    2022,
+    2023,
+    2024,
+    2025
+   ]
+  },
+  {
+   "id": "miami_f1",
+   "layout": "layout_f1_2026",
+   "name": "Miami International Autodrome 2026",
+   "gp": "Grand Prix de Miami",
+   "years": [
+    2026
+   ]
+  },
+  {
+   "id": "monaco_2020",
+   "layout": "",
+   "name": "Monaco 2020",
+   "gp": "Grand Prix de Monaco",
+   "years": [
+    2009,
+    2015,
+    2017
+   ]
+  },
+  {
+   "id": "monaco_2020",
+   "layout": "monaco_f1_2025",
+   "name": "Monaco F1 2025",
+   "gp": "Grand Prix de Monaco",
+   "years": [
+    2007,
+    2008,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2016,
+    2018,
+    2019,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "montreal",
+   "layout": "",
+   "name": "Montreal",
+   "gp": "Grand Prix du Canada",
+   "years": [
+    2007,
+    2008,
+    2010
+   ]
+  },
+  {
+   "id": "montreal",
+   "layout": "montreal_fa_2026",
+   "name": "Montreal - FA 2026",
+   "gp": "Grand Prix du Canada",
+   "years": [
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "montreal",
+   "layout": "montreal_f1_2025",
+   "name": "Montreal F1 2025",
+   "gp": "Grand Prix du Canada",
+   "years": [
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2022,
+    2023,
+    2024,
+    2025
+   ]
+  },
+  {
+   "id": "montreal",
+   "layout": "montreal_f1_2026",
+   "name": "Montreal F1 2026",
+   "gp": "Grand Prix du Canada",
+   "years": [
+    2026
+   ]
+  },
+  {
+   "id": "monza",
+   "layout": "",
+   "name": "Monza",
+   "gp": "Grand Prix d'Italie",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "monza",
+   "layout": "monza_fa_2026",
+   "name": "Monza - FA 2026",
+   "gp": "Grand Prix d'Italie",
+   "years": [
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "mugello",
+   "layout": "",
+   "name": "Mugello",
+   "gp": "Grand Prix de Toscane",
+   "years": [
+    2020
+   ]
+  },
+  {
+   "id": "ks_nurburgring",
+   "layout": "layout_gp_a",
+   "name": "Nurburgring - GP",
+   "gp": "Grand Prix d'Europe",
+   "years": [
+    2007,
+    2009,
+    2011,
+    2013
+   ]
+  },
+  {
+   "id": "ks_nurburgring",
+   "layout": "layout_f1_2023",
+   "name": "Nurburgring German GP 2023",
+   "gp": "Grand Prix de l'Eifel",
+   "years": [
+    2020
+   ]
+  },
+  {
+   "id": "paul_ricard_2021",
+   "layout": "layout_f1_2022",
+   "name": "Paul Ricard F1 2022",
+   "gp": "Grand Prix de France",
+   "years": [
+    2018,
+    2019,
+    2021,
+    2022
+   ]
+  },
+  {
+   "id": "algarve_portimao_2023",
+   "layout": "layout_f1_2020",
+   "name": "Portimao F1 2020",
+   "gp": "Grand Prix du Portugal",
+   "years": [
+    2020
+   ]
+  },
+  {
+   "id": "algarve_portimao_2023",
+   "layout": "layout_f1_2021",
+   "name": "Portimao F1 2021",
+   "gp": "Grand Prix du Portugal",
+   "years": [
+    2021
+   ]
+  },
+  {
+   "id": "fn_redbullring",
+   "layout": "layout_gp",
+   "name": "Red Bull Ring 2024 - GP",
+   "gp": "Grand Prix d'Autriche",
+   "years": [
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019
+   ]
+  },
+  {
+   "id": "fn_redbullring",
+   "layout": "austria_f1_2025",
+   "name": "Red Bull Ring F1 2025",
+   "gp": "Grand Prix d'Autriche",
+   "years": [
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "ks_red_bull_ring",
+   "layout": "layout_gp_fa_2026",
+   "name": "Red Bull Ring GP - FA 2026",
+   "gp": "Grand Prix d'Autriche",
+   "years": [
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "acu_sepang",
+   "layout": "layout_f1_2017",
+   "name": "Sepang F1 2017",
+   "gp": "Grand Prix de Malaisie",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017
+   ]
+  },
+  {
+   "id": "shanghai_v2",
+   "layout": "gp",
+   "name": "Shanghai",
+   "gp": "Grand Prix de Chine",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019
+   ]
+  },
+  {
+   "id": "shanghai_v2",
+   "layout": "layout_f1_2025",
+   "name": "Shanghai v2 F1 2025",
+   "gp": "Grand Prix de Chine",
+   "years": [
+    2024,
+    2025
+   ]
+  },
+  {
+   "id": "shanghai_v2_25",
+   "layout": "layout_f1_2026",
+   "name": "Shanghai v2.25 F1 2026",
+   "gp": "Grand Prix de Chine",
+   "years": [
+    2026
+   ]
+  },
+  {
+   "id": "ks_silverstone",
+   "layout": "silverstone_f1_2025",
+   "name": "Silverstone F1 2025",
+   "gp": "Grand Prix de Grande-Bretagne",
+   "years": [
+    2010,
+    2011,
+    2012,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+   ]
+  },
+  {
+   "id": "ks_silverstone",
+   "layout": "silverstone_f1_2026",
+   "name": "Silverstone F1 2026",
+   "gp": "Grand Prix de Grande-Bretagne",
+   "years": [
+    2026
+   ]
+  },
+  {
+   "id": "ks_silverstone",
+   "layout": "gp",
+   "name": "Silverstone GP",
+   "gp": "Grand Prix de Grande-Bretagne",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2020
+   ]
+  },
+  {
+   "id": "ks_silverstone",
+   "layout": "gp_fa_2026",
+   "name": "Silverstone GP - FA 2026",
+   "gp": "Grand Prix de Grande-Bretagne",
+   "years": [
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "singapore_2020",
+   "layout": "layout_f1_2025",
+   "name": "Singapore F1 2025",
+   "gp": "Grand Prix de Singapour",
+   "years": [
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "singapore_2020",
+   "layout": "",
+   "name": "Singapore Grand Prix 2020",
+   "gp": "Grand Prix de Singapour",
+   "years": [
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2022
+   ]
+  },
+  {
+   "id": "sochi_autodrom",
+   "layout": "layout_race",
+   "name": "Sochi Autodrom",
+   "gp": "Grand Prix de Russie",
+   "years": [
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2020,
+    2021
+   ]
+  },
+  {
+   "id": "spa",
+   "layout": "",
+   "name": "Spa",
+   "gp": "Grand Prix de Belgique",
+   "years": [
+    2007,
+    2008,
+    2009,
+    2013,
+    2014,
+    2015,
+    2016
+   ]
+  },
+  {
+   "id": "spa",
+   "layout": "spa_fa_2026",
+   "name": "Spa - FA 2026",
+   "gp": "Grand Prix de Belgique",
+   "years": [
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "spa",
+   "layout": "2022",
+   "name": "Spa 2022",
+   "gp": "Grand Prix de Belgique",
+   "years": [
+    2022,
+    2023
+   ]
+  },
+  {
+   "id": "spa",
+   "layout": "layout_f1_2025",
+   "name": "Spa F1 2025",
+   "gp": "Grand Prix de Belgique",
+   "years": [
+    2010,
+    2011,
+    2012,
+    2017,
+    2018,
+    2019,
+    2020,
+    2021,
+    2024,
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "rt_suzuka",
+   "layout": "layout_f1_2025",
+   "name": "Suzuka F1 2025",
+   "gp": "Grand Prix du Japon",
+   "years": [
+    2022,
+    2023,
+    2024,
+    2025
+   ]
+  },
+  {
+   "id": "rt_suzuka",
+   "layout": "layout_f1_2026",
+   "name": "Suzuka F1 2026",
+   "gp": "Grand Prix du Japon",
+   "years": [
+    2026
+   ]
+  },
+  {
+   "id": "rt_suzuka",
+   "layout": "suzukagp",
+   "name": "Suzuka International Circuit GP",
+   "gp": "Grand Prix du Japon",
+   "years": [
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019
+   ]
+  },
+  {
+   "id": "valencia",
+   "layout": "layout_f1_2012",
+   "name": "Valencia F1 2012",
+   "gp": "Grand Prix d'Europe",
+   "years": [
+    2008,
+    2009,
+    2010,
+    2011,
+    2012
+   ]
+  },
+  {
+   "id": "abu_dhabi_2021_chq",
+   "layout": "layout_f1_2024",
+   "name": "Yas Marina - F1 2024",
+   "gp": "Grand Prix d'Abou Dabi",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024
+   ]
+  },
+  {
+   "id": "chq_abu_dhabi_2024",
+   "layout": "layout_f1_2025",
+   "name": "Yas Marina - F1 2025",
+   "gp": "Grand Prix d'Abou Dabi",
+   "years": [
+    2025,
+    2026
+   ]
+  },
+  {
+   "id": "zandvoort2023",
+   "layout": "layout_f1_2025",
+   "name": "Zandvoort F1 2025",
+   "gp": "Grand Prix des Pays-Bas",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ]
+  }
+ ]
+}
