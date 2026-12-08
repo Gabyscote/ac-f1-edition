@@ -1891,7 +1891,7 @@ function componentsPanel(s, r) {
     { e: ({ 2014: 5, 2015: 4, 2016: 5, 2017: 4, 2018: 3, 2019: 3, 2020: 3, 2021: 3, 2022: 3 }[y] || 4) + ' moteurs par saison', g: y >= 2022 ? '4 boîtes par saison' : 'boîte pour 6 Grands Prix' };
   const pct = v => Math.min(100, Math.round((v || 0) * 100)) + ' %';
   const list = Object.entries(pens).sort((a, b) => b[1] - a[1]);
-  return h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Moteurs et boîtes de vitesses'), h('span', { class: 'muted small' }, 'Règles ' + y + ' : ' + rule.e + (rule.g ? ' · ' + rule.g : '') + ' (ramené au nombre de courses de ta saison)')),
+  return h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Pièces : moteur, hybride et boîte'), h('span', { class: 'muted small' }, 'Règles ' + y + ' : ' + rule.e + (rule.g ? ' · ' + rule.g : '') + ' (ramené au nombre de courses de ta saison)')),
     partsBox(s),
     list.length ? h('div', { class: 'mt' }, h('b', null, 'Pénalités de grille pour ' + r.gp + ' : '), list.map(([id, p]) => h('span', { class: 'badge ' + (id === 'player' ? 'red' : 'warn'), style: { marginRight: '6px' } }, (id === 'player' ? 'Toi' : names[id] || id) + ' ' + (p >= 99 ? 'fond de grille' : '+' + p + ' places'))),
       h('div', { class: 'muted small mt' }, (s.settings.format || 'full') === 'race' ? 'Appliquées à la grille de départ.' : 'Ce Grand Prix se joue en deux lancements : essais + qualifications, puis la course sur la grille pénalisée.')) : null);

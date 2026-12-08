@@ -212,7 +212,8 @@ local function puFailUpdate(dt, sim)
   if not car or laps <= 0 or car.isInPit and car.lapCount == 0 then return end
   local prog = (car.lapCount + (car.splinePosition or 0)) / laps
   local kind = tostring(c.PUKIND or 'eng')
-  local nom = kind == 'gb' and 'boite de vitesses' or 'moteur'
+  local NOMS = { gb = 'boite de vitesses', eng = 'moteur', tc = 'turbo', mh = 'MGU-H', mk = 'MGU-K', es = 'batterie', ce = 'electronique de controle' }
+  local nom = NOMS[kind] or 'moteur'
   if not puWarned and prog >= frac - 0.06 then
     puWarned = true
     pcall(ac.setMessage, 'Ingenieur', 'Attention : le ' .. nom .. ' montre des signes de fatigue.')

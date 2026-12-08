@@ -14,7 +14,14 @@ function rules(year) {
     const q = { 2014: 5, 2015: 4, 2016: 5, 2017: 4, 2018: 3, 2019: 3, 2020: 3, 2021: 3, 2022: 3 }[y] || 4;
     engine = { quota: q }; gearbox = y >= 2022 ? { quota: 4 } : { life: 6 }; era = 'hybrid';
   }
-  return { engine, gearbox, era, pen: { engineFirst: 10, engineNext: 5, gearbox: 5, back: 15 } };
+  // elements du groupe propulseur hybride (le joueur les gere un par un ; les IA restent sur moteur + boite)
+  let extra = null;
+  if (era === 'hybrid') {
+    const q = engine.quota, small = y <= 2016 ? q : 2;
+    extra = { tc: { quota: q }, mk: { quota: q }, es: { quota: small }, ce: { quota: small } };
+    if (y < 2026) extra.mh = { quota: q };
+  }
+  return { engine, gearbox, era, extra, pen: { engineFirst: 10, engineNext: 5, gearbox: 5, back: 15 } };
 }
 
 // quota et duree de vie (en courses) ramenes au nombre de manches reellement courues
@@ -28,7 +35,9 @@ function scaled(rule, nRounds, fullRounds) {
 function info(season, fullRounds) {
   const n = (season.calendar || []).filter(r => r.status !== 'skipped' && r.status !== 'missing').length;
   const R = rules(season.year);
-  return { rules: R, n, engine: scaled(R.engine, n, fullRounds), gearbox: scaled(R.gearbox, n, fullRounds) };
+  const extra = {};
+  for (const [k, r] of Object.entries(R.extra || {})) extra[k] = scaled(r, n, fullRounds);
+  return { rules: R, n, engine: scaled(R.engine, n, fullRounds), gearbox: scaled(R.gearbox, n, fullRounds), extra };
 }
 
 function state(season, id) {
@@ -38,7 +47,14 @@ function state(season, id) {
 
 
 // ---- exemplaires (le joueur choisit lesquels monter) ----
-const KINDS = { eng: { key: 'eng', label: 'Moteur', plural: 'moteurs' }, gb: { key: 'gb', label: 'Boîte de vitesses', plural: 'boîtes' } };
+const KINDS = { eng: { label: 'Moteur thermique', plural: 'moteurs', nom: 'moteur', w: 3.5, base: 0.01 }, gb: { label: 'Boîte de vitesses', plural: 'boîtes', nom: 'boîte', w: 1.5, base: 0.01 },
+  tc: { label: 'Turbo', plural: 'turbos', nom: 'turbo', w: 0.8, base: 0.004 }, mh: { label: 'MGU-H', plural: 'MGU-H', nom: 'MGU-H', w: 0.6, base: 0.004 },
+  mk: { label: 'MGU-K', plural: 'MGU-K', nom: 'MGU-K', w: 1.0, base: 0.004 }, es: { label: 'Batterie (stockage d\'énergie)', plural: 'batteries', nom: 'batterie', w: 0.8, base: 0.004 },
+  ce: { label: 'Électronique de contrôle', plural: 'boîtiers', nom: 'électronique', w: 0.3, base: 0.004 } };
+const ORDER = ['eng', 'tc', 'mh', 'mk', 'es', 'ce', 'gb'];
+function partRule(I, k) { return k === 'eng' ? I.engine : k === 'gb' ? I.gearbox : (I.extra || {})[k] || null; }
+function playerKeys(I) { return ORDER.filter(k => partRule(I, k)); }
+function ensureExtras(st, I) { for (const k of Object.keys(I.extra || {})) if (!st[k]) st[k] = { n: 1, wear: 0 }; }
 function ensure(st, k) {
   const c = st[k];
   if (!c.units) { c.units = []; for (let i = 1; i <= c.n; i++) c.units.push({ n: i, wear: i === c.n ? c.wear : 1, dead: i !== c.n }); }
@@ -54,13 +70,13 @@ function pushNew(st, k) {
   c.n = c.units.length; c.wear = 0;
 }
 // usure -> perte de puissance (%) ; risque de panne selon l'usure en fin de course
-function lossPct(w, kind) { const x = Math.max(0, Math.min(1, (w - 0.35) / 0.65)); return (kind === 'eng' ? 5 : 1.5) * Math.pow(x, 1.6); }
-function failProb(wEnd) { const x = Math.max(0, Math.min(1, (wEnd - 0.85) / 0.45)); return 0.01 + 0.99 * x * x; }
-function wearStep(I, k) { const R = k === 'eng' ? I.engine : I.gearbox; return R ? 1.05 / R.life : 0; }
+function lossPct(w, kind) { const x = Math.max(0, Math.min(1, (w - 0.35) / 0.65)); return KINDS[kind].w * Math.pow(x, 1.6); }
+function failProb(wEnd, kind) { const x = Math.max(0, Math.min(1, (wEnd - 0.85) / 0.45)); const b = KINDS[kind || 'eng'].base; return b + (1 - b) * x * x; }
+function wearStep(I, k) { const R = partRule(I, k); return R ? 1.05 / R.life : 0; }
 function penaltyFor(I, k, usedAfter) {
-  const R = k === 'eng' ? I.engine : I.gearbox;
+  const R = partRule(I, k);
   if (!R || usedAfter <= R.quota) return 0;
-  return k === 'eng' ? (usedAfter === R.quota + 1 ? I.rules.pen.engineFirst : I.rules.pen.engineNext) : I.rules.pen.gearbox;
+  return k === 'gb' ? I.rules.pen.gearbox : (usedAfter === R.quota + 1 ? I.rules.pen.engineFirst : I.rules.pen.engineNext);
 }
 function nextRoundIdx(s) {
   for (let k = 0; k < (s.calendar || []).length; k++) { const r = s.calendar[k]; if (r.status === 'skipped' || r.status === 'missing' || r.status === 'done' || r.sprint) continue; return k; }
@@ -82,16 +98,16 @@ function view(save, fullRounds) {
   const idx = nextRoundIdx(s);
   const out = { enabled: true, auto: !!(save.settings && save.settings.partsAuto), roundIdx: idx, round: idx >= 0 ? s.calendar[idx].gp : null, locked: locked(save, s, idx), parts: [] };
   const fit = idx >= 0 ? ((s.calendar[idx].puFit) || {}) : {};
-  for (const k of ['eng', 'gb']) {
-    const R = k === 'eng' ? I.engine : I.gearbox;
-    if (!R) continue;
+  ensureExtras(st, I);
+  for (const k of playerKeys(I)) {
+    const R = partRule(I, k);
     ensure(st, k); syncCur(st, k);
     const c = st[k];
     const mid = Math.min(1.3, c.wear + wearStep(I, k) / 2), end = c.wear + wearStep(I, k);
     out.parts.push({
       kind: k, label: KINDS[k].label, plural: KINDS[k].plural, quota: R.quota, used: c.units.length, cur: c.n,
       units: c.units.map(u => ({ n: u.n, wear: Math.round((u.n === c.n ? c.wear : u.wear) * 100), dead: !!u.dead || (u.n !== c.n && u.wear >= 1) })),
-      loss: Math.round(lossPct(mid, k) * 10) / 10, risk: Math.round(failProb(end) * 100),
+      loss: Math.round(lossPct(mid, k) * 100) / 100, risk: Math.round(failProb(end, k) * 100),
       newPenalty: penaltyFor(I, k, c.units.length + 1), fitted: fit[k] || null });
   }
   out.gridPen = idx >= 0 && s.calendar[idx].gridPens ? (s.calendar[idx].gridPens.player || 0) : 0;
@@ -107,7 +123,8 @@ function fit(save, kind, which, fullRounds) {
   if (lock) throw new Error(lock);
   const r = s.calendar[idx];
   const st = state(s, 'player');
-  const R = kind === 'eng' ? I.engine : I.gearbox;
+  ensureExtras(st, I);
+  const R = partRule(I, kind);
   if (!R) throw new Error('Pas de ' + KINDS[kind].label.toLowerCase() + ' à gérer cette année');
   ensure(st, kind); syncCur(st, kind);
   r.puFit = r.puFit || {};
@@ -128,7 +145,7 @@ function fit(save, kind, which, fullRounds) {
     const from = c.n, places = penaltyFor(I, kind, c.units.length + 1);
     pushNew(st, kind);
     r.puFit[kind] = { created: c.units.length, from, places };
-    if (places) { const t = addPen(r, places); if (t > I.rules.pen.back) r.gridPens.player = 99; r.gridNotes = (r.gridNotes || []).concat([{ id: 'player', kind, places, why: KINDS[kind].label.toLowerCase() + ' n°' + c.units.length + ' (' + R.quota + ' autorisé' + (R.quota > 1 ? 's' : '') + ')' }]); }
+    if (places) { const t = addPen(r, places); if (t > I.rules.pen.back) r.gridPens.player = 99; r.gridNotes = (r.gridNotes || []).concat([{ id: 'player', kind, places, why: KINDS[kind].nom + ' n°' + c.units.length + ' (' + R.quota + ' autorisé' + (R.quota > 1 ? 's' : '') + ')' }]); }
   } else {
     const n = +which, u = c.units[n - 1];
     if (!u) throw new Error('Exemplaire introuvable');
@@ -156,13 +173,12 @@ function prelaunch(save, ev, fullRounds) {
   const st = state(s, 'player');
   const rnd = U.rng('pf_' + (ev.id || '') + '_' + ev.roundIdx);
   let loss = 0, fail = null;
-  for (const k of ['eng', 'gb']) {
-    const R = k === 'eng' ? I.engine : I.gearbox;
-    if (!R) continue;
+  ensureExtras(st, I);
+  for (const k of playerKeys(I)) {
     const w0 = st[k].wear, dw = wearStep(I, k);
     loss += lossPct(w0 + dw / 2, k);
     if (ev.sessions && ev.sessions.some(x => x.type === 'R')) {
-      if (rnd() < failProb(w0 + dw)) { const frac = Math.round((0.18 + 0.72 * rnd()) * 100) / 100; if (!fail || frac < fail.frac) fail = { kind: k, frac }; }
+      if (rnd() < failProb(w0 + dw, k)) { const frac = Math.round((0.18 + 0.72 * rnd()) * 100) / 100; if (!fail || frac < fail.frac) fail = { kind: k, frac }; }
     }
   }
   return { loss: Math.round(loss * 100) / 100, fail };
@@ -183,9 +199,9 @@ function afterGp(save, roundIdx, res, fullRounds, teamRating, extra) {
     const rel = U.clamp(1 + (92 - (rate || 90)) / 80, 0.85, 1.25); // petites ecuries : pieces moins fiables
     const f = (0.92 + rnd() * 0.34) * rel;
     const mine = o.id === 'player';
-    const w0e = st.eng.wear, w0g = st.gb.wear;
     if (I.engine) { st.eng.wear += f / I.engine.life; }
     if (I.gearbox) { st.gb.wear += (0.92 + rnd() * 0.3) * rel / I.gearbox.life; }
+    if (mine) { ensureExtras(st, I); for (const k of Object.keys(I.extra || {})) st[k].wear += (0.92 + rnd() * 0.3) * rel / I.extra[k].life; }
     // pannes : joueur en course reelle = celle decidee avant le depart (lancee en jeu) ; sinon tirage selon l'usure
     const rE = rnd(), rG = rnd();
     if (mine && extra.played) {
@@ -193,14 +209,12 @@ function afterGp(save, roundIdx, res, fullRounds, teamRating, extra) {
       const ran = pf && (o.dnf ? (o.laps == null || !extra.totalLaps || o.laps / extra.totalLaps >= pf.frac - 0.06) : (o.laps != null && extra.totalLaps && o.laps < extra.totalLaps));
       if (ran) { const k = pf.kind; st[k].wear = Math.max(st[k].wear, 1); st[k].failed = (st[k].failed || 0) + 1; }
     } else if (mine) {
-      if (I.engine && rE < failProb(st.eng.wear)) { st.eng.wear = Math.max(st.eng.wear, 1); st.eng.failed = (st.eng.failed || 0) + 1; }
-      if (I.gearbox && rG < failProb(st.gb.wear)) { st.gb.wear = Math.max(st.gb.wear, 1); st.gb.failed = (st.gb.failed || 0) + 1; }
+      for (const k of playerKeys(I)) { if (rnd() < failProb(st[k].wear, k)) { st[k].wear = Math.max(st[k].wear, 1); st[k].failed = (st[k].failed || 0) + 1; } }
     } else {
       if (I.engine && rE < 0.03 * rel) { st.eng.wear = Math.max(st.eng.wear, 1); st.eng.failed = (st.eng.failed || 0) + 1; }
       if (I.gearbox && rG < 0.02 * rel) { st.gb.wear = Math.max(st.gb.wear, 1); st.gb.failed = (st.gb.failed || 0) + 1; }
     }
-    if (mine && st.eng.units) syncCur(st, 'eng');
-    if (mine && st.gb.units) syncCur(st, 'gb');
+    if (mine) for (const k of playerKeys(I)) if (st[k].units) syncCur(st, k);
   }
   // manche suivante (on saute les sprints : la penalite attend le prochain Grand Prix classique)
   let next = -1;
@@ -221,6 +235,14 @@ function afterGp(save, roundIdx, res, fullRounds, teamRating, extra) {
     if (I.gearbox && st.gb.wear >= 1) {
       ensure(st, 'gb'); pushNew(st, 'gb');
       if (st.gb.n > I.gearbox.quota) { p += I.rules.pen.gearbox; why.push('boîte n°' + st.gb.n + ' (' + I.gearbox.quota + ' autorisées)'); }
+    }
+    if (id === 'player') {
+      for (const k of Object.keys(I.extra || {})) {
+        if (st[k] && st[k].wear >= 1) {
+          ensure(st, k); pushNew(st, k);
+          if (st[k].n > I.extra[k].quota) { const first = st[k].n === I.extra[k].quota + 1; p += first ? I.rules.pen.engineFirst : I.rules.pen.engineNext; why.push(KINDS[k].nom + ' n°' + st[k].n + ' (' + I.extra[k].quota + ' autorisé' + (I.extra[k].quota > 1 ? 's' : '') + ')'); }
+        }
+      }
     }
     if (p > 0) { pens[id] = p > I.rules.pen.back ? 99 : p; notes.push({ id, places: pens[id], why: why.join(' + ') }); st.pens = (st.pens || 0) + 1; }
   }
