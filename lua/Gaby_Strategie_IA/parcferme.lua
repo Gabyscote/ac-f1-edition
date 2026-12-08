@@ -10,7 +10,8 @@ local function file() return DIR .. '/parcferme_' .. (PF.key ~= '' and PF.key or
 local function spinners()
   local ok, list = pcall(ac.getSetupSpinners)
   local out = {}
-  if ok and list then for _, s in ipairs(list) do if s and s.name and not s.readOnly then out[#out + 1] = s end end end
+  -- l'essence reste libre en parc ferme (en F1 on peut ajuster le carburant)
+  if ok and list then for _, s in ipairs(list) do if s and s.name and not s.readOnly and not tostring(s.name):upper():find('FUEL', 1, true) then out[#out + 1] = s end end end
   return out
 end
 local function say(txt)

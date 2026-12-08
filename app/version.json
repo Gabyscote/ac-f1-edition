@@ -1,1 +1,5 @@
-{"version": "1.3.8", "date": "2026-12-08", "notes": "Essais libres : l'ingénieur tient compte du temps restant et affiche le réglage n/2."}
+{
+  "version": "1.3.9",
+  "date": "2026-12-08",
+  "notes": "Parc fermé : l'essence reste modifiable avant la course."
+}
