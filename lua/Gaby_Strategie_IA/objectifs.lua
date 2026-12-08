@@ -65,8 +65,10 @@ local function build(rows)
         local done = s.done or s.mission > k
         local cur = s.mission == k and not s.done
         local sub = cur and (k < 3 and ('Tours mesurés : ' .. s.laps .. ' / ' .. s.need) or ('Tours du relais : ' .. s.runLaps .. ' / 6')) or nil
+        local nm = names[k]
+        if k == 2 and (s.iter or 0) >= 1 then nm = 'Valider le réglage ' .. math.min(s.iter, s.maxIter or 2) .. '/' .. (s.maxIter or 2) end
         if cur and s.pending then sub = 'Rentre au stand : réglage prêt' end
-        rows[#rows + 1] = { k = 'item', text = names[k], sub = sub, state = done and 'done' or (cur and 'cur' or 'todo') }
+        rows[#rows + 1] = { k = 'item', text = nm, sub = sub, state = done and 'done' or (cur and 'cur' or 'todo') }
       end
     end
   end

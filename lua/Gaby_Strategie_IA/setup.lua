@@ -11,7 +11,9 @@ local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
 local DIR = APP_DIR .. '/data/reglages'
 
 local LAPS_PER_MISSION = 3
+local MAX_TUNE = 2        -- nombre maximum de reglages proposes par seance
 local st = nil            -- etat du programme pour la seance en cours
+local function NEED() return (st and st.need) or LAPS_PER_MISSION end
 
 local function say(text)
   if S.radio and S.radio.post then pcall(S.radio.post, 'INGÉNIEUR', text) else pcall(ac.setMessage, 'Ingénieur', text) end
@@ -281,7 +283,7 @@ local function finishLap(car)
   if not valid or st.pendingApply or st.mission == 3 then return end -- reglage en attente : ce tour ne compte pas
   L.time = car.previousLapTimeMs
   st.laps[#st.laps + 1] = L
-  local left = LAPS_PER_MISSION - #st.laps
+  local left = NEED() - #st.laps
   if left > 0 then say('Tour en ' .. fmtLap(L.time) .. '. Encore ' .. left .. ' tour' .. (left > 1 and 's' or '') .. '.') end
 end
 
@@ -308,14 +310,36 @@ local function endMission()
     end
     st.ref = sum
     st.iteration = st.iteration + 1
-    if st.iteration <= 2 then
+    -- assez de temps de seance pour un nouveau reglage ? (sortie + N tours + rentree)
+    if st.iteration <= MAX_TUNE then
+      local okT, left = pcall(function() return ac.getSim().sessionTimeLeft end)
+      local lapT = sum.avg or sum.best or 95000
+      if okT and left and left > 0 then
+        if left >= (LAPS_PER_MISSION + 2.2) * lapT then st.need = LAPS_PER_MISSION
+        elseif left >= 4.2 * lapT then st.need = 2
+        else
+          local mins = string.format('%.0f', left / 60000)
+          st.iteration = MAX_TUNE + 1
+          if left >= 7.5 * lapT then
+            say('Il ne reste que ' .. mins .. ' min : pas assez pour tester un nouveau réglage. On garde le meilleur et on passe au relais de 6 tours.')
+            st.mission = 3
+          else
+            say('Il ne reste que ' .. mins .. ' min : pas assez pour un nouveau réglage ni le relais. On garde le meilleur réglage. Programme terminé.')
+            st.mission = 3; st.done = true
+            if st.best then saveBest(st.best); saveSetupFile('Ingenieur') end
+          end
+          return
+        end
+      end
+    end
+    if st.iteration <= MAX_TUNE then
       local ch, notes = plan(sum, st.iteration)
       if #ch == 0 then
         say('Voiture équilibrée, rien à changer. ' .. (notes[1] or '') .. ' Mission suivante : relais de 6 tours au rythme course.')
         st.mission = 3
       else
         st.pendingApply = { changes = ch, notes = notes, label = 'nouveau réglage' }
-        say('Réglage prêt (' .. #ch .. ' changement' .. (#ch > 1 and 's' or '') .. '). Rentre au stand, je l\'applique, puis ' .. LAPS_PER_MISSION .. ' tours pour le valider.')
+        say('Réglage ' .. st.iteration .. '/' .. MAX_TUNE .. ' prêt (' .. #ch .. ' changement' .. (#ch > 1 and 's' or '') .. '). Rentre au stand, je l\'applique, puis ' .. NEED() .. ' tours pour le valider.')
         st.mission = 2
       end
     else
@@ -351,7 +375,7 @@ function S.update(dt, sim, ctx)
         for _, w in ipairs(done) do if w ~= '' then named[#named + 1] = w end end
         local txt = (p.revert and 'Réglage précédent remis.' or ('Appliqué : ' .. (#named > 0 and table.concat(named, ', ') or (#done .. ' réglages')) .. '.'))
         if p.notes and #p.notes > 0 then txt = txt .. ' ' .. table.concat(p.notes, ' ; ') .. '.' end
-        say(txt .. (p.revert and '' or ' Repars pour ' .. LAPS_PER_MISSION .. ' tours.'))
+        say(txt .. (p.revert and '' or ' Repars pour ' .. NEED() .. ' tours.'))
         saveSetupFile('Ingenieur')
       else
         say('Je n\'ai rien pu changer (réglages bloqués sur cette voiture).')
@@ -366,7 +390,7 @@ function S.update(dt, sim, ctx)
     if not st.cur then st.cur = newLap() end
   end
   if st.cur and car.speedKmh > 5 then sample(dt, car, st.cur) end
-  if (st.mission == 1 or st.mission == 2) and #st.laps >= LAPS_PER_MISSION and not st.pendingApply then endMission() end
+  if (st.mission == 1 or st.mission == 2) and #st.laps >= NEED() and not st.pendingApply then endMission() end
   -- relais : usure et essence par tour (pour la strategie)
   if st.mission == 3 then
     st.run = st.run or { laps = 0 }
@@ -392,7 +416,7 @@ end
 -- etat des missions pour la fenetre « Objectifs »
 function S.status()
   if not S.enabled or not st then return nil end
-  return { mission = st.mission, done = st.done, laps = #(st.laps or {}), need = LAPS_PER_MISSION, pending = st.pendingApply ~= nil,
+  return { mission = st.mission, done = st.done, laps = #(st.laps or {}), need = NEED(), iter = st.iteration or 0, maxIter = MAX_TUNE, pending = st.pendingApply ~= nil,
     runLaps = st.run and st.run.laps or 0, best = st.best and st.best.lap or nil }
 end
 
@@ -405,7 +429,7 @@ function S.draw()
     local cur = st.mission == k and not st.done
     ui.textColored((st.mission > k or st.done) and '✓ ' .. names[k] or ((cur and '▸ ' or '  ') .. names[k]), (st.mission > k or st.done) and rgbm(0.4, 0.9, 0.5, 1) or (cur and rgbm(1, 1, 1, 1) or rgbm(0.6, 0.6, 0.6, 1)))
   end
-  if (st.mission == 1 or st.mission == 2) and not st.done then ui.text('Tours mesurés : ' .. #st.laps .. ' / ' .. LAPS_PER_MISSION) end
+  if (st.mission == 1 or st.mission == 2) and not st.done then ui.text('Tours mesurés : ' .. #st.laps .. ' / ' .. NEED()) end
   if st.best and st.best.lap then ui.text('Meilleur réglage : ' .. fmtLap(st.best.lap)) end
   if st.pendingApply then ui.textColored('Rentre au stand : réglage prêt', rgbm(1, 0.6, 0.1, 1)) end
   ui.separator()
