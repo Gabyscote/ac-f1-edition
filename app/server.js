@@ -624,7 +624,7 @@ function launchNext(save, opts) {
   } catch (e) { console.error('Pieces', e.message); }
   try { Apps.writeAiConfig(CFG.acRoot, { assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: (() => { const pi = ev.entries.findIndex(e => e.isPlayer); return pi < 0 ? -1 : ev.entries.findIndex((e, k) => k !== pi && e.teamId === ev.entries[pi].teamId); })(),
-    mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, radio: 0, laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
+    mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: 0, laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: false, voiceVol: 0, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
     setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
   try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }

@@ -24,11 +24,11 @@ function P.update(dt)
   end
 end
 
-local function box(x, y, w, h, title, value, col)
-  ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), rgbm(0.05, 0.05, 0.07, 0.9))
-  ui.drawRectFilled(vec2(x, y), vec2(x + 4, y + h), col)
-  ui.dwriteDrawText(title, 11, vec2(x + 12, y + 6), rgbm(0.7, 0.7, 0.75, 1))
-  ui.dwriteDrawText(value, 22, vec2(x + 12, y + 20), rgbm(1, 1, 1, 1))
+local Sty = require('cmrtstyle')
+
+local function cell(x, title, value, col)
+  Sty.text(title, 9, vec2(x, 5), Sty.C.GRAY, 'bold')
+  Sty.text(value, 21, vec2(x, 19), col or Sty.C.WHITE, 'bold')
 end
 
 function P.draw()
@@ -36,10 +36,9 @@ function P.draw()
   if P.inPit then lane = P.clock - P.t0; stop = P.stopT
   elseif P.clock < P.shownUntil then lane = P.lastLane; stop = P.lastStop
   else return end
-  local red = rgbm(0.88, 0.02, 0.02, 1)
-  local yel = rgbm(1, 0.8, 0.1, 1)
-  box(0, 0, 150, 52, P.inPit and 'VOIE DES STANDS' or 'TEMPS DANS LES STANDS', fmt(lane), red)
-  box(156, 0, 120, 52, P.stopping and 'ARRÊT EN COURS' or 'ARRÊT', fmt(stop or 0), P.stopping and yel or red)
+  Sty.panel(0, 0, 276, 50, P.stopping and Sty.C.YELLOW or Sty.C.RED)
+  cell(14, P.inPit and 'VOIE DES STANDS' or 'TEMPS DANS LES STANDS', fmt(lane), Sty.C.WHITE)
+  cell(158, P.stopping and 'ARRÊT EN COURS' or 'ARRÊT', fmt(stop or 0), P.stopping and Sty.C.YELLOW or Sty.C.WHITE)
 end
 
 return P

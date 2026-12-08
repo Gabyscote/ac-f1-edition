@@ -4,7 +4,8 @@
 local O = { setup = nil }
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
 local list, title, loadedT = {}, '', -99
-local RED, GREEN, GREY, WHITE, YEL = rgbm(0.88, 0.02, 0.02, 1), rgbm(0.3, 0.9, 0.45, 1), rgbm(0.65, 0.65, 0.7, 1), rgbm(1, 1, 1, 1), rgbm(1, 0.8, 0.1, 1)
+local Sty = require('cmrtstyle')
+local lastH = 0
 
 local function load()
   list, title = {}, ''
@@ -46,29 +47,16 @@ local function live(o)
   return nil
 end
 
-local function line(icon, col, text, sub)
-  ui.pushFont(ui.Font.Main)
-  ui.textColored(icon .. ' ' .. text, col)
-  ui.popFont()
-  if sub and sub ~= '' then ui.pushFont(ui.Font.Small); ui.textColored('     ' .. sub, GREY); ui.popFont() end
-end
-
-function O.draw()
-  if os.clock() - loadedT > 5 then loadedT = os.clock(); load() end
-  local p0 = ui.getCursor()
-  ui.drawRectFilled(vec2(0, 0), ui.windowSize(), rgbm(0.04, 0.04, 0.06, 0.88))
-  ui.drawRectFilled(vec2(0, 0), vec2(ui.windowSize().x, 4), RED)
-  ui.setCursor(p0 + vec2(8, 8))
-  ui.beginGroup()
-  ui.pushFont(ui.Font.Title); ui.text('OBJECTIFS'); ui.popFont()
-  if title ~= '' then ui.textColored(title, GREY) end
-  ui.offsetCursorY(6)
-  -- essais libres : missions de l'ingenieur
+-- une ligne a afficher : { k = 'sec' | 'item', text, sub, state }
+local function build(rows)
+  local pit = false
+  do local me = ac.getCar(0); pit = me and me.isInPitlane or false end
   local st = sessType()
-  if st == ac.SessionType.Practice then
-    ui.textColored('ESSAIS LIBRES · PROGRAMME DE L\'INGÉNIEUR', RED)
+  -- programme de l'ingenieur : seulement quand tu es dans les stands pendant les essais libres
+  if st == ac.SessionType.Practice and pit then
+    rows[#rows + 1] = { k = 'sec', text = 'PROGRAMME DE L\'INGÉNIEUR' }
     local s = O.setup and O.setup.status and O.setup.status()
-    if not s then ui.textColored('Ingénieur aux essais coupé dans le launcher.', GREY)
+    if not s then rows[#rows + 1] = { k = 'item', text = 'Ingénieur aux essais coupé dans le launcher', state = 'info' }
     else
       local names = { 'Tours de référence', 'Valider le nouveau réglage', 'Relais au rythme course (6 tours)' }
       for k = 1, 3 do
@@ -76,24 +64,56 @@ function O.draw()
         local cur = s.mission == k and not s.done
         local sub = cur and (k < 3 and ('Tours mesurés : ' .. s.laps .. ' / ' .. s.need) or ('Tours du relais : ' .. s.runLaps .. ' / 6')) or nil
         if cur and s.pending then sub = 'Rentre au stand : réglage prêt' end
-        line(done and '✓' or (cur and '▸' or '○'), done and GREEN or (cur and WHITE or GREY), names[k], sub)
+        rows[#rows + 1] = { k = 'item', text = names[k], sub = sub, state = done and 'done' or (cur and 'cur' or 'todo') }
       end
     end
-    ui.offsetCursorY(6)
   end
   -- objectifs du launcher
   local cat = nil
   for _, o in ipairs(list) do
     local c = (o.kind == 'season' or o.kind == 'trust' or o.kind == 'contract' or o.kind == 'parts') and 'SAISON' or 'CE WEEK-END'
-    if c ~= cat then cat = c; ui.offsetCursorY(4); ui.textColored(c, RED) end
+    if c ~= cat then cat = c; rows[#rows + 1] = { k = 'sec', text = c } end
     local v = live(o)
-    local icon, col = '•', WHITE
-    if v == true then icon, col = '✓', GREEN elseif v == false then icon, col = '✗', YEL end
-    if o.kind == 'grid' then icon, col = '!', YEL end
-    line(icon, col, o.text, o.b)
+    local state = v == true and 'ok' or (v == false and 'ko' or 'info')
+    if o.kind == 'grid' then state = 'warn' end
+    rows[#rows + 1] = { k = 'item', text = o.text, sub = o.b, state = state }
   end
-  if #list == 0 and st ~= ac.SessionType.Practice then ui.textColored('Pas d\'objectif particulier pour cette course.', GREY) end
-  ui.endGroup()
+end
+
+function O.draw()
+  if os.clock() - loadedT > 5 then loadedT = os.clock(); load() end
+  local rows = {}
+  build(rows)
+  if #rows == 0 then return end
+  local FS, PAD, LH = 13, 12, 19
+  -- largeur selon le texte le plus long, hauteur selon les lignes
+  local w = Sty.measure('OBJECTIFS', 11, 'bold') + 30
+  local h = 26
+  for _, r in ipairs(rows) do
+    local tw = Sty.measure(r.text or '', FS, r.k == 'sec' and 'bold' or 'med') + (r.k == 'item' and 22 or 0)
+    if r.sub and r.sub ~= '' then tw = math.max(tw, Sty.measure(r.sub, 11, 'med') + 22) end
+    w = math.max(w, tw + 2 * PAD)
+    h = h + (r.k == 'sec' and 18 or LH) + ((r.sub and r.sub ~= '') and 14 or 0)
+  end
+  w = math.min(math.max(w, 230), 520); h = h + 8
+  local p0 = ui.getCursor()
+  local x0, y0 = p0.x, p0.y
+  Sty.panel(x0, y0, w, h, Sty.C.CYAN)
+  Sty.text('OBJECTIFS', 11, vec2(x0 + PAD, y0 + 6), Sty.C.GRAY, 'bold')
+  if title ~= '' then Sty.text(title, 10, vec2(x0 + PAD + Sty.measure('OBJECTIFS', 11, 'bold') + 10, y0 + 7), Sty.C.LIGHT, 'med') end
+  local y = y0 + 26
+  for _, r in ipairs(rows) do
+    if r.k == 'sec' then
+      Sty.text(r.text, 10, vec2(x0 + PAD, y + 2), Sty.C.LIGHT, 'bold'); y = y + 18
+    else
+      Sty.mark(x0 + PAD + 5, y + 9, r.state)
+      local col = (r.state == 'todo' or r.state == 'info') and Sty.C.GRAY or Sty.C.WHITE
+      Sty.text(r.text, FS, vec2(x0 + PAD + 18, y), col, 'bold')
+      y = y + LH
+      if r.sub and r.sub ~= '' then Sty.text(r.sub, 11, vec2(x0 + PAD + 18, y - 3), Sty.C.LIGHT, 'med'); y = y + 14 end
+    end
+  end
+  ui.dummy(vec2(w, h))
 end
 
 return O

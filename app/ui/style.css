@@ -305,3 +305,16 @@ body.kbnav .mi.gpf .ic { color: var(--red2); }
 .grid2 label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted,#9aa)}
 .grid2 input,.grid2 select{width:100%}
 @media(max-width:800px){.grid2{grid-template-columns:1fr}}
+
+/* pieces : cubes numerotes (onglet Moteur) */
+.iconbtn { padding: 4px 9px; display: inline-flex; align-items: center; line-height: 0; }
+.prow { display: flex; align-items: center; gap: 14px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.prow:first-of-type { border-top: 0; }
+.plabel { width: 210px; flex: none; }
+.pcells { display: flex; flex-wrap: wrap; gap: 8px; }
+.pcell { width: 54px; height: 46px; border: 2px solid rgba(255,255,255,.2); border-radius: 8px; color: #fff; background: transparent; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; cursor: pointer; font: inherit; padding: 0; }
+.pcell:disabled { cursor: default; opacity: 1; }
+.pcell:not(:disabled):hover { filter: brightness(1.25); transform: translateY(-1px); }
+.pcell .pn { font-weight: 700; font-size: 13px; }
+.pcell .pw { font-size: 11px; opacity: .85; }
+.pcell.ghost { border-style: dotted; border-color: rgba(255,255,255,.18); cursor: default; }

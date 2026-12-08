@@ -228,6 +228,17 @@ local function puFailUpdate(dt, sim)
   end
 end
 
+-- temps accelere pendant la course : course courte (ex. 25 % de distance) -> soleil et meteo avancent plus vite
+local mulLast = nil
+local function raceMultUpdate()
+  local c = launcherCfg
+  if not c then return end
+  local rm, base = tonumber(c.RACEMULT) or 1, tonumber(c.BASEMULT) or 1
+  if rm <= base + 0.01 then return end
+  local want = isRaceSession() and rm or base
+  if want ~= mulLast then mulLast = want; pcall(ac.setWeatherTimeMultiplier, want); ac.log('[F1E] temps x' .. want) end
+end
+
 local function readFile(path)
   local t = io.load(path, '')
   return string.upper(t or '')
@@ -1020,6 +1031,7 @@ function script.update(dt)
 
   if RemoteOn then pcall(Remote.update, dt) end
   pcall(puFailUpdate, dt, sim)
+  pcall(raceMultUpdate)
 
   scTimer = scTimer + dt
   if scTimer >= 0.5 then
