@@ -1525,7 +1525,7 @@ async function changeYear(s) {
   });
   if (!id || id === cur) return;
   const r = await API.post('/save/' + s.id + '/year', { packId: id });
-  toast('Saison changée' + (r.droppedRounds ? ' (' + r.droppedRounds + ' circuit' + (r.droppedRounds > 1 ? 's' : '') + ' absent' + (r.droppedRounds > 1 ? 's' : '') + ' de cette année)' : ''), true);
+  toast('Saison changée : ' + r.season.calendar.length + ' / ' + r.newFull + ' Grands Prix' + (r.droppedRounds ? ' · ' + r.droppedRounds + ' circuit' + (r.droppedRounds > 1 ? 's' : '') + ' absent' + (r.droppedRounds > 1 ? 's' : '') + ' cette année' : '') + (r.addedRounds ? ' · ' + r.addedRounds + ' ajouté' + (r.addedRounds > 1 ? 's' : '') + ' pour garder le format' : ''), true);
   renderHub(s.id, 'cal');
 }
 async function reconfigureSeason(s) {

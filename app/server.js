@@ -1718,9 +1718,29 @@ async function api(req, res, url) {
         if (!pack) return fail(res, 'Saison introuvable');
         const tm = old.cfg && old.cfg.player && old.cfg.player.team;
         if (!pack.teams.find(t => t.id === tm)) return fail(res, 'Ton écurie n\'existe pas dans cette saison');
+        // le format (part de la saison courue) suit l'annee : meme proportion du calendrier de la nouvelle annee, circuits deja choisis gardes
+        const oldPack = S.packs.find(p => p.id === old.packId);
+        const oldFull = oldPack ? Modes.buildCalendar(ctx(), oldPack.year, 'F1', oldPack).rounds.length : old.calendar.length;
+        const newFull = Modes.buildCalendar(ctx(), pack.year, 'F1', pack).rounds;
         const events = old.calendar.map(r => r.event);
-        let ns = Modes.newSeason(ctx(), { level: 'F1', packId: pack.id, team: tm, seat: old.cfg.player.seat, rounds: events });
-        const dropped = events.length - ns.calendar.length;
+        const ratio = Math.min(1, old.calendar.length / Math.max(1, oldFull));
+        const wantAll = ratio >= 0.97;
+        const target = wantAll ? newFull.length : Math.max(1, Math.min(newFull.length, Math.round(newFull.length * ratio)));
+        const inNew = new Set(newFull.map(r => r.event));
+        let keep = events.filter(e => inNew.has(e));
+        const dropped = events.length - keep.length;
+        if (wantAll) keep = newFull.map(r => r.event);
+        else if (keep.length > target) keep = Modes.pickRounds(newFull.filter(r => keep.includes(r.event)), Math.round(100 * target / keep.length));
+        else if (keep.length < target) {
+          const cand = newFull.map(r => r.event).filter(e => !keep.includes(e));
+          const need = target - keep.length, add = [];
+          for (let i = 0; i < need; i++) add.push(cand[Math.min(cand.length - 1, Math.floor((i + 0.5) * cand.length / need))]);
+          keep = keep.concat(Array.from(new Set(add)));
+        }
+        const keepSet = new Set(keep);
+        const ordered = newFull.map(r => r.event).filter(e => keepSet.has(e));
+        const added = ordered.filter(e => !events.includes(e)).length;
+        let ns = Modes.newSeason(ctx(), { level: 'F1', packId: pack.id, team: tm, seat: old.cfg.player.seat, rounds: ordered });
         if (!ns.calendar.length) ns = Modes.newSeason(ctx(), { level: 'F1', packId: pack.id, team: tm, seat: old.cfg.player.seat });
         for (const t of pack.teams) ns.cfg.teams[t.id] = Object.assign({ rank: t.rank }, ns.cfg.teams[t.id] || {});
         ns.trust = old.trust != null ? old.trust : 60;
@@ -1732,10 +1752,11 @@ async function api(req, res, url) {
           if (st) { st.packId = pack.id; st.year = pack.year; }
           c.path = c.path.slice(0, c.stageIdx + 1).concat(c.path.slice(c.stageIdx + 1).filter(x => x.level !== 'F1' || x.year > pack.year));
           if (c.contract) c.contract.since = pack.year;
+          c.format = wantAll ? 100 : [25, 50, 75, 100].reduce((a, b) => Math.abs(b - 100 * target / newFull.length) < Math.abs(a - 100 * target / newFull.length) ? b : a);
         }
         save.summary = summaryOf(save);
         store.save(save);
-        return send(res, 200, Object.assign(saveView(save), { droppedRounds: dropped }));
+        return send(res, 200, Object.assign(saveView(save), { droppedRounds: dropped, addedRounds: added, newFull: newFull.length }));
       }
       if (sub === '/next-stage') {
         const c = save.career;
