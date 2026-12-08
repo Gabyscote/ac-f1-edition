@@ -1510,6 +1510,24 @@ function seasonSetupModal(title, cal, pct0) {
     draw();
   });
 }
+async function changeYear(s) {
+  const cur = s.season.packId;
+  const packs = STATE.packs.slice().sort((a, b) => a.year - b.year || String(a.title).localeCompare(String(b.title)));
+  const id = await new Promise(resolve => {
+    let v = (packs.find(p => p.year === s.season.year + 1) || packs[0]).id;
+    const ov = h('div', { class: 'overlay' });
+    const box = h('div', { class: 'modal', style: { maxWidth: '520px' } });
+    ov.append(box); document.body.append(ov);
+    const done = r => { ov.remove(); resolve(r); };
+    box.append(h('h2', null, 'Année des voitures'), h('div', { class: 'muted small' }, 'Tu gardes ton écurie, ton baquet et les circuits déjà choisis (ceux qui n\'existent pas cette année-là sont retirés).'),
+      h('div', { class: 'mt' }, selectEl(packs.map(p => [p.id, p.year + ' — ' + (p.title || p.label) + (p.id === cur ? ' (actuelle)' : '')]), v, x => { v = x; })),
+      h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => done(null) }, 'Annuler'), h('button', { class: 'btn pri', onclick: () => done(v) }, 'Valider ▸')));
+  });
+  if (!id || id === cur) return;
+  const r = await API.post('/save/' + s.id + '/year', { packId: id });
+  toast('Saison changée' + (r.droppedRounds ? ' (' + r.droppedRounds + ' circuit' + (r.droppedRounds > 1 ? 's' : '') + ' absent' + (r.droppedRounds > 1 ? 's' : '') + ' de cette année)' : ''), true);
+  renderHub(s.id, 'cal');
+}
 async function reconfigureSeason(s) {
   const se = s.season;
   let cal;
@@ -2053,7 +2071,7 @@ function hubCalendar(s, body) {
         h('button', { class: 'btn sm', style: { marginTop: '6px' }, onclick: () => showRound(s, i) }, 'Résultats'));
   })));
   const started = cal.some(r => r.status === 'done' || (r.results && (r.results.gp || r.results.sprint)));
-  if (!started && (!s.season.level || s.season.level === 'F1')) body.append(h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Saison pas encore commencée'), h('div', { class: 'muted small' }, 'Tu peux encore choisir le pourcentage de la saison et les circuits.')), h('button', { class: 'btn pri', onclick: () => safe(() => reconfigureSeason(s)) }, 'Format et circuits…'))));
+  if (!started && (!s.season.level || s.season.level === 'F1')) body.append(h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Saison pas encore commencée'), h('div', { class: 'muted small' }, 'Tu peux encore choisir le pourcentage de la saison et les circuits.')), h('button', { class: 'btn', style: { marginRight: '8px' }, onclick: () => safe(() => changeYear(s)) }, 'Année des voitures…'), h('button', { class: 'btn pri', onclick: () => safe(() => reconfigureSeason(s)) }, 'Format et circuits…'))));
   if (s.next) body.append(h('div', { class: 'row mt2' }, h('button', { class: 'btn', onclick: () => { if (confirm('Simuler toutes les manches restantes ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate-all', {}); renderHub(s.id); }); } }, 'Simuler le reste de la saison')));
 }
 

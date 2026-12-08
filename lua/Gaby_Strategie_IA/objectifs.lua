@@ -52,8 +52,10 @@ local function build(rows)
   local pit = false
   do local me = ac.getCar(0); pit = me and me.isInPitlane or false end
   local st = sessType()
-  -- programme de l'ingenieur : seulement quand tu es dans les stands pendant les essais libres
-  if st == ac.SessionType.Practice and pit then
+  -- la fenetre n'existe que dans la voie des stands : en piste, elle disparait completement
+  if not pit then return end
+  -- programme de l'ingenieur : essais libres
+  if st == ac.SessionType.Practice then
     rows[#rows + 1] = { k = 'sec', text = 'PROGRAMME DE L\'INGÉNIEUR' }
     local s = O.setup and O.setup.status and O.setup.status()
     if not s then rows[#rows + 1] = { k = 'item', text = 'Ingénieur aux essais coupé dans le launcher', state = 'info' }
@@ -71,12 +73,15 @@ local function build(rows)
   -- objectifs du launcher
   local cat = nil
   for _, o in ipairs(list) do
-    local c = (o.kind == 'season' or o.kind == 'trust' or o.kind == 'contract' or o.kind == 'parts') and 'SAISON' or 'CE WEEK-END'
+   -- objectifs de saison (classement, confiance, contrat, pieces) : plus affiches, seul le week-end compte
+   if not (o.kind == 'season' or o.kind == 'trust' or o.kind == 'contract' or o.kind == 'parts') then
+    local c = 'CE WEEK-END'
     if c ~= cat then cat = c; rows[#rows + 1] = { k = 'sec', text = c } end
     local v = live(o)
     local state = v == true and 'ok' or (v == false and 'ko' or 'info')
     if o.kind == 'grid' then state = 'warn' end
     rows[#rows + 1] = { k = 'item', text = o.text, sub = o.b, state = state }
+   end
   end
 end
 

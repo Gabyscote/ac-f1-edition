@@ -1709,6 +1709,34 @@ async function api(req, res, url) {
         store.save(save);
         return send(res, 200, saveView(save));
       }
+      if (sub === '/year') {
+        // saison pas encore commencee : on change l'annee des voitures en gardant ecurie, baquet et circuits choisis
+        const old = save.season;
+        if (!old || (old.level && old.level !== 'F1')) return fail(res, 'Disponible pour les saisons de F1');
+        if (old.calendar.some(r => r.status === 'done' || (r.results && (r.results.gp || r.results.sprint || r.results.sprintQ))) || old.calendar.some(r => r.qualif)) return fail(res, 'La saison a déjà commencé');
+        const pack = S.packs.find(p => p.id === b.packId);
+        if (!pack) return fail(res, 'Saison introuvable');
+        const tm = old.cfg && old.cfg.player && old.cfg.player.team;
+        if (!pack.teams.find(t => t.id === tm)) return fail(res, 'Ton écurie n\'existe pas dans cette saison');
+        const events = old.calendar.map(r => r.event);
+        let ns = Modes.newSeason(ctx(), { level: 'F1', packId: pack.id, team: tm, seat: old.cfg.player.seat, rounds: events });
+        const dropped = events.length - ns.calendar.length;
+        if (!ns.calendar.length) ns = Modes.newSeason(ctx(), { level: 'F1', packId: pack.id, team: tm, seat: old.cfg.player.seat });
+        for (const t of pack.teams) ns.cfg.teams[t.id] = Object.assign({ rank: t.rank }, ns.cfg.teams[t.id] || {});
+        ns.trust = old.trust != null ? old.trust : 60;
+        save.pending = null; save.season = ns; delete ns.dev;
+        Modes.ensureCareerDev(save);
+        const c = save.career;
+        if (c) {
+          const st = c.path[c.stageIdx];
+          if (st) { st.packId = pack.id; st.year = pack.year; }
+          c.path = c.path.slice(0, c.stageIdx + 1).concat(c.path.slice(c.stageIdx + 1).filter(x => x.level !== 'F1' || x.year > pack.year));
+          if (c.contract) c.contract.since = pack.year;
+        }
+        save.summary = summaryOf(save);
+        store.save(save);
+        return send(res, 200, Object.assign(saveView(save), { droppedRounds: dropped }));
+      }
       if (sub === '/next-stage') {
         const c = save.career;
         if (b.format && c) c.format = +b.format;
