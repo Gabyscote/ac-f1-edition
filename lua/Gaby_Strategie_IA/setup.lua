@@ -56,6 +56,7 @@ local function role(s)
   if n == 'ARB_FRONT' or (l:find('anti') and l:find('front')) then return 'arbF' end
   if n == 'ARB_REAR' or (l:find('anti') and l:find('rear')) then return 'arbR' end
   if n == 'FRONT_BIAS' or l:find('bias') then return 'bias' end
+  if n == 'FINAL_RATIO' or n == 'FINAL_GEAR_RATIO' or n == 'FINAL_DRIVE' or (l:find('final') and (l:find('ratio') or l:find('gear') or l:find('drive'))) then return 'final' end
   if n:find('WING') or l:find('wing') or l:find('aileron') then
     if l:find('front') or l:find('avant') or n == 'WING_1' then return 'wingF' end
     if l:find('rear') or l:find('arri') or n == 'WING_2' then return 'wingR' end
@@ -128,6 +129,11 @@ local function sample(dt, car, L)
   if car.speedKmh > L.top then L.top = car.speedKmh end
   local lim = car.rpmLimiter or 0
   if lim > 0 and car.rpm > lim * 0.985 and car.gas > 0.95 and (car.gearCount == nil or car.gear >= car.gearCount) then L.limiter = L.limiter + dt end
+  -- rapport le plus haut : regime par km/h (sens du rapport final) et regime maxi atteint
+  if car.gearCount and car.gear >= car.gearCount and car.speedKmh > 150 and car.gas > 0.9 then
+    L.rkS = (L.rkS or 0) + car.rpm / car.speedKmh; L.rkN = (L.rkN or 0) + 1
+    if lim > 0 then L.topPct = math.max(L.topPct or 0, car.rpm / lim) end
+  end
   local w = car.wheels
   -- blocages au freinage (par essieu), patinage en sortie de virage
   if car.brake > 0.5 and car.speedKmh > 60 then
@@ -168,6 +174,8 @@ local function summary(laps)
     s.top = math.max(s.top, L.top)
     s.limiter = s.limiter + L.limiter
     s.lockF = s.lockF + L.lockF; s.lockR = s.lockR + L.lockR; s.spin = s.spin + L.spin
+    if (L.rkN or 0) > 0 then s.rkS = (s.rkS or 0) + L.rkS / L.rkN; s.rkN = (s.rkN or 0) + 1 end
+    s.topPct = math.max(s.topPct or 0, L.topPct or 0)
     s.bal = s.bal + L.balSum; s.balN = s.balN + L.balN
     for k = 1, 4 do
       local a, b = s.temp[k], L.temp[k]
@@ -181,6 +189,7 @@ local function summary(laps)
   local n = #laps
   s.ft = s.ft / n; s.limiter = s.limiter / n; s.lockF = s.lockF / n; s.lockR = s.lockR / n; s.spin = s.spin / n
   s.bal = s.balN > 0 and s.bal / s.balN or 0
+  s.rk = (s.rkN or 0) > 0 and s.rkS / s.rkN or 0
   for k = 1, 4 do local a = s.temp[k]; if a.n > 0 then a.i = a.i / a.n; a.m = a.m / a.n; a.o = a.o / a.n; a.opt = a.opt / a.n end end
   return s
 end
@@ -233,11 +242,25 @@ local function plan(sum, iteration)
       if spread > target + 5 then add(s, 1, nil); nc = nc + 1 elseif spread < target - 5 then add(s, -1, nil); nc = nc + 1 end
     end
   end
+  -- 6. rapport final : au rupteur en bout de ligne droite = trop court ; jamais pres du rupteur = trop long.
+  --    Le sens du reglage depend de la voiture : on essaie, on mesure le regime par km/h, et on corrige si besoin.
+  local finalDone = false
+  if R.final and st then
+    st.fsign = st.fsign or (st.best and st.best.fsign) or 1
+    local want = nil
+    if sum.limiter > 1.0 then want = 'long'
+    elseif (sum.topPct or 0) > 0 and sum.topPct < 0.86 and sum.top > 200 then want = 'short' end
+    if want then
+      add(R.final, want == 'long' and st.fsign or -st.fsign, want == 'long' and 'rapport final plus long (rupteur en bout de ligne droite)' or 'rapport final plus court (le moteur ne prend pas tous ses tours)')
+      st.finalTry = { want = want, rk = sum.rk }
+      finalDone = true
+    end
+  end
   for _, c in ipairs(ch) do if not c.why then c.why = '' end end
   local notes = {}
   if np > 0 then notes[#notes + 1] = 'pressions ajustées sur ' .. np .. ' pneu' .. (np > 1 and 's' or '') end
   if nc > 0 then notes[#notes + 1] = 'carrossage ajusté sur ' .. nc .. ' roue' .. (nc > 1 and 's' or '') end
-  if sum.limiter > 1.0 then notes[#notes + 1] = 'tu es au rupteur en bout de ligne droite : rapport final plus long si ta voiture le permet' end
+  if sum.limiter > 1.0 and not finalDone then notes[#notes + 1] = 'tu es au rupteur en bout de ligne droite : rapport final plus long si ta voiture le permet' end
   return ch, notes
 end
 
@@ -290,6 +313,17 @@ end
 local function endMission()
   local sum = summary(st.laps)
   st.laps = {}
+  -- rapport final change au passage precedent : est-il parti dans le bon sens ?
+  if st.finalTry and (st.finalTry.rk or 0) > 0 and (sum.rk or 0) > 0 then
+    local longer = sum.rk < st.finalTry.rk * 0.995
+    local shorter = sum.rk > st.finalTry.rk * 1.005
+    if (st.finalTry.want == 'long' and shorter) or (st.finalTry.want == 'short' and longer) then
+      st.fsign = -(st.fsign or 1)
+      say('Le rapport final est parti dans le mauvais sens sur cette voiture : je corrige au prochain réglage.')
+    end
+    if st.best then st.best.fsign = st.fsign end
+  end
+  st.finalTry = nil
   if st.mission == 1 or st.mission == 2 then
     -- comparaison avec le passage precedent
     if st.ref and st.undo then
@@ -405,7 +439,23 @@ function S.update(dt, sim, ctx)
         local fuel = (R.fuel0 - car.fuel) / R.laps
         st.longrun = { wear = wear, fuel = fuel, laps = R.laps }
         local lifeLaps = wear > 0 and math.floor(0.70 / wear) or 99
-        say((string.format('Relais fini : usure %.1f %% par tour (pneus à changer vers %d tours), %.1f L d\'essence par tour. Programme terminé.', wear * 100, lifeLaps, fuel):gsub('%.(%d)', ',%1')))
+        say((string.format('Relais fini : usure %.1f %% par tour (pneus à changer vers %d tours), %.1f L d\'essence par tour.', wear * 100, lifeLaps, fuel):gsub('%.(%d)', ',%1')))
+        -- strategie conseillee pour la course, a partir des mesures du relais
+        local N = S.raceLaps or 0
+        if N > 0 then
+          local txt
+          if lifeLaps >= N then
+            txt = S.noMandatory and 'Course : les pneus tiennent toute la distance, pas d\'arrêt.' or ('Course : les pneus tiennent, mais deux gommes sont obligatoires : 1 arrêt vers le tour ' .. math.max(2, math.floor(N * 0.55)) .. ', en tendres puis durs.')
+          elseif lifeLaps * 2 >= N then
+            txt = 'Course : 1 arrêt vers le tour ' .. math.max(2, math.min(lifeLaps, N - 2)) .. '.'
+          else
+            local a = math.max(2, math.floor(N / 3)); txt = 'Course : 2 arrêts, vers les tours ' .. a .. ' et ' .. math.min(N - 2, a * 2) .. '.'
+          end
+          if fuel > 0 then txt = txt .. string.format(' Essence : %.0f L pour toute la course.', fuel * (N + 1) + 1) end
+          say(txt .. ' Programme terminé.')
+        else
+          say('Programme terminé.')
+        end
         if st.best then st.best.longrun = st.longrun; saveBest(st.best) end
       end
     end

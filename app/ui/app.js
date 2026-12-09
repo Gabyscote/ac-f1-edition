@@ -1287,6 +1287,8 @@ function raceSettingsForm(st, opts) {
     h('label', { class: 'f' }, 'Écart entre écuries (niveaux IA)', slider(0, 15, st.spread, v => { st.spread = v; }, v => v + (v <= 2 ? ' · serré' : v >= 9 ? ' · réaliste+' : ''))),
     h('label', { class: 'f' }, 'Agressivité des IA', slider(0, 100, st.aggression, v => { st.aggression = v; })),
     opts.noWeather ? null : h('label', { class: 'f' }, 'Météo', selectEl(WEATHER, st.weather, v => { st.weather = v; })),
+    opts.noWeather ? null : h('label', { class: 'f' }, 'Météo qui change en course', selectEl([['auto', 'Réaliste (selon le circuit)'], ['often', 'Souvent'], ['off', 'Jamais']], st.weatherChange || 'auto', v => { st.weatherChange = v; })),
+    h('label', { class: 'f' }, 'Drapeau rouge', selectEl([['rare', 'Rare (gros carambolage seulement)'], ['off', 'Jamais']], st.redFlag || 'rare', v => { st.redFlag = v; })),
     h('label', { class: 'f' }, 'Durée essais (min)', h('input', { type: 'number', min: 5, max: 120, value: st.practiceMin, onchange: e => { st.practiceMin = +e.target.value; } })),
     h('label', { class: 'f' }, 'Faux départ', selectEl([[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']], st.jumpStart != null ? st.jumpStart : 2, v => { st.jumpStart = +v; })),
     h('label', { class: 'f' }, 'Durée qualifs (min)', h('input', { type: 'number', min: 5, max: 60, value: st.qualiMin, onchange: e => { st.qualiMin = +e.target.value; } })),
@@ -1793,7 +1795,7 @@ function hubNext(s, body) {
       h('div', { class: 'kv mt' }, h('b', null, 'Circuit AC'), h('span', null, r.trackName || r.track, s.pending ? null : h('button', { class: 'btn sm', style: { marginLeft: '8px' }, onclick: () => safe(() => trackChoice(s, n.roundIdx)) }, 'Changer de tracé')),
         h('b', null, 'Écurie'), h('span', null, tname, mate ? ' (coéquipier : ' + mate + ')' : ''),
         h('b', null, 'Format'), h('span', null, (FORMATS.find(f => f[0] === s.settings.format) || FORMATS[0])[1] + ' · ' + s.settings.distancePct + ' % de distance'),
-        h('b', null, 'Météo'), h('span', null, wx ? wx[1] : r.weather), h('b', null, 'Niveau IA'), h('span', null, diffLabel(s.settings.difficulty))),
+        h('b', null, 'Météo'), h('span', null, wx ? wx[1] : r.weather, n.rainRisk ? h('span', { class: 'muted' }, ' · météo changeante possible en course (' + n.rainRisk + ' %)') : null), h('b', null, 'Niveau IA'), h('span', null, diffLabel(s.settings.difficulty))),
       h('div', { class: 'row mt2' },
         h('button', { class: 'btn pri big', onclick: () => launch(s.id) }, 'Lancer ' + (r.resume && r.resume.step === n.step ? (r.resume.at === 'race' ? (n.step === 'sprint' ? 'le sprint (grille de tes qualifs)' : 'la course (grille de tes qualifs)') : 'les qualifications') : n.step === 'sprint' ? 'le sprint' : n.step === 'qualif' ? 'les essais et qualifications' : 'le Grand Prix') + ' ▸'),
         h('button', { class: 'btn', onclick: () => { if (confirm('Simuler cette séance sans la jouer ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate'); renderHub(s.id); }); } }, 'Simuler'),
@@ -1801,7 +1803,7 @@ function hubNext(s, body) {
           WEATHER.map(([v, l]) => h('option', { value: v, selected: (r.weather || 'auto') === v }, 'Météo : ' + l))))),
     h('div', { class: 'col' },
       s.briefing ? h('div', { class: 'panel brief' }, h('h3', null, 'Briefing'), h('div', { class: 'kv mt' }, s.briefing.items.map(it => [h('b', null, it.k), h('span', null, it.v)]))) : null,
-      s.feed && s.feed.length ? h('div', { class: 'panel' }, h('h3', null, 'Dans le paddock'), h('div', { class: 'feed mt' }, s.feed.slice(0, 3).map(feedItem))) : null,
+      s.feed && s.feed.length ? h('div', { class: 'panel' }, h('h3', null, 'Dans le paddock'), h('div', { class: 'feed mt' }, s.feed.slice(0, 4).map(feedItem))) : null,
       h('div', { class: 'panel' }, h('h3', null, 'Classement pilotes'), s.standings.drivers.length ? h('table', { class: 'tb mt' }, s.standings.drivers.slice(0, 8).map((d, i) => h('tr', { class: d.id === 'player' ? 'me' : '' },
         h('td', { class: 'pos' }, i + 1), h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: d.color } }), d.name)), h('td', { class: 'pts' }, d.points)))) : h('div', { class: 'muted small mt' }, 'Aucune manche courue pour l\'instant.')),
       last ? h('div', { class: 'panel' }, h('h3', null, 'Dernier résultat — ' + last.round.gp + (last.step === 'sprint' ? ' (sprint)' : '')),
@@ -1812,7 +1814,7 @@ function hubNext(s, body) {
 }
 
 function feedItem(f) {
-  return h('div', { class: 'fd ' + (f.kind || '') }, h('b', null, f.title), h('span', null, f.text), h('small', { class: 'muted' }, 'Avant le ' + (f.gp || '')));
+  return h('div', { class: 'fd ' + (f.kind || '') }, h('b', null, f.title), h('span', null, f.text), h('small', { class: 'muted' }, (f.after ? 'Après le ' : 'Avant le ') + (f.gp || '')));
 }
 
 // Debrief : l'ingenieur commente la course a partir de la fiche
@@ -2348,6 +2350,19 @@ function devNews(s, d) {
 }
 const AREA_FR = { aero: 'aérodynamique', engine: 'moteur', chassis: 'châssis', suspension: 'suspension', reliability: 'allègement' };
 
+// Records personnels : series, plus belle remontee, premieres fois
+function recordsBlock(d) {
+  const r = d.records;
+  if (!r) return null;
+  const tile = (k, v, sub) => h('div', { class: 'tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, String(v)), sub ? h('div', { class: 'sub2' }, sub) : null);
+  const at = x => x ? (x.gp || '').replace('Grand Prix ', 'GP ') + ' · ' + x.season : 'pas encore';
+  return h('div', null, h('h3', { class: 'mt2' }, 'Records personnels'),
+    h('div', { class: 'tiles mt' },
+      tile('Victoires d\'affilée', r.winRun), tile('Podiums d\'affilée', r.podRun), tile('Courses dans les points d\'affilée', r.ptsRun),
+      tile('Plus belle remontée', r.comeback ? '+' + r.comeback.gain : '—', r.comeback ? 'P' + r.comeback.from + ' → P' + r.comeback.to + ' · ' + at(r.comeback) : null),
+      tile('Première victoire', r.firstWin ? '✓' : '—', at(r.firstWin)), tile('Premier podium', r.firstPodium ? 'P' + r.firstPodium.pos : '—', at(r.firstPodium)),
+      tile('Première pole', r.firstPole ? '✓' : '—', at(r.firstPole))));
+}
 // Statistiques de toute la carriere (saisons archivees + saison en cours)
 function statsPanel(s) {
   const box = h('div', { class: 'panel mt' }, h('h3', null, 'Statistiques de carrière'), h('div', { class: 'muted small mt' }, 'Chargement…'));
@@ -2360,8 +2375,16 @@ function statsPanel(s) {
       h('div', { class: 'tiles mt' }, tile('Grands Prix', t.starts), tile('Victoires', t.wins, pct(t.wins, t.starts)), tile('Podiums', t.podiums, pct(t.podiums, t.starts)), tile('Poles', t.poles, t.frontRows + ' en 1re ligne'),
         tile('Meilleurs tours', t.fastest), tile('Points', t.points), tile('Abandons', t.dnf, pct(t.dnf, t.starts)), tile('Vs coéquipiers', t.beatMate + ' / ' + t.mateDuels, pct(t.beatMate, t.mateDuels)),
         tile('Meilleur résultat', t.best ? 'P' + t.best : '—'), tile('Victoires en sprint', t.sprintWins)),
-      d.seasons.length > 1 ? h('table', { class: 'tb mt' }, h('tr', null, h('th', null, 'Saison'), h('th', null, 'GP'), h('th', null, 'Victoires'), h('th', null, 'Podiums'), h('th', null, 'Poles'), h('th', null, 'MT'), h('th', null, 'Abandons')),
-        d.seasons.map(x => h('tr', null, h('td', null, x.label), h('td', null, x.starts), h('td', null, x.wins), h('td', null, x.podiums), h('td', null, x.poles), h('td', null, x.fastest), h('td', null, x.dnf)))) : null,
+      recordsBlock(d),
+      d.seasons.length ? h('h3', { class: 'mt2' }, 'Saison par saison') : null,
+      d.seasons.length ? h('table', { class: 'tb mt' }, h('tr', null, h('th', null, 'Saison'), h('th', null, 'Écurie'), h('th', null, 'Classement'), h('th', null, 'Points'), h('th', null, 'GP'), h('th', null, 'Victoires'), h('th', null, 'Podiums'), h('th', null, 'Poles'), h('th', null, 'MT'), h('th', null, 'Abandons')),
+        d.seasons.map(x => h('tr', null, h('td', null, x.label, x.current ? h('small', { class: 'muted' }, ' (en cours)') : null), h('td', null, x.team || '—'), h('td', null, x.champ ? (x.champ === 1 && !x.current ? '🏆 ' : '') + 'P' + x.champ : '—'), h('td', null, x.points != null ? x.points : '—'), h('td', null, x.starts), h('td', null, x.wins), h('td', null, x.podiums), h('td', null, x.poles), h('td', null, x.fastest), h('td', null, x.dnf)))) : null,
+      d.mates && d.mates.length ? h('h3', { class: 'mt2' }, 'Duels avec tes coéquipiers') : null,
+      d.mates && d.mates.length ? h('table', { class: 'tb mt' }, h('tr', null, h('th', null, 'Coéquipier'), h('th', null, 'Écurie'), h('th', null, 'Toi'), h('th', null, 'Lui')),
+        d.mates.map(m => h('tr', null, h('td', null, m.name), h('td', { class: 'muted' }, m.team), h('td', { style: { color: m.me > m.him ? 'var(--ok)' : '' } }, m.me), h('td', { style: { color: m.him > m.me ? 'var(--red)' : '' } }, m.him)))) : null,
+      d.teams && d.teams.length > 1 ? h('h3', { class: 'mt2' }, 'Par écurie') : null,
+      d.teams && d.teams.length > 1 ? h('table', { class: 'tb mt' }, h('tr', null, h('th', null, 'Écurie'), h('th', null, 'GP'), h('th', null, 'Victoires'), h('th', null, 'Podiums'), h('th', null, 'Points')),
+        d.teams.map(t => h('tr', null, h('td', null, t.team), h('td', null, t.starts), h('td', null, t.wins), h('td', null, t.podiums), h('td', null, t.points)))) : null,
       d.circuits.length ? h('h3', { class: 'mt2' }, 'Par circuit') : null,
       d.circuits.length ? h('table', { class: 'tb mt' }, h('tr', null, h('th', null, 'Grand Prix'), h('th', null, 'Courses'), h('th', null, 'Victoires'), h('th', null, 'Meilleur résultat'), h('th', null, 'Meilleur tour en qualif')),
         d.circuits.map(c => h('tr', null, h('td', null, flag(c.flag), ' ', (c.gp || c.name || '').replace('Grand Prix ', 'GP ')), h('td', null, c.starts), h('td', null, c.wins), h('td', null, c.best ? 'P' + c.best : 'AB'), h('td', { class: 'muted' }, c.bestQ ? fmtT(c.bestQ) + ' (' + c.bestQYear + ')' : '—')))) : null);

@@ -85,6 +85,9 @@ local function readLauncherConfig()
   if SetupOn then
     Setup.enabled = cfg.SETUP == nil or cfg.SETUP ~= 0
     Setup.downforce = (cfg.DOWNFORCE == 'low' or cfg.DOWNFORCE == 'high') and cfg.DOWNFORCE or 'med'
+    -- le Grand Prix de ce week-end (meme quand les essais sont lances sans la course)
+    Setup.raceLaps = (tonumber(cfg.GPLAPS) or 0) > 0 and tonumber(cfg.GPLAPS) or (tonumber(cfg.LAPS) or 0)
+    Setup.noMandatory = Setup.raceLaps > 0 and Setup.raceLaps < 10
     Setup.radio = Radio
   end
   if ParcOn then
@@ -1041,6 +1044,185 @@ local function tyreLog(sim)
   ac.log('[F1E] gommes ' .. tostring(ac.getCarID(0)) .. ' : ' .. table.concat(parts, ' ; '))
 end
 
+-- ---------- Meteo changeante (plan ecrit par le launcher, joue par le controleur meteo « f1e_meteo ») ----------
+-- L'appli donne au controleur l'avancement de la course, fait rentrer les IA pour changer de pneus
+-- quand la piste se mouille ou seche, et l'ingenieur annonce ce que dit le radar.
+local meteo = { loaded = false, active = false, phases = {}, laps = 0, said = {}, wc = nil, wcT = 0, changes = 0 }
+local meteoLink = nil
+pcall(function() meteoLink = ac.connect([[ int f1eMeteoTick; float f1eMeteoProgress; ]], true, ac.SharedNamespace.Shared) end)
+local function meteoLoad()
+  meteo.loaded = true
+  local ok, ini = pcall(ac.INIConfig.load, APP_DIR .. '/f1e_meteo.ini', ac.INIFormat.Default)
+  if not ok or not ini then return end
+  local key = string.gsub(tostring(launcherCfg and launcherCfg.TRACKKEY or ''), '[^%w_%.%-]', '_')
+  if ini:get('PLAN', 'ACTIVE', 0) ~= 1 or ini:get('PLAN', 'KEY', '') ~= key then return end
+  meteo.laps = ini:get('PLAN', 'LAPS', 0)
+  for k = 0, ini:get('PLAN', 'PHASES', 0) - 1 do
+    meteo.phases[#meteo.phases + 1] = { at = ini:get('PHASE_' .. k, 'AT', 0), wet = ini:get('PHASE_' .. k, 'WET', 0) }
+  end
+  meteo.active = #meteo.phases > 0
+  if meteo.active then log('Météo changeante : ' .. #meteo.phases .. ' phases') end
+end
+local function raceProgress(sim, laps)
+  if laps <= 0 then return 0 end
+  local me = ac.getCar(0)
+  local cap = me and (me.lapCount + 2) or 1e9
+  local best = 0
+  for i = 0, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if c and c.lapCount <= cap then
+      local sp = c.splinePosition or 0
+      if c.lapCount == 0 and sp > 0.5 then sp = 0 end
+      best = math.max(best, (c.lapCount + sp) / laps)
+    end
+  end
+  return best
+end
+-- gomme seche pour la fin de course : tendre si la fin est proche, sinon medium
+local function dryTyreFor(i, remFrac)
+  local dry = {}
+  for _, c in ipairs(compoundsOf(i)) do if c.dry then dry[#dry + 1] = c end end
+  if #dry == 0 then return nil end
+  table.sort(dry, function(a, b) return a.rank > b.rank end)
+  if remFrac <= 0.45 or #dry == 1 then return dry[1].index end
+  return dry[2].index
+end
+-- la piste change de categorie (sec / intermediaires / pluie) : chaque IA rentre a son tour, plus ou moins vite
+local function weatherStops(sim, wc, prevWc)
+  meteo.changes = meteo.changes + 1
+  local scCar = safetyCarIndex()
+  local N = raceLaps()
+  local n = 0
+  for i = 1, sim.carsCount - 1 do
+    local car = ac.getCar(i)
+    if car and car.isAIControlled and i ~= scCar and not car.isInPitlane then
+      local h = (i * 7 + meteo.changes * 3) % 10
+      local d
+      if wc > prevWc then d = h <= 5 and 0 or (h <= 8 and 1 or 2) else d = h <= 3 and 0 or (h <= 7 and 1 or 2) end
+      local lap = car.lapCount + 1 + d
+      local tyre = wc > 0 and sessionTyre(i, 'race', wc) or dryTyreFor(i, (N - lap) / math.max(1, N))
+      if tyre and (N <= 0 or lap < N) and tyre ~= car.compoundIndex then
+        local old = plans[i] or { name = ac.getDriverName(i) or ('Voiture ' .. i), start = car.compoundIndex, laps = {}, tyres = {}, carIndex = i, N = N }
+        local p = { name = old.name, start = old.start, laps = {}, tyres = {}, carIndex = i, N = old.N or N }
+        for j = 1, #old.laps do if old.laps[j] <= car.lapCount then p.laps[#p.laps + 1] = old.laps[j]; p.tyres[#p.tyres + 1] = old.tyres[j] end end
+        -- arret meteo (en double : si l'appli des stands a compte un arret imprevu, la bonne gomme reste montee)
+        p.laps[#p.laps + 1] = lap; p.tyres[#p.tyres + 1] = tyre
+        p.laps[#p.laps + 1] = lap; p.tyres[#p.tyres + 1] = tyre
+        plans[i] = p
+        n = n + 1
+      end
+    end
+  end
+  if n > 0 then
+    planInfo.active = true
+    publish()
+    pushEvent(string.format('Météo : %d IA rentrent pour %s', n, wc == 2 and 'des pneus pluie' or wc == 1 and 'des intermédiaires' or 'des pneus secs'))
+  end
+end
+local function meteoUpdate(dt, sim)
+  if not launcherCfg or not isRaceSession() then return end
+  if not meteo.loaded then meteoLoad() end
+  local laps = tonumber(launcherCfg.LAPS) or meteo.laps or 0
+  local prog = sim.isSessionStarted and raceProgress(sim, laps) or 0
+  if meteoLink then meteoLink.f1eMeteoProgress = prog; meteoLink.f1eMeteoTick = (meteoLink.f1eMeteoTick + 1) % 1000000 end
+  -- arrets des IA quand la piste change (meme sans plan : pluie de la meteo fixe qui s'installe)
+  if sim.isSessionStarted and settings.auto then
+    local wc = wetClass()
+    if meteo.wc == nil then meteo.wc = wc; meteo.pend = wc end
+    if wc ~= meteo.pend then meteo.pend = wc; meteo.wcT = 0 else meteo.wcT = meteo.wcT + dt end
+    if meteo.pend ~= meteo.wc and meteo.wcT > 5 then
+      local prev = meteo.wc
+      meteo.wc = meteo.pend
+      pcall(weatherStops, sim, meteo.wc, prev)
+    end
+  end
+  -- radar : l'ingenieur previent avant que ca change
+  if not meteo.active or laps <= 0 then return end
+  if not sim.isSessionStarted and not meteo.said.start then
+    meteo.said.start = true
+    local rainLater = false
+    for _, ph in ipairs(meteo.phases) do if ph.at > 0 and ph.wet > 0 then rainLater = true end end
+    Radio.post('INGÉNIEUR', rainLater and 'Radar : risque d\'averse pendant la course. On surveille, je te préviens.' or 'Radar : la pluie devrait s\'arrêter pendant la course. La piste va sécher.')
+    return
+  end
+  local prevWet = meteo.phases[1].wet
+  for k, ph in ipairs(meteo.phases) do
+    if k > 1 and not meteo.said[k] then
+      local lapsTo = (ph.at - prog) * laps
+      if ph.wet > prevWet and lapsTo <= 2.2 and lapsTo > 0 then
+        meteo.said[k] = true
+        Radio.post('INGÉNIEUR', lapsTo < 1.2 and 'La pluie arrive dans moins d\'un tour. Sois prêt à rentrer.' or 'La pluie arrive dans environ deux tours.')
+      elseif ph.wet < prevWet and lapsTo <= 1.5 and lapsTo > 0 then
+        meteo.said[k] = true
+        Radio.post('INGÉNIEUR', 'La pluie s\'arrête. La piste va sécher, surveille le moment de passer aux slicks.')
+      end
+    end
+    prevWet = ph.wet
+  end
+end
+
+-- ---------- Drapeau rouge (rare) : seulement sur un gros carambolage ----------
+-- 4 voitures arretees en piste en 20 s, ou 3 en 10 s (une fois sur deux) ; au plus un par course, jamais dans le dernier tour.
+-- Course suspendue : drapeau rouge dans le HUD, voiture de securite (ou VSC) de Nuzzi, reparations et pneus neufs pour
+-- chaque voiture encore en course, puis relance derriere la voiture de securite.
+local red = { t = 0, stopT = {}, counted = {}, events = {}, done = false, active = false, rolled = false, repaired = {} }
+local function redReset() red = { t = 0, stopT = {}, counted = {}, events = {}, done = false, active = false, rolled = false, repaired = {} }; pcall(ac.store, 'gabyStrat.red', 0) end
+local function redUpdate(dt, sim)
+  if not launcherCfg or tonumber(launcherCfg.REDFLAG or 0) ~= 1 or not isRaceSession() or not sim.isSessionStarted or sim.isSessionFinished then return end
+  red.t = red.t + dt
+  local scIdx = safetyCarIndex()
+  if red.active then
+    if scActive then red.sawSc = true end
+    -- reparations et pneus neufs, voiture par voiture, une fois qu'elle a ralenti
+    for i = 0, sim.carsCount - 1 do
+      local c = ac.getCar(i)
+      if c and i ~= scIdx and not red.repaired[i] and not red.counted[i] and c.speedKmh < 160 then
+        red.repaired[i] = true
+        local fuel = c.fuel
+        pcall(physics.resetCarState, i)
+        if fuel and fuel > 0 then pcall(physics.setCarFuel, i, fuel) end
+      end
+    end
+    local over = (red.sawSc and not scActive and red.t - red.since > 15) or (not red.sawSc and red.t - red.since > 60) or red.t - red.since > 240
+    if over then
+      red.active = false
+      pcall(ac.store, 'gabyStrat.red', 0)
+      Radio.post('DIRECTION DE COURSE', 'Fin de l\'interruption. Relance de la course.')
+    end
+    return
+  end
+  if red.done then return end
+  local laps = tonumber(launcherCfg.LAPS) or 0
+  local leaderLap = 0
+  for i = 0, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if c and i ~= scIdx then
+      leaderLap = math.max(leaderLap, c.lapCount)
+      if not c.isInPitlane and not c.isInPit and c.speedKmh < 5 then
+        red.stopT[i] = (red.stopT[i] or 0) + dt
+        if red.stopT[i] > 2.5 and not red.counted[i] then red.counted[i] = true; red.events[#red.events + 1] = red.t end
+      else
+        red.stopT[i] = 0
+      end
+    end
+  end
+  if laps > 0 and leaderLap >= laps - 1 then return end
+  local n20, n10 = 0, 0
+  for _, t in ipairs(red.events) do
+    if red.t - t <= 20 then n20 = n20 + 1 end
+    if red.t - t <= 10 then n10 = n10 + 1 end
+  end
+  local go = n20 >= 4
+  if not go and n10 >= 3 and not red.rolled then red.rolled = true; go = math.random() < 0.5 end
+  if n10 < 3 then red.rolled = false end
+  if not go then return end
+  red.active, red.done, red.since, red.sawSc = true, true, red.t, false
+  pcall(ac.store, 'gabyStrat.red', 1)      -- drapeau rouge dans le HUD CMRT
+  pcall(ac.store, 'gabyStrat.redReq', 1)   -- Nuzzi FIA : voiture de securite (ou VSC)
+  Radio.post('DIRECTION DE COURSE', 'DRAPEAU ROUGE. Course suspendue après un gros accident. Réparations et pneus neufs pour tous, relance derrière la voiture de sécurité.')
+  pushEvent('Drapeau rouge (' .. n20 .. ' voitures arrêtées)')
+end
+
 local errLogged = {}
 local function safeRun(name, fn, ...)
   local ok, err = pcall(fn, ...)
@@ -1074,6 +1256,8 @@ function script.update(dt)
     ac.store('gabyStrat.on', 0)
     scBaseline = nil
     scArmed = false
+    meteo = { loaded = false, active = false, phases = {}, laps = 0, said = {}, wc = nil, wcT = 0, changes = 0 }
+    redReset()
   end
 
   if RemoteOn then pcall(Remote.update, dt) end
@@ -1094,6 +1278,8 @@ function script.update(dt)
 
   -- chaque module est protege : une erreur dans l'un ne bloque plus les autres (enregistreur, strategies, radio...)
   safeRun('enregistreur', recUpdate, dt, sim)
+  safeRun('meteo', meteoUpdate, dt, sim)
+  safeRun('drapeau rouge', redUpdate, dt, sim)
   pcall(delUpdate, sim)
   pcall(tyreLog, sim)
   safeRun('apprentissage', collect)

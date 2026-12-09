@@ -65,6 +65,50 @@ function pickWeather(choice, circuitId, seed) {
   return dry[idx];
 }
 
+// Meteo qui change pendant la course (joue par le controleur meteo « f1e_meteo » d'AC F1 Edition)
+// mode : 'auto' (chance realiste selon le circuit), 'often' (souvent), 'off'
+// Retourne null (meteo fixe) ou { base, laps, phases: [{ at (fraction de course), type, wet (0 sec, 1 interm., 2 pluie) }], label }
+function changeChance(circuitId, mode) {
+  if (mode === 'off') return 0;
+  const c = CI.circuit(circuitId) || {};
+  const rain = c.rain != null ? c.rain : 0.1;
+  return mode === 'often' ? Math.min(0.85, 0.3 + rain * 2.5) : Math.min(0.35, rain * 0.9);
+}
+function weatherPlan(ev, mode) {
+  mode = mode || 'auto';
+  const race = (ev.sessions || []).find(s => s.type === 'R');
+  if (!race || !(race.laps >= 5) || mode === 'off') return null;
+  // meteo choisie a la main : on la respecte (sauf en mode « souvent »)
+  if (ev.weather && ev.weather !== 'auto' && mode !== 'often') return null;
+  const startKey = pickWeather(ev.weather, ev.circuitId, ev.weatherSeed || ev.date);
+  const W = WEATHERS[startKey];
+  const r = U.rng('meteo_change_' + (ev.weatherSeed || ev.date));
+  if (r() >= changeChance(ev.circuitId, mode)) return null;
+  const rd = (a, b) => Math.round((a + (b - a) * r()) * 1000) / 1000;
+  const phases = [{ at: 0, type: W.type, wet: W.wet ? Math.min(2, W.wet) : 0 }];
+  let label;
+  if (!W.wet || W.wet < 2) {
+    // averse : le ciel se couvre, la pluie tombe, puis s'arrete (ou dure jusqu'au bout)
+    const st = rd(0.25, 0.65), x = r();
+    const rainT = x < 0.55 ? WEATHERS.rain.type : x < 0.88 ? WEATHERS.heavyrain.type : 0; // 0 = orage leger
+    const rainWet = rainT === WEATHERS.rain.type ? 1 : 2;
+    phases[0].wet = 0;
+    phases.push({ at: Math.max(0.05, st - 0.12), type: WEATHERS.overcast.type, wet: 0 });
+    phases.push({ at: st, type: rainT, wet: rainWet });
+    const stops = r() < 0.6;
+    if (stops) phases.push({ at: Math.min(0.97, st + rd(0.15, 0.35)), type: WEATHERS.broken.type, wet: 0 });
+    label = stops ? 'averse pendant la course' : 'pluie en fin de course';
+  } else {
+    // pluie au depart qui s'arrete : la piste seche
+    const st = rd(0.15, 0.5);
+    phases.push({ at: st, type: WEATHERS.overcast.type, wet: 0 });
+    phases.push({ at: Math.min(0.95, st + 0.2), type: WEATHERS.broken.type, wet: 0 });
+    label = 'la pluie s\'arrête pendant la course';
+  }
+  phases.forEach(ph => { ph.at = Math.round(ph.at * 1000) / 1000; });
+  return { base: W.type, startKey, laps: race.laps, phases, label };
+}
+
 /*
  ev = {
    track, layout, circuitId, date: 'YYYY-MM-DD', hour (heure locale de depart de la COURSE), timeMult,
@@ -164,4 +208,4 @@ function build(ev, opts) {
   return { text: U.writeIni(ini), ini, weather: wKey, weatherLabel: W.label, ambient, road, startHour, raceHour };
 }
 
-module.exports = { build, WEATHERS, sunAngle, roadTemperature, isDst, pickWeather, AMBIENT };
+module.exports = { weatherPlan, changeChance, build, WEATHERS, sunAngle, roadTemperature, isDst, pickWeather, AMBIENT };

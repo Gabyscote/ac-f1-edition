@@ -330,7 +330,7 @@ function saveView(save) {
   if (save.career && save.season) {
     try {
       out.status = Modes.EXTRA.status(save);
-      out.feed = (save.career.feed || []).filter(f => f.season === save.season.label).slice(-8).reverse(); // seulement la saison en cours
+      out.feed = (save.career.feed || []).filter(f => f.season === save.season.label).slice(-14).reverse(); // seulement la saison en cours
       const ns = Modes.nextStep(save);
       if (ns) { const rr = save.season.calendar[ns.roundIdx]; out.briefing = Modes.EXTRA.briefing(save, Modes.standings(save.season), ns.roundIdx, Modes.lapsFor(rr, (save.settings || {}).distancePct || 100, ns.step === 'sprint', save.season.level)); }
     } catch (e) { /* facultatif */ }
@@ -339,6 +339,10 @@ function saveView(save) {
     out.standings = Modes.standings(save.season);
     const ns = Modes.nextStep(save);
     out.next = ns ? { roundIdx: ns.roundIdx, step: ns.step, steps: ns.steps, gp: ns.round.gp, round: ns.round.round } : null;
+    // risque que la meteo change pendant la course (affiche avant le depart, sans dire quand)
+    if (out.next) { try { const st0 = save.settings || {}, wm = st0.weatherChange || 'auto', rr0 = ns.round;
+      const forced = (rr0.weather && rr0.weather !== 'auto') || (st0.weather && st0.weather !== 'auto');
+      out.next.rainRisk = ns.step === 'qualif' || (forced && wm !== 'often') ? null : Math.round(RI.changeChance(rr0.circuit !== 'custom' ? rr0.event : null, wm) * 100); } catch (e) { /* */ } }
     const pack = Modes.getPack(ctx(), save.season);
     out.pack = pack ? packDetail(pack) : null;
     try { out.cars = gridCars(save.season, pack); } catch (e) { out.cars = {}; }
@@ -629,13 +633,21 @@ function launchNext(save, opts) {
     mate: (() => { const pi = ev.entries.findIndex(e => e.isPlayer); return pi < 0 ? -1 : ev.entries.findIndex((e, k) => k !== pi && e.teamId === ev.entries[pi].teamId); })(),
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: 0, laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: false, voiceVol: 0, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
-    sprint: ev.step === 'sprint', setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
+    gpLaps: (() => { try { return Modes.lapsFor(save.season.calendar[ev.roundIdx], st.distancePct || 100, false, save.season.level); } catch (e) { return 0; } })(),
+    sprint: ev.step === 'sprint', redFlag: (st.redFlag || 'rare') !== 'off' && !!((rules.sc && ev.safetyCar) || rules.vsc), setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
   try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }
   try { Apps.writeGrid(CFG.acRoot, ev.entries, save.season && save.season.year); } catch (e) { /* widgets facultatifs */ }
   try { const ob = objectivesFor(save, ev); Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { console.error('Objectifs', e.message); }
   // voix de l'ingenieur : noms des pilotes de cette course (en arriere-plan, pret en quelques secondes)
   const base = U.readIni(path.join(CFG.docsAc, 'cfg', 'race.ini')) || {};
   const round = save.season.calendar[ev.roundIdx];
+  // meteo qui change pendant la course : plan joue par le controleur « f1e_meteo » (sinon meteo fixe de Pure)
+  let wPlan = null;
+  try {
+    wPlan = RI.weatherPlan({ weather: ev.weather, weatherSeed: ev.weatherSeed, date: ev.date, circuitId: round.circuit !== 'custom' ? round.event : null, sessions: ev.sessions }, st.weatherChange || 'auto');
+    if (wPlan && !Apps.ensureWeatherController(CFG.acRoot, path.join(__dirname, 'extras', 'f1e_meteo'))) wPlan = null;
+    Apps.writeWeatherPlan(CFG.acRoot, wPlan, save.id + '_' + ev.roundIdx + '_' + ev.step);
+  } catch (e) { console.error('Meteo', e.message); wPlan = null; }
   const trackLay = S.content.tracks[ev.track] && S.content.tracks[ev.track].layouts[ev.layout || ''];
   const built = RI.build({
     track: ev.track, layout: ev.layout, circuitId: round.circuit !== 'custom' ? round.event : null, date: ev.date, hour: ev.hour,
@@ -645,14 +657,14 @@ function launchNext(save, opts) {
     fuel: fuelL, startingPosition: ev.startingPosition, penalties: false, // penalites de coupe d'AC remplacees par celles du launcher
     jumpStart: st.jumpStart, trackState: st.trackState === 'auto' ? null : st.trackState,
     geo: trackLay && trackLay.geo, base,
-  }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
+  }, { weatherName: weatherNameMapper(), weatherController: wPlan ? 'f1e_meteo' : CFG.weatherController });
   const iniFile = path.join(DATA, 'courses', ev.id + '.ini');
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   if (!info.simulated) { try { require('./lib/winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher
   try { const as = assistsOf(); if (Object.keys(as).length) Apps.enforceAssists(CFG.docsAc, as); } catch (e) { /* ignore */ }
   delete ev.jobs;
   ev.entries = ev.entries.map(e => ({ id: e.id, name: e.name, nat: e.nat, number: e.number, teamId: e.teamId, teamName: e.teamName, color: e.color, model: e.model, skin: e.skin, level: e.level, aggression: e.aggression, isPlayer: e.isPlayer, ballast: e.ballast, restrictor: e.restrictor }));
-  save.pending = Object.assign(ev, { status: 'launched', launchedAt: info.started, method: info.method, cm: info.cm, iniFile, weatherLabel: built.weatherLabel, weatherKey: built.weather,
+  save.pending = Object.assign(ev, { status: 'launched', launchedAt: info.started, method: info.method, cm: info.cm, iniFile, weatherLabel: built.weatherLabel + (wPlan ? ' · ' + wPlan.label : ''), weatherKey: built.weather, weatherChange: wPlan ? wPlan.phases : null,
     ambient: built.ambient, road: built.road, startHour: built.startHour, skinsMade: made, sawRunning: false, rules, physics: physics && { ok: physics.ok, changed: !!physics.changed, reason: physics.reason } });
   round.weather = round.weather || (st.weather === 'auto' ? built.weather : round.weather);
   store.save(save);
@@ -1124,12 +1136,17 @@ function objectivesFor(save, ev) {
 // Statistiques completes : toutes les saisons archivees + la saison en cours
 function careerStats(save) {
   const seasons = [];
-  for (const i of archiveList(save)) { const a = U.readJson(path.join(archiveDir(save.id), i + '.json'), null); if (a && a.calendar) seasons.push({ label: a.label, year: a.year, calendar: a.calendar }); }
-  if (save.season && !save.seasonOver) seasons.push({ label: save.season.label, year: save.season.year, calendar: save.season.calendar, current: true });
+  for (const i of archiveList(save)) { const a = U.readJson(path.join(archiveDir(save.id), i + '.json'), null); if (a && a.calendar) seasons.push({ label: a.label, year: a.year, calendar: a.calendar, standings: a.standings }); }
+  if (save.season && !save.seasonOver) { let stn = null; try { stn = Modes.standings(save.season); } catch (e) { /* */ } seasons.push({ label: save.season.label, year: save.season.year, calendar: save.season.calendar, current: true, standings: stn }); }
+  // records : series, plus belle remontee, premieres fois, duels par coequipier, bilan par ecurie
+  const rec = { winRun: 0, podRun: 0, ptsRun: 0, comeback: null, firstWin: null, firstPole: null, firstPodium: null };
+  const run = { win: 0, pod: 0, pts: 0 };
+  const mates = {}, teams = {};
   const tot = { starts: 0, wins: 0, podiums: 0, poles: 0, fastest: 0, points: 0, dnf: 0, top10: 0, sprintWins: 0, frontRows: 0, best: null, beatMate: 0, mateDuels: 0, laps: 0 };
   const circuits = {}, per = [];
   for (const se of seasons) {
-    const ps = { label: se.label, starts: 0, wins: 0, podiums: 0, poles: 0, fastest: 0, dnf: 0 };
+    const ps = { label: se.label, starts: 0, wins: 0, podiums: 0, poles: 0, fastest: 0, dnf: 0, current: !!se.current };
+    if (se.standings && se.standings.drivers) { const k = se.standings.drivers.findIndex(d => d.id === 'player'); if (k >= 0) { ps.champ = k + 1; ps.points = se.standings.drivers[k].points; ps.team = se.standings.drivers[k].teamName; } }
     for (const r of se.calendar || []) {
       const sp = r.results && r.results.sprint;
       if (sp && sp.order && sp.order[0] && sp.order[0].id === 'player') tot.sprintWins++;
@@ -1149,11 +1166,25 @@ function careerStats(save) {
       if (q[0] === 'player') { tot.poles++; ps.poles++; }
       if (q.indexOf('player') >= 0 && q.indexOf('player') < 2) tot.frontRows++;
       if (g.fastest === 'player') { tot.fastest++; ps.fastest++; }
+      // series et records
+      run.win = pos === 1 ? run.win + 1 : 0; run.pod = pos && pos <= 3 ? run.pod + 1 : 0; run.pts = pos && pos <= 10 ? run.pts + 1 : 0;
+      rec.winRun = Math.max(rec.winRun, run.win); rec.podRun = Math.max(rec.podRun, run.pod); rec.ptsRun = Math.max(rec.ptsRun, run.pts);
+      const gridPos = (g.quali || []).indexOf('player') + 1;
+      if (pos && gridPos > 0 && gridPos - pos > 0 && (!rec.comeback || gridPos - pos > rec.comeback.gain)) rec.comeback = { gain: gridPos - pos, from: gridPos, to: pos, gp: r.gp, season: se.label };
+      if (pos === 1 && !rec.firstWin) rec.firstWin = { gp: r.gp, season: se.label };
+      if (pos && pos <= 3 && !rec.firstPodium) rec.firstPodium = { gp: r.gp, season: se.label, pos };
+      if (q[0] === 'player' && !rec.firstPole) rec.firstPole = { gp: r.gp, season: se.label };
+      const tn = (g.drivers && g.drivers.player && g.drivers.player.teamName) || '?';
+      const tt = teams[tn] || (teams[tn] = { team: tn, starts: 0, wins: 0, podiums: 0, points: 0 });
+      tt.starts++; if (pos === 1) tt.wins++; if (pos && pos <= 3) tt.podiums++;
+      try { tt.points += RU.scoreRace(g.order, se.year, { fastestLapId: g.fastest }).player || 0; } catch (e) { /* */ }
       try { const pts = RU.scoreRace(g.order, se.year, { fastestLapId: g.fastest }); tot.points += pts.player || 0; } catch (e) { /* */ }
       const me = g.drivers && g.drivers.player;
       const mateId = me && Object.keys(g.drivers).find(id => id !== 'player' && g.drivers[id].team === me.team);
       const mi = mateId ? g.order.findIndex(x => x.id === mateId) : -1;
-      if (mi >= 0) { tot.mateDuels++; if (i < mi || (g.order[mi].dnf && !o.dnf)) tot.beatMate++; }
+      if (mi >= 0) { tot.mateDuels++; const won = i < mi || (g.order[mi].dnf && !o.dnf); if (won) tot.beatMate++;
+        const mn = g.drivers[mateId].name || mateId; const mm = mates[mn] || (mates[mn] = { name: mn, team: g.drivers[mateId].teamName || '', me: 0, him: 0 });
+        if (won) mm.me++; else if (!(o.dnf && g.order[mi].dnf)) mm.him++; }
       const key = r.circuit || r.event;
       const c = circuits[key] || (circuits[key] = { gp: r.gp, name: r.name, flag: r.flag, starts: 0, wins: 0, best: null, bestQ: null, bestQYear: null });
       c.starts++; if (pos === 1) c.wins++;
@@ -1164,7 +1195,9 @@ function careerStats(save) {
     per.push(ps);
   }
   tot.points = Math.round(tot.points * 10) / 10;
-  return { totals: tot, seasons: per, circuits: Object.values(circuits).sort((a, b) => b.starts - a.starts || (a.best || 99) - (b.best || 99)) };
+  Object.values(teams).forEach(t => { t.points = Math.round(t.points * 10) / 10; });
+  return { totals: tot, seasons: per, records: rec, mates: Object.values(mates).sort((a, b) => (b.me + b.him) - (a.me + a.him)), teams: Object.values(teams),
+    circuits: Object.values(circuits).sort((a, b) => b.starts - a.starts || (a.best || 99) - (b.best || 99)) };
 }
 function archiveList(save) {
   const out = [];

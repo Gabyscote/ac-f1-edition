@@ -21,6 +21,7 @@ function applyF1Rules(acRoot, rules) {
   const lua = path.join(acRoot, 'apps', 'lua');
   const res = {};
   try { res.scFix = patchFiaApp(acRoot); } catch (e) { res.scFix = { ok: false, reason: e.message }; }
+  try { res.redFix = patchFiaRed(acRoot); } catch (e) { res.redFix = { ok: false, reason: e.message }; }
   try { res.drsFix = patchDrsApp(acRoot); } catch (e) { res.drsFix = { ok: false, reason: e.message }; }
   try { res.cmrt = patchCmrt(acRoot); } catch (e) { res.cmrt = { ok: false, reason: e.message }; }
   try { res.nuzziMenus = hideNuzziSettings(acRoot); } catch (e) { res.nuzziMenus = { ok: false, reason: e.message }; }
@@ -124,6 +125,19 @@ function patchCmrt(acRoot) {
   // 4) drapeaux : la safety car / VSC de Nuzzi s'affiche en drapeau jaune
   r.flags = cmrtFile(acRoot, 'flags/first.lua', (t, nl) => rep(t, /elseif race_flag == ac\.FlagType\.Caution then/,
     'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0) > 0 then -- ' + CMRT_VER));
+  // drapeau rouge decide par l'appli Strategie IA : ajoute au fichier en place (les retouches faites a la main sont gardees)
+  try {
+    const ff = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'flags', 'first.lua');
+    if (U.exists(ff)) {
+      const tx = fs.readFileSync(ff, 'utf8');
+      const anchor = 'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\')';
+      if (!tx.includes('gabyStrat.red') && tx.includes(anchor)) {
+        const nl2 = tx.includes('\r\n') ? '\r\n' : '\n';
+        fs.writeFileSync(ff, tx.replace(anchor, 'elseif (ac.load and tonumber(ac.load(\'gabyStrat.red\') or 0) or 0) > 0 then -- F1E_RED' + nl2 + '        desired_primary = FLAG_RED' + nl2 + '    ' + anchor), 'utf8');
+        r.red = 'modifié';
+      } else r.red = tx.includes('gabyStrat.red') ? 'ok' : 'introuvable';
+    }
+  } catch (e) { r.red = 'erreur ' + e.message; }
   // 5) DRS : memes regles que l'appli DRS (tour d'activation de la saison, pas de DRS sous safety car Nuzzi, ni avant 2011)
   r.drs = cmrtFile(acRoot, 'drs/first.lua', (t, nl) => {
     let x = rep(t, /local is_first_lap = is_race_session and player_lapcount < 1/,
@@ -395,6 +409,31 @@ end
 // Correctif safety car (app Nuzzi FIA) : la sortie etait relancee a chaque image (duree tiree au hasard 1 a 2 tours en plus),
 // et toutes les voitures roulaient a la meme vitesse (pas de regroupement). Maintenant : 1 tour de plus que celui de la sortie,
 // et chaque voiture ralentit progressivement en approchant de la safety car (rampe selon la distance derriere elle).
+// Drapeau rouge (appli Strategie IA) : la direction de course de Nuzzi sort la voiture de securite (ou la VSC)
+function patchFiaRed(acRoot) {
+  const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_App', 'Nuzzis_FIA_App.lua');
+  if (!U.exists(file)) return { ok: false, reason: 'absent' };
+  const txt = fs.readFileSync(file, 'utf8');
+  if (txt.includes('F1E_RED')) return { ok: true, changed: false };
+  const nl = txt.includes('\r\n') ? '\r\n' : '\n';
+  const head = 'function ManageTriggeringVscAndSafetyCars(dt)';
+  if (!txt.includes(head)) return { ok: false, reason: 'structure inconnue' };
+  const add = [head,
+    '  -- F1E_RED : drapeau rouge demande par l\'appli Strategie IA -> voiture de securite, sinon VSC',
+    '  if ac.load and tonumber(ac.load("gabyStrat.redReq") or 0) == 1 then',
+    '    ac.store("gabyStrat.redReq", 0)',
+    '    if vscActive == false and safetyCarState == "Inactive" and ac.getSim().isSessionStarted == true then',
+    '      if safetyCarEnabled == true and ac.getCar(safetyCarDriverNum) and ac.getCar(safetyCarDriverNum).isInPitlane == true and ac.getCar(safetyCarDriverNum).speedKmh <= 1 then',
+    '        safetyCarState = "Active"',
+    '      elseif virtualSafetyCarEnabled == true then',
+    '        vscActive = true',
+    '      end',
+    '    end',
+    '  end'].join(nl);
+  fs.writeFileSync(file, txt.replace(head, add), 'utf8');
+  return { ok: true, changed: true };
+}
+
 function patchFiaApp(acRoot) {
   const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_App', 'Nuzzis_FIA_App.lua');
   if (!U.exists(file)) return { ok: false, reason: 'absent' };
@@ -493,13 +532,38 @@ function writeAiConfig(acRoot, o) {
   const dir = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA');
   if (!U.exists(dir)) return false;
   const txt = ['; Ecrit par AC F1 Edition avant chaque course', 'ASSIST=' + Math.max(0, Math.min(2, o.assist | 0)), 'STABILITY=' + (o.stability === false ? 0 : 1),
-    'CALM_AGGRESSION=' + (o.calmAggression != null ? o.calmAggression : 0.25), 'FUEL_RACE=' + (o.fuelRace > 0 ? o.fuelRace : 0), 'PENALTIES=' + (o.penalties ? 1 : 0), 'MATE=' + (o.mate != null && o.mate >= 0 ? o.mate : -1), 'MPGHOST=' + (o.mpGhost > 0 ? o.mpGhost : -1), 'PUFAIL=' + (o.puFail ? o.puFail.frac : -1), 'PUKIND=' + (o.puFail ? o.puFail.kind : ''), 'BASEMULT=' + (o.baseMult > 0 ? o.baseMult : 1), 'RACEMULT=' + (o.raceMult > 0 ? o.raceMult : 1), 'RADIO=' + (o.radio != null ? o.radio : 2), 'LAPS=' + (o.laps > 0 ? o.laps : 0), 'VOICE=' + (o.voice === false ? 0 : 1), 'VOICE_VOL=' + (o.voiceVol != null ? o.voiceVol : 80), 'STATUS=' + (o.status || 0), 'DRSLAP=' + (o.drsLap != null ? o.drsLap : 0), 'WEAR=' + (o.wear > 0 ? o.wear : 1), 'DUEL=0', 'SETUP=' + (o.setup === false ? 0 : 1), 'DOWNFORCE=' + (o.downforce || 'med'), 'PARCFERME=' + (o.parcFerme ? 1 : 0), 'SPRINT=' + (o.sprint ? 1 : 0), 'TRACKKEY=' + String(o.trackKey || '').replace(/[^\w.-]/g, '_'), ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
+    'CALM_AGGRESSION=' + (o.calmAggression != null ? o.calmAggression : 0.25), 'FUEL_RACE=' + (o.fuelRace > 0 ? o.fuelRace : 0), 'PENALTIES=' + (o.penalties ? 1 : 0), 'MATE=' + (o.mate != null && o.mate >= 0 ? o.mate : -1), 'MPGHOST=' + (o.mpGhost > 0 ? o.mpGhost : -1), 'PUFAIL=' + (o.puFail ? o.puFail.frac : -1), 'PUKIND=' + (o.puFail ? o.puFail.kind : ''), 'BASEMULT=' + (o.baseMult > 0 ? o.baseMult : 1), 'RACEMULT=' + (o.raceMult > 0 ? o.raceMult : 1), 'RADIO=' + (o.radio != null ? o.radio : 2), 'LAPS=' + (o.laps > 0 ? o.laps : 0), 'VOICE=' + (o.voice === false ? 0 : 1), 'VOICE_VOL=' + (o.voiceVol != null ? o.voiceVol : 80), 'STATUS=' + (o.status || 0), 'DRSLAP=' + (o.drsLap != null ? o.drsLap : 0), 'WEAR=' + (o.wear > 0 ? o.wear : 1), 'DUEL=0', 'SETUP=' + (o.setup === false ? 0 : 1), 'DOWNFORCE=' + (o.downforce || 'med'), 'PARCFERME=' + (o.parcFerme ? 1 : 0), 'SPRINT=' + (o.sprint ? 1 : 0), 'GPLAPS=' + (o.gpLaps > 0 ? o.gpLaps : 0), 'REDFLAG=' + (o.redFlag ? 1 : 0), 'TRACKKEY=' + String(o.trackKey || '').replace(/[^\w.-]/g, '_'), ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
   fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
   try { fs.unlinkSync(path.join(dir, 'f1e_race.json')); } catch (e) { /* absent */ }
   return true;
 }
 
 // Objectifs affiches en jeu (fenetre « Objectifs ») : O=type|texte|parametre|detail
+// Controleur meteo « f1e_meteo » (pluie qui arrive / piste qui seche) : copie dans extension\weather-controllers
+function ensureWeatherController(acRoot, srcDir) {
+  try {
+    const dst = path.join(acRoot, 'extension', 'weather-controllers', 'f1e_meteo');
+    if (!fs.existsSync(path.join(acRoot, 'extension'))) return false;
+    fs.mkdirSync(dst, { recursive: true });
+    for (const f of ['manifest.ini', 'controller.lua']) {
+      const src = fs.readFileSync(path.join(srcDir, f));
+      const cur = fs.existsSync(path.join(dst, f)) ? fs.readFileSync(path.join(dst, f)) : null;
+      if (!cur || !cur.equals(src)) fs.writeFileSync(path.join(dst, f), src);
+    }
+    return true;
+  } catch (e) { console.error('Controleur meteo', e.message); return false; }
+}
+// Plan meteo lu par le controleur et par l'appli Strategie IA (ACTIVE=0 : meteo fixe)
+function writeWeatherPlan(acRoot, plan, key) {
+  const lines = ['; Ecrit par AC F1 Edition : meteo de la course (AT = fraction de course)', '[PLAN]'];
+  if (!plan) lines.push('ACTIVE=0');
+  else {
+    lines.push('ACTIVE=1', 'KEY=' + String(key || '').replace(/[^\w.-]/g, '_'), 'BASE=' + plan.base, 'LAPS=' + plan.laps, 'PHASES=' + plan.phases.length);
+    plan.phases.forEach((ph, k) => lines.push('', '[PHASE_' + k + ']', 'AT=' + ph.at, 'TYPE=' + ph.type, 'WET=' + ph.wet));
+  }
+  fs.writeFileSync(path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'f1e_meteo.ini'), lines.join('\r\n') + '\r\n');
+}
+
 function writeObjectives(acRoot, title, list) {
   const dir = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA');
   if (!U.exists(dir)) return false;
@@ -648,4 +712,4 @@ function enforceAssists(docsAc, values, ms) {
   ENFORCE = { t };
 }
 
-module.exports = { writeObjectives, downforceOf, hideNuzziSettings, writeGrid, patchCmrt, patchCmrtPit, patchCmrtVoice, patchCmrtLeaderboard, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };
+module.exports = { ensureWeatherController, writeWeatherPlan, writeObjectives, downforceOf, hideNuzziSettings, writeGrid, patchCmrt, patchCmrtPit, patchCmrtVoice, patchCmrtLeaderboard, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };

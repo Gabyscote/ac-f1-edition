@@ -337,3 +337,9 @@ body.kbnav .mi.gpf .ic { color: var(--red2); }
 .qgrid .qcell i { font-style: normal; font-variant-numeric: tabular-nums; color: var(--mut); }
 .qgrid .qcell.me { background: rgba(225,6,0,.16); }
 .qgrid .qcell.me span { font-weight: 700; }
+
+/* messages d'apres-course (directeur, coequipier, rival, presse) */
+.feed .fd.msg { border-left-color: #4aa3ff; background: rgba(74,163,255,.05); }
+.feed .fd.msg.ok { border-left-color: var(--ok); }
+.feed .fd.msg.ko { border-left-color: var(--red); }
+.feed .fd.msg span { font-style: normal; }

@@ -448,6 +448,7 @@ function buildReport(ev, parsed) {
 function adaptiveDifficulty(save, ev, parsed) {
   const st = save.settings;
   if (!st.adaptive) return null;
+  if (ev.weatherChange) return null; // averse ou piste qui seche : les temps ne disent rien du niveau
   const pi = ev.entries.findIndex(e => e.isPlayer);
   const player = ev.entries[pi];
   const mi = ev.entries.findIndex(e => !e.isPlayer && e.teamId === player.teamId);

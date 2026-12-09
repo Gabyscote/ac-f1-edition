@@ -35,11 +35,77 @@ function rivalAhead(st) {
   const i = st.drivers.findIndex(d => d.id === 'player');
   return i > 0 ? st.drivers[i - 1] : st.drivers[1];
 }
+// ---------------------------------------------------------------- messages d'apres-course
+// Le directeur de l'ecurie, le coequipier, un rival du championnat et la presse reagissent au resultat.
+function pick(r, list) { return list[Math.floor(r() * list.length) % list.length]; }
+function raceMessages(save, roundIdx, standings) {
+  const c = save.career, s = save.season;
+  const round = s.calendar[roundIdx];
+  const res = round.results && round.results.gp;
+  if (!res || !res.order || !res.order.length) return [];
+  const r = U.rng('msg_' + save.id + '_' + s.year + '_' + roundIdx);
+  const name = id => ((res.drivers || {})[id] || {}).name || id;
+  const sur = id => String(name(id)).split(' ').slice(-1)[0];
+  const me = res.order.findIndex(o => o.id === 'player');
+  if (me < 0) return [];
+  const pos = me + 1, dnf = !!res.order[me].dnf;
+  const teamName = ((standings.teams || []).find(t => t.id === s.cfg.player.team) || {}).name || 'ton écurie';
+  const gp = round.gp;
+  const rank = (s.cfg.teams[s.cfg.player.team] || {}).rank;
+  const objT = s.objective && +s.objective.target;
+  const expect = Math.min(rank != null ? rank * 2 + 2 : 10, objT > 0 ? objT + 1 : 99);
+  const out = [];
+  const msg = (from, kind, text) => out.push({ season: s.label, round: round.round, gp, after: true, kind: 'msg ' + kind, title: from, text });
+  // 1) directeur de l'ecurie
+  let t;
+  if (dnf) t = pick(r, ['Abandon. On doit comprendre ce qui s\'est passé avant la prochaine course.', 'Zéro point aujourd\'hui. On repart au travail, il faut rebondir vite.']);
+  else if (pos === 1) t = pick(r, ['Victoire ! Toute l\'usine est derrière toi. Profite, et on remet ça.', 'Magnifique course. C\'est pour des dimanches comme ça qu\'on se bat.']);
+  else if (pos <= 3) t = pick(r, ['Un podium, exactement ce qu\'on venait chercher. Bravo.', 'Belle course, ce podium récompense tout le travail de l\'équipe.']);
+  else if (pos <= expect) t = pick(r, ['P' + pos + ', tu as tiré le maximum de la voiture. Bon travail.', 'Bonne gestion, ce P' + pos + ' compte pour le championnat.']);
+  else if (pos <= 10) t = pick(r, ['Des points, mais on attendait mieux que P' + pos + '. On analyse.', 'P' + pos + '. Pas assez par rapport au potentiel de la voiture.']);
+  else t = pick(r, ['P' + pos + ', week-end compliqué. On revient plus forts.', 'Hors des points. Il va falloir réagir dès la prochaine course.']);
+  if (s.trust != null && s.trust < 30 && pos > expect) t += ' La direction commence à s\'impatienter.';
+  msg('Directeur de ' + teamName, pos <= Math.max(3, expect) && !dnf ? 'ok' : (pos > 10 || dnf ? 'ko' : ''), t);
+  // 2) coequipier
+  const mateId = (s.cfg.seats[s.cfg.player.team] || [])[1 - s.cfg.player.seat];
+  const mi = mateId ? res.order.findIndex(o => o.id === mateId) : -1;
+  if (mi >= 0 && r() < 0.75) {
+    const d = mateDuels(s);
+    const meAhead = !dnf && (mi > me || res.order[mi].dnf);
+    const tm = meAhead
+      ? (d.mate > d.me ? pick(r, ['Bien joué. Mais au total, c\'est encore moi devant.', 'Tu as gagné celle-là. Profite, la prochaine est pour moi.']) : pick(r, ['Tu avais le rythme aujourd\'hui, chapeau.', 'Bien joué. Je vais regarder tes données de près.']))
+      : (res.order[mi].dnf ? pick(r, ['Course gâchée de mon côté. Toi au moins, tu as marqué.', 'Rien à faire aujourd\'hui pour moi.']) : pick(r, ['Désolé, aujourd\'hui c\'était mon jour.', 'La voiture marchait bien de mon côté. Regarde mes réglages si tu veux.']));
+    msg(name(mateId) + ' (coéquipier)', '', '« ' + tm + ' »');
+  }
+  // 3) rival au championnat (juste devant ou juste derriere toi)
+  const di = standings.drivers.findIndex(x => x.id === 'player');
+  const rv = standings.drivers[di > 0 ? di - 1 : 1];
+  if (rv && rv.id !== mateId && r() < 0.45) {
+    const ri = res.order.findIndex(o => o.id === rv.id);
+    if (ri >= 0) {
+      const rvAhead = res.order[me].dnf || (!res.order[ri].dnf && ri < me);
+      const tr = rvAhead ? pick(r, [sur('player') + ' ? Il a encore des choses à apprendre.', 'Je ne regarde pas derrière moi. ' + sur('player') + ' fait sa course, je fais la mienne.'])
+        : pick(r, [sur('player') + ' a eu un bon dimanche. Le championnat est encore long.', 'Il a été rapide aujourd\'hui, je dois retrouver du rythme.']);
+      msg(name(rv.id) + ' (rival)', '', '« ' + tr + ' »');
+    }
+  }
+  // 4) presse
+  const w = res.order[0].id;
+  const lead = standings.drivers[0], second = standings.drivers[1];
+  const gap = lead && second ? lead.points - second.points : 0;
+  const head = w === 'player' ? sur('player') + ' s\'impose au ' + gp + ' !' : sur(w) + ' remporte le ' + gp + (pos <= 3 && !dnf ? ', ' + sur('player') + ' sur le podium' : '') + '.';
+  const champ = lead ? (lead.id === 'player' ? ' Au championnat, ' + sur('player') + ' mène avec ' + gap + ' point' + (gap > 1 ? 's' : '') + ' d\'avance.' : ' Au championnat, ' + lead.name + ' mène' + (di >= 0 ? ', ' + sur('player') + ' est P' + (di + 1) : '') + '.') : '';
+  msg('La presse', '', head + champ);
+  return out.reverse(); // affiche du plus recent au plus ancien : le directeur en premier
+}
+
 // Tire (ou non) un evenement apres une manche ; regle d'abord le defi en cours
 function afterRound(save, roundIdx, standings) {
   const c = save.career;
   if (!c || !save.season) return;
   c.feed = c.feed || [];
+  try { for (const m of raceMessages(save, roundIdx, standings)) c.feed.push(m); } catch (e) { /* messages facultatifs */ }
+  if (c.feed.length > 80) c.feed = c.feed.slice(-80);
   const s = save.season;
   const round = s.calendar[roundIdx];
   const res = round.results && round.results.gp;
@@ -53,7 +119,7 @@ function afterRound(save, roundIdx, standings) {
     if (ch.type === 'top') ok = myPos >= 0 && !myDnf && myPos + 1 <= ch.target;
     if (ok) { DEV.ensureCareer(save); c.money = Math.round((c.money + ch.reward) * 100) / 100; c.ledger.push({ t: Date.now(), amount: ch.reward, label: 'Défi réussi : ' + ch.title, season: s.year }); }
     if (ch.rep) c.rep = Math.max(0, Math.min(100, (c.rep || 0) + (ok ? ch.rep : -Math.ceil(ch.rep / 2))));
-    c.feed.push({ season: save.season.label, round: round.round, gp: round.gp, kind: ok ? 'ok' : 'ko', title: ok ? 'Défi réussi' : 'Défi manqué', text: ch.title + (ok ? ' : +' + ch.reward + ' M€' + (ch.rep ? ', réputation +' + ch.rep : '') : '.') });
+    c.feed.push({ season: save.season.label, round: round.round, gp: round.gp, after: true, kind: ok ? 'ok' : 'ko', title: ok ? 'Défi réussi' : 'Défi manqué', text: ch.title + (ok ? ' : +' + ch.reward + ' M€' + (ch.rep ? ', réputation +' + ch.rep : '') : '.') });
     c.challenge = null;
   }
   // 2) nouvel evenement (pas a la derniere manche)
@@ -93,7 +159,7 @@ function afterRound(save, roundIdx, standings) {
   } else return;
   ev.season = save.season.label;
   c.feed.push(ev);
-  if (c.feed.length > 40) c.feed = c.feed.slice(-40);
+  if (c.feed.length > 80) c.feed = c.feed.slice(-80);
 }
 
 // ---------------------------------------------------------------- briefing d'avant-course
