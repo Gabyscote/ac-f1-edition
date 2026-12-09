@@ -22,7 +22,7 @@ function race(entries, grid, seed, opts) {
   opts = opts || {};
   const r = U.rng('r_' + seed);
   const year = opts.year || 2020;
-  const baseDnf = (year <= 2010 ? 0.09 : year <= 2016 ? 0.07 : 0.05) * (opts.wet ? 1.8 : 1) * (opts.sprint ? 0.4 : 1);
+  const baseDnf = (year <= 2010 ? 0.14 : year <= 2016 ? 0.11 : year <= 2021 ? 0.085 : 0.065) /* taux d'abandon reels de chaque epoque */ * (opts.wet ? 1.8 : 1) * (opts.sprint ? 0.4 : 1);
   const byId = {};
   entries.forEach(e => { byId[e.id] = e; });
   const gridPos = {};

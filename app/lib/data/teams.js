@@ -141,9 +141,41 @@ function bandColors(lineage, year, color) {
 function bandsCovered(lineage, year) { return (BANDS[lineage] || []).some(([a, b]) => year >= a && year <= b); }
 
 // Note de l'ecurie (100 = meilleure)
+// Points au championnat constructeurs (meme ordre que ORDER) : les ecarts reels entre ecuries
+// (2023 : Red Bull loin devant ; 2021 : Mercedes et Red Bull au coude a coude ; 2007 : McLaren avant son exclusion)
+const POINTS = {
+  2007: [204, 218, 101, 51, 33, 24, 13, 8, 6, 4, 1],
+  2008: [172, 151, 135, 80, 56, 39, 29, 26, 14, 0, 0],
+  2009: [172, 153.5, 71, 70, 59.5, 36, 34.5, 26, 13, 8],
+  2010: [498, 454, 396, 214, 163, 69, 68, 44, 13, 0, 0, 0],
+  2011: [650, 497, 375, 165, 73, 69, 44, 41, 5, 0, 0, 0],
+  2012: [460, 400, 378, 303, 142, 126, 109, 76, 26, 0, 0, 0],
+  2013: [596, 360, 354, 315, 122, 77, 57, 33, 5, 0, 0],
+  2014: [701, 405, 320, 216, 181, 155, 30, 10, 2, 0, 0],
+  2015: [703, 428, 257, 187, 136, 78, 67, 36, 27, 0],
+  2016: [765, 468, 398, 173, 138, 76, 63, 29, 8, 2, 1],
+  2017: [668, 522, 368, 187, 83, 57, 53, 47, 30, 5],
+  2018: [655, 571, 419, 122, 93, 62, 52, 48, 33, 7],
+  2019: [739, 504, 417, 145, 91, 85, 73, 57, 28, 1],
+  2020: [573, 319, 202, 195, 181, 131, 107, 8, 3, 0],
+  2021: [613.5, 585.5, 323.5, 275, 155, 142, 77, 23, 13, 0],
+  2022: [759, 554, 515, 173, 159, 55, 55, 37, 35, 8],
+  2023: [860, 409, 406, 302, 280, 120, 28, 25, 16, 12],
+  2024: [666, 652, 589, 468, 94, 65, 58, 46, 17, 4],
+  2025: [833, 469, 451, 398, 137, 92, 89, 79, 70, 22],
+};
+// Note de l'ecurie (80 a 100) : surtout ses points (racine de la part du meilleur total), un peu son rang
 function teamRating(lineage, year) {
   const { rank, count } = teamRank(lineage, year);
-  return Math.round((100 - 20 * rank / Math.max(1, count - 1)) * 10) / 10;
+  const byRank = 100 - 20 * rank / Math.max(1, count - 1);
+  let y = year;
+  if (!ORDER[y]) y = year > 2026 ? 2026 : year < 2007 ? 2007 : y;
+  const pts = POINTS[y], list = (ORDER[y] || '').split(' ');
+  const i = list.indexOf(lineage);
+  if (!pts || i < 0 || pts.length !== list.length) return Math.round(byRank * 10) / 10;
+  const max = Math.max(...pts) || 1;
+  const byPts = 80 + 20 * Math.sqrt(Math.max(0, pts[i]) / max);
+  return Math.round((0.7 * byPts + 0.3 * byRank) * 10) / 10;
 }
 
 const BANDS_REDONE = [['aston', 2008, 2016], ['aston', 2021, 2021], ['enstone', 2011, 2011], ['enstone', 2021, 2021], ['hinwil', 2018, 2018], ['banbury', 2016, 2016]];

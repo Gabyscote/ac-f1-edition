@@ -501,8 +501,11 @@ function customRound(c, season, body) {
 function penaltyOpts(ev) {
   let km = 5; try { km = (require('./lib/data/circuits').circuit(ev.circuitId) || {}).km || 5; } catch (e) { /* */ }
   const fillQuali = { entries: ev.entries, km, seed: ev.id || 'q', wet: !!(ev.weather && ev.weather.wet) };
-  if (!ev.f1ePenalties) return { fillQuali };
-  return { penaltyCar: ev.entries.findIndex(e => e.isPlayer), tolerance: 3, seconds: 10, fillQuali };
+  // l'appli Strategie IA enregistre les tours de course : sans tours enregistres, la course n'a pas ete courue (seance passee)
+  const recorder = U.exists(path.join(CFG.acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'Gaby_Strategie_IA.lua'));
+  if (!ev.f1ePenalties) return { fillQuali, recorder };
+  // regle des deux gommes : seulement en Grand Prix (pas en sprint) ; la penalite depasse le temps d'un arret, comme ca ne pas s'arreter ne paie jamais
+  return { penaltyCar: ev.entries.findIndex(e => e.isPlayer), tolerance: 3, seconds: 10, fillQuali, recorder, tyreRule: ev.step !== 'sprint', tyreSeconds: 30 };
 }
 
 // Fiche resume d'une partie (ecran "Continuer")
@@ -626,7 +629,7 @@ function launchNext(save, opts) {
     mate: (() => { const pi = ev.entries.findIndex(e => e.isPlayer); return pi < 0 ? -1 : ev.entries.findIndex((e, k) => k !== pi && e.teamId === ev.entries[pi].teamId); })(),
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: 0, laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: false, voiceVol: 0, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
-    setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
+    sprint: ev.step === 'sprint', setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
   try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }
   try { Apps.writeGrid(CFG.acRoot, ev.entries, save.season && save.season.year); } catch (e) { /* widgets facultatifs */ }
   try { const ob = objectivesFor(save, ev); Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { console.error('Objectifs', e.message); }

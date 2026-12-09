@@ -1,5 +1,5 @@
 {
-  "version": "1.3.11",
-  "date": "2026-12-08",
-  "notes": "Les pénalités des IA ne s'affichent plus dans ton carré rouge, seulement au classement."
+  "version": "1.4.0",
+  "date": "2026-12-09",
+  "notes": "Audit complet : course passée détectée (reprise de la grille), règles 2026 (quotas, pneus C1–C5), règle des deux gommes (+30 s, pas en sprint), écarts réels entre écuries, fiche de course plus lisible, appli de course plus robuste."
 }

@@ -65,7 +65,8 @@ local function readLauncherConfig()
   -- lance par AC F1 Edition : tout est automatique, reglages par defaut, rien a toucher
   settings.auto = true
   settings.pitLoss = 22; settings.learnPitLoss = true; settings.wearLimit = 0.70; settings.variety = 8
-  settings.twoCompoundRule = true; settings.scStops = true; settings.scWindow = 8; settings.maxStops = 3
+  -- sprint : pas d'obligation d'utiliser deux gommes (regle F1) ; Grand Prix : deux gommes seches differentes
+  settings.twoCompoundRule = not (cfg.SPRINT and tonumber(cfg.SPRINT) == 1) and (tonumber(cfg.LAPS) or 99) >= 10; settings.scStops = true; settings.scWindow = 8; settings.maxStops = 3
   ac.store('gabyStrat.present', 1)
   if cfg.ASSIST then settings.assist = math.max(0, math.min(2, math.floor(cfg.ASSIST))) end
   if cfg.STABILITY then settings.stability = cfg.STABILITY ~= 0 end
@@ -443,7 +444,7 @@ local rainProbeT = 0
 local function manageSessionTyres(dt)
   local sim = ac.getSim()
   rainProbeT = rainProbeT + dt
-  if rainProbeT > 20 then
+  if rainProbeT > 120 then
     rainProbeT = 0
     local me = ac.getCar(0)
     ac.log(string.format('[F1E] pluie wetness=%.3f intensity=%.3f water=%.3f | pneu joueur=%s | degats=%s', sim.rainWetness or -1, sim.rainIntensity or -1, sim.rainWater or -1, tostring(ac.getTyresName(0, me and me.compoundIndex or 0)), tostring(me and me.damage and me.damage[0])))
@@ -660,14 +661,15 @@ end
 -- ecrit le fichier lu par le launcher
 local function recSave()
   local parts = {}
-  for k, l in ipairs(rec.laps) do parts[k] = string.format('{"car":%d,"time":%d,"cuts":%d}', l.car, l.time, l.cuts) end
+  for k, l in ipairs(rec.laps) do parts[k] = string.format('{"car":%d,"time":%d,"cuts":%d%s%s}', l.car, l.time, l.cuts, l.tyre and (',"tyre":"' .. l.tyre .. '"') or '', l.ns and ',"ns":1' or '') end
   local cp = {}
   for k, c in ipairs(rec.contacts) do cp[k] = string.format('{"t":%d,"other":%d,"sev":%d,"fault":%s,"bf":%s,"rel":%s}', c.t, c.other, c.sev, c.fault and 'true' or 'false', c.bf and 'true' or 'false', tostring(c.rel)) end
   local tp = {}
   for k, t in ipairs(rec.tyreList) do tp[k] = '"' .. tostring(t):gsub('[^%w%- ]', '') .. '"' end
   local pp = {}
   for i, v in pairs(rec.pens or {}) do if v > 0 then pp[#pp + 1] = '"' .. i .. '":' .. v end end
-  pcall(io.save, APP_DIR .. '/f1e_race.json', '{"session":' .. rec.sess .. ',"pens":{' .. table.concat(pp, ',') .. '},"exits":' .. rec.exits .. ',"ncomp":' .. (rec.ncomp or 0) .. ',"contacts":[' .. table.concat(cp, ',') .. '],"tyres":[' .. table.concat(tp, ',') .. '],"laps":[' .. table.concat(parts, ',') .. ']}')
+  local key = string.gsub(tostring(launcherCfg and launcherCfg.TRACKKEY or ''), '[^%w_%.%-]', '_')
+  pcall(io.save, APP_DIR .. '/f1e_race.json', '{"key":"' .. key .. '","session":' .. rec.sess .. ',"clock":' .. math.floor(rec.clock or 0) .. ',"stops":' .. (rec.stops0 or 0) .. ',"aiExits":{' .. (function() local t = {}; for i, v in pairs(rec.aiExits or {}) do t[#t + 1] = '"' .. i .. '":' .. v end; return table.concat(t, ',') end)() .. '},"pens":{' .. table.concat(pp, ',') .. '},"exits":' .. rec.exits .. ',"ncomp":' .. (rec.ncomp or 0) .. ',"contacts":[' .. table.concat(cp, ',') .. '],"tyres":[' .. table.concat(tp, ',') .. '],"laps":[' .. table.concat(parts, ',') .. ']}')
 end
 -- session relancee (« Recommencer la session » dans le jeu) : on repart de zero, penalites comprises
 pcall(function() ac.onSessionStart(function() rec.sess = -2; rec.started = false end) end)
@@ -775,9 +777,41 @@ local function onContact(ci)
   end
 end
 pcall(function() ac.onCarCollision(-1, function(ci) pcall(onContact, ci) end) end)
+-- l'appli a ete rechargee en pleine course (CSP recharge les applis Lua quand leurs fichiers changent) :
+-- on reprend les tours, sorties et penalites deja notes dans le fichier, au lieu de repartir de zero
+local recRestored = false
+local function recRestore(sim)
+  if recRestored then return end
+  recRestored = true
+  if not sim.isSessionStarted then return end
+  local raw = io.load(APP_DIR .. '/f1e_race.json', nil)
+  if not raw or raw == '' then return end
+  local ok, d = pcall(JSON.parse, raw)
+  if not ok or type(d) ~= 'table' then return end
+  local key = string.gsub(tostring(launcherCfg and launcherCfg.TRACKKEY or ''), '[^%w_%.%-]', '_')
+  if d.key ~= key or tonumber(d.session) ~= sim.currentSessionIndex or type(d.laps) ~= 'table' or #d.laps == 0 then return end
+  for _, l in ipairs(d.laps) do if type(l) == 'table' and l.car and l.time then rec.laps[#rec.laps + 1] = { car = math.floor(l.car), time = math.floor(l.time), cuts = l.cuts or 0, tyre = type(l.tyre) == 'string' and l.tyre or nil, ns = l.ns and 1 or nil } end end
+  rec.stops0 = tonumber(d.stops) or 0
+  rec.exits = tonumber(d.exits) or 0
+  rec.ncomp = tonumber(d.ncomp) or nil
+  rec.clock = tonumber(d.clock) or 30
+  if type(d.contacts) == 'table' then for _, c in ipairs(d.contacts) do if type(c) == 'table' then
+    rec.contacts[#rec.contacts + 1] = { t = c.t or 0, other = c.other or 0, sev = c.sev or 1, fault = c.fault == true, bf = c.bf == true, rel = c.rel or 0 }
+    if c.fault == true then rec.cSec = (rec.cSec or 0) + ((c.sev == 2) and 10 or 5) end
+  end end end
+  if type(d.tyres) == 'table' then for _, t in ipairs(d.tyres) do if type(t) == 'string' and not rec.tyres[t] then rec.tyres[t] = true; rec.tyreList[#rec.tyreList + 1] = t end end end
+  if type(d.pens) == 'table' then for k, v in pairs(d.pens) do local i = tonumber(k); if i and tonumber(v) then rec.pens[i] = tonumber(v) end end end
+  if type(d.aiExits) == 'table' then for k, v in pairs(d.aiExits) do local i = tonumber(k); if i and tonumber(v) then rec.aiExits[i] = tonumber(v) end end end
+  -- tours deja comptes : on repart du compteur actuel de chaque voiture
+  for i = 0, sim.carsCount - 1 do local c = ac.getCar(i); if c then rec.last[i] = c.lapCount end end
+  rec.started = true
+  rec.dirty = true
+  f1ePenStore(); aiPenStore()
+  ac.log('[F1E] course reprise apres rechargement : ' .. #rec.laps .. ' tours retrouves')
+end
 local function recUpdate(dt, sim)
   if not (launcherCfg and isRaceSession()) then return end
-  if rec.sess ~= sim.currentSessionIndex then recReset(sim.currentSessionIndex) end
+  if rec.sess ~= sim.currentSessionIndex then recReset(sim.currentSessionIndex); pcall(recRestore, sim) end
   if not sim.isSessionStarted then
     -- la session etait lancee et ne l'est plus (course finie, ou quittee) : on GARDE les donnees de la course (le launcher les lit apres coup).
     -- La remise a zero se fait au demarrage de la session suivante (ac.onSessionStart), jamais ici : avant, quitter apres l'arrivee effacait la course.
@@ -823,12 +857,14 @@ local function recUpdate(dt, sim)
       if okn and type(nm) == 'string' and nm ~= '' then
         if not rec.tyres[nm] then rec.tyres[nm] = true; rec.tyreList[#rec.tyreList + 1] = nm; rec.dirty = true end
       end
-      if me.isInPitlane then rec.wasPit = true
+      if me.isInPitlane then rec.wasPit = true; if me.speedKmh < 3 and me.lapCount >= 1 then rec.stopped0 = true end
       elseif rec.wasPit then
         rec.wasPit = false
+        if rec.stopped0 then rec.stops0 = (rec.stops0 or 0) + 1; rec.ns0 = true; rec.dirty = true end
+        rec.stopped0 = false
         local dry, n = true, 0
         for _, t in ipairs(rec.tyreList) do n = n + 1; if TYRE_WET(t) then dry = false end end
-        if dry and n == 1 and (rec.ncomp or 0) >= 2 and me.lapCount >= 1 and launcherCfg.PENALTIES == 1 then f1eMsg('MÊME TYPE DE PNEU : +10 s') end
+        if dry and n == 1 and (rec.ncomp or 0) >= 2 and me.lapCount >= 1 and launcherCfg.PENALTIES == 1 and tonumber(launcherCfg.SPRINT or 0) ~= 1 and (tonumber(launcherCfg.LAPS) or 99) >= 10 then f1eMsg('MÊME TYPE DE PNEU : +30 s À L\'ARRIVÉE') end
       end
     end
   end
@@ -861,7 +897,13 @@ local function recUpdate(dt, sim)
         if t and t > 0 then
           local ok = true
           pcall(function() ok = car.isLastLapValid ~= false end)
-          rec.laps[#rec.laps + 1] = { car = i, time = math.floor(t), cuts = ok and 0 or 1 }
+          local lap = { car = i, time = math.floor(t), cuts = ok and 0 or 1 }
+          if i == 0 then
+            local okt, tn = pcall(ac.getTyresName, 0, car.compoundIndex)
+            if okt and type(tn) == 'string' then lap.tyre = string.gsub(tn, '[^%w%- ]', '') end
+            if rec.ns0 then lap.ns = 1; rec.ns0 = false end
+          end
+          rec.laps[#rec.laps + 1] = lap
           rec.dirty = true
         end
       end

@@ -104,21 +104,27 @@ function briefing(save, standings, nextRoundIdx, laps) {
   const pl = s.cfg.player;
   const st = standings;
   const n = Object.keys(s.cfg.seats).length;
-  // forme de l'ecurie : moyenne des arrivees de ses deux pilotes sur les 3 dernieres manches, sinon rang
+  // forme de l'ecurie : meilleure arrivee de la voiture (toi ou ton coequipier) sur les 3 dernieres manches,
+  // melangee au rang de l'ecurie (une seule mauvaise course du coequipier ne fait plus tomber l'objectif au top 11)
   const done = s.calendar.filter(x => x.status === 'done' && x.results && x.results.gp).slice(-3);
   const seat = s.cfg.seats[pl.team] || [];
   let sum = 0, cnt = 0;
-  for (const x of done) x.results.gp.order.forEach((o, i) => { if ((o.id === 'player' || seat.includes(o.id)) && !o.dnf) { sum += i + 1; cnt++; } });
+  for (const x of done) {
+    let best = null;
+    x.results.gp.order.forEach((o, i) => { if ((o.id === 'player' || seat.includes(o.id)) && !o.dnf && best == null) best = i + 1; });
+    if (best != null) { sum += best; cnt++; }
+  }
   const rank = (s.cfg.teams[pl.team] || {}).rank;
-  const expect = cnt ? Math.round(sum / cnt) : (rank != null ? rank * 2 + 2 : Math.round(n));
+  const prior = rank != null ? rank * 2 + 2 : Math.round(n);
+  const expect = Math.round((prior + sum) / (1 + cnt));
   const target = Math.max(1, Math.min(2 * n, expect));
   const items = [];
   items.push({ k: 'Objectif', v: target <= 1 ? 'La victoire' : target <= 3 ? 'Le podium' : target <= 10 ? 'Top ' + target + ', dans les points' : 'Top ' + target + ', viser les points si l\'occasion se présente' });
   // strategie
   let strat;
-  if (!laps || laps <= 8) strat = 'Course courte : aucun arrêt, pars en pneus médiums ou tendres.';
-  else if (laps <= 35) strat = '1 arrêt vers le tour ' + Math.round(laps * 0.45) + ' : médiums puis durs (ou tendres puis durs pour attaquer).';
-  else strat = '1 à 2 arrêts : médiums → durs vers le tour ' + Math.round(laps * 0.4) + ', ou tendres → médiums → tendres si les pneus s\'usent vite.';
+  if (!laps || laps < 10) strat = 'Course courte : pas d\'arrêt obligatoire, pars en pneus tendres ou médiums.';
+  else if (laps <= 35) strat = '1 arrêt vers le tour ' + Math.round(laps * 0.45) + ' : médiums puis durs (ou tendres puis durs pour attaquer). Deux gommes différentes obligatoires, sinon +30 s.';
+  else strat = '1 à 2 arrêts : médiums → durs vers le tour ' + Math.round(laps * 0.4) + ', ou tendres → médiums → tendres si les pneus s\'usent vite. Deux gommes différentes obligatoires.';
   items.push({ k: 'Stratégie', v: strat });
   // rival
   const i = st.drivers.findIndex(d => d.id === 'player');

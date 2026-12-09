@@ -51,15 +51,26 @@ function eraSpread(year) {
 // Regles pneus simplifiees (affichage)
 function tyreInfo(year) {
   if (year <= 2010) return 'Bridgestone — 2 gommes obligatoires';
-  if (year <= 2018) return 'Pirelli — 2 gommes sèches obligatoires';
-  return year >= 2025 ? 'Pirelli C1–C6 — 2 gommes sèches obligatoires' : 'Pirelli C1–C5 — 2 gommes sèches obligatoires';
+  if (year <= 2018) return 'Pirelli — 2 gommes sèches obligatoires (pas en sprint)';
+  return year === 2025 ? 'Pirelli C1–C6 — 2 gommes sèches obligatoires (pas en sprint)' : 'Pirelli C1–C5 — 2 gommes sèches obligatoires (pas en sprint)';
+}
+
+// Moteurs et boites de l'epoque (quota sur une saison complete ; penalites de grille au-dela)
+function engineInfo(year) {
+  try {
+    const R = require('../components').rules(year);
+    const e = R.engine.life ? '1 moteur pour ' + R.engine.life + ' Grands Prix' : R.engine.quota + ' moteurs par saison';
+    const g = !R.gearbox ? '' : R.gearbox.life ? ' · boîte : ' + R.gearbox.life + ' Grands Prix' : ' · ' + R.gearbox.quota + ' boîtes par saison';
+    return e + g + (R.era === 'v8' ? ' · au-delà : 10 places par moteur (boîte : 5)' : ' · au-delà : 10 places, puis 5 (boîte : 5)');
+  } catch (e) { return ''; }
 }
 
 // Grille complete d'une epoque (pour info)
 function gridInfo(year) {
   const sprint = year >= 2021;
   return { sprint, points: racePoints(year), sprintPoints: sprint ? sprintPoints(year) : [], fastestLap: fastestLapPoint(year),
-    drs: drsInfo(year), vsc: vscExists(year), tyres: tyreInfo(year), doubleFinale: doublePointsFinale(year) };
+    drs: drsInfo(year), vsc: vscExists(year), tyres: tyreInfo(year), doubleFinale: doublePointsFinale(year), engines: engineInfo(year),
+    refuel: year <= 2009 };
 }
 
 // Points pour un classement final (ordre des cles) ; dnf = non classe

@@ -96,8 +96,9 @@ function T.pollButtons(Stab)
   end
 end
 
--- Fenetre : un bouton par ordre
-function T.window(Stab)
+-- Fenetre : un bouton par ordre (meme style que les fenetres CMRT : panneau noir, barre d'accent, police Archivo)
+local okSty, Sty = pcall(require, 'cmrtstyle')
+local function windowPlain(Stab)
   if T.mate < 0 then ui.text('Pas de coéquipier dans cette course.'); return end
   ui.text('Coéquipier : ' .. mateName())
   ui.text('Ordre actuel : ' .. ORDERS[T.order].label)
@@ -105,8 +106,45 @@ function T.window(Stab)
   for _, k in ipairs(T.LIST) do
     if ui.button(ORDERS[k].label, vec2(-0.1, 30)) then T.give(k, Stab) end
   end
-  ui.separator()
-  ui.textWrapped('Astuce : ces ordres peuvent aussi être mis sur des boutons de ton volant dans les réglages de commandes de CSP (si ta version le permet).')
+end
+local function windowStyled(Stab)
+  local C = Sty.C
+  local W, PAD, RH = 250, 12, 27
+  local p0 = ui.getCursor()
+  local x0, y0 = p0.x, p0.y
+  if T.mate < 0 then
+    Sty.panel(x0, y0, W, 46, C.GRAY)
+    Sty.text('ORDRES D\'ÉQUIPE', 11, vec2(x0 + PAD, y0 + 6), C.GRAY, 'bold')
+    Sty.text('Pas de coéquipier dans cette course', 12, vec2(x0 + PAD, y0 + 23), C.LIGHT, 'med')
+    ui.dummy(vec2(W, 46))
+    return
+  end
+  local H = 50 + #T.LIST * RH + 8
+  Sty.panel(x0, y0, W, H, C.CYAN)
+  Sty.text('ORDRES D\'ÉQUIPE', 11, vec2(x0 + PAD, y0 + 6), C.GRAY, 'bold')
+  Sty.text(string.upper(mateName()), 14, vec2(x0 + PAD, y0 + 22), C.WHITE, 'bold')
+  local y = y0 + 48
+  for _, k in ipairs(T.LIST) do
+    local on = T.order == k
+    ui.setCursor(vec2(x0 + 6, y))
+    local clicked = ui.invisibleButton('##ord_' .. k, vec2(W - 12, RH - 3))
+    local hov = ui.itemHovered()
+    if on then ui.drawRectFilled(vec2(x0 + 6, y), vec2(x0 + W - 6, y + RH - 3), rgbm(0, 225 / 255, 1, 0.18), 4)
+    elseif hov then ui.drawRectFilled(vec2(x0 + 6, y), vec2(x0 + W - 6, y + RH - 3), rgbm(1, 1, 1, 0.08), 4) end
+    Sty.mark(x0 + PAD + 5, y + 12, on and 'done' or 'todo')
+    Sty.text(ORDERS[k].label, 13, vec2(x0 + PAD + 18, y + 3), (on or hov) and C.WHITE or C.GRAY, on and 'bold' or 'med')
+    if clicked then T.give(k, Stab) end
+    y = y + RH
+  end
+  ui.setCursor(vec2(x0, y0))
+  ui.dummy(vec2(W, H))
+end
+function T.window(Stab)
+  if okSty and Sty and Sty.panel then
+    local ok = pcall(windowStyled, Stab)
+    if ok then return end
+  end
+  windowPlain(Stab)
 end
 
 return T

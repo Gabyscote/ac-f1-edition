@@ -433,7 +433,8 @@ function buildReport(ev, parsed) {
     const row = race.rows.find(r => r.car === i) || {};
     const laps = race.lapTimes[i] || [];
     const stints = [];
-    for (const l of laps) { const last = stints[stints.length - 1]; if (last && last.tyre === l.tyre) last.laps++; else stints.push({ tyre: l.tyre, laps: 1 }); }
+    // nouveau relais : autre gomme, ou arret au stand note par l'appli (meme gomme remontee)
+    for (const l of laps) { const last = stints[stints.length - 1]; if (last && last.tyre === l.tyre && !l.ns) last.laps++; else stints.push({ tyre: l.tyre, laps: 1 }); }
     const clean = laps.slice(1).filter(l => !l.cut).map(l => l.t).sort((a, b) => a - b);
     return { name: e.name, team: e.teamName, color: e.color, grid: grid.indexOf(i) + 1, finish: row.pos, dnf: !!row.dnf, gap: row.gap || '',
       best: row.best || null, laps: laps.map(l => l.t), cuts: laps.filter(l => l.cut).length, positions: race.positions[i] || [], stints, pits: Math.max(0, stints.length - 1),

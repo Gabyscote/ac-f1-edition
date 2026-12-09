@@ -9,7 +9,7 @@ function rules(year) {
   let engine, gearbox, era;
   if (y <= 2008) { engine = { life: 2 }; gearbox = y >= 2008 ? { life: 4 } : null; era = 'v8'; }
   else if (y === 2009) { engine = { quota: 8 }; gearbox = { life: 4 }; era = 'v8'; }
-  else if (y <= 2013) { engine = { quota: 8 }; gearbox = { life: 5 }; era = 'v8'; }
+  else if (y <= 2013) { engine = { quota: 8 }; gearbox = { life: y <= 2010 ? 4 : 5 }; era = 'v8'; }
   else {
     const q = { 2014: 5, 2015: 4, 2016: 5, 2017: 4, 2018: 3, 2019: 3, 2020: 3, 2021: 3, 2022: 3 }[y] || 4;
     engine = { quota: q }; gearbox = y >= 2022 ? { quota: 4 } : { life: 6 }; era = 'hybrid';
@@ -17,11 +17,15 @@ function rules(year) {
   // elements du groupe propulseur hybride (le joueur les gere un par un ; les IA restent sur moteur + boite)
   let extra = null;
   if (era === 'hybrid') {
-    const q = engine.quota, small = y <= 2016 ? q : 2;
-    extra = { tc: { quota: q }, mk: { quota: q }, es: { quota: small }, ce: { quota: small } };
+    // 2014-2016 : un quota pour tout ; 2017-2025 : 2 batteries et 2 electroniques ; 2018-2019 : 2 MGU-K ;
+    // 2026 : 4 moteurs et turbos, 3 MGU-K, batteries et electroniques (allocation 2026, un element bonus compris)
+    const q = engine.quota, small = y <= 2016 ? q : (y >= 2026 ? 3 : 2);
+    const mk = y >= 2026 ? 3 : (y === 2018 || y === 2019 ? 2 : q);
+    extra = { tc: { quota: q }, mk: { quota: mk }, es: { quota: small }, ce: { quota: small } };
     if (y < 2026) extra.mh = { quota: q };
   }
-  return { engine, gearbox, era, extra, pen: { engineFirst: 10, engineNext: 5, gearbox: 5, back: 15 } };
+  // V8 (2007-2013) : 10 places a chaque moteur en trop ; hybride : 10 places pour le premier element en trop, puis 5
+  return { engine, gearbox, era, extra, pen: { engineFirst: 10, engineNext: era === 'v8' ? 10 : 5, gearbox: 5, back: 15 } };
 }
 
 // quota et duree de vie (en courses) ramenes au nombre de manches reellement courues

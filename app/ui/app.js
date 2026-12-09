@@ -1305,7 +1305,7 @@ function raceSettingsForm(st, opts) {
       h('label', { class: 'check', title: 'Pendant les essais libres, l\'ingénieur te donne des missions (tours de référence, validation, relais), mesure la voiture et règle ailerons, équilibre, freins, pressions et carrossage. Le meilleur réglage est enregistré sous « F1E Ingenieur » et rechargé la prochaine fois sur ce circuit.' }, h('input', { type: 'checkbox', checked: st.engineerSetup !== false, onchange: e => { st.engineerSetup = e.target.checked; } }), 'Ingénieur aux essais libres : missions et réglages automatiques de la voiture'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.adaptive !== false, onchange: e => { st.adaptive = e.target.checked; } }), 'Niveau des IA adaptatif (s\'ajuste à ton rythme après chaque course)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.repaintNumbers !== false, onchange: e => { st.repaintNumbers = e.target.checked; } }), 'Repeindre mon numéro sur la livrée du pilote remplacé'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.penalties !== false, onchange: e => { st.penalties = e.target.checked; } }), 'Pénalités : sorties de piste (3 tolérées, puis +10 s), contacts (+5 / +10 s, toi et les IA), un seul type de pneus (+10 s)'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.penalties !== false, onchange: e => { st.penalties = e.target.checked; } }), 'Pénalités : sorties de piste (3 tolérées, puis +10 s), contacts (+5 / +10 s, toi et les IA), un seul type de pneus en Grand Prix de 10 tours ou plus (+30 s, plus qu\'un arrêt)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.parcFerme !== false, onchange: e => { st.parcFerme = e.target.checked; } }), 'Parc fermé : réglages bloqués entre les qualifications et la course (sauf si la météo change)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.components !== false, onchange: e => { st.components = e.target.checked; } }), 'Moteurs et boîtes de vitesses limités par saison (règles de l\'époque) : usure, puis pénalité de grille au-delà du quota (toi et les IA)')),
     h('div', { class: 'muted small', style: { gridColumn: '1 / -1' } }, 'Écarts de performance : sur les saisons où toutes les écuries ont la même voiture (RSS, VRC, Formula Ultra…), le launcher ajoute du lest et une bride moteur selon la hiérarchie réelle de l\'année. Anti-glisse : les IA retrouvent du grip quand elles commencent à glisser et restent calmes au premier tour et aux relances.'),
@@ -1434,7 +1434,8 @@ async function renderChampionship() {
         h('b', null, 'Points'), h('span', null, ru.points.join('-') + (ru.series && ru.points.length >= 10 ? '…' : '') + (ru.pole ? ' + ' + ru.pole + ' pt' + (ru.pole > 1 ? 's' : '') + ' pole' : '') + (ru.fastestLap ? ' + ' + (ru.fastestLapPts || 1) + ' pt meilleur tour' : '') + (ru.doubleFinale ? ' · points doubles à la finale' : '')),
         ru.sprint ? h('b', null, 'Sprint') : null, ru.sprint ? h('span', null, ru.sprintPoints.join('-')) : null,
         h('b', null, 'DRS'), h('span', null, ru.drs.label), h('b', null, 'Voiture de sécurité virtuelle'), h('span', null, ru.vsc ? 'Oui' : ru.series ? 'Non' : 'Non (pas encore inventée)'),
-        h('b', null, 'Pneus'), h('span', null, ru.tyres))),
+        h('b', null, 'Pneus'), h('span', null, ru.tyres + (ru.refuel ? ' · ravitaillement autorisé à l\'époque (ici : plein au départ, comme depuis 2010)' : '')),
+        ru.engines ? h('b', null, 'Moteurs') : null, ru.engines ? h('span', null, ru.engines) : null)),
         raceSettingsForm(W.st),
         W.pack.series ? null : h('label', { class: 'check mt' }, h('input', { type: 'checkbox', checked: W.allTeams, onchange: e => { W.allTeams = e.target.checked; } }), 'Inclure les écuries hors saison (ex. Cadillac en 2025)'));
     }
@@ -2099,8 +2100,8 @@ function reportView(rep, compact) {
     tile('Meilleur tour', fmtT(me.best), rep.fastest ? (rep.fastest.name === me.name ? 'Meilleur tour de la course !' : 'MT : ' + rep.fastest.name + ' ' + fmtT(rep.fastest.time)) : '', rep.fastest && rep.fastest.name === me.name ? 'purple' : ''),
     tile('Rythme (médiane)', fmtT(me.pace), mate && mate.pace ? mate.name.split(' ').pop() + ' : ' + fmtT(mate.pace) : ''),
     mate ? tile('Vs coéquipier (rythme)', paceGap == null ? '—' : (paceGap <= 0 ? '−' : '+') + Math.abs(paceGap).toFixed(3).replace('.', ',') + ' s', mate.name + (mate.dnf ? ' (abandon)' : ' · P' + mate.finish), paceGap == null ? '' : paceGap <= 0 ? 'okc' : 'red') : null,
-    tile('Stratégie', me.pits + ' arrêt' + (me.pits > 1 ? 's' : ''), me.stints.map(x => (TY[x.tyre] || x.tyre || '?') + ' ' + x.laps + ' t.').join(' → ')),
-    rep.penalty ? tile('Infractions', rep.penalty.infractions + ' / ' + rep.penalty.tolerance + ' tolérées', rep.penalty.seconds ? 'Pénalité : +' + rep.penalty.seconds + ' s au temps final' + [rep.penalty.exitSeconds ? ' (limites de piste ' + rep.penalty.exitSeconds + ' s' : '', rep.penalty.contactSeconds ? (rep.penalty.exitSeconds ? ', ' : ' (') + 'contacts ' + rep.penalty.contactSeconds + ' s' : '', rep.penalty.tyreSeconds ? ((rep.penalty.exitSeconds || rep.penalty.contactSeconds) ? ', ' : ' (') + 'pneus ' + rep.penalty.tyreSeconds + ' s' : ''].join('') + ')' : 'Aucune pénalité', rep.penalty.seconds ? 'red' : 'okc')
+    tile('Stratégie', me.pits + ' arrêt' + (me.pits > 1 ? 's' : ''), me.stints.map(x => ((TY[x.tyre] || x.tyre) ? (TY[x.tyre] || x.tyre) + ' ' : '') + x.laps + ' tours').join(' → ')),
+    rep.penalty ? tile('Sorties (' + rep.penalty.tolerance + ' tolérées)', rep.penalty.infractions + ' / ' + rep.penalty.tolerance, rep.penalty.seconds ? 'Pénalité : +' + rep.penalty.seconds + ' s au temps final' + [rep.penalty.exitSeconds ? ' (limites de piste ' + rep.penalty.exitSeconds + ' s' : '', rep.penalty.contactSeconds ? (rep.penalty.exitSeconds ? ', ' : ' (') + 'contacts ' + rep.penalty.contactSeconds + ' s' : '', rep.penalty.tyreSeconds ? ((rep.penalty.exitSeconds || rep.penalty.contactSeconds) ? ', ' : ' (') + 'pneus ' + rep.penalty.tyreSeconds + ' s' : ''].join('') + ')' : 'Aucune pénalité', rep.penalty.seconds ? 'red' : 'okc')
       : me.cuts ? tile('Limites de piste', me.cuts + ' tour' + (me.cuts > 1 ? 's' : ''), 'non valide' + (me.cuts > 1 ? 's' : '') + ' (piste coupée)', 'red') : null));
   const db = debrief(rep);
 
@@ -2297,9 +2298,14 @@ function hubMyTeam(s, body) {
       h('div', { class: 'grow' }, h('b', null, r.label), h('div', { class: 'muted small' }, r.desc), h('div', { class: 'bar mt', style: { width: '220px' } }, h('i', { style: { width: (r.level / r.max * 100) + '%' } }))),
       h('span', { class: 'muted' }, r.level + '/' + r.max),
       h('button', { class: 'btn sm pri', disabled: r.level >= r.max || mt.budget < r.cost, onclick: () => safe(async () => { await API.post('/save/' + s.id + '/rd', { item: r.id }); toast(r.label + ' amélioré', true); renderHub(s.id); }) }, r.cost + ' M€')))))),
-    mt.log && mt.log.length ? h('div', { class: 'panel mt' }, h('h3', null, 'Revenus'), h('div', { class: 'small mt muted' }, mt.log.slice(-10).map(l => 'R' + l.round + ' ' + l.gp + ' : +' + l.earned + ' M€').join(' · '))) : null);
+    mt.log && mt.log.length ? h('div', { class: 'panel mt' }, h('h3', null, 'Revenus'), ledgerList(mt.log.slice(-10).reverse().map(l => ({ amount: l.earned, label: 'R' + l.round + ' · ' + l.gp })))) : null);
 }
 
+// liste lisible des mouvements d'argent : montant colore a gauche, libelle a droite
+function ledgerList(items) {
+  return h('div', { class: 'ledger' }, items.map(l => { const v = Math.round((+l.amount || 0) * 100) / 100;
+    return h('div', { class: 'lg-row' }, h('b', { class: v >= 0 ? 'up' : 'down' }, (v >= 0 ? '+' : '') + v.toFixed(2).replace(/\.?0+$/, '') + ' M€'), h('span', null, l.label || '')); }));
+}
 function hubDev(s, body) {
   const d = s.dev;
   const hc = d.handicap;
@@ -2310,7 +2316,7 @@ function hubDev(s, body) {
       d.objective ? h('b', null, 'Objectif') : null, d.objective ? h('span', null, d.objective.label + ' · prime ' + d.objective.bonus + ' M€') : null,
       h('b', null, 'Fin de saison'), h('span', null, 'Primes selon ton classement pilote et celui de ton écurie (jusqu\'à ~17 M€ en F1)')),
       h('div', { class: 'muted small mt' }, 'L\'argent est gardé d\'une saison à l\'autre. Tu gagnes ton salaire à chaque course, plus des primes selon ta position, et la prime d\'objectif en fin de saison.'),
-      d.ledger.length ? h('div', { class: 'small mt muted' }, d.ledger.map(l => (l.amount >= 0 ? '+' : '') + l.amount + ' M€ · ' + l.label).join(' · ')) : null),
+      d.ledger.length ? h('div', { class: 'mt2' }, h('h3', null, 'Derniers mouvements'), ledgerList(d.ledger)) : null),
     h('div', { class: 'panel' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, DEV_SUB === 'engine' ? 'Moteur et pièces' : 'Développement de ta voiture'),
       h('div', { class: 'row', style: { gap: '6px' } },
         h('button', { class: 'btn sm iconbtn' + (DEV_SUB === 'dev' ? ' pri' : ''), title: 'Développement de la voiture', html: SVG_WRENCH, onclick: () => { DEV_SUB = 'dev'; renderHub(s.id); } }),
@@ -2521,7 +2527,7 @@ function raceOverlay(id) {
         h('button', { class: 'btn', onclick: () => launch(id) }, 'Tout relancer'),
         h('button', { class: 'btn ghost', onclick: () => apply('simulate') }, 'Simuler le week-end')));
     } else if (st.status === 'finished') {
-      if (st.qualiPreview) m.append(h('h3', { class: 'mt' }, 'Qualifications'), h('div', { class: 'small muted mt' }, st.qualiPreview.slice(0, 10).map(q => 'P' + q.pos + ' ' + q.name + ' ' + q.best).join(' · ')));
+      if (st.qualiPreview) m.append(h('h3', { class: 'mt' }, 'Qualifications'), h('div', { class: 'qgrid mt' }, st.qualiPreview.slice(0, 10).map(q => h('div', { class: 'qcell' + (q.isPlayer ? ' me' : '') }, h('b', null, 'P' + q.pos), h('span', null, q.name), h('i', null, q.best || '—')))));
       if (st.report && st.report.me) m.append(reportView(st.report, true));
       m.append(h('h3', { class: 'mt' }, ev.step === 'qualif' ? 'Grille de départ de la course (pénalités moteur / boîte appliquées)' : st.completed ? 'Arrivée' : 'Course interrompue (' + (st.parsed.race ? st.parsed.race.leaderLaps + '/' + st.parsed.race.raceLaps + ' tours' : '') + ')'),
         h('table', { class: 'tb mt' }, h('tr', null, h('th', null, 'Pos'), h('th', null, 'Pilote'), h('th', null, 'Écurie'), h('th', null, ev.step === 'qualif' ? 'Qualif' : 'Tours'), h('th', null, ev.step === 'qualif' ? 'Pénalité' : 'Écart'), h('th', null, 'Meilleur tour')),
