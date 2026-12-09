@@ -1041,6 +1041,12 @@ local function tyreLog(sim)
   ac.log('[F1E] gommes ' .. tostring(ac.getCarID(0)) .. ' : ' .. table.concat(parts, ' ; '))
 end
 
+local errLogged = {}
+local function safeRun(name, fn, ...)
+  local ok, err = pcall(fn, ...)
+  if not ok and not errLogged[name] then errLogged[name] = true; ac.log('[F1E] erreur ' .. name .. ' : ' .. tostring(err)) end
+  return ok
+end
 function script.update(dt)
   local sim = ac.getSim()
   if sim.isReplayActive or sim.isOnlineRace then return end
@@ -1086,12 +1092,13 @@ function script.update(dt)
     end
   end
 
-  recUpdate(dt, sim)
+  -- chaque module est protege : une erreur dans l'un ne bloque plus les autres (enregistreur, strategies, radio...)
+  safeRun('enregistreur', recUpdate, dt, sim)
   pcall(delUpdate, sim)
   pcall(tyreLog, sim)
-  collect()
+  safeRun('apprentissage', collect)
   Stab.config.assist = settings.assist or 1
-  Stab.update(dt, settings.stability, data, function() dirty = true end, scActive, scCarCached, isRaceSession())
+  safeRun('stabilite', Stab.update, dt, settings.stability, data, function() dirty = true end, scActive, scCarCached, isRaceSession())
   -- directeur des combats (attaques, defenses, roue contre roue, retardataires, fautes rares)
   Duel.config.enabled = settings.duel ~= false
   local okD, errD = pcall(Duel.update, dt, sim, scActive, isRaceSession())
@@ -1104,8 +1111,8 @@ function script.update(dt)
   pcall(Hud.update, dt, sim, scCarCached)
   -- ordres au coequipier, puis radio de l'ingenieur
   if launcherCfg then
-    Team.pollButtons(Stab)
-    Team.update(dt, sim, Stab, scActive)
+    safeRun('coequipier', Team.pollButtons, Stab)
+    safeRun('coequipier', Team.update, dt, sim, Stab, scActive)
     local ss = currentSession()
     radioCtx = { isRace = isRaceSession(), scActive = scActive, scCar = scCarCached, mate = Team.mate, laps = (launcherCfg.LAPS and launcherCfg.LAPS > 0) and launcherCfg.LAPS or (ss and ss.laps) or 0 }
     pcall(Radio.update, dt, sim, radioCtx)
@@ -1122,12 +1129,12 @@ function script.update(dt)
     if not okS and not setupErrLogged then setupErrLogged = true; ac.log('[F1E reglages] erreur : ' .. tostring(errS)) end
   end
 
-  if settings.auto then manageSessionTyres(dt) end
+  if settings.auto then safeRun('pneus', manageSessionTyres, dt) end
 
   if isRaceSession() and settings.auto and not sim.isSessionStarted then
-    if not planInfo.computed then computePlans() end
+    if not planInfo.computed then safeRun('strategies', computePlans) end
     if planInfo.active and not startTyresApplied then
-      applyStartTyres()
+      safeRun('pneus de depart', applyStartTyres)
       startTyresApplied = true
     end
   end

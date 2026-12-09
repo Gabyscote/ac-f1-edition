@@ -168,6 +168,13 @@ function Brain.candidates(model, N, settings)
     end
   end
   rec()
+  -- course trop courte pour un arret : sans strategie, l'appli des stands appliquerait la sienne ; on garde au moins le sans-arret
+  if #list == 0 and settings.twoCompoundRule then
+    local s2 = {}
+    for k, v in pairs(settings) do s2[k] = v end
+    s2.twoCompoundRule = false
+    return Brain.candidates(model, N, s2)
+  end
   table.sort(list, function(a, b) return a.time < b.time end)
   return list
 end
