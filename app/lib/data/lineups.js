@@ -62,7 +62,12 @@ function seatOf(lineage, year, driver) {
   for (let i = 0; i < L.length; i++) {
     const x = L[i];
     if (x.surname === 'schumacher') continue;
-    if (nm.split(' ').pop() === x.surname || k.split(' ').pop() === x.surname) return i;
+    if (nm.split(' ').pop() === x.surname || k.split(' ').pop() === x.surname) {
+      // meme nom mais autre prenom (Arthur et Charles Leclerc) : ce n'est pas le titulaire
+      const f1 = (nm || k).split(' ')[0], f2 = (x.full || '').split(' ')[0];
+      if (f1 && f2 && f1 !== x.surname && f2 !== x.surname && !x.full.includes(f1) && !(nm || k).includes(f2)) continue;
+      return i;
+    }
   }
   return -1;
 }
