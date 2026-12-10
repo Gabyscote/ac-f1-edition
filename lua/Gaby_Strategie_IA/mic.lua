@@ -16,6 +16,7 @@ local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
 local DATA_DIR = APP_DIR .. '/data'
 local NAMES = DATA_DIR .. '/mic_noms.txt'
 local OUT = DATA_DIR .. '/mic_sortie.txt'
+local STOPF = DATA_DIR .. '/mic_stop.txt'
 local LISTEN_S = 7
 
 local lastDraw = -99
@@ -408,16 +409,18 @@ local function finish(out)
   end
 end
 
-function M.listen()
+function M.listen(toggle)
   if proc or M.state == 'listening' then return end
   if not os.runConsoleProcess then M.err = 'Cette version de CSP ne sait pas lancer le micro.'; return end
   writeNames()
   pcall(function() local f = io.open(OUT, 'w'); if f then f:write(''); f:close() end end)
+  pcall(function() os.remove(STOPF) end)
+  M.toggle = toggle and true or false
   M.state = 'listening'; M.err = nil; startedAt = os.clock()
   local ok, p = pcall(os.runConsoleProcess, {
     filename = (os.getenv and os.getenv('SystemRoot') or 'C:\\Windows') .. '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
-    arguments = { '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', APP_DIR .. '/mic.ps1', NAMES, tostring(LISTEN_S), OUT },
-    workingDirectory = APP_DIR, terminateWithScript = true, timeout = (LISTEN_S + 10) * 1000,
+    arguments = { '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', APP_DIR .. '/mic.ps1', NAMES, tostring(LISTEN_S), OUT, toggle and STOPF or 'none' },
+    workingDirectory = APP_DIR, terminateWithScript = true, timeout = (toggle and 45 or (LISTEN_S + 10)) * 1000,
   }, function(err, data)
     local out = data and data.stdout or ''
     if (not out or out == '') then pcall(function() local f = io.open(OUT, 'r'); if f then out = f:read('*a') or ''; f:close() end end) end
@@ -425,6 +428,16 @@ function M.listen()
     finish(out)
   end)
   if not ok or not p then M.state = 'idle'; M.err = 'Impossible de lancer le micro (' .. tostring(p) .. ')' else proc = p end
+end
+
+-- un appui ouvre la radio, un second appui la ferme (la phrase est alors envoyee a l'ingenieur)
+function M.press()
+  if M.state == 'listening' and M.toggle then
+    pcall(function() local f = io.open(STOPF, 'w'); if f then f:write('1'); f:close() end end)
+    M.state = 'closing'
+  elseif M.state == 'idle' then
+    M.listen(true)
+  end
 end
 
 -- debrief radio apres le drapeau a damier : reaction adaptee a ta place et a l'effet sur le championnat
@@ -452,9 +465,9 @@ function M.update(dt)
   if me0 then if me0.isInPitlane and not wasPit then M.stops = (M.stops or 0) + 1 end; wasPit = me0.isInPitlane end
   if btn then
     local ok, p = pcall(function() return btn:pressed() end)
-    if ok and p then M.listen() end
+    if ok and p then M.press() end
   end
-  if M.state == 'listening' and os.clock() - startedAt > LISTEN_S + 12 then proc = nil; M.state = 'idle' end
+  if (M.state == 'listening' or M.state == 'closing') and os.clock() - startedAt > (M.toggle and 50 or (LISTEN_S + 12)) then proc = nil; M.state = 'idle' end
   -- ecoute continue tant que la fenetre est ouverte
   local open = os.clock() - lastDraw < 0.6
   if open and M.continuous and M.state == 'idle' and not M.err and fails < 3 and os.clock() > nextListen then
@@ -469,8 +482,8 @@ function M.draw()
   lastDraw = t
   ui.pushFont(ui.Font.Title); ui.text('Ingénieur radio'); ui.popFont()
   local col = M.state == 'listening' and rgbm(0.2, 0.9, 0.3, 1) or rgbm(0.7, 0.7, 0.7, 1)
-  ui.textColored(M.state == 'listening' and '● Micro ouvert : parle…' or '○ Micro fermé', col)
-  if ui.button(M.state == 'listening' and 'Écoute en cours…' or 'Parler à l\'ingénieur') then M.listen() end
+  ui.textColored(M.state == 'listening' and '● Radio ouverte : parle, puis ré-appuie pour fermer' or (M.state == 'closing' and '… j\'écoute la fin de ta phrase' or '○ Radio fermée'), col)
+  if ui.button(M.state == 'listening' and 'Fermer la radio' or (M.state == 'closing' and 'Envoi…' or 'Ouvrir la radio')) then M.press() end
   ui.sameLine()
   if ui.checkbox('Écoute continue', M.continuous) then M.continuous = not M.continuous end
   if M.err then
