@@ -3,13 +3,14 @@
 // (voix neuronale Microsoft via edge-tts ; ancienne voix gardee dans voix_fr/voix_avant_fr).
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 
-module.exports = function (getAcRoot, DATA) {
+module.exports = function (getAcRoot, DATA, getVoice) {
   const stateFile = path.join(DATA, 'voix_fr.json');
   let running = false;
   const rd = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (e) { return { tries: 0 }; } };
   const wr = (o) => { try { fs.writeFileSync(stateFile, JSON.stringify(o)); } catch (e) { /* */ } };
   const dirs = () => { const base = path.join(getAcRoot(), 'apps', 'lua', 'Gaby_Strategie_IA'); return { base, voice: path.join(base, 'voice'), work: path.join(base, 'voix_fr') }; };
-  const done = () => { try { return /^VERSION=6\|/m.test(fs.readFileSync(path.join(dirs().voice, 'index.ini'), 'utf8')); } catch (e) { return true; } };
+  const want = () => (getVoice && getVoice()) || 'fr-FR-HenriNeural';
+  const done = () => { try { const m = fs.readFileSync(path.join(dirs().voice, 'index.ini'), 'utf8').match(/^VERSION=6\|(.*)$/m); return !!m && m[1].trim() === want(); } catch (e) { return true; } };
 
   function acRunning(cb) { cp.exec('tasklist /FI "IMAGENAME eq acs.exe" /NH', { windowsHide: true }, (e, out) => cb(!e && /acs\.exe/i.test(out || ''))); }
 
@@ -33,7 +34,8 @@ module.exports = function (getAcRoot, DATA) {
 
   function maybeRun() {
     if (running || process.platform !== 'win32' || process.env.F1E_NO_VOICEFR) return;
-    const st = rd(); if (done() || st.tries >= 4) return;
+    const st = rd(); try { fs.mkdirSync(dirs().work, { recursive: true }); fs.writeFileSync(path.join(dirs().work, 'voix_fr.txt'), want()); } catch (e) { /* */ }
+    if (done() || st.tries >= 4) return;
     const d = dirs(); if (!fs.existsSync(path.join(d.voice, 'index.ini'))) return;
     running = true;
     acRunning(on => {
@@ -45,7 +47,7 @@ module.exports = function (getAcRoot, DATA) {
         if (fs.existsSync(np)) fs.copyFileSync(np, path.join(d.work, 'noms_pilotes.txt'));
       } catch (e) { running = false; return; }
       const logf = path.join(d.work, 'voix_fr.log');
-      wr({ tries: st.tries + 1, last: new Date().toISOString() });
+      wr({ tries: st.voice === want() ? st.tries + 1 : 1, voice: want(), last: new Date().toISOString() });
       findPython(py => {
         if (!py) { running = false; return; }
         run(py, ['-m', 'pip', 'install', '-q', '--disable-pip-version-check', 'edge-tts', 'miniaudio', 'numpy'], logf, c1 => {
@@ -55,5 +57,5 @@ module.exports = function (getAcRoot, DATA) {
       });
     });
   }
-  return { maybeRun, done };
+  return { maybeRun, done, retry: () => { wr({ tries: 0, voice: want() }); maybeRun(); } };
 };

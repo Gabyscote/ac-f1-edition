@@ -116,6 +116,9 @@ function champFacts(order, final) {
     return L.join('\n');
   } catch (e) { return ''; }
 }
+const VOICES = ['fr-FR-HenriNeural', 'fr-FR-RemyMultilingualNeural', 'fr-FR-DeniseNeural', 'fr-FR-VivienneMultilingualNeural'];
+const wantedVoice = () => { const v = (store.settings() || {}).engineerVoiceName; return VOICES.includes(v) ? v : VOICES[0]; };
+const VF = require('./lib/voixfr')(() => CFG.acRoot, DATA, wantedVoice);
 const ENG = require('./lib/engineer')(() => CFG.acRoot, DATA);
 const MP = require('./lib/multi')({ data: DATA, acRoot: () => CFG.acRoot, content: () => S.content, packs: () => S.packs });
 
@@ -1575,7 +1578,15 @@ async function api(req, res, url) {
     }
     if (p === '/api/settings' && req.method === 'POST') {
       const b = await readBody(req);
-      return send(res, 200, store.saveSettings(Object.assign(store.settings(), b)));
+      const before = wantedVoice();
+      const saved = store.saveSettings(Object.assign(store.settings(), b));
+      if (b.engineerVoiceName && wantedVoice() !== before) { try { VF.retry(); } catch (e) { /* */ } }
+      return send(res, 200, saved);
+    }
+    if (p === '/api/voice-sample') {
+      const f = await ENG.sample(url.searchParams.get('voice'));
+      if (!f) return fail(res, 'Voix indisponible (Internet ? Python ?)', 503);
+      return serveFile(res, f, req);
     }
     if (p === '/api/config' && req.method === 'POST') {
       const b = await readBody(req);
@@ -2142,7 +2153,7 @@ function start() {
     console.log('Documents AC : ' + CFG.docsAc);
     ensureSteam();
     try { MP.resume(); } catch (e) { /* */ }
-    try { const VF = require('./lib/voixfr')(() => CFG.acRoot, DATA); setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
+    try { setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
     if (!process.env.F1E_NOWINDOW) openWindow(url);
     try { fs.writeFileSync(path.join(DATA, 'engine.json'), JSON.stringify({ pid: process.pid, build: BUILD, started: new Date().toISOString() })); } catch (e) { /* ignore */ }
     // menage : les fichiers de lancement des seances photo (rendu_*.ini) ne servent qu'une fois ; on garde les 2 derniers jours

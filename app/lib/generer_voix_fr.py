@@ -98,6 +98,13 @@ async def main():
                 if 'n_' + s not in items: extra.append(('n_' + s, n))
     todo = [(k, items[k][1], items[k][0]) for k in order] + [(k, n, 0.8) for k, n in extra]
     os.makedirs(TMP, exist_ok=True)
+    mk = os.path.join(TMP, 'voix.txt')
+    try: ancienne = open(mk, encoding='utf-8').read().strip()
+    except Exception: ancienne = ''
+    if ancienne != voix:   # autre voix : on regenere tout
+        for f in os.listdir(TMP):
+            if f.endswith('.wav'): os.remove(os.path.join(TMP, f))
+        open(mk, 'w', encoding='utf-8').write(voix)
     if not os.path.exists(SAUVE):   # on garde l'ancienne voix (Bono) avant tout remplacement
         os.makedirs(SAUVE)
         for f in os.listdir(VOICE):
@@ -113,7 +120,7 @@ async def main():
         if f.endswith('.wav'):
             shutil.copy2(os.path.join(TMP, f), os.path.join(VOICE, f))
             nouvelles[f[:-4]] = len(lire_wav(os.path.join(TMP, f))) / SR
-    lignes = ["; Voix de l'ingenieur (AC F1 Edition), voix francaise Microsoft : cle=duree|texte", 'VERSION=6|']
+    lignes = ["; Voix de l'ingenieur (AC F1 Edition), voix francaise Microsoft : cle=duree|texte", 'VERSION=6|' + voix]
     for k in order: lignes.append('%s=%.2f|%s' % (k, nouvelles.get(k, items[k][0]), items[k][1]))
     for k, n in extra:
         if k in nouvelles: lignes.append('%s=%.2f|%s' % (k, nouvelles[k], n))

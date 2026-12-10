@@ -121,5 +121,19 @@ module.exports = function (getAcRoot, DATA) {
     const v = await say(text);
     return { text, wav: v && v.wav, dur: v && v.dur };
   }
-  return { ask };
+  // ecoute d'essai d'une voix (menu Reglages)
+  async function sample(voice) {
+    voice = /^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$/.test(voice || '') ? voice : 'fr-FR-HenriNeural';
+    const out = path.join(DATA, 'voix_essai.wav');
+    const txt = 'Salut Gabriel, ici Bono. Les pneus tiennent bien, tu es P3, Hamilton est à deux secondes devant. On continue comme ça.';
+    const dur = await new Promise(resolve => findPython(p => {
+      if (!p) return resolve(0);
+      const c = cp.spawn(p[0], p[1].concat([path.join(__dirname, 'tts_reply.py'), out, voice]), { windowsHide: true });
+      const timer = setTimeout(() => { try { c.kill(); } catch (e) { /* */ } }, 15000);
+      c.on('error', () => { clearTimeout(timer); resolve(0); }); c.on('exit', code => { clearTimeout(timer); resolve(code === 0 ? 1 : 0); });
+      c.stdin.end(txt, 'utf8');
+    }));
+    return dur ? out : null;
+  }
+  return { ask, sample };
 };

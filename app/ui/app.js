@@ -2833,6 +2833,13 @@ function renderSettings() {
   const cfg = Object.assign({}, STATE.config);
   view(h('h1', null, 'Réglages'), h('div', { class: 'sub' }, 'Valeurs par défaut des nouvelles parties.'),
     h('h2', { class: 'mt2 mb' }, 'Course & IA'), raceSettingsForm(st),
+    h('h2', { class: 'mt2 mb' }, 'Voix de l\'ingénieur'),
+    h('div', { class: 'form' },
+      h('label', { class: 'f' }, 'Voix', selectEl([['fr-FR-HenriNeural', 'Henri · homme, posé (recommandé)'], ['fr-FR-RemyMultilingualNeural', 'Rémy · homme, très naturel'], ['fr-FR-DeniseNeural', 'Denise · femme'], ['fr-FR-VivienneMultilingualNeural', 'Vivienne · femme, très naturelle']], st.engineerVoiceName || 'fr-FR-HenriNeural', v => { st.engineerVoiceName = v; })),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', onclick: () => safe(async () => { const v = st.engineerVoiceName || 'fr-FR-HenriNeural'; toast('Un instant…', true); const a = new Audio('/api/voice-sample?voice=' + encodeURIComponent(v) + '&t=' + Date.now()); a.onerror = () => toast('Voix indisponible (Internet ?)'); a.play(); }) }, 'Écouter cette voix'),
+        h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/settings', { engineerVoiceName: st.engineerVoiceName || 'fr-FR-HenriNeural' }); await loadState(); toast('Voix enregistrée : les phrases se régénèrent en arrière-plan (3 min), jeu fermé', true); }) }, 'Utiliser cette voix')),
+      h('div', { class: 'muted small' }, 'Les phrases de l\'ingénieur sont refaites automatiquement avec la voix choisie quand Assetto Corsa est fermé.')),
     h('h2', { class: 'mt2 mb' }, 'Réalisme & aides au pilotage'), assistsPanel(st),
     h('div', { class: 'form mt' },
       h('label', { class: 'f' }, 'Lancement', selectEl([['cm', 'Via Content Manager (recommandé : Pure, CSP, assistances)'], ['direct', 'Direct acs.exe (secours)']], st.launchMethod, v => { st.launchMethod = v; })),
