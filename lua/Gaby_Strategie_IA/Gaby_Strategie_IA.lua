@@ -1513,7 +1513,7 @@ function script.windowBoard(dt)
 end
 function script.windowRadio(dt)
   Radio.seen()
-  Hud.radio(Radio.current, Radio.clock(), Radio.speaking())
+  Hud.radio(Radio.current, Radio.clock(), Radio.speaking(), MicOn and Mic.state or nil)
 end
 function script.windowStrat(dt)
   local ss = currentSession()

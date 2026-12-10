@@ -326,6 +326,27 @@ local function orderOf(t)
   return nil
 end
 
+-- musique (Apple Music, Spotify...) : touches multimedia envoyees par le launcher
+local function mediaAction(t)
+  if has(t, ' skip', ' musique suivante', ' chanson suivante', ' morceau suivant', ' change de musique', ' change la musique', ' changer de musique', ' passe la musique', ' passe la chanson', ' passe ce morceau', ' autre musique', ' autre chanson', ' prochaine musique', ' prochaine chanson') then return 'next', 'Musique suivante.' end
+  if has(t, ' musique precedente', ' chanson precedente', ' morceau precedent', ' reviens a la musique', ' musique d avant') then return 'prev', 'Musique précédente.' end
+  if has(t, ' pause la musique', ' mets pause', ' coupe la musique', ' stop la musique', ' arrete la musique', ' remets la musique', ' relance la musique', ' lance la musique', ' mets la musique') then return 'playpause', 'Musique : pause / lecture.' end
+  return nil
+end
+local function doMedia(action, label)
+  local cfg = M.cfg
+  local port = math.floor(tonumber(cfg and cfg.ENG_PORT) or 8726)
+  local ok = web and web.post and pcall(web.post, 'http://127.0.0.1:' .. port .. '/api/media', { ['Content-Type'] = 'application/json' }, '{"action":"' .. action .. '"}', function(err, resp)
+    if err or not (resp and resp.body and tostring(resp.body):find('"ok":true')) then
+      M.answer = 'Musique : le launcher n\'a pas pu envoyer la commande.'
+      if M.radio then pcall(M.radio.post, 'INGÉNIEUR', M.answer) end
+    end
+  end)
+  M.answer = label
+  if M.radio then pcall(M.radio.post, 'INGÉNIEUR', label) end
+  return ok
+end
+
 function M.ask(text)
   text = tostring(text or '')
   M.heard = text
@@ -333,6 +354,8 @@ function M.ask(text)
   local R = M.radio
   if t == '  ' then return end
   table.insert(M.log, 1, text); if #M.log > 8 then M.log[#M.log] = nil end
+  local ma, ml = mediaAction(t)
+  if ma then doMedia(ma, ml); return end
   local d = findDriver(text)
   local mate = R and R.lastCtx and R.lastCtx.mate
   -- ordre au coequipier (si un autre pilote est cite, ce n'est pas un ordre pour le coequipier)
@@ -435,8 +458,10 @@ function M.press()
   if M.state == 'listening' and M.toggle then
     pcall(function() local f = io.open(STOPF, 'w'); if f then f:write('1'); f:close() end end)
     M.state = 'closing'
+    if ui and ui.toast then pcall(ui.toast, ui.Icons.Microphone, 'Radio fermée : j\'écoute la fin…') end
   elseif M.state == 'idle' then
     M.listen(true)
+    if M.state == 'listening' and ui and ui.toast then pcall(ui.toast, ui.Icons.Microphone, 'Radio OUVERTE : parle, puis ré-appuie pour fermer') end
   end
 end
 

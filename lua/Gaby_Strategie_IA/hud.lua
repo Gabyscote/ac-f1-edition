@@ -141,9 +141,22 @@ function H.leaderboard(sim, scCar, scKind, pen, penAll)
 end
 
 -- ---------------------------------------------------------------- bandeau radio
-function H.radio(cur, now, speaking)
+function H.radio(cur, now, speaking, mic)
   -- carte « radio d'equipe » facon retransmission F1 : pastille avec l'ingenieur + nom + message, qui glisse puis s'efface
   local w, hgt = 380, 82
+  if mic == 'listening' or mic == 'closing' then
+    -- voyant : la radio est ouverte (le micro ecoute) tant que tu n'as pas re-appuye sur le bouton
+    local on = mic == 'listening'
+    local pulse = on and (0.6 + 0.4 * math.abs(math.sin(now * 4))) or 0.5
+    ui.drawRectFilled(vec2(8, 6), vec2(w - 4, hgt - 4), rgbm(0.04, 0.04, 0.06, 0.92), 10)
+    ui.drawRectFilled(vec2(8, 6), vec2(12, hgt - 4), rgbm(0.1, 0.8, 0.25, 1), 2, ui.CornerFlags.Left)
+    ui.drawCircleFilled(vec2(44, hgt / 2 + 1), 24, rgbm(0.8 * pulse, 0.05, 0.05, 1), 28)
+    local okI = pcall(function() ui.drawIcon(ui.Icons.Microphone, vec2(33, hgt / 2 - 10), vec2(55, hgt / 2 + 12), rgbm(1, 1, 1, 1)) end)
+    if not okI then ui.dwriteDrawText('MIC', 14, vec2(30, hgt / 2 - 8), rgbm(1, 1, 1, 1)) end
+    ui.dwriteDrawText(on and 'RADIO OUVERTE' or 'FERMETURE…', 15, vec2(80, 14), rgbm(0.4, 1, 0.5, 1))
+    ui.dwriteDrawText(on and 'Parle, puis ré-appuie sur le bouton' or 'J\'écoute la fin de ta phrase', 13, vec2(80, 40), rgbm(1, 1, 1, 1))
+    return
+  end
   if not cur then return end
   local age = now - cur.t
   local life = math.max(5, math.min(11, 3 + #(cur.text or '') * 0.055))

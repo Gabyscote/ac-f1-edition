@@ -1986,6 +1986,18 @@ async function api(req, res, url) {
       try { return send(res, 200, await ENG.ask(b.q, String(b.facts || '') + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null })); }
       catch (e) { return send(res, 200, { error: String(e && e.message || e) }); }
     }
+    // touches multimedia (musique suivante / precedente / pause) : marche avec Apple Music, Spotify, etc.
+    if (p === '/api/media' && req.method === 'POST') {
+      const b = await readBody(req);
+      const vk = { next: 0xB0, prev: 0xB1, playpause: 0xB3 }[b.action];
+      if (!vk) return send(res, 400, { error: 'action inconnue' });
+      if (process.platform !== 'win32') return send(res, 200, { ok: false, error: 'Windows uniquement' });
+      const ps = "Add-Type -Namespace W -Name K -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte v, byte s, int f, int e);';[W.K]::keybd_event([byte]" + vk + ",0,0,0);Start-Sleep -Milliseconds 40;[W.K]::keybd_event([byte]" + vk + ",0,2,0)";
+      const c = require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true });
+      let done = false; const fin = ok => { if (!done) { done = true; try { send(res, 200, { ok }); } catch (e) { /* */ } } };
+      c.on('error', () => fin(false)); c.on('exit', code => fin(code === 0)); setTimeout(() => { try { c.kill(); } catch (e) { /* */ } fin(false); }, 8000);
+      return;
+    }
     if (p === '/api/quit' && req.method === 'POST') { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 300); return; }
     return fail(res, 'Route inconnue', 404);
   } catch (e) {

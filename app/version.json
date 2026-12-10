@@ -1,5 +1,5 @@
 {
-  "version": "1.5.7",
+  "version": "1.5.8",
   "date": "2026-12-10",
-  "notes": "Ingénieur : annonces utiles sur les pilotes proches (abandon, arrêt au stand), briefing d'avant-course, réponses libres du coéquipier à tes ordres ; championnat en direct et débrief d'arrivée ; choix de la voix dans les Réglages."
+  "notes": "Radio : un appui ouvre, un second ferme (voyant « radio ouverte », écoute continue fiable, journal de diagnostic) ; commande vocale « change de musique » (Apple Music, Spotify…)."
 }
