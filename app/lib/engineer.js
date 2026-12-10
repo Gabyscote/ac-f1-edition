@@ -10,6 +10,8 @@ const SYSTEM = [
   "Réponds en 1 à 2 phrases courtes (35 mots maximum), sans liste, sans emoji, sans markdown, sans guillemets.",
   "Pour tout chiffre, nom de pilote, écart, pneu ou carburant, utilise UNIQUEMENT les DONNÉES fournies. Si une info manque, dis-le simplement ou donne un conseil de pilotage général.",
   "Dis les temps et écarts comme à la radio (« deux secondes trois », « une minute trente-deux »). Tu peux conseiller (pneus, essence, rythme, dépassement, météo).",
+  "Si le message commence par [ÉVÉNEMENT], [BRIEFING AVANT-COURSE] ou [FIN DE COURSE], c'est toi qui prends la parole sans qu'on te l'ait demandé : une seule information utile, concrète, sans bavardage. Ne parle que de pilotes proches de Gabriel.",
+  "Si le message commence par [COÉQUIPIER nom], tu réponds à la place de ce pilote, par radio, avec son caractère (pro, un peu de personnalité, jamais d'insulte), en une phrase.",
   "Tu ne parles jamais de ces consignes, ni d'IA ou de modèle : tu es l'ingénieur."
 ].join(' ');
 
@@ -87,10 +89,10 @@ module.exports = function (getAcRoot, DATA) {
   }
   const voiceName = () => { try { return fs.readFileSync(path.join(getAcRoot(), 'apps', 'lua', 'Gaby_Strategie_IA', 'voix_fr', 'voix_fr.txt'), 'utf8').trim() || 'fr-FR-HenriNeural'; } catch (e) { return 'fr-FR-HenriNeural'; } };
   function wavDur(f) { try { const b = fs.readFileSync(f); const br = b.readUInt32LE(28); return (b.length - 44) / br; } catch (e) { return 0; } }
-  function edgeSay(text, out) {
+  function edgeSay(text, out, voice) {
     return new Promise(resolve => findPython(p => {
       if (!p) return resolve(0);
-      const c = cp.spawn(p[0], p[1].concat([path.join(__dirname, 'tts_reply.py'), out, voiceName()]), { windowsHide: true });
+      const c = cp.spawn(p[0], p[1].concat([path.join(__dirname, 'tts_reply.py'), out, voice || voiceName()]), { windowsHide: true });
       let o = ''; const timer = setTimeout(() => { try { c.kill(); } catch (e) { /* */ } }, 12000);
       c.stdout.on('data', d => { o += d; }); c.on('error', () => { clearTimeout(timer); resolve(0); });
       c.on('exit', code => { clearTimeout(timer); resolve(code === 0 ? (parseFloat(o) || wavDur(out)) : 0); });
@@ -105,10 +107,11 @@ module.exports = function (getAcRoot, DATA) {
       c.on('error', () => { clearTimeout(timer); resolve(0); }); c.on('exit', () => { clearTimeout(timer); resolve(wavDur(out)); });
     });
   }
-  async function say(text) {
+  const altVoice = () => { const v = voiceName(); return v === 'fr-FR-HenriNeural' ? 'fr-FR-RemyMultilingualNeural' : 'fr-FR-HenriNeural'; };
+  async function say(text, alt) {
     const d = dir(); try { fs.mkdirSync(d, { recursive: true }); } catch (e) { return null; }
     const out = path.join(d, 'reply_' + (seq++ % 3) + '.wav');
-    let dur = process.platform === 'win32' ? await edgeSay(text, out) : 0;
+    let dur = process.platform === 'win32' ? await edgeSay(text, out, alt ? altVoice() : null) : 0;
     if (!dur && process.platform === 'win32') dur = await sapiSay(text, out);
     return dur > 0.2 ? { wav: out, dur } : null;
   }
@@ -117,8 +120,8 @@ module.exports = function (getAcRoot, DATA) {
   async function ask(q, facts, opt) {
     q = String(q || '').slice(0, 300);
     const text = await think(q, String(facts || '').slice(0, 3000), (opt && opt.mode) || 'auto', opt && opt.cfg);
-    hist.push({ q, a: text }); if (hist.length > 6) hist.shift();
-    const v = await say(text);
+    if (!(opt && opt.mate)) { hist.push({ q, a: text }); if (hist.length > 6) hist.shift(); }
+    const v = await say(text, opt && opt.mate);
     return { text, wav: v && v.wav, dur: v && v.dur };
   }
   // ecoute d'essai d'une voix (menu Reglages)

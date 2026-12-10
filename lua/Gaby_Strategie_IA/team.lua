@@ -30,8 +30,14 @@ function T.give(order, Stab)
   if not ORDERS[order] or T.mate < 0 then return end
   T.order = order
   T.timer = 0
-  if T.radio and T.radio.post then T.radio.post(mateName():upper(), ORDERS[order].reply) else pcall(ac.setMessage, 'RADIO · ' .. mateName(), ORDERS[order].reply) end
-  if T.radio and T.radio.say then T.radio.say({ 'm_' .. order }) end
+  local function fixedReply()
+    if T.radio and T.radio.post then T.radio.post(mateName():upper(), ORDERS[order].reply) else pcall(ac.setMessage, 'RADIO · ' .. mateName(), ORDERS[order].reply) end
+    if T.radio and T.radio.say then T.radio.say({ 'm_' .. order }) end
+  end
+  -- reponse libre du coequipier (IA) si disponible, sinon la reponse enregistree
+  local aiOk = false
+  if T.aiReply then local ok, r = pcall(T.aiReply, order, mateName(), ORDERS[order].label, fixedReply); aiOk = ok and r end
+  if not aiOk then fixedReply() end
   T.log[#T.log + 1] = ORDERS[order].label
   if #T.log > 6 then table.remove(T.log, 1) end
   if order == 'free' and Stab then Stab.override[T.mate] = nil end

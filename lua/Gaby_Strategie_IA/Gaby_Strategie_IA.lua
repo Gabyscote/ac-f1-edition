@@ -1550,6 +1550,7 @@ end
 Team.initButtons()
 if MicOn then pcall(Mic.init, Radio) end
 if MicOn then Mic.team = Team; Mic.stab = Stab end
+if MicOn then Team.aiReply = Mic.mateReply end
 
 function script.windowMain(dt)
   ui.textColored('Stratégie IA ' .. VERSION, CYAN)

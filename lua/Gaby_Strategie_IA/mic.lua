@@ -228,7 +228,7 @@ local function askAI(text, fallback, extra)
     end
   end)
   local payload = { q = text, facts = facts, mode = (tonumber(cfg.ENG_AI) == 2) and 'local' or 'auto', order = order, race = isRace() }
-  if extra then for k, v in pairs(extra) do payload[k] = v end end
+  if extra then for k, v in pairs(extra) do if k ~= 'who' then payload[k] = v end end end
   local okB, body = pcall(JSON.stringify, payload)
   if not okB then return false end
   aiBusy = true; M.state = 'thinking'
@@ -241,7 +241,7 @@ local function askAI(text, fallback, extra)
     if j and j.text and j.text ~= '' then
       aiFails = 0; M.answer = j.text
       if R then
-        pcall(R.post, 'INGÉNIEUR', j.text)
+        pcall(R.post, (extra and extra.who) or 'INGÉNIEUR', j.text)
         if j.wav and R.playFile then pcall(R.playFile, j.wav, j.dur) end
       end
     else
@@ -258,6 +258,60 @@ local function askAI(text, fallback, extra)
   -- filet de securite : si rien ne revient au bout de 15 s, on repasse en mode simple
   setTimeout(function() finishAI(nil) end, 15)
   return true
+end
+
+-- ---------- reponses du coequipier, annonces de course et briefing (IA) ----------
+function M.mateReply(order, mateName, label, fallback)
+  local q = '[COÉQUIPIER ' .. tostring(mateName) .. '] Gabriel lui demande par radio : « ' .. tostring(label) .. ' ». Réponds en tant que ' .. tostring(mateName) .. ', une phrase courte avec ton caractère de pilote professionnel.'
+  return askAI(q, fallback, { who = tostring(mateName):upper(), voice = 'mate' })
+end
+
+local cm = { t = 0, cool = 0, n = 0, prev = {}, sess = -1, sessClock = 0, briefed = -1 }
+local function aiOn() local c = M.cfg; return c and tonumber(c.ENG_AI) and tonumber(c.ENG_AI) > 0 end
+local function commentUpdate(dt)
+  if not aiOn() or aiBusy or aiFails >= 3 then return end
+  cm.t = cm.t + dt
+  if cm.t < 1 then return end
+  cm.t = 0
+  local sim = ac.getSim()
+  if sim.isPaused or sim.isReplayActive or not isRace() then return end
+  local me = ac.getCar(0)
+  if not me or me.isRaceFinished then return end
+  local R = M.radio
+  local now = os.clock()
+  if sim.currentSessionIndex ~= cm.sess then cm.sess = sim.currentSessionIndex; cm.sessClock = now; cm.n = 0; cm.cool = now + 120; cm.prev = {} end
+  if R and R.speaking and R.speaking() then return end
+  -- briefing d'avant-course : une seule fois, sur la grille
+  if cm.briefed ~= cm.sess and me.lapCount == 0 and (me.speedKmh or 0) < 10 and now - cm.sessClock > 10 then
+    cm.briefed = cm.sess
+    local q = '[BRIEFING AVANT-COURSE] Gabriel est sur la grille. Fais un briefing radio de deux phrases courtes : sa place de départ, les pneus et la météo, et un objectif simple pour la course.'
+    askAI(q, function() end)
+    return
+  end
+  local p = rankOf(0)
+  local ev = nil
+  for _, d in ipairs(drivers()) do
+    if d.i ~= 0 then
+      local c = ac.getCar(d.i)
+      if c then
+        local pos = rankOf(d.i)
+        local near = math.abs(pos - p) <= 3
+        local pv = cm.prev[d.i]
+        if pv and near and me.lapCount >= 1 and not me.isInPitlane then
+          if c.isRetired and not pv.ret then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ' (P' .. pos .. ') vient d\'abandonner. Dis à Gabriel ce que ça change pour lui, en une phrase.') end
+          if c.isInPitlane and not pv.pit and pos < p and not c.isRetired then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ', juste devant à P' .. pos .. ', rentre aux stands. Dis à Gabriel ce que ça peut changer pour sa stratégie, en une phrase.') end
+          if c.isInPitlane and not pv.pit and pos > p and pos - p <= 2 and not c.isRetired then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ', juste derrière à P' .. pos .. ', rentre aux stands : attention à l\'undercut. Une phrase à Gabriel.') end
+        end
+        cm.prev[d.i] = { ret = c.isRetired, pit = c.isInPitlane }
+      end
+    end
+  end
+  -- au plus un message de ce genre toutes les ~4 minutes, 6 par course : l'ingenieur ne bavarde pas
+  if ev and now > cm.cool and cm.n < 6 then
+    cm.cool = now + 200 + math.random() * 80
+    cm.n = cm.n + 1
+    askAI(ev, function() end)
+  end
 end
 
 -- ordres au coequipier a la voix : « laisse-moi passer », « garde ta position », « attaque »...
@@ -391,6 +445,7 @@ end
 
 local wasPit = false
 function M.update(dt)
+  pcall(commentUpdate, dt)
   local si = ac.getSim().currentSessionIndex
   if si ~= M.sess then M.sess = si; M.stops = 0; wasPit = true end
   local me0 = ac.getCar(0)

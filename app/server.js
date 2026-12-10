@@ -1983,7 +1983,7 @@ async function api(req, res, url) {
     if (p === '/api/engineer' && req.method === 'POST') {
       const b = await readBody(req);
       const gs = store.settings() || {};
-      try { return send(res, 200, await ENG.ask(b.q, String(b.facts || '') + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null })); }
+      try { return send(res, 200, await ENG.ask(b.q, String(b.facts || '') + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null })); }
       catch (e) { return send(res, 200, { error: String(e && e.message || e) }); }
     }
     if (p === '/api/quit' && req.method === 'POST') { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 300); return; }
