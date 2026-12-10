@@ -220,7 +220,7 @@ function prepareEvent(ctx, save, opts) {
   const sessions = sessionsFor(save, round, ns.step);
   const seed = save.id + '_' + ns.roundIdx + '_' + ns.step;
   // voiture de securite (derniere de la grille pour Nuzzi FIA) : prend un stand
-  const scSpec = st.safetyCar !== 'off' && st.safetyCar !== false && ctx.fiaApp ? SCAR.pick(ctx.safetyCars, s.year, ns.roundIdx, st.safetyCarModel) : null;
+  const scSpec = false && st.safetyCar !== 'off' && st.safetyCar !== false && ctx.fiaApp ? SCAR.pick(ctx.safetyCars, s.year, ns.roundIdx, st.safetyCarModel) : null;
   const maxCars = Math.max(2, Math.min((round.pitboxes || 40) - (scSpec ? 1 : 0), 40));
   const g = GRID.build({
     pack, cfg: Object.assign({ specialLiveries: st.specialLiveries, liveryPlayer: st.liveryPlayer, liveryMate: st.liveryMate, liveryCustom: st.liveryCustom }, s.cfg, { allTeams: st.allTeams }), profile: ctx.profile, circuitId: round.circuit,
