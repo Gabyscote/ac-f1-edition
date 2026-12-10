@@ -1013,6 +1013,24 @@ function slowCarsUpdate(dt, sim)
   if slow.sess ~= sim.currentSessionIndex then slow = { t = {}, retired = {}, sess = sim.currentSessionIndex, raceT = 0, scStuck = 0 } end
   slow.raceT = slow.raceT + dt
   if slow.raceT < 25 then return end -- pas pendant le depart
+  -- safety car : les IA ne chauffent pas leurs pneus a basse vitesse, on les maintient a la temperature optimale
+  if scActive then
+    slow.tyreT = (slow.tyreT or 0) + dt
+    if slow.tyreT >= 2 then
+      slow.tyreT = 0
+      for i = 1, sim.carsCount - 1 do
+        if i ~= scCarCached then
+          local c = ac.getCar(i)
+          local w = c and c.wheels and c.wheels[0]
+          if c and w and not c.isInPit and w.tyreOptimumTemperature and w.tyreOptimumTemperature > 0 and w.tyreCoreTemperature < w.tyreOptimumTemperature - 4 then
+            pcall(physics.setTyresTemperature, i, ac.Wheel.All, w.tyreOptimumTemperature - 2, 15)
+          end
+        end
+      end
+    end
+  else
+    slow.tyreT = 0
+  end
   for i = 1, sim.carsCount - 1 do
     local c = ac.getCar(i)
     if c and i ~= scCarCached then
