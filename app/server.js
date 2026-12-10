@@ -1105,8 +1105,8 @@ function f1Rules(st, year, isF1, sprint, level) {
   if (drs == null) drs = 999; // pas de DRS a cette epoque / dans ce championnat
   const sc = st.safetyCar !== 'off' && st.safetyCar !== false;
   const vsc = st.vsc === 'on' ? true : st.vsc === 'off' ? false : (isF1 || (sd && sd.vsc === 'year') ? RU.vscExists(year) : !!(sd && sd.vsc));
-  // maj161 : voiture de securite et VSC en veille (desactivees)
-  return { drsLap: drs, sc: false, vsc: false };
+  // maj162 : voiture de securite en veille (desactivee), VSC conservee
+  return { drsLap: drs, sc: false, vsc };
 }
 
 // ordre de course enregistre par l'app Lua (toutes les 5 s) : reprise d'une course quittee en route
