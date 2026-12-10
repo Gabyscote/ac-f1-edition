@@ -1,5 +1,5 @@
 {
-  "version": "1.5.8",
+  "version": "1.5.9",
   "date": "2026-12-10",
-  "notes": "Radio : un appui ouvre, un second ferme (voyant « radio ouverte », écoute continue fiable, journal de diagnostic) ; commande vocale « change de musique » (Apple Music, Spotify…)."
+  "notes": "Micro de l'ingénieur : reconnaissance Whisper (bien plus fiable que celle de Windows), voyant radio ouverte corrigé ; « Retirer » une manche annule aussi le week-end préparé."
 }

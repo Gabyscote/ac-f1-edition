@@ -434,6 +434,7 @@ end
 
 function M.listen(toggle)
   if proc or M.state == 'listening' then return end
+  M.mode = 'p'
   if not os.runConsoleProcess then M.err = 'Cette version de CSP ne sait pas lancer le micro.'; return end
   writeNames()
   pcall(function() local f = io.open(OUT, 'w'); if f then f:write(''); f:close() end end)
@@ -450,18 +451,48 @@ function M.listen(toggle)
     if err and (not out or out == '') then out = 'ERR|' .. tostring(err) end
     finish(out)
   end)
-  if not ok or not p then M.state = 'idle'; M.err = 'Impossible de lancer le micro (' .. tostring(p) .. ')' else proc = p end
+  if not ok then M.state = 'idle'; M.err = 'Impossible de lancer le micro (' .. tostring(p) .. ')' else proc = p or true end
 end
 
 -- un appui ouvre la radio, un second appui la ferme (la phrase est alors envoyee a l'ingenieur)
+-- 1) Whisper via le launcher (reconnaissance fiable) ; 2) sinon reconnaissance Windows
+local function launcherUrl(r) return 'http://127.0.0.1:' .. tostring(math.floor(tonumber(M.cfg and M.cfg.ENG_PORT) or 8726)) .. '/api/mic/' .. r end
+local function toast(t) if ui and ui.toast then pcall(ui.toast, ui.Icons.Microphone, t) end end
+local function promptWords()
+  local w = { 'Bono', 'pneus', 'essence', 'coéquipier', 'stratégie', 'essais libres', 'qualifications', 'musique' }
+  pcall(function() local seen = {}; for _, d in ipairs(drivers()) do if d.last ~= '' and not seen[d.last] then seen[d.last] = true; w[#w + 1] = d.last end end end)
+  return 'Radio F1 : ' .. table.concat(w, ', ') .. '.'
+end
 function M.press()
-  if M.state == 'listening' and M.toggle then
+  if M.state == 'listening' and M.mode == 'w' then
+    M.state = 'closing'; startedAt = os.clock()
+    toast('Radio fermée : je réfléchis…')
+    local okB, body = pcall(JSON.stringify, { prompt = promptWords() })
+    local ok = pcall(web.post, launcherUrl('stop'), { ['Content-Type'] = 'application/json' }, okB and body or '{}', function(err, resp)
+      local j = nil
+      if not err and resp and resp.body then local okP, v = pcall(JSON.parse, resp.body); if okP and type(v) == 'table' then j = v end end
+      M.state = 'idle'
+      local txt = j and j.text or ''
+      if txt ~= '' then M.err = nil; M.ask(txt)
+      else M.heard = ''; M.answer = 'Pas entendu (vérifie le micro par défaut de Windows).'; toast(M.answer) end
+    end)
+    if not ok then M.state = 'idle' end
+  elseif M.state == 'listening' and M.toggle then
     pcall(function() local f = io.open(STOPF, 'w'); if f then f:write('1'); f:close() end end)
     M.state = 'closing'
-    if ui and ui.toast then pcall(ui.toast, ui.Icons.Microphone, 'Radio fermée : j\'écoute la fin…') end
+    toast('Radio fermée : j\'écoute la fin…')
   elseif M.state == 'idle' then
-    M.listen(true)
-    if M.state == 'listening' and ui and ui.toast then pcall(ui.toast, ui.Icons.Microphone, 'Radio OUVERTE : parle, puis ré-appuie pour fermer') end
+    -- on montre tout de suite que la radio est ouverte
+    M.state = 'listening'; M.mode = 'w'; M.toggle = true; M.err = nil; startedAt = os.clock()
+    toast('Radio OUVERTE : parle, puis ré-appuie pour fermer')
+    local ok = web and web.post and pcall(web.post, launcherUrl('start'), { ['Content-Type'] = 'application/json' }, '{}', function(err, resp)
+      local good = not err and resp and resp.body and tostring(resp.body):find('"started":true', 1, true)
+      if not good and M.mode == 'w' and M.state == 'listening' then
+        -- Whisper pas encore pret : reconnaissance Windows
+        M.state = 'idle'; M.mode = 'p'; M.listen(true)
+      end
+    end)
+    if not ok then M.state = 'idle'; M.mode = 'p'; M.listen(true) end
   end
 end
 

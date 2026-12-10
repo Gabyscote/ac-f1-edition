@@ -119,6 +119,7 @@ function champFacts(order, final) {
 const VOICES = ['fr-FR-HenriNeural', 'fr-FR-RemyMultilingualNeural', 'fr-FR-DeniseNeural', 'fr-FR-VivienneMultilingualNeural'];
 const wantedVoice = () => { const v = (store.settings() || {}).engineerVoiceName; return VOICES.includes(v) ? v : VOICES[0]; };
 const VF = require('./lib/voixfr')(() => CFG.acRoot, DATA, wantedVoice);
+const MICSTT = require('./lib/micstt')(DATA);
 const ENG = require('./lib/engineer')(() => CFG.acRoot, DATA);
 const MP = require('./lib/multi')({ data: DATA, acRoot: () => CFG.acRoot, content: () => S.content, packs: () => S.packs });
 
@@ -1745,7 +1746,7 @@ async function api(req, res, url) {
             store.set('track_prefs.json', P);
           }
         }
-        if (b.skip != null) r.status = b.skip ? 'skipped' : (Object.keys(r.results).length ? 'done' : 'pending');
+        if (b.skip != null) { r.status = b.skip ? 'skipped' : (Object.keys(r.results).length ? 'done' : 'pending'); if (b.skip && save.pending && save.pending.roundIdx === +mm[1] && !Game.isAcRunning()) save.pending = null; }
         if (b.weather) r.weather = b.weather === 'reset' ? undefined : b.weather;
         if (b.hour !== undefined) r.hour = b.hour === '' || b.hour == null ? undefined : +b.hour;
         if (b.track) { const L = S.content.tracks[b.track] && S.content.tracks[b.track].layouts[b.layout || '']; if (L) Object.assign(r, { track: b.track, layout: b.layout || '', trackName: L.name, pitboxes: L.pitboxes, userTrack: true, layoutFixed: undefined }); }
@@ -1986,6 +1987,10 @@ async function api(req, res, url) {
       try { return send(res, 200, await ENG.ask(b.q, String(b.facts || '') + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null })); }
       catch (e) { return send(res, 200, { error: String(e && e.message || e) }); }
     }
+    // micro de l'ingenieur (Whisper) : start / stop -> texte
+    if (p === '/api/mic/start' && req.method === 'POST') { return send(res, 200, Object.assign(await MICSTT.start(), MICSTT.state())); }
+    if (p === '/api/mic/stop' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, await MICSTT.stop(b.prompt)); }
+    if (p === '/api/mic/state') { return send(res, 200, MICSTT.state()); }
     // touches multimedia (musique suivante / precedente / pause) : marche avec Apple Music, Spotify, etc.
     if (p === '/api/media' && req.method === 'POST') {
       const b = await readBody(req);
@@ -2166,6 +2171,7 @@ function start() {
     ensureSteam();
     try { MP.resume(); } catch (e) { /* */ }
     try { setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
+    try { setTimeout(() => MICSTT.init(), 8000); } catch (e) { /* */ }
     if (!process.env.F1E_NOWINDOW) openWindow(url);
     try { fs.writeFileSync(path.join(DATA, 'engine.json'), JSON.stringify({ pid: process.pid, build: BUILD, started: new Date().toISOString() })); } catch (e) { /* ignore */ }
     // menage : les fichiers de lancement des seances photo (rendu_*.ini) ne servent qu'une fois ; on garde les 2 derniers jours
