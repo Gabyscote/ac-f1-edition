@@ -239,7 +239,7 @@ function M.listen()
   pcall(function() local f = io.open(OUT, 'w'); if f then f:write(''); f:close() end end)
   M.state = 'listening'; M.err = nil; startedAt = os.clock()
   local ok, p = pcall(os.runConsoleProcess, {
-    filename = 'powershell.exe',
+    filename = (os.getenv and os.getenv('SystemRoot') or 'C:\\Windows') .. '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
     arguments = { '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', APP_DIR .. '/mic.ps1', NAMES, tostring(LISTEN_S), OUT },
     workingDirectory = APP_DIR, terminateWithScript = true, timeout = (LISTEN_S + 10) * 1000,
   }, function(err, data)
