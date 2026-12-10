@@ -85,7 +85,7 @@ local buttons = {}
 function T.initButtons()
   if not ac.ControlButton then return end
   for _, k in ipairs(T.LIST) do
-    local ok, b = pcall(ac.ControlButton, '__APP_GABY_TEAM_' .. k:upper())
+    local ok, b = pcall(ac.ControlButton, 'gaby.f1e/Ordre coequipier - ' .. ORDERS[k].label)
     if ok and b then buttons[k] = b end
   end
 end

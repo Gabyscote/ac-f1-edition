@@ -1,5 +1,5 @@
 {
-  "version": "1.5.2",
+  "version": "1.5.3",
   "date": "2026-12-10",
-  "notes": "Voix de Bono réactivée (réglages Radio / Voix / Volume) ; IA d'essais et de qualifs avec une charge d'essence réaliste au lieu de 150 L (elles roulaient bien trop lentement) ; démarrage instantané."
+  "notes": "IA sans suspension cassée (elles ne roulent plus au ralenti après un mur), voix de Bono réactivée, essence réaliste des IA en essais/qualifs, démarrage instantané. Ordres au coéquipier à la voix, bouton « Parler à Bono » assignable dans la fenêtre."
 }

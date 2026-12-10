@@ -148,6 +148,18 @@ local function has(t, ...)
   return false
 end
 
+
+-- ordres au coequipier a la voix : « laisse-moi passer », « garde ta position », « attaque »...
+local function orderOf(t)
+  if has(t, ' laisse passer', ' laisse moi passer', ' laisser passer', ' me laisser passer', ' de passer', ' passe moi', ' laisse le passage', ' laisse la place') then return 'swap' end
+  if has(t, ' garde la position', ' garde ta position', ' gardez la position', ' garde les positions', ' tiens ta position', ' reste derriere', ' pas de depassement') then return 'hold' end
+  if has(t, ' attaque pas', ' attaques pas', ' n attaque', ' ne m attaque', ' ne l attaque', ' evite de l attaquer') then return 'noatt' end
+  if has(t, ' course libre', ' roule librement', ' fais ce que tu veux', ' libre ') then return 'free' end
+  if has(t, ' augmente le rythme', ' augmente ton rythme', ' accelere', ' pousse', ' plus vite') then return 'push' end
+  if has(t, ' attaque') then return 'attack' end
+  return nil
+end
+
 function M.ask(text)
   text = tostring(text or '')
   M.heard = text
@@ -157,6 +169,12 @@ function M.ask(text)
   table.insert(M.log, 1, text); if #M.log > 8 then M.log[#M.log] = nil end
   local d = findDriver(text)
   local mate = R and R.lastCtx and R.lastCtx.mate
+  -- ordre au coequipier (si un autre pilote est cite, ce n'est pas un ordre pour le coequipier)
+  local TM = M.team
+  if TM and TM.mate and TM.mate >= 0 and (not d or d.i == TM.mate or has(t, ' coequipier')) then
+    local o = orderOf(t)
+    if o then TM.give(o, M.stab); M.answer = TM.ORDERS[o].label; return end
+  end
   -- pilote cite d'abord (ou « coequipier »)
   -- rythme d'un pilote
   if d and has(t, ' rythme', ' chrono', ' temps') then
@@ -236,7 +254,7 @@ end
 function M.init(radio)
   M.radio = radio
   if ac.ControlButton and not btn then
-    local ok, b = pcall(ac.ControlButton, '__APP_GABY_MIC')
+    local ok, b = pcall(ac.ControlButton, 'gaby.f1e/Parler a Bono')
     if ok and b then btn = b end
   end
 end
@@ -283,8 +301,10 @@ function M.draw()
   if M.heard ~= '' then ui.textWrapped('Toi : ' .. M.heard) end
   if M.answer ~= '' then ui.textWrapped('Ingénieur : ' .. M.answer) end
   ui.separator()
-  ui.textWrapped('Exemples : « Où est Hamilton ? » · « Écarts » · « Pneus » · « Essence » · « Mon coéquipier » · « Qui est devant ? » · « Météo » · « Répète » · « Rythme de Leclerc » · « Combien de tours ? » · « Le plan ».')
-  ui.textWrapped('Touche : Options > Commandes > chercher « Gaby MIC » pour assigner un bouton (volant ou clavier).')
+  ui.textWrapped('Exemples : « Où est Hamilton ? » · « Écarts » · « Pneus » · « Essence » · « Mon coéquipier » · « Qui est devant ? » · « Météo » · « Répète » · « Laisse-moi passer » (ordre au coéquipier) · « Rythme de Leclerc » · « Combien de tours ? » · « Le plan ».')
+  ui.text('Bouton pour parler à Bono :')
+  if btn and btn.control then pcall(function() btn:control(vec2(240, 26), nil, 'Cliquer ici puis appuyer sur un bouton') end) end
+  ui.textWrapped('Aussi dans Options > Commandes, tout en bas : « Parler a Bono ».')
 end
 
 return M

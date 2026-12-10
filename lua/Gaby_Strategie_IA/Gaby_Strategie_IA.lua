@@ -985,6 +985,26 @@ function menuUpdate(dt)
   if menuPubT <= 0 then menuPubT = 0.5; pcall(ac.store, 'gabyStrat.menu', menuState()) end
 end
 
+-- ---------- IA : jamais de suspension cassee (murs de Bakou...) ----------
+-- Une IA qui tape un mur et casse sa suspension roule ensuite au ralenti pour toute la seance. Les ailerons et la
+-- carrosserie restent fragiles (comme en vrai), mais la suspension est remise en etat des qu'elle est touchee.
+local suspT = 0
+local function aiSuspensionUpdate(dt, sim)
+  if sim.isPaused or sim.isReplayActive or not physics.setSuspensionDamage then return end
+  suspT = suspT + dt
+  if suspT < 0.4 then return end
+  suspT = 0
+  local scIdx = safetyCarIndex and safetyCarIndex() or -1
+  for i = 1, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if c and c.isAIControlled and i ~= scIdx and c.suspensionDamage then
+      local d = 0
+      for w = 0, 3 do local v = c.suspensionDamage[w] or 0; if v > d then d = v end end
+      if d > 0.01 then pcall(physics.setSuspensionDamage, i, ac.Wheel.All, 0) end
+    end
+  end
+end
+
 -- ---------- Voitures tres lentes (degats) : renvoyees aux stands ; safety car coincee aux stands : remise en piste ----------
 local slow = { t = {}, retired = {}, sess = -1, raceT = 0, scStuck = 0 }
 function slowCarsUpdate(dt, sim)
@@ -1292,6 +1312,7 @@ function script.update(dt)
   safeRun('enregistreur', recUpdate, dt, sim)
   safeRun('meteo', meteoUpdate, dt, sim)
   safeRun('drapeau rouge', redUpdate, dt, sim)
+  safeRun('suspension IA', aiSuspensionUpdate, dt, sim)
   pcall(delUpdate, sim)
   pcall(tyreLog, sim)
   safeRun('apprentissage', collect)
@@ -1527,6 +1548,7 @@ end
 
 Team.initButtons()
 if MicOn then pcall(Mic.init, Radio) end
+if MicOn then Mic.team = Team; Mic.stab = Stab end
 
 function script.windowMain(dt)
   ui.textColored('Stratégie IA ' .. VERSION, CYAN)
