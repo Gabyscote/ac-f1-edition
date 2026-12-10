@@ -37,7 +37,7 @@ function clean(t) {
 
 module.exports = function (getAcRoot, DATA) {
   const hist = [];   // quelques echanges recents pour que la conversation se suive
-  let seq = 0, py = null, pyChecked = false;
+  let seq = 0, py = null, pyChecked = false, pyAt = 0;
   const dir = () => path.join(getAcRoot(), 'apps', 'lua', 'Gaby_Strategie_IA', 'data');
 
   function messages(q, facts) {
@@ -76,13 +76,13 @@ module.exports = function (getAcRoot, DATA) {
 
   // ---- voix ----
   function findPython(cb) {
-    if (pyChecked) return cb(py);
+    if (pyChecked && (py || Date.now() - pyAt < 20000)) return cb(py);
     const home = process.env.USERPROFILE || '', local = process.env.LOCALAPPDATA || '';
     const c = [path.join(home, '.openjarvis', 'voix-venv', 'Scripts', 'python.exe')];
     for (const v of ['313', '312', '311', '310']) c.push(path.join(local, 'Programs', 'Python', 'Python' + v, 'python.exe'));
     const list = c.filter(p => { try { return fs.existsSync(p); } catch (e) { return false; } }).map(p => [p, []]).concat([['py', ['-3']], ['python', []]]);
     const next = () => {
-      const it = list.shift(); if (!it) { pyChecked = true; py = null; return cb(null); }
+      const it = list.shift(); if (!it) { pyChecked = true; py = null; pyAt = Date.now(); return cb(null); }
       cp.execFile(it[0], it[1].concat(['-c', 'import edge_tts, miniaudio, numpy']), { windowsHide: true, timeout: 20000 }, e => { if (!e) { py = it; pyChecked = true; cb(py); } else next(); });
     };
     next();
