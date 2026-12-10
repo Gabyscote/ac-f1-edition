@@ -1075,7 +1075,7 @@ function slowCarsUpdate(dt, sim)
   end
   -- personne ne double la safety car : les voitures derriere elle la suivent, celles qui l'ont doublee ralentissent pour la laisser repasser
   slow.fT = (slow.fT or 0) + dt
-  if slow.fT > 0.4 then
+  if slow.fT > 0.25 then
     slow.fT = 0
     slow.fl = slow.fl or {}
     local scc = (scActive and slow.scPlaced and scCarCached and scCarCached >= 0) and ac.getCar(scCarCached) or nil
@@ -1084,17 +1084,24 @@ function slowCarsUpdate(dt, sim)
         if i ~= scCarCached then
           local c = ac.getCar(i)
           if c and not c.isInPitlane and c.racePosition and c.racePosition > 0 then
+            local L = (sim.trackLengthM and sim.trackLengthM > 500) and sim.trackLengthM or 5000
             local ahead = (c.splinePosition - scc.splinePosition) % 1   -- >0 : devant la safety car
             local cap = nil
-            if ahead > 0.0005 and ahead < 0.04 then cap = math.max(40, scc.speedKmh * 0.6)   -- a double : lever le pied
-            elseif ahead > 0.96 then cap = math.max(60, scc.speedKmh + 25) end                 -- juste derriere : suit la safety car
+            if ahead > 0.0005 and ahead < 0.05 then cap = math.max(40, scc.speedKmh * 0.55)    -- a double : lever le pied
+            elseif ahead > 0.65 then
+              -- derriere : freinage progressif, la vitesse autorisee baisse a mesure qu'on approche (l'IA double sinon)
+              local gapm = (1 - ahead) * L
+              cap = scc.speedKmh + 12 + math.max(0, gapm - 60) * 0.14
+              if cap > 320 then cap = nil end
+            end
+            if cap then pcall(physics.setAIThrottleLimit, i, (c.speedKmh > cap + 4) and 0 or 1) end
             if cap then pcall(physics.setAITopSpeed, i, cap); slow.fl[i] = true
-            elseif slow.fl[i] then pcall(physics.setAITopSpeed, i, 1000); slow.fl[i] = nil end
+            elseif slow.fl[i] then pcall(physics.setAITopSpeed, i, 1000); pcall(physics.setAIThrottleLimit, i, 1); slow.fl[i] = nil end
           end
         end
       end
     elseif next(slow.fl) then
-      for i in pairs(slow.fl) do pcall(physics.setAITopSpeed, i, 1000) end
+      for i in pairs(slow.fl) do pcall(physics.setAITopSpeed, i, 1000); pcall(physics.setAIThrottleLimit, i, 1) end
       slow.fl = {}
     end
   end
