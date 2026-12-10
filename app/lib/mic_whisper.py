@@ -4,6 +4,13 @@ Commandes sur l'entree standard : start | stop <mots utiles> | ping. Reponses JS
 import sys, json, time
 import numpy as np
 
+# priorite basse : la reconnaissance vocale ne doit jamais voler du processeur au jeu
+try:
+    import ctypes
+    ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x00004000)  # BELOW_NORMAL
+except Exception:
+    pass
+
 def out(o):
     sys.stdout.write(json.dumps(o, ensure_ascii=False) + '\n'); sys.stdout.flush()
 
@@ -18,7 +25,7 @@ def cb(indata, frames, t, status):
 try:
     import sounddevice as sd
     from faster_whisper import WhisperModel
-    model = WhisperModel(MODEL, device='cpu', compute_type='int8', download_root=ROOT)
+    model = WhisperModel(MODEL, device='cpu', compute_type='int8', cpu_threads=2, download_root=ROOT)
     # chauffe (le premier passage est plus lent)
     list(model.transcribe(np.zeros(16000, dtype='float32'), language='fr')[0])
     out({'ready': True, 'mic': str(sd.query_devices(kind='input').get('name', ''))})

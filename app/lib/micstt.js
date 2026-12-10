@@ -1,6 +1,6 @@
 // Micro de l'ingenieur : reconnaissance vocale Whisper (faster-whisper) tenue prete par le launcher.
 // Le jeu appelle /api/mic/start puis /api/mic/stop ; le texte reconnu revient au jeu.
-const fs = require('fs'), path = require('path'), cp = require('child_process');
+const fs = require('fs'), path = require('path'), cp = require('child_process'), os = require('os');
 module.exports = function (DATA) {
   let st = 'off', err = '', proc = null, waiting = [], micName = '', buf = '', starting = false;
   const logf = path.join(DATA, 'micro_whisper.log');
@@ -34,6 +34,7 @@ module.exports = function (DATA) {
     st = 'loading'; log('chargement du modele…');
     const dir = path.join(DATA, 'whisper'); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { /* */ }
     proc = cp.spawn(py[0], py[1].concat(['-u', path.join(__dirname, 'mic_whisper.py'), 'small', dir]), { windowsHide: true, env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', HF_HUB_DISABLE_SYMLINKS_WARNING: '1' }) });
+    try { os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) { /* */ }
     proc.stdout.setEncoding('utf8');
     proc.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (l) onLine(l); } });
     proc.stderr.on('data', d => { const s = String(d); if (!/Warning|warn/i.test(s)) log(s.trim().slice(0, 400)); });
