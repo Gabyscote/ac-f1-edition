@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
-  "date": "2026-12-09",
-  "notes": "Météo qui change pendant la course, drapeau rouge rare, messages après chaque course (directeur, coéquipier, rival, presse), records de carrière, ingénieur d'essais : rapport final et stratégie conseillée."
+  "version": "1.5.1",
+  "date": "2026-12-10",
+  "notes": "Démarrage instantané : le launcher s'ouvre tout de suite avec la liste des voitures déjà connue et vérifie les nouveautés en arrière-plan (plus d'écran figé juste après le démarrage du PC)."
 }

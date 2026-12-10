@@ -128,7 +128,7 @@ function scanAll(acRoot, cacheFile, opts) {
   if (process.env.F1E_CACHE_ONLY && cache.cars) return cache; // banc d'essai : contenu lu tel quel dans le cache
   const carsDir = path.join(acRoot, 'content', 'cars');
   const tracksDir = path.join(acRoot, 'content', 'tracks');
-  const out = { cars: {}, tracks: {}, helmets: {}, weather: [], scannedAt: Date.now() };
+  const out = { cars: {}, tracks: {}, helmets: {}, weather: [], scannedAt: Date.now(), acRoot };
   let reused = 0, fresh = 0;
   for (const id of U.listDirs(carsDir)) {
     const c = cache.cars && cache.cars[id];
@@ -151,6 +151,56 @@ function scanAll(acRoot, cacheFile, opts) {
   return out;
 }
 
+// Demarrage rapide : le cache est utilise tel quel (aucun acces au dossier du jeu), la verification se fait ensuite en arriere-plan
+function loadCache(acRoot, cacheFile) {
+  const c = U.readJson(cacheFile, null);
+  if (!c || !c.cars || !c.tracks || !Object.keys(c.cars).length) return null;
+  if (c.acRoot && c.acRoot !== acRoot) return null;
+  return c;
+}
+
+// Verification non bloquante : compare le cache au disque par paquets (lectures en parallele, le moteur reste disponible)
+async function refreshAsync(acRoot, content, cacheFile) {
+  const fsp = fs.promises;
+  const carsDir = path.join(acRoot, 'content', 'cars');
+  const tracksDir = path.join(acRoot, 'content', 'tracks');
+  const yieldNow = () => new Promise(r => setImmediate(r));
+  const lsDirs = async d => { try { return (await fsp.readdir(d, { withFileTypes: true })).filter(x => x.isDirectory()).map(x => x.name); } catch (e) { return []; } };
+  const mt = async p => { try { return (await fsp.stat(p)).mtimeMs; } catch (e) { return 0; } };
+  const pool = async (ids, fn) => { let i = 0; await Promise.all(Array.from({ length: 16 }, async () => { while (i < ids.length) await fn(ids[i++]); })); };
+  const out = { cars: {}, tracks: {}, helmets: content.helmets || {}, weather: content.weather || [], scannedAt: Date.now(), acRoot };
+  let changed = false;
+  const stamp = content.acRoot !== acRoot; // ancien cache sans chemin du jeu : on le complete sans rien recalculer
+  const carIds = await lsDirs(carsDir);
+  // disque pas encore pret (lecteur Steam qui se reveille...) : on ne touche a rien, le cache reste valable
+  if (!carIds.length) return { changed: false, out: content };
+  const keep = {}, staleCars = [];
+  await pool(carIds, async id => {
+    const c = content.cars[id]; const m = await mt(path.join(carsDir, id, 'skins'));
+    if (c && c.mtime === m && m) keep[id] = c; else staleCars.push(id);
+  });
+  for (const id of staleCars) { const car = scanCar(carsDir, id); if (car) keep[id] = car; changed = true; await yieldNow(); }
+  for (const id of carIds) if (keep[id]) out.cars[id] = keep[id];
+  if (Object.keys(out.cars).length !== Object.keys(content.cars).length) changed = true;
+  const trackIds = await lsDirs(tracksDir);
+  const keepT = {}, staleT = [];
+  await pool(trackIds, async id => {
+    const t = content.tracks[id]; const m = await mt(path.join(tracksDir, id));
+    if (t && t.mtime === m && m && t.v === 2) keepT[id] = t; else staleT.push(id);
+  });
+  for (const id of staleT) { const tr = scanTrack(tracksDir, id); if (tr) keepT[id] = tr; changed = true; await yieldNow(); }
+  for (const id of trackIds) if (keepT[id]) out.tracks[id] = keepT[id];
+  if (Object.keys(out.tracks).length !== Object.keys(content.tracks).length) changed = true;
+  if (Object.keys(out.cars).length < Object.keys(content.cars).length * 0.5) return { changed: false, out: content };
+  await yieldNow();
+  const hel = scanHelmetLibrary(acRoot), wea = scanWeather(acRoot);
+  if (JSON.stringify(hel) !== JSON.stringify(content.helmets || {}) || JSON.stringify(wea) !== JSON.stringify(content.weather || [])) changed = true;
+  out.helmets = hel; out.weather = wea;
+  out.stats = { reused: Object.keys(out.cars).length - staleCars.length, fresh: staleCars.length };
+  if (changed || stamp) { try { U.writeJson(cacheFile, out); } catch (e) { /* cache facultatif */ } }
+  return { changed, out };
+}
+
 function rescanCar(acRoot, content, id) {
   const car = scanCar(path.join(acRoot, 'content', 'cars'), id);
   if (car) content.cars[id] = car;
@@ -161,4 +211,4 @@ function md5File(file) {
   try { return crypto.createHash('md5').update(fs.readFileSync(file)).digest('hex'); } catch (e) { return null; }
 }
 
-module.exports = { scanAll, scanCar, scanSkin, scanTrack, rescanCar, isHelmetFile, md5File, parseGeo };
+module.exports = { scanAll, loadCache, refreshAsync, scanCar, scanSkin, scanTrack, rescanCar, isHelmetFile, md5File, parseGeo };

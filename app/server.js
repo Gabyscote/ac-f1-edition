@@ -78,25 +78,49 @@ function playerTokens(profile) {
   return Array.from(new Set(t));
 }
 
-function rescan(force) {
+// calculs qui dependent du contenu (saisons, juniors, skins du joueur...) : rapides, refaits a chaque changement
+function applyContent(prof) {
+  const toks = playerTokens(prof);
+  S.packs = Seasons.detectSeasons(S.content, { playerTokens: toks });
+  S.juniors = Seasons.detectJuniors(S.content, { playerTokens: toks });
+  S.playerSkins = [];
+  S.safetyCars = SC.detect(S.content);
+  for (const car of Object.values(S.content.cars)) {
+    for (const sk of Object.values(car.skins)) {
+      if (!sk.generated && Seasons.isPlayerSkin(sk, toks)) S.playerSkins.push({ car: car.id, skin: sk.id, lineage: T.detectLineage(sk.team || sk.id, car.year), team: sk.team });
+    }
+  }
+  return toks;
+}
+
+// Verification du contenu en arriere-plan (le moteur reste disponible pendant ce temps)
+function refreshContent() {
+  if (S.refreshing || !S.content) return;
+  S.refreshing = true;
+  const t0 = Date.now();
+  Content.refreshAsync(CFG.acRoot, S.content, path.join(DATA, 'cache_contenu.json')).then(r => {
+    S.refreshing = false;
+    if (r.changed) {
+      S.content = r.out;
+      try { applyContent(store.profile()); } catch (e) { console.error(e); }
+      console.log('Contenu mis à jour (' + (Date.now() - t0) + ' ms) : ' + Object.keys(S.content.cars).length + ' voitures');
+    } else console.log('Contenu vérifié en arrière-plan (' + (Date.now() - t0) + ' ms), rien de nouveau');
+  }).catch(e => { S.refreshing = false; console.error('Vérification du contenu', e.message); });
+}
+
+// quick : demarrage rapide avec le cache (la verification suit en arriere-plan)
+function rescan(force, quick) {
   S.scanning = true;
   try {
     const t0 = Date.now();
-    S.content = Content.scanAll(CFG.acRoot, path.join(DATA, 'cache_contenu.json'), { force });
+    const cached = quick && !force ? Content.loadCache(CFG.acRoot, path.join(DATA, 'cache_contenu.json')) : null;
+    S.content = cached || Content.scanAll(CFG.acRoot, path.join(DATA, 'cache_contenu.json'), { force });
     const prof = store.profile();
-    const toks = playerTokens(prof);
-    S.packs = Seasons.detectSeasons(S.content, { playerTokens: toks });
-    S.juniors = Seasons.detectJuniors(S.content, { playerTokens: toks });
-    S.playerSkins = [];
-    S.safetyCars = SC.detect(S.content);
-    for (const car of Object.values(S.content.cars)) {
-      for (const sk of Object.values(car.skins)) {
-        if (!sk.generated && Seasons.isPlayerSkin(sk, toks)) S.playerSkins.push({ car: car.id, skin: sk.id, lineage: T.detectLineage(sk.team || sk.id, car.year), team: sk.team });
-      }
-    }
+    const toks = applyContent(prof);
     S.scanMs = Date.now() - t0;
     S.error = null;
     initHelmets(prof, toks);
+    if (cached) setTimeout(refreshContent, 1500);
   } catch (e) {
     S.error = e.message;
     console.error(e);
@@ -1496,7 +1520,7 @@ async function api(req, res, url) {
       const b = await readBody(req);
       const prof = Object.assign(store.profile(), b);
       store.saveProfile(prof);
-      if (b.name || b.tokens) rescan(false);
+      if (b.name || b.tokens) { if (S.content) { try { initHelmets(prof, applyContent(prof)); } catch (e) { console.error(e); } } else rescan(false); }
       return send(res, 200, prof);
     }
     if (p === '/api/settings' && req.method === 'POST') {
@@ -2084,7 +2108,7 @@ function start() {
     setTimeout(() => {
       // couleurs des livrees speciales (une fois par version) : les photos concernees sont supprimees pour etre refaites
       setTimeout(() => { try { if (process.platform === 'win32' && !fs.existsSync(path.join(DATA, 'recolor_v4.done'))) recolorSpecials(r => { if (r && r.analysed) fs.writeFileSync(path.join(DATA, 'recolor_v4.done'), new Date().toISOString()); }); } catch (e) { console.error('Couleurs livrées', e.message); } }, 20000);
-      rescan(false);
+      rescan(false, true);
       console.log('Contenu : ' + Object.keys(S.content ? S.content.cars : {}).length + ' voitures, ' + S.packs.length + ' saisons F1 détectées (' + S.scanMs + ' ms)');
     }, 30);
   });
