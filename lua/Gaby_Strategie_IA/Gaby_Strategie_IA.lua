@@ -1043,6 +1043,15 @@ function slowCarsUpdate(dt, sim)
   end
   -- safety car deployee mais coincee a la sortie des stands (contre le muret) : on la pose en piste,
   -- loin devant le peloton, dans un endroit libre, et on verifie qu'elle est dans le bon sens
+  -- trajectoire reellement roulee par les voitures (pour poser la safety car sur le bitume, pas dans un bac)
+  slow.line = slow.line or {}
+  for i = 0, math.min(sim.carsCount, 24) - 1 do
+    local c = ac.getCar(i)
+    if c and i ~= scCarCached and not c.isInPitlane and c.speedKmh > 90 and c.wheelsOutside == 0 then
+      local b = math.floor(c.splinePosition * 400) % 400
+      if not slow.line[b] then slow.line[b] = { pos = c.position:clone(), dir = c.look:clone() } end
+    end
+  end
   -- rythme de la safety car : bien plus lente que les F1 ; tres lente tant que le peloton ne l'a pas rattrapee
   if scCarCached and scCarCached >= 0 then
     local sc = ac.getCar(scCarCached)
@@ -1103,11 +1112,21 @@ function slowCarsUpdate(dt, sim)
           if free then p = q; break end
         end
         p = p or (lead.splinePosition + 0.1) % 1
-        local ok1, pos = pcall(ac.trackProgressToWorldCoordinate, p)
-        local ok2, pos2 = pcall(ac.trackProgressToWorldCoordinate, (p + 0.003) % 1)
+        -- point reellement roule par une voiture, le plus proche de p
+        local pt = nil
+        for k = 0, 12 do
+          local b1 = (math.floor(p * 400) + k) % 400
+          if slow.line and slow.line[b1] then pt = slow.line[b1]; break end
+        end
+        local pos, pos2, ok1, ok2
+        if pt then ok1, ok2, pos, pos2 = true, true, pt.pos, pt.pos + pt.dir
+        else
+          ok1, pos = pcall(ac.trackProgressToWorldCoordinate, p)
+          ok2, pos2 = pcall(ac.trackProgressToWorldCoordinate, (p + 0.003) % 1)
+        end
         if ok1 and ok2 and pos and pos2 then
           local dir = (pos2 - pos); dir.y = 0; dir = dir:normalize()
-          local at = pos + vec3(0, 0.5, 0)
+          local at = pos + vec3(0, 0.3, 0)
           pcall(physics.setCarPosition, scCarCached, at, dir)
           slow.scFix = { t = 0, n = 0, pos = at, dir = dir }
           ac.log('[F1E] safety car posee en piste devant le leader (sans passer par la voie des stands)')
