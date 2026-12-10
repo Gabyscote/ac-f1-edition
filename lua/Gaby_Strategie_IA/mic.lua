@@ -17,6 +17,12 @@ local DATA_DIR = APP_DIR .. '/data'
 local NAMES = DATA_DIR .. '/mic_noms.txt'
 local OUT = DATA_DIR .. '/mic_sortie.txt'
 local STOPF = DATA_DIR .. '/mic_stop.txt'
+-- journal de diagnostic (data/radio_diag.log)
+local function diag(m)
+  pcall(function() local f = io.open(DATA_DIR .. '/radio_diag.log', 'a'); if f then f:write(os.date('%H:%M:%S') .. ' ' .. tostring(m) .. '\n'); f:close() end end)
+end
+M.diag = diag
+
 local LISTEN_S = 7
 
 local lastDraw = -99
@@ -233,6 +239,7 @@ local function askAI(text, fallback, extra)
   local okB, body = pcall(JSON.stringify, payload)
   if not okB then return false end
   aiBusy = true; M.state = 'thinking'
+  diag('IA -> ' .. tostring(text):sub(1, 80))
   local url = 'http://127.0.0.1:' .. tostring(math.floor(tonumber(cfg.ENG_PORT) or 8726)) .. '/api/engineer'
   local done = false
   local function finishAI(j)
@@ -247,11 +254,13 @@ local function askAI(text, fallback, extra)
       end
     else
       aiFails = aiFails + 1
+      diag('IA echec n' .. aiFails .. ' -> reponse simple')
       pcall(fallback)
     end
   end
   local ok = pcall(web.post, url, { ['Content-Type'] = 'application/json' }, body, function(err, resp)
     local j = nil
+    diag('IA <- err=' .. tostring(err) .. ' status=' .. tostring(resp and resp.status) .. ' ' .. tostring(resp and resp.body):sub(1, 160))
     if not err and resp and resp.body then local okP, v = pcall(JSON.parse, resp.body); if okP and type(v) == 'table' then j = v end end
     finishAI(j)
   end)
@@ -349,6 +358,7 @@ end
 
 function M.ask(text)
   text = tostring(text or '')
+  diag('question : ' .. text)
   M.heard = text
   local t = ' ' .. norm(text) .. ' '
   local R = M.radio
@@ -464,11 +474,13 @@ local function promptWords()
   return 'Radio F1 : ' .. table.concat(w, ', ') .. '.'
 end
 function M.press()
+  diag('appui (etat ' .. tostring(M.state) .. ', mode ' .. tostring(M.mode) .. ')')
   if M.state == 'listening' and M.mode == 'w' then
     M.state = 'closing'; startedAt = os.clock()
     toast('Radio fermée : je réfléchis…')
     local okB, body = pcall(JSON.stringify, { prompt = promptWords() })
     local ok = pcall(web.post, launcherUrl('stop'), { ['Content-Type'] = 'application/json' }, okB and body or '{}', function(err, resp)
+      diag('stop <- err=' .. tostring(err) .. ' ' .. tostring(resp and resp.body):sub(1, 200))
       local j = nil
       if not err and resp and resp.body then local okP, v = pcall(JSON.parse, resp.body); if okP and type(v) == 'table' then j = v end end
       M.state = 'idle'
@@ -486,13 +498,14 @@ function M.press()
     M.state = 'listening'; M.mode = 'w'; M.toggle = true; M.err = nil; startedAt = os.clock()
     toast('Radio OUVERTE : parle, puis ré-appuie pour fermer')
     local ok = web and web.post and pcall(web.post, launcherUrl('start'), { ['Content-Type'] = 'application/json' }, '{}', function(err, resp)
+      diag('start <- err=' .. tostring(err) .. ' ' .. tostring(resp and resp.body):sub(1, 200))
       local good = not err and resp and resp.body and tostring(resp.body):find('"started":true', 1, true)
       if not good and M.mode == 'w' and M.state == 'listening' then
         -- Whisper pas encore pret : reconnaissance Windows
         M.state = 'idle'; M.mode = 'p'; M.listen(true)
       end
     end)
-    if not ok then M.state = 'idle'; M.mode = 'p'; M.listen(true) end
+    if not ok then diag('web.post impossible -> micro Windows'); M.state = 'idle'; M.mode = 'p'; M.listen(true) end
   end
 end
 
