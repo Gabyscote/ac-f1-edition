@@ -1,5 +1,5 @@
 {
-  "version": "1.5.3",
+  "version": "1.5.4",
   "date": "2026-12-10",
-  "notes": "IA sans suspension cassée (elles ne roulent plus au ralenti après un mur), voix de Bono réactivée, essence réaliste des IA en essais/qualifs, démarrage instantané. Ordres au coéquipier à la voix, bouton « Parler à Bono » assignable dans la fenêtre."
+  "notes": "Voix française naturelle pour l'ingénieur (générée automatiquement quand AC est fermé), petite notification discrète à la place du gros bandeau radio, micro corrigé."
 }

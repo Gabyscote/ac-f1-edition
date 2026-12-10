@@ -142,22 +142,33 @@ end
 
 -- ---------------------------------------------------------------- bandeau radio
 function H.radio(cur, now, speaking)
-  local w, hgt = 460, 74
+  -- carte « radio d'equipe » facon retransmission F1 : pastille avec l'ingenieur + nom + message, qui glisse puis s'efface
+  local w, hgt = 380, 82
   if not cur then return end
   local age = now - cur.t
-  if age > 9 then return end
-  local a = math.min(1, (9 - age) / 0.6)
-  ui.drawRectFilled(vec2(0, 0), vec2(w, hgt), rgbm(0.05, 0.05, 0.07, 0.88 * a))
-  ui.drawRectFilled(vec2(0, 0), vec2(6, hgt), rgbm(0.88, 0.02, 0.02, a))
-  ui.dwriteDrawText('RADIO · ' .. (cur.who or 'INGÉNIEUR'), 13, vec2(16, 8), rgbm(0.9, 0.2, 0.2, a))
-  -- petit vu-metre quand la voix parle
+  local life = math.max(5, math.min(11, 3 + #(cur.text or '') * 0.055))
+  if age > life then return end
+  local a = math.min(1, age / 0.25, (life - age) / 0.5)
+  local slide = (1 - math.min(1, age / 0.3)) ^ 2 * 40
+  local x0 = -slide
+  ui.drawRectFilled(vec2(x0 + 8, 6), vec2(x0 + w - 4, hgt - 4), rgbm(0.04, 0.04, 0.06, 0.90 * a), 10)
+  ui.drawRectFilled(vec2(x0 + 8, 6), vec2(x0 + 12, hgt - 4), rgbm(0.88, 0.02, 0.02, a), 2, ui.CornerFlags.Left)
+  -- pastille ingenieur
+  local cx, cy = x0 + 44, hgt / 2 + 1
+  ui.drawCircleFilled(vec2(cx, cy), 24, rgbm(0.14, 0.14, 0.18, a), 28)
+  ui.drawCircle(vec2(cx, cy), 24, rgbm(0.9, 0.1, 0.1, a), 28, 2)
+  local ok = pcall(function() ui.drawIcon(ui.Icons.Microphone, vec2(cx - 11, cy - 11), vec2(cx + 11, cy + 11), rgbm(1, 1, 1, a)) end)
+  if not ok then ui.dwriteDrawText('B', 22, vec2(cx - 7, cy - 13), rgbm(1, 1, 1, a)) end
+  local who = tostring(cur.who or 'INGÉNIEUR')
+  if who == 'INGÉNIEUR' then who = 'BONO · INGÉNIEUR' end
+  ui.dwriteDrawText('RADIO · ' .. who, 11, vec2(x0 + 80, 12), rgbm(0.95, 0.35, 0.35, a))
   if speaking then
-    for b = 0, 5 do
-      local hb = 4 + math.abs(math.sin(now * 9 + b * 1.3)) * 12
-      ui.drawRectFilled(vec2(w - 70 + b * 9, 22 - hb), vec2(w - 64 + b * 9, 22), rgbm(1, 1, 1, 0.8 * a))
+    for b = 0, 4 do
+      local hb = 3 + math.abs(math.sin(now * 9 + b * 1.3)) * 9
+      ui.drawRectFilled(vec2(x0 + w - 56 + b * 8, 22 - hb), vec2(x0 + w - 51 + b * 8, 22), rgbm(1, 1, 1, 0.8 * a), 1)
     end
   end
-  ui.dwriteDrawTextClipped(cur.text or '', 15, vec2(16, 28), vec2(w - 12, hgt - 6), ui.Alignment.Start, ui.Alignment.Start, true, rgbm(1, 1, 1, a))
+  ui.dwriteDrawTextClipped(cur.text or '', 14, vec2(x0 + 80, 30), vec2(x0 + w - 14, hgt - 8), ui.Alignment.Start, ui.Alignment.Start, true, rgbm(1, 1, 1, a))
 end
 function H.now() return clock end
 

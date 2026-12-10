@@ -2086,6 +2086,7 @@ function start() {
     console.log('Documents AC : ' + CFG.docsAc);
     ensureSteam();
     try { MP.resume(); } catch (e) { /* */ }
+    try { const VF = require('./lib/voixfr')(() => CFG.acRoot, DATA); setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
     if (!process.env.F1E_NOWINDOW) openWindow(url);
     try { fs.writeFileSync(path.join(DATA, 'engine.json'), JSON.stringify({ pid: process.pid, build: BUILD, started: new Date().toISOString() })); } catch (e) { /* ignore */ }
     // menage : les fichiers de lancement des seances photo (rendu_*.ini) ne servent qu'une fois ; on garde les 2 derniers jours

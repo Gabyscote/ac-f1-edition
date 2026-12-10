@@ -155,7 +155,10 @@ function R.post(who, text)
   R.current = { who = who, text = text, t = clock }
   R.seq = (R.seq or 0) + 1
   pcall(ac.store, 'gabyStrat.radio', R.seq .. '|' .. tostring(who or 'INGÉNIEUR') .. '|' .. tostring(text or ''))
-  if clock - (R.widgetSeen or -99) > 1 then pcall(ac.setMessage, 'RADIO · ' .. (who == 'INGÉNIEUR' and 'Ingénieur' or who), text) end
+  -- petite notification discrete dans le coin (plus de gros bandeau en haut de l'ecran)
+  if clock - (R.widgetSeen or -99) > 1 and ui and ui.toast then
+    pcall(ui.toast, ui.Icons.Microphone, (who == 'INGÉNIEUR' and 'Ingénieur' or tostring(who)) .. ' : ' .. tostring(text or ''))
+  end
 end
 function R.clock() return clock end
 function R.seen() R.widgetSeen = clock end
