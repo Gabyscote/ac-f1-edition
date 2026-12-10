@@ -1073,6 +1073,31 @@ function slowCarsUpdate(dt, sim)
       pcall(physics.setAIThrottleLimit, scCarCached, 1)
     end
   end
+  -- personne ne double la safety car : les voitures derriere elle la suivent, celles qui l'ont doublee ralentissent pour la laisser repasser
+  slow.fT = (slow.fT or 0) + dt
+  if slow.fT > 0.4 then
+    slow.fT = 0
+    slow.fl = slow.fl or {}
+    local scc = (scActive and slow.scPlaced and scCarCached and scCarCached >= 0) and ac.getCar(scCarCached) or nil
+    if scc and not scc.isInPitlane then
+      for i = 1, sim.carsCount - 1 do
+        if i ~= scCarCached then
+          local c = ac.getCar(i)
+          if c and not c.isInPitlane and c.racePosition and c.racePosition > 0 then
+            local ahead = (c.splinePosition - scc.splinePosition) % 1   -- >0 : devant la safety car
+            local cap = nil
+            if ahead > 0.0005 and ahead < 0.04 then cap = math.max(40, scc.speedKmh * 0.6)   -- a double : lever le pied
+            elseif ahead > 0.96 then cap = math.max(60, scc.speedKmh + 25) end                 -- juste derriere : suit la safety car
+            if cap then pcall(physics.setAITopSpeed, i, cap); slow.fl[i] = true
+            elseif slow.fl[i] then pcall(physics.setAITopSpeed, i, 1000); slow.fl[i] = nil end
+          end
+        end
+      end
+    elseif next(slow.fl) then
+      for i in pairs(slow.fl) do pcall(physics.setAITopSpeed, i, 1000) end
+      slow.fl = {}
+    end
+  end
   if not scActive then slow.scPlaced = false end
   if scActive and scCarCached and scCarCached >= 0 then
     local sc = ac.getCar(scCarCached)
@@ -1099,7 +1124,7 @@ function slowCarsUpdate(dt, sim)
       if lead then
         -- premier endroit libre (aucune voiture a ±250 m environ) entre 5 % et 35 % de tour devant le leader
         local p = nil
-        for k = 4, 20 do
+        for k = 8, 25 do
           local q = (lead.splinePosition + k / 100) % 1
           local free = true
           for i = 0, sim.carsCount - 1 do
@@ -1111,7 +1136,7 @@ function slowCarsUpdate(dt, sim)
           end
           if free then p = q; break end
         end
-        p = p or (lead.splinePosition + 0.1) % 1
+        p = p or (lead.splinePosition + 0.15) % 1
         -- point reellement roule par une voiture, le plus proche de p
         local pt = nil
         for k = 0, 12 do
