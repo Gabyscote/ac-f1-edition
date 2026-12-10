@@ -534,6 +534,7 @@ function R.update(dt, sim, ctx)
     elseif pos <= 3 then push(4, { { p = pos }, { x = '!' }, { f = 'podium' } }, 'end', 999)
     elseif pos <= 10 then push(4, { { p = pos }, { x = '.' }, { f = 'points' } }, 'end', 999)
     else push(4, { { p = pos }, { x = '.' }, { f = 'finish' } }, 'end', 999) end
+    if R.onFinish then pcall(R.onFinish, pos) end
   end
 end
 

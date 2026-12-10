@@ -214,13 +214,22 @@ local function factsText(text)
 end
 
 local aiBusy, aiFails = false, 0
-local function askAI(text, fallback)
+local function askAI(text, fallback, extra)
   local cfg = M.cfg
   if not (cfg and tonumber(cfg.ENG_AI) and tonumber(cfg.ENG_AI) > 0 and web and web.post and JSON) then return false end
   if aiBusy or aiFails >= 3 then return false end
   local okF, facts = pcall(factsText, text)
   if not okF then return false end
-  local okB, body = pcall(JSON.stringify, { q = text, facts = facts, mode = (tonumber(cfg.ENG_AI) == 2) and 'local' or 'auto' })
+  -- classement en direct (noms par position) : le launcher en tire l'effet sur le championnat
+  local order = {}
+  pcall(function()
+    if isRace() then
+      for k = 1, ac.getSim().carsCount do local x = byPos(k); order[#order + 1] = x and x.name or '' end
+    end
+  end)
+  local payload = { q = text, facts = facts, mode = (tonumber(cfg.ENG_AI) == 2) and 'local' or 'auto', order = order, race = isRace() }
+  if extra then for k, v in pairs(extra) do payload[k] = v end end
+  local okB, body = pcall(JSON.stringify, payload)
   if not okB then return false end
   aiBusy = true; M.state = 'thinking'
   local url = 'http://127.0.0.1:' .. tostring(math.floor(tonumber(cfg.ENG_PORT) or 8726)) .. '/api/engineer'
@@ -364,8 +373,16 @@ function M.listen()
   if not ok or not p then M.state = 'idle'; M.err = 'Impossible de lancer le micro (' .. tostring(p) .. ')' else proc = p end
 end
 
+-- debrief radio apres le drapeau a damier : reaction adaptee a ta place et a l'effet sur le championnat
+function M.finishRadio(pos)
+  if not isRace() then return end
+  local q = '[FIN DE COURSE] Gabriel vient de passer sous le drapeau à damier en P' .. tostring(pos) .. '. Fais-lui un court debrief radio, avec l\'émotion qui correspond (victoire, podium, bonne course, déception), en citant ce que ça change au championnat.'
+  setTimeout(function() pcall(askAI, q, function() end, { final = true }) end, 7)
+end
+
 function M.init(radio)
   M.radio = radio
+  if radio then radio.onFinish = M.finishRadio end
   if ac.ControlButton and not btn then
     local ok, b = pcall(ac.ControlButton, 'gaby.f1e/Parler a Bono')
     if ok and b then btn = b end
