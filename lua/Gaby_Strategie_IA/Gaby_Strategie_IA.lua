@@ -62,6 +62,7 @@ local function readLauncherConfig()
   end
   f:close()
   launcherCfg = cfg
+  if MicOn then Mic.cfg = cfg end
   -- lance par AC F1 Edition : tout est automatique, reglages par defaut, rien a toucher
   settings.auto = true
   settings.pitLoss = 22; settings.learnPitLoss = true; settings.wearLimit = 0.70; settings.variety = 8

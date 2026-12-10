@@ -149,6 +149,108 @@ local function has(t, ...)
 end
 
 
+-- ---------- cerveau IA : l'ingenieur comprend les phrases libres et repond comme un humain ----------
+local wearInv = nil
+local function tyreLong(i, c)
+  local ok, n = pcall(ac.getTyresLongName, i, c.compoundIndex)
+  if ok and n and n ~= '' then return n end
+  local ok2, s = pcall(ac.getTyresName, i, c.compoundIndex)
+  return ok2 and s or '?'
+end
+local function factsText(text)
+  local sim = ac.getSim()
+  local me = ac.getCar(0)
+  if not me then return '' end
+  local R = M.radio
+  local L = {}
+  local function add(s) L[#L + 1] = s end
+  local race = isRace()
+  local ok, ses = pcall(ac.getSession, sim.currentSessionIndex)
+  local lapsTot = (ok and ses and ses.laps and ses.laps > 0) and ses.laps or 0
+  add('Séance : ' .. (race and 'course' or ((ok and ses and tostring(ses.name)) or 'essais')) .. (lapsTot > 0 and (' de ' .. lapsTot .. ' tours') or ''))
+  local p = rankOf(0)
+  add('Gabriel est P' .. p .. ' sur ' .. sim.carsCount .. ' voitures' .. (race and '' or ' (classement au meilleur tour)'))
+  add('Tour en cours : ' .. (me.lapCount + 1) .. (lapsTot > 0 and (' sur ' .. lapsTot .. ' (reste ' .. math.max(0, lapsTot - me.lapCount) .. ')') or ''))
+  local function gapTxt(a, b)
+    local g = R and R.gapBetween and R.gapBetween(a, b)
+    return g and (' à ' .. fmtGap(g) .. ' s') or ''
+  end
+  local ah, bh = byPos(p - 1), byPos(p + 1)
+  if ah then add('Devant : P' .. (p - 1) .. ' ' .. ah.last .. (race and gapTxt(ah.i, 0) or '')) end
+  if bh then add('Derrière : P' .. (p + 1) .. ' ' .. bh.last .. (race and gapTxt(0, bh.i) or '')) end
+  local top = {}
+  for k = 1, math.min(5, sim.carsCount) do local x = byPos(k); if x then top[#top + 1] = 'P' .. k .. ' ' .. x.last end end
+  if #top > 0 then add('Tête du classement : ' .. table.concat(top, ', ')) end
+  local mate = R and R.lastCtx and R.lastCtx.mate
+  if mate and mate >= 0 then
+    local mc = ac.getCar(mate)
+    if mc then add('Coéquipier : ' .. lastName(mate) .. ' P' .. rankOf(mate) .. (rankOf(mate) < p and ' (devant Gabriel)' or ' (derrière Gabriel)')) end
+  end
+  if me.bestLapTimeMs and me.bestLapTimeMs > 0 then add('Meilleur tour de Gabriel : ' .. fmtLap(me.bestLapTimeMs) .. ' ; dernier tour : ' .. fmtLap(me.previousLapTimeMs)) end
+  -- pneus
+  local used = nil
+  pcall(function()
+    local w = 0
+    for k = 0, 3 do w = w + (me.wheels[k].tyreWear or 0) end
+    w = w / 4
+    if wearInv == nil then wearInv = w > 0.5 end
+    used = wearInv and (1 - w) or w
+  end)
+  add('Pneus : ' .. tyreLong(0, me) .. (used and (', usure ' .. math.floor(used * 100 + 0.5) .. ' %') or '') .. ' ; arrêts au stand déjà faits : ' .. (M.stops or 0))
+  if me.fuel and me.fuel > 0 then
+    add(string.format('Essence : %.1f L', me.fuel) .. ((me.fuelPerLap and me.fuelPerLap > 0) and string.format(' (≈ %.1f tours de carburant)', me.fuel / me.fuelPerLap) or ''))
+  end
+  pcall(function()
+    local rain, wet = sim.rainIntensity or 0, sim.rainWetness or 0
+    add('Météo : ' .. ((rain > 0.05) and 'il pleut' or (wet > 0.15 and 'piste humide' or 'sec')) .. (sim.ambientTemperature and string.format(', air %.0f °C, piste %.0f °C', sim.ambientTemperature, sim.roadTemperature or 0) or ''))
+  end)
+  if me.isInPitlane then add('Gabriel est aux stands') end
+  local dd = findDriver(text or '')
+  if dd and dd.i ~= 0 then
+    local c = ac.getCar(dd.i)
+    if c then add('Pilote cité : ' .. dd.last .. ' P' .. rankOf(dd.i) .. ((c.bestLapTimeMs and c.bestLapTimeMs > 0) and (', meilleur tour ' .. fmtLap(c.bestLapTimeMs)) or '') .. (c.isRetired and ', hors course' or '') .. ((race and rankOf(dd.i) < p) and gapTxt(dd.i, 0) or (race and gapTxt(0, dd.i) or ''))) end
+  end
+  return table.concat(L, '\n')
+end
+
+local aiBusy, aiFails = false, 0
+local function askAI(text, fallback)
+  local cfg = M.cfg
+  if not (cfg and tonumber(cfg.ENG_AI) and tonumber(cfg.ENG_AI) > 0 and web and web.post and JSON) then return false end
+  if aiBusy or aiFails >= 3 then return false end
+  local okF, facts = pcall(factsText, text)
+  if not okF then return false end
+  local okB, body = pcall(JSON.stringify, { q = text, facts = facts, mode = (tonumber(cfg.ENG_AI) == 2) and 'local' or 'auto' })
+  if not okB then return false end
+  aiBusy = true; M.state = 'thinking'
+  local url = 'http://127.0.0.1:' .. tostring(math.floor(tonumber(cfg.ENG_PORT) or 8726)) .. '/api/engineer'
+  local done = false
+  local function finishAI(j)
+    if done then return end
+    done = true; aiBusy = false; M.state = 'idle'
+    local R = M.radio
+    if j and j.text and j.text ~= '' then
+      aiFails = 0; M.answer = j.text
+      if R then
+        pcall(R.post, 'INGÉNIEUR', j.text)
+        if j.wav and R.playFile then pcall(R.playFile, j.wav, j.dur) end
+      end
+    else
+      aiFails = aiFails + 1
+      pcall(fallback)
+    end
+  end
+  local ok = pcall(web.post, url, { ['Content-Type'] = 'application/json' }, body, function(err, resp)
+    local j = nil
+    if not err and resp and resp.body then local okP, v = pcall(JSON.parse, resp.body); if okP and type(v) == 'table' then j = v end end
+    finishAI(j)
+  end)
+  if not ok then finishAI(nil) end
+  -- filet de securite : si rien ne revient au bout de 15 s, on repasse en mode simple
+  setTimeout(function() finishAI(nil) end, 15)
+  return true
+end
+
 -- ordres au coequipier a la voix : « laisse-moi passer », « garde ta position », « attaque »...
 local function orderOf(t)
   if has(t, ' laisse passer', ' laisse moi passer', ' laisser passer', ' me laisser passer', ' de passer', ' passe moi', ' laisse le passage', ' laisse la place') then return 'swap' end
@@ -175,6 +277,17 @@ function M.ask(text)
     local o = orderOf(t)
     if o then TM.give(o, M.stab); M.answer = TM.ORDERS[o].label; return end
   end
+  if askAI(text, function() M.askRules(text) end) then return end
+  return M.askRules(text)
+end
+
+-- reponses simples (sans IA) : phrases fixes avec la voix preenregistree
+function M.askRules(text)
+  text = tostring(text or '')
+  local t = ' ' .. norm(text) .. ' '
+  local R = M.radio
+  local d = findDriver(text)
+  local mate = R and R.lastCtx and R.lastCtx.mate
   -- pilote cite d'abord (ou « coequipier »)
   -- rythme d'un pilote
   if d and has(t, ' rythme', ' chrono', ' temps') then

@@ -1290,6 +1290,7 @@ function raceSettingsForm(st, opts) {
     opts.noWeather ? null : h('label', { class: 'f' }, 'Météo qui change en course', selectEl([['auto', 'Réaliste (selon le circuit)'], ['often', 'Souvent'], ['off', 'Jamais']], st.weatherChange || 'auto', v => { st.weatherChange = v; })),
     h('label', { class: 'f' }, 'Radio de l\'ingénieur', selectEl([['all', 'Tout'], ['important', 'Important seulement'], ['off', 'Coupée (réponses et essais seulement)']], st.engineerRadio || 'important', v => { st.engineerRadio = v; })),
     h('label', { class: 'f' }, 'Voix de l\'ingénieur (Bono)', seg([[true, 'Activée'], [false, 'Muette']], st.engineerVoice !== false, v => { st.engineerVoice = (v === true || v === 'true'); })),
+    h('label', { class: 'f' }, 'Cerveau de l\'ingénieur', selectEl([['auto', 'IA conversationnelle (Internet, sinon Ollama local)'], ['local', 'IA locale seulement (Ollama)'], ['off', 'Réponses simples (sans IA)']], st.engineerAi || 'auto', v => { st.engineerAi = v; })),
     h('label', { class: 'f' }, 'Volume de la voix', slider(0, 100, st.engineerVolume != null ? st.engineerVolume : 80, v => { st.engineerVolume = v; }, v => v + ' %')),
     h('label', { class: 'f' }, 'Drapeau rouge', selectEl([['rare', 'Rare (gros carambolage seulement)'], ['off', 'Jamais']], st.redFlag || 'rare', v => { st.redFlag = v; })),
     h('label', { class: 'f' }, 'Durée essais (min)', h('input', { type: 'number', min: 5, max: 120, value: st.practiceMin, onchange: e => { st.practiceMin = +e.target.value; } })),

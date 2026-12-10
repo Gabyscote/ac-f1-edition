@@ -67,6 +67,7 @@ function loadConfig() {
   return cfg;
 }
 let CFG = loadConfig();
+const ENG = require('./lib/engineer')(() => CFG.acRoot, DATA);
 const MP = require('./lib/multi')({ data: DATA, acRoot: () => CFG.acRoot, content: () => S.content, packs: () => S.packs });
 
 // ------------------------------------------------------------ contenu
@@ -656,7 +657,7 @@ function launchNext(save, opts) {
   try { Apps.writeAiConfig(CFG.acRoot, { assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: (() => { const pi = ev.entries.findIndex(e => e.isPlayer); return pi < 0 ? -1 : ev.entries.findIndex((e, k) => k !== pi && e.teamId === ev.entries[pi].teamId); })(),
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
-    voice: st.engineerVoice !== false, voiceVol: st.engineerVolume != null ? Math.max(0, Math.min(100, +st.engineerVolume || 0)) : 80, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
+    voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto', enginePort: PORT, voiceVol: st.engineerVolume != null ? Math.max(0, Math.min(100, +st.engineerVolume || 0)) : 80, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
     gpLaps: (() => { try { return Modes.lapsFor(save.season.calendar[ev.roundIdx], st.distancePct || 100, false, save.season.level); } catch (e) { return 0; } })(),
     sprint: ev.step === 'sprint', redFlag: (st.redFlag || 'rare') !== 'off' && !!((rules.sc && ev.safetyCar) || rules.vsc), setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
   try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }
@@ -1919,6 +1920,12 @@ async function api(req, res, url) {
     if (p === '/api/mp/duo/sync' && req.method === 'POST') { const v = MP.duoView(); if (v && v.saveId) mpAfter(store.load(v.saveId)); await MP.duoSync(); const w = MP.duoView(); if (w && w.saveId) { try { w.me = mpSnapshot(store.load(w.saveId)); } catch (e) { /* */ } } return send(res, 200, { duo: w }); }
     if (p === '/api/mp/duo/ghost' && req.method === 'POST') { const b = await readBody(req); MP.duoSetGhost(!!b.on); return send(res, 200, { duo: MP.duoView() }); }
     if (p === '/api/mp/duo/leave' && req.method === 'POST') { MP.ghostStop(); return send(res, 200, MP.duoLeave()); }
+    if (p === '/api/engineer' && req.method === 'POST') {
+      const b = await readBody(req);
+      const gs = store.settings() || {};
+      try { return send(res, 200, await ENG.ask(b.q, b.facts, { mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null })); }
+      catch (e) { return send(res, 200, { error: String(e && e.message || e) }); }
+    }
     if (p === '/api/quit' && req.method === 'POST') { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 300); return; }
     return fail(res, 'Route inconnue', 404);
   } catch (e) {

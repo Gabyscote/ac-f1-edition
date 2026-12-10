@@ -32,6 +32,8 @@ try {
     $gb.Append($who)
     $e.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb)))
   }
+  # dictee libre : pour les phrases qui ne sont pas dans la liste (l'IA de l'ingenieur les comprend)
+  try { $dg = New-Object System.Speech.Recognition.DictationGrammar; $dg.Weight = 0.35; $e.LoadGrammar($dg) } catch { }
   $res = $e.Recognize([TimeSpan]::FromSeconds([int]$secs))
   if ($res -and $res.Confidence -ge 0.25) { Emit ('HEARD|' + $res.Text) } else { Emit 'NONE|' }
 } catch {

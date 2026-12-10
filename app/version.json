@@ -1,5 +1,5 @@
 {
-  "version": "1.5.4",
+  "version": "1.5.5",
   "date": "2026-12-10",
-  "notes": "Voix française naturelle pour l'ingénieur (générée automatiquement quand AC est fermé), petite notification discrète à la place du gros bandeau radio, micro corrigé."
+  "notes": "Ingénieur IA : il comprend tes phrases libres et répond comme un humain (IA sur Internet, Ollama en secours), avec une voix française générée à la volée."
 }

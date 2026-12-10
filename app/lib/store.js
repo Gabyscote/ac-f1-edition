@@ -25,7 +25,7 @@ class Store {
   settings() {
     return Object.assign({
       difficulty: 95, spread: 4, aggression: 35, distancePct: 25, format: 'full', practiceMin: 30, qualiMin: 18,
-      sprints: true, weather: 'auto', weatherChange: 'auto', redFlag: 'rare', engineerRadio: 'important', engineerVoice: true, engineerVolume: 80, specialLiveries: true, penalties: true, components: true, parcFerme: true, jumpStart: 2, drsLap: 'auto', applyNuzzi: true,
+      sprints: true, weather: 'auto', weatherChange: 'auto', redFlag: 'rare', engineerRadio: 'important', engineerVoice: true, engineerVolume: 80, engineerAi: 'auto', specialLiveries: true, penalties: true, components: true, parcFerme: true, jumpStart: 2, drsLap: 'auto', applyNuzzi: true,
       safetyCar: 'on', vsc: 'auto', aiAssist: 1, adaptive: true, perfMode: 'auto', perfScale: 1, repaintNumbers: true, safetyCarModel: 'auto', musicVol: 35, sfxVol: 60, pad: {},
       launchMethod: 'cm', timeMult: 1, trackState: 'auto', allTeams: false, engineerSetup: true,
     }, Store.migrate(this.get('settings.json', {})));

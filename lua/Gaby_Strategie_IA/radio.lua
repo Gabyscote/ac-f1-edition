@@ -88,12 +88,14 @@ local playing = nil       -- { clips, i, t, audio }
 -- les sons lus depuis un fichier sont tres faibles par defaut dans AC : le HUD CMRT les joue a x5 ; on fait pareil
 local VOL_GAIN = 10
 local function startClip(k)
-  local ok, a = pcall(ac.AudioEvent.fromFile, { filename = VOICE_DIR .. k .. '.wav', stream = { name = '', size = 0 }, use3D = false, loop = false }, false)
+  local ok, a = pcall(ac.AudioEvent.fromFile, { filename = (k:sub(1, 1) == '@') and k:sub(2) or (VOICE_DIR .. k .. '.wav'), stream = { name = '', size = 0 }, use3D = false, loop = false }, false)
   if ok and a then pcall(function() a.volume = R.volume * VOL_GAIN; a:start() end); return a end
   return nil
 end
 local function stopAudio(a) if a then pcall(function() a:stop() end); pcall(function() a:dispose() end) end end
+local fileDur = {}
 local function clipDur(k)
+  if fileDur[k] then return fileDur[k] end
   if k == 'radio_in' then return 0.62 end
   if k == 'radio_out' then return 0.55 end
   return (voiceIdx[k] and voiceIdx[k].d or 1) + 0.03
@@ -141,6 +143,13 @@ local function play(clips)
   playing = { clips = seq, i = 0, t = 0 }
   voiceUpdate(0)
   return true
+end
+-- phrase generee a la volee (IA de l'ingenieur) : fichier wav + duree en secondes
+function R.playFile(path, dur)
+  if not path or path == '' then return false end
+  local k = '@' .. path
+  fileDur[k] = (tonumber(dur) or 3) + 0.05
+  return play({ k })
 end
 -- compatibilite : R.say({ 'famille' ou 'cle' })
 function R.say(list)
