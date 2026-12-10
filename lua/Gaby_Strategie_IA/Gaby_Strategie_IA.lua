@@ -1113,8 +1113,8 @@ function slowCarsUpdate(dt, sim)
       if slow.scFix.t > 0.4 and sc then
         local d = slow.scFix.dir
         if sc.look and (sc.look.x * d.x + sc.look.z * d.z) < 0 and slow.scFix.n < 2 then
-          slow.scFix.n = slow.scFix.n + 1; slow.scFix.t = 0; slow.scFix.dir = -d
-          pcall(physics.setCarPosition, scCarCached, slow.scFix.pos, -d)
+          slow.scFix.n = slow.scFix.n + 1; slow.scFix.t = 0; slow.scFix.cmd = -slow.scFix.cmd
+          pcall(physics.setCarPosition, scCarCached, slow.scFix.pos, slow.scFix.cmd)
           ac.log('[F1E] safety car : sens corrige')
         elseif slow.scFix.t > 1.5 then slow.scFix = nil end
       end
@@ -1131,7 +1131,7 @@ function slowCarsUpdate(dt, sim)
       if lead then
         -- premier endroit libre (aucune voiture a ±250 m environ) entre 5 % et 35 % de tour devant le leader
         local p = nil
-        for k = 8, 25 do
+        for k = 25, 40 do
           local q = (lead.splinePosition + k / 100) % 1
           local free = true
           for i = 0, sim.carsCount - 1 do
@@ -1143,7 +1143,7 @@ function slowCarsUpdate(dt, sim)
           end
           if free then p = q; break end
         end
-        p = p or (lead.splinePosition + 0.15) % 1
+        p = p or (lead.splinePosition + 0.25) % 1
         -- point reellement roule par une voiture, le plus proche de p
         local pt = nil
         for k = 0, 12 do
@@ -1159,8 +1159,9 @@ function slowCarsUpdate(dt, sim)
         if ok1 and ok2 and pos and pos2 then
           local dir = (pos2 - pos); dir.y = 0; dir = dir:normalize()
           local at = pos + vec3(0, 0.3, 0)
-          pcall(physics.setCarPosition, scCarCached, at, dir)
-          slow.scFix = { t = 0, n = 0, pos = at, dir = dir }
+          -- constate dans les journaux : la voiture finit orientee a l'oppose de la direction donnee -> on donne l'oppose du sens de la piste
+          pcall(physics.setCarPosition, scCarCached, at, -dir)
+          slow.scFix = { t = 0, n = 0, pos = at, dir = dir, cmd = -dir }
           ac.log('[F1E] safety car posee en piste devant le leader (sans passer par la voie des stands)')
         end
       end
