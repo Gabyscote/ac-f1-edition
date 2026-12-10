@@ -1108,6 +1108,22 @@ function f1Rules(st, year, isF1, sprint, level) {
   return { drsLap: drs, sc, vsc };
 }
 
+// ordre de course enregistre par l'app Lua (toutes les 5 s) : reprise d'une course quittee en route
+function raceSnapshot(ev) {
+  try {
+    const f = path.join(CFG.acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'data', 'ordre_course.txt');
+    const st = fs.statSync(f);
+    if (!ev || st.mtimeMs < (ev.launchedAt || 0)) return null;
+    const [l1, l2] = fs.readFileSync(f, 'utf8').split(/\r?\n/);
+    const lap = +(String(l1).match(/L (\d+)/) || [])[1] || 0;
+    const ids = ev.entries.map(e => e.id), seen = new Set(), grid = [];
+    for (const x of String(l2 || '').split(',')) { const i = +x; if (Number.isInteger(i) && ids[i] && !seen.has(i)) { seen.add(i); grid.push(ids[i]); } }
+    if (grid.length < 2) return null;
+    ids.forEach((id, i) => { if (!seen.has(i)) grid.push(id); });
+    return { lap, grid, names: grid.slice(0, 5).map(id => (ev.entries.find(e => e.id === id) || {}).name) };
+  } catch (e) { return null; }
+}
+
 function eventStatus(save) {
   const ev = save.pending;
   if (!ev) return { status: 'none' };
@@ -1121,6 +1137,7 @@ function eventStatus(save) {
   else if (ev.sawRunning) status = 'closed';
   else if (elapsed > 240000) status = 'notStarted';
   const r = { status, elapsed, event: ev };
+  if (!out && !running && ev.step !== 'qualif') { const sn = raceSnapshot(ev); if (sn) r.resumeRace = { lap: sn.lap, names: sn.names }; }
   if (out && !running) {
     const parsed = Game.parseResults(out, ev.entries.length, penaltyOpts(ev));
     r.parsed = parsed;
@@ -1798,7 +1815,14 @@ async function api(req, res, url) {
         const ev = save.pending;
         if (!ev) return fail(res, 'Aucune course en attente');
         const out = Game.readResults(CFG.docsAc, ev.launchedAt, CFG.acRoot);
-        if (!out) return fail(res, 'Pas de résultats trouvés');
+        if (!out) {
+          // course quittee en route : on la relance dans l'ordre ou elle etait
+          const sn = raceSnapshot(ev);
+          if (!sn) return fail(res, 'Pas de résultats trouvés');
+          save.season.calendar[ev.roundIdx].resume = { step: ev.step, at: 'race', grid: sn.grid, quali: sn.grid, when: Date.now(), fromLap: sn.lap };
+          save.pending = null; store.save(save);
+          return send(res, 200, saveView(save));
+        }
         const parsed = Game.parseResults(out, ev.entries.length, penaltyOpts(ev));
         const opt = Modes.resumeOptions(ev, parsed);
         if (!opt) return fail(res, 'Rien à reprendre : la course a déjà commencé');
@@ -2002,7 +2026,8 @@ async function api(req, res, url) {
       const ps = "Add-Type -Namespace W -Name K -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte v, byte s, int f, int e);';[W.K]::keybd_event([byte]" + vk + ",0,0,0);Start-Sleep -Milliseconds 40;[W.K]::keybd_event([byte]" + vk + ",0,2,0)";
       const c = require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true });
       let done = false; const fin = ok => { if (!done) { done = true; try { send(res, 200, { ok }); } catch (e) { /* */ } } };
-      c.on('error', () => fin(false)); c.on('exit', code => fin(code === 0)); setTimeout(() => { try { c.kill(); } catch (e) { /* */ } fin(false); }, 8000);
+      engLog('musique ' + b.action);
+      c.on('error', () => fin(false)); c.on('exit', code => { engLog('musique ' + b.action + ' -> ' + code); fin(code === 0); }); setTimeout(() => { try { c.kill(); } catch (e) { /* */ } fin(false); }, 8000);
       return;
     }
     if (p === '/api/quit' && req.method === 'POST') { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 300); return; }
@@ -2165,6 +2190,7 @@ function start() {
       }).on('error', () => { console.error('Port ' + PORT + ' occupé.'); process.exit(1); });
     } else { console.error(e); process.exit(1); }
   });
+  server.keepAliveTimeout = 120000; server.headersTimeout = 125000; // le jeu reutilise la connexion (micro start -> stop)
   server.listen(PORT, '127.0.0.1', () => {
     const url = 'http://127.0.0.1:' + PORT + '/';
     console.log('Assetto Corsa F1 Edition ' + VERSION + ' — ' + url);

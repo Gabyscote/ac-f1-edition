@@ -2568,7 +2568,9 @@ function raceOverlay(id) {
     } else if (st.status === 'closed' || st.status === 'notStarted') {
       m.append(h('h2', { class: 'mt' }, st.status === 'closed' ? 'Le jeu est fermé mais aucun résultat n\'a été trouvé' : 'La course ne semble pas avoir démarré'),
         h('div', { class: 'muted mt' }, 'Assetto Corsa écrit les résultats dans Documents\\Assetto Corsa\\out\\race_out.json à la fin de la séance. Si tu as quitté avant la course, tu peux relancer ou simuler.'),
-        h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + id + '/event/cancel'); await API.post('/save/' + id + '/launch'); lastStatus = null; }) }, 'Relancer'),
+        ...(st.resumeRace ? [h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + id + '/event/resume', { at: 'race' }); close(); HUB_TAB = 'next'; await loadState(); go('#/partie/' + id); toast('Prochain lancement : la course, dans l\'ordre du tour ' + st.resumeRace.lap, true); }) }, 'Reprendre la course dans l\'ordre (tour ' + st.resumeRace.lap + ')'),
+          h('span', { class: 'muted small' }, ' ' + (st.resumeRace.names || []).join(', ') + '…'))] : []),
+        h('div', { class: 'row mt2' }, h('button', { class: (st.resumeRace ? 'btn' : 'btn pri'), onclick: () => safe(async () => { await API.post('/save/' + id + '/event/cancel'); await API.post('/save/' + id + '/launch'); lastStatus = null; }) }, 'Relancer'),
           h('button', { class: 'btn', onclick: () => apply('simulate') }, 'Simuler'), h('button', { class: 'btn ghost', onclick: () => safe(async () => { await API.post('/save/' + id + '/event/cancel'); close(); }) }, 'Annuler')));
     }
   }

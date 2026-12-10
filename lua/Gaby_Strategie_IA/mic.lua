@@ -223,10 +223,11 @@ end
 local aiBusy, aiFails = false, 0
 local function askAI(text, fallback, extra)
   local cfg = M.cfg
-  if not (cfg and tonumber(cfg.ENG_AI) and tonumber(cfg.ENG_AI) > 0 and web and web.post and JSON) then return false end
-  if aiBusy or aiFails >= 3 then return false end
+  if not (cfg and tonumber(cfg.ENG_AI) and tonumber(cfg.ENG_AI) > 0 and web and web.post and JSON) then diag('IA coupee (cfg ' .. tostring(cfg and cfg.ENG_AI) .. ')'); return false end
+  if aiBusy then diag('IA occupee'); return false end
+  if aiFails >= 3 then diag('IA : 3 echecs, pause'); return false end
   local okF, facts = pcall(factsText, text)
-  if not okF then return false end
+  if not okF then diag('donnees course : erreur ' .. tostring(facts)); facts = 'Séance en cours (données détaillées indisponibles).' end
   -- classement en direct (noms par position) : le launcher en tire l'effet sur le championnat
   local order = {}
   pcall(function()
@@ -254,6 +255,7 @@ local function askAI(text, fallback, extra)
       end
     else
       aiFails = aiFails + 1
+      if aiFails >= 3 then setTimeout(function() aiFails = 0 end, 60) end
       diag('IA echec n' .. aiFails .. ' -> reponse simple')
       pcall(fallback)
     end
@@ -481,6 +483,11 @@ function M.press()
     local okB, body = pcall(JSON.stringify, { prompt = promptWords() })
     local ok = pcall(web.post, launcherUrl('stop'), { ['Content-Type'] = 'application/json' }, okB and body or '{}', function(err, resp)
       diag('stop <- err=' .. tostring(err) .. ' ' .. tostring(resp and resp.body):sub(1, 200))
+      if err and not M.stopRetried then
+        M.stopRetried = true; M.state = 'listening'
+        return M.press()
+      end
+      M.stopRetried = false
       local j = nil
       if not err and resp and resp.body then local okP, v = pcall(JSON.parse, resp.body); if okP and type(v) == 'table' then j = v end end
       M.state = 'idle'
@@ -526,8 +533,29 @@ function M.init(radio)
 end
 
 local wasPit = false
+-- ordre de course enregistre toutes les 5 s : si tu quittes en pleine course, le launcher peut la relancer dans cet ordre
+local snapT = 0
+local function snapshotUpdate(dt)
+  snapT = snapT + dt
+  if snapT < 5 then return end
+  snapT = 0
+  local sim = ac.getSim()
+  if not isRace() or not sim.isSessionStarted or sim.isReplayActive then return end
+  local list, lap = {}, 0
+  for i = 0, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if c and (c.racePosition or 0) > 0 then list[#list + 1] = { i = i, p = c.racePosition }; if c.racePosition == 1 then lap = c.lapCount end end
+  end
+  if #list < 2 or lap < 1 then return end
+  table.sort(list, function(a, b) return a.p < b.p end)
+  local out = {}
+  for _, e in ipairs(list) do out[#out + 1] = tostring(e.i) end
+  pcall(function() local f = io.open(DATA_DIR .. '/ordre_course.txt', 'w'); if f then f:write('L ' .. lap .. '\n' .. table.concat(out, ',')); f:close() end end)
+end
+
 function M.update(dt)
   pcall(commentUpdate, dt)
+  pcall(snapshotUpdate, dt)
   local si = ac.getSim().currentSessionIndex
   if si ~= M.sess then M.sess = si; M.stops = 0; wasPit = true end
   local me0 = ac.getCar(0)

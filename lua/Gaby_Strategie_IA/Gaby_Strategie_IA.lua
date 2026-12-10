@@ -1041,21 +1041,52 @@ function slowCarsUpdate(dt, sim)
       end
     end
   end
-  -- safety car deployee mais encore aux stands, a l'arret ou contre un mur : on la pose en piste devant le leader
+  -- safety car deployee mais coincee a la sortie des stands (contre le muret) : on la pose en piste,
+  -- loin devant le peloton, dans un endroit libre, et on verifie qu'elle est dans le bon sens
   if scActive and scCarCached and scCarCached >= 0 then
     local sc = ac.getCar(scCarCached)
-    if sc and sc.isInPitlane and sc.speedKmh < 8 then slow.scStuck = slow.scStuck + dt else slow.scStuck = 0 end
-    if slow.scStuck > 5 then
+    if slow.scFix then
+      slow.scFix.t = slow.scFix.t + dt
+      if slow.scFix.t > 0.4 and sc then
+        local d = slow.scFix.dir
+        if sc.look and (sc.look.x * d.x + sc.look.z * d.z) < 0 and slow.scFix.n < 2 then
+          slow.scFix.n = slow.scFix.n + 1; slow.scFix.t = 0; slow.scFix.dir = -d
+          pcall(physics.setCarPosition, scCarCached, slow.scFix.pos, -d)
+          ac.log('[F1E] safety car : sens corrige')
+        elseif slow.scFix.t > 1.5 then slow.scFix = nil end
+      end
+      return
+    end
+    -- a l'arret dans la voie des stands mais hors de son garage (le garage = attente normale avant la sortie)
+    if sc and sc.isInPitlane and not sc.isInPit and sc.speedKmh < 5 then slow.scStuck = slow.scStuck + dt else slow.scStuck = 0 end
+    if slow.scStuck > 8 then
       slow.scStuck = 0
       local lead = nil
       for i = 0, sim.carsCount - 1 do local c = ac.getCar(i); if c and i ~= scCarCached and c.racePosition == 1 then lead = c end end
       if lead then
-        local p = (lead.splinePosition + 0.02) % 1
+        -- premier endroit libre (aucune voiture a ±250 m environ) entre 5 % et 35 % de tour devant le leader
+        local p = nil
+        for k = 5, 35 do
+          local q = (lead.splinePosition + k / 100) % 1
+          local free = true
+          for i = 0, sim.carsCount - 1 do
+            local c = ac.getCar(i)
+            if c and i ~= scCarCached and not c.isInPitlane then
+              local dd = math.abs(c.splinePosition - q); dd = math.min(dd, 1 - dd)
+              if dd < 0.05 then free = false; break end
+            end
+          end
+          if free then p = q; break end
+        end
+        p = p or (lead.splinePosition + 0.2) % 1
         local ok1, pos = pcall(ac.trackProgressToWorldCoordinate, p)
-        local ok2, pos2 = pcall(ac.trackProgressToWorldCoordinate, (p + 0.002) % 1)
+        local ok2, pos2 = pcall(ac.trackProgressToWorldCoordinate, (p + 0.003) % 1)
         if ok1 and ok2 and pos and pos2 then
-          pcall(physics.setCarPosition, scCarCached, pos + vec3(0, 0.3, 0), (pos2 - pos):normalize())
-          ac.log('[F1E] safety car bloquee aux stands : remise en piste devant le leader')
+          local dir = (pos2 - pos); dir.y = 0; dir = dir:normalize()
+          local at = pos + vec3(0, 0.5, 0)
+          pcall(physics.setCarPosition, scCarCached, at, dir)
+          slow.scFix = { t = 0, n = 0, pos = at, dir = dir }
+          ac.log('[F1E] safety car coincee a la sortie des stands : posee en piste loin devant le leader')
         end
       end
     end
