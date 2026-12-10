@@ -497,6 +497,18 @@ local function manageSessionTyres(dt)
           end
           pcall(physics.setCarFuel, i, math.min(Li, car.maxFuel or Li))
           sessTyres.fueled[i] = true
+        elseif not race and car.isAIControlled and not sessTyres.fueled[i] and (not sim.isSessionStarted or car.lapCount == 0) then
+          -- essais / qualifs : les IA ne partent pas avec le plein du serveur (150 L = voiture bien trop lourde et lente) :
+          -- charge realiste pour la duree de la seance, comme un vrai week-end
+          local km = (sim.trackLengthM or 0) / 1000
+          if km > 0 then
+            local dur = (s and s.durationMinutes) or 20
+            local nl = math.floor(dur * 60 / (km * 19))
+            nl = math.max(4, math.min(mode == 'quali' and 10 or 14, nl))
+            local Lq = nl * km * 0.6 * 1.1 + 2
+            pcall(physics.setCarFuel, i, math.min(Lq, car.maxFuel or Lq))
+            sessTyres.fueled[i] = true
+          end
         end
       end
     end

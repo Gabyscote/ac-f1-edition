@@ -1,5 +1,5 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "date": "2026-12-10",
-  "notes": "Démarrage instantané : le launcher s'ouvre tout de suite avec la liste des voitures déjà connue et vérifie les nouveautés en arrière-plan (plus d'écran figé juste après le démarrage du PC)."
+  "notes": "Voix de Bono réactivée (réglages Radio / Voix / Volume) ; IA d'essais et de qualifs avec une charge d'essence réaliste au lieu de 150 L (elles roulaient bien trop lentement) ; démarrage instantané."
 }
