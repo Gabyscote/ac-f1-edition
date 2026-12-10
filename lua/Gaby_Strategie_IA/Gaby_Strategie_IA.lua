@@ -1383,12 +1383,23 @@ end
 
 local errLogged = {}
 local function safeRun(name, fn, ...)
+  local t0 = os.clock()
   local ok, err = pcall(fn, ...)
+  local d = os.clock() - t0
+  errLogged.__lua = (errLogged.__lua or 0) + d
+  if d > (errLogged.__top or 0) then errLogged.__top = d; errLogged.__topName = name end
+  if d > 0.02 and (errLogged.__slowN or 0) < 40 then errLogged.__slowN = (errLogged.__slowN or 0) + 1; ac.log(string.format('[F1E] lent : %s %.0f ms', name, d * 1000)) end
   if not ok and not errLogged[name] then errLogged[name] = true; ac.log('[F1E] erreur ' .. name .. ' : ' .. tostring(err)) end
   return ok
 end
 function script.update(dt)
   local sim = ac.getSim()
+  -- diagnostic freeze : trace les saccades (image longue) avec le temps passe dans l'app et le module le plus lent
+  if dt > 0.09 and (errLogged.__hitN or 0) < 60 then
+    errLogged.__hitN = (errLogged.__hitN or 0) + 1
+    ac.log(string.format('[F1E] saccade : image %.0f ms | app (image precedente) %.0f ms | plus lent : %s %.0f ms | depart=%s', dt * 1000, (errLogged.__lua or 0) * 1000, tostring(errLogged.__topName), (errLogged.__top or 0) * 1000, tostring(sim.isSessionStarted)))
+  end
+  errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
   if sim.isReplayActive or sim.isOnlineRace then return end
   if not data then loadData() end
 
