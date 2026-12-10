@@ -37,7 +37,7 @@ function clean(t) {
 
 module.exports = function (getAcRoot, DATA) {
   const hist = [];   // quelques echanges recents pour que la conversation se suive
-  let seq = 0, py = null, pyChecked = false, pyAt = 0;
+  let seq = 0, py = null, pyChecked = false, pyAt = 0, polAt = 0;
   const dir = () => path.join(getAcRoot(), 'apps', 'lua', 'Gaby_Strategie_IA', 'data');
 
   function messages(q, facts) {
@@ -63,11 +63,13 @@ module.exports = function (getAcRoot, DATA) {
     const tries = [];
     const online = [];
     if (cfg && cfg.url) online.push(() => oa(cfg.url, cfg.key, cfg.model || 'gpt-4o-mini', msgs, 8000));
-    online.push(() => oa('https://text.pollinations.ai/openai', null, 'openai', msgs, 8000));
-    online.push(() => oa('https://text.pollinations.ai/openai', null, 'mistral', msgs, 8000));
-    online.push(async () => {   // meme service, ancienne forme d'appel (secours)
-      const last = msgs[msgs.length - 1].content;
-      return req('https://text.pollinations.ai/' + encodeURIComponent(last) + '?model=openai&system=' + encodeURIComponent(msgs[0].content).slice(0, 3500), { method: 'GET' }, null, 9000);
+    // service gratuit sans compte : 1 appel toutes les ~15 s maximum, sinon il refuse (402/429) -> un seul essai, espace
+    online.push(async () => {
+      const wait = 15500 - (Date.now() - polAt);
+      if (wait > 6000) throw new Error('service gratuit : trop tôt');
+      if (wait > 0) await new Promise(r => setTimeout(r, wait));
+      polAt = Date.now();
+      return oa('https://text.pollinations.ai/openai', null, 'openai', msgs, 7000);
     });
     if (mode === 'local') tries.push(() => ollama(msgs)); else { tries.push(...online); tries.push(() => ollama(msgs)); }
     for (const f of tries) { try { const t = clean(await f()); if (t) return t; } catch (e) { errs.push(e.message); } }
@@ -138,5 +140,5 @@ module.exports = function (getAcRoot, DATA) {
     }));
     return dur ? out : null;
   }
-  return { ask, sample };
+  return { ask, sample, say };
 };

@@ -112,6 +112,15 @@ local function textOnly(plain)
   M.answer = plain
   local R = M.radio
   if R and R.post then pcall(R.post, 'INGÉNIEUR', plain) end
+  -- reponse simple : dite quand meme a voix haute (voix de l'ingenieur, via le launcher)
+  if web and web.post and JSON and R and R.playFile then
+    local port = math.floor(tonumber(M.cfg and M.cfg.ENG_PORT) or 8726)
+    local okB, body = pcall(JSON.stringify, { text = plain })
+    if okB then pcall(web.post, 'http://127.0.0.1:' .. port .. '/api/say', { ['Content-Type'] = 'application/json' }, body, function(err, resp)
+      local okP, j = pcall(JSON.parse, resp and resp.body or '')
+      if not err and okP and type(j) == 'table' and j.wav then pcall(R.playFile, j.wav, j.dur) else diag('voix simple : echec ' .. tostring(err)) end
+    end) end
+  end
 end
 
 local function whereIs(d)
@@ -255,7 +264,7 @@ local function askAI(text, fallback, extra)
       end
     else
       aiFails = aiFails + 1
-      if aiFails >= 3 then setTimeout(function() aiFails = 0 end, 60) end
+      if aiFails >= 3 then setTimeout(function() aiFails = 0 end, 20) end
       diag('IA echec n' .. aiFails .. ' -> reponse simple')
       pcall(fallback)
     end
@@ -471,8 +480,8 @@ end
 local function launcherUrl(r) return 'http://127.0.0.1:' .. tostring(math.floor(tonumber(M.cfg and M.cfg.ENG_PORT) or 8726)) .. '/api/mic/' .. r end
 local function toast(t) if ui and ui.toast then pcall(ui.toast, ui.Icons.Microphone, t) end end
 local function promptWords()
-  local w = { 'Bono', 'pneus', 'essence', 'coéquipier', 'stratégie', 'essais libres', 'qualifications', 'musique' }
-  pcall(function() local seen = {}; for _, d in ipairs(drivers()) do if d.last ~= '' and not seen[d.last] then seen[d.last] = true; w[#w + 1] = d.last end end end)
+  local w = { 'Bono', 'pneus', 'essence', 'coéquipier', 'stratégie', 'essais libres', 'qualifications', 'musique', 'laisse-moi passer', 'roule à fond', 'tiens ta position', 'ne m\'attaque pas', 'pousse' }
+  pcall(function() local seen = {}; for _, d in ipairs(drivers()) do if d.name and d.name ~= '' and not seen[d.name] then seen[d.name] = true; w[#w + 1] = d.name end end end)
   return 'Radio F1 : ' .. table.concat(w, ', ') .. '.'
 end
 function M.press()
