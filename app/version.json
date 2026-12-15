@@ -1,5 +1,5 @@
 {
-  "version": "1.6.1",
+  "version": "1.6.2",
   "date": "2026-12-15",
-  "notes": "Multijoueur : le lien d'invitation s'ouvre enfin avec le bon port (plus d'erreur « HTTP port is missing ») ; safety car et règles coéquipier en veille, plus de drapeau rouge, pneus des IA maintenus en température sous VSC/safety car."
+  "notes": "Multijoueur : week-end entièrement réglable (essais, qualifs, course, météo, heure, aides, usure…), préréglages Week-end complet / Course seule / Duel ; lien d'invitation corrigé ; safety car en veille, plus de drapeau rouge."
 }

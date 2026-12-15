@@ -3077,7 +3077,7 @@ async function renderMulti() {
     pg.innerHTML = '';
     pg.append(h('h1', null, 'Multijoueur'),
       h('div', { class: 'muted' }, 'Joue avec un ami : en direct sur la même piste, ou chacun sa carrière avec un classement commun. Pour que ça marche à distance, vous devez tous les deux avoir Tailscale (même réseau privé).'),
-      h('div', { class: 'tabs mt' }, [['live', 'Course en direct'], ['duo', 'Carrière à deux']].map(([k, l]) => h('div', { class: 'tab' + (MPTAB === k ? ' on' : ''), onclick: () => { MPTAB = k; draw(); } }, l))));
+      h('div', { class: 'tabs mt' }, [['live', 'En direct (même serveur)'], ['duo', 'Chacun ses IA (carrière à deux)']].map(([k, l]) => h('div', { class: 'tab' + (MPTAB === k ? ' on' : ''), onclick: () => { MPTAB = k; draw(); } }, l))));
     const body = h('div', { class: 'mt2' }); pg.append(body);
     if (MPTAB === 'live') await mpLive(body); else await mpDuo(body);
   };
@@ -3115,7 +3115,7 @@ async function mpLive(body) {
   // creer
   const packs = STATE.packs.slice().sort((a, b) => b.year - a.year);
   const tracks = (await API.get('/tracks')).circuits.filter(c => c.installed);
-  const F = { packId: (packs[0] || {}).id, track: '', layout: '', laps: 5, me: null, friend: null, password: '', hour: 14 };
+  const F = { packId: (packs[0] || {}).id, track: '', layout: '', laps: 5, me: null, friend: null, password: '', hour: 14, preset: 'full', practiceMin: 15, qualiMin: 10, weather: '3_clear', tempAir: 22, damage: 50, abs: 1, tc: 1, fuelRate: 100, tyreWear: 100, startRule: 1, tyresOut: 2, sameCar: false };
   const prof = (STATE.profile || {}).name || 'Moi';
   let detail = null;
   const form = h('div', { class: 'panel mt' }); body.append(form);
@@ -3128,7 +3128,7 @@ async function mpLive(body) {
     form.innerHTML = '';
     const friendName = h('input', { type: 'text', value: F.friendName || 'Mon ami', oninput: e => { F.friendName = e.target.value; } });
     form.append(h('h2', null, 'Créer une course en direct'),
-      h('div', { class: 'muted small' }, 'Toi et ton ami roulez ensemble sur la même piste, avec les voitures de la saison choisie. Il n\'y a pas d\'IA en ligne : c\'est vous deux (ou plus) en piste.'),
+      h('div', { class: 'muted small' }, 'Toi et ton ami roulez ensemble sur la même piste, avec les voitures de la saison choisie. Pas d\'IA sur un serveur en ligne : c\'est vous en piste. Pour courir chacun de votre côté contre vos IA, utilise « Chacun ses IA » (onglet Carrière à deux).'),
       h('div', { class: 'grid2 mt' },
         h('label', null, 'Saison', selectEl(packs.map(p => [p.id, p.label || (p.year + '')]), F.packId, v => { F.packId = v; F.me = F.friend = null; drawForm(); })),
         h('label', null, 'Circuit', selectEl([['', 'Choisir…']].concat(tracks.map(t => [t.id, t.gp ? t.gp + ' — ' + t.name : t.name])), F.circuit || '', v => { F.circuit = v; const t = tracks.find(x => x.id === v); F.track = t ? t.track : ''; F.layout = t ? t.layout : ''; })),
@@ -3137,11 +3137,32 @@ async function mpLive(body) {
         h('label', null, 'Son prénom', friendName),
         h('label', null, 'Tours de course', h('input', { type: 'number', min: 1, max: 60, value: F.laps, oninput: e => { F.laps = +e.target.value; } })),
         h('label', null, 'Mot de passe (facultatif)', h('input', { type: 'text', value: F.password, oninput: e => { F.password = e.target.value; } }))),
+      h('h3', { class: 'mt2' }, 'Ton week-end'),
+      h('div', { class: 'row mt' }, [['full', 'Week-end complet'], ['race', 'Course seule'], ['duel', 'Duel (même voiture)'], ['custom', 'Personnalisé']].map(([k, l]) => h('button', { class: 'btn' + (F.preset === k ? ' pri' : ''), onclick: () => {
+        F.preset = k;
+        if (k === 'full') Object.assign(F, { practiceMin: 15, qualiMin: 10, laps: 5, sameCar: false });
+        if (k === 'race') Object.assign(F, { practiceMin: 0, qualiMin: 0, laps: 5, sameCar: false });
+        if (k === 'duel') Object.assign(F, { practiceMin: 0, qualiMin: 3, laps: 3, sameCar: true });
+        drawForm();
+      } }, l))),
+      h('div', { class: 'grid2 mt' },
+        h('label', null, 'Essais libres (min, 0 = sans)', h('input', { type: 'number', min: 0, max: 120, value: F.practiceMin, oninput: e => { F.practiceMin = +e.target.value; F.preset = 'custom'; } })),
+        h('label', null, 'Qualifications (min, 0 = sans)', h('input', { type: 'number', min: 0, max: 120, value: F.qualiMin, oninput: e => { F.qualiMin = +e.target.value; F.preset = 'custom'; } })),
+        h('label', null, 'Météo', selectEl([['3_clear', 'Ensoleillé'], ['4_mid_clear', 'Peu nuageux'], ['5_light_clouds', 'Nuages épars'], ['6_mid_clouds', 'Nuageux'], ['7_heavy_clouds', 'Couvert'], ['2_light_fog', 'Brume'], ['1_heavy_fog', 'Brouillard']], F.weather, v => { F.weather = v; })),
+        h('label', null, 'Heure de la journée', h('input', { type: 'number', min: 6, max: 21, value: F.hour, oninput: e => { F.hour = +e.target.value; } })),
+        h('label', null, 'Température de l\'air (°C)', h('input', { type: 'number', min: 0, max: 45, value: F.tempAir, oninput: e => { F.tempAir = +e.target.value; } })),
+        h('label', null, 'Dégâts', selectEl([[0, 'Aucun'], [50, 'Réduits'], [100, 'Réalistes']], F.damage, v => { F.damage = +v; })),
+        h('label', null, 'Usure des pneus', selectEl([[0, 'Aucune'], [100, 'Normale'], [200, 'x2'], [300, 'x3']], F.tyreWear, v => { F.tyreWear = +v; })),
+        h('label', null, 'Consommation d\'essence', selectEl([[0, 'Aucune'], [100, 'Normale'], [200, 'x2']], F.fuelRate, v => { F.fuelRate = +v; })),
+        h('label', null, 'ABS', selectEl([[1, 'Autorisé'], [0, 'Interdit']], F.abs, v => { F.abs = +v; })),
+        h('label', null, 'Antipatinage', selectEl([[1, 'Autorisé'], [0, 'Interdit']], F.tc, v => { F.tc = +v; })),
+        h('label', null, 'Départ', selectEl([[1, 'Faux départ : retour aux stands'], [2, 'Faux départ : drive-through'], [0, 'Voitures bloquées jusqu\'au départ']], F.startRule, v => { F.startRule = +v; })),
+        h('label', null, 'Roues hors piste tolérées', selectEl([[-1, 'Aucune limite'], [2, 'Deux roues max'], [0, 'Aucune roue']], F.tyresOut, v => { F.tyresOut = +v; }))),
       h('div', { class: 'row mt2' }, h('button', { class: 'btn pri big', onclick: () => safe(async () => {
         if (!F.track) return toast('Choisis un circuit');
         const sp = v => { const [t, k] = v.split('|'); return { team: t, seat: +k }; };
-        await API.post('/mp/live/start', { packId: F.packId, track: F.track, layout: F.layout, laps: F.laps, password: F.password, hour: F.hour,
-          entries: [Object.assign(sp(F.me), { name: prof }), Object.assign(sp(F.friend), { name: F.friendName || 'Mon ami' })] });
+        await API.post('/mp/live/start', { packId: F.packId, track: F.track, layout: F.layout, laps: F.laps, password: F.password, hour: F.hour, practiceMin: F.practiceMin, qualiMin: F.qualiMin, weather: F.weather, tempAir: F.tempAir, damage: F.damage, abs: F.abs, tc: F.tc, fuelRate: F.fuelRate, tyreWear: F.tyreWear, startRule: F.startRule, tyresOut: F.tyresOut,
+          entries: [Object.assign(sp(F.me), { name: prof }), Object.assign(sp(F.sameCar ? F.me : F.friend), { name: F.friendName || 'Mon ami' })] });
         body.innerHTML = ''; await mpLive(body);
       }) }, 'Lancer le serveur ▸')));
   };

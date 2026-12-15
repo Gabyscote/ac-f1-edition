@@ -116,6 +116,8 @@ function Multi(env) {
     return out;
   }
 
+  function num(v, d) { const n = +v; return v === undefined || v === null || v === '' || !isFinite(n) ? d : n; }
+  const WEATHER_MAP = { clear: '3_clear', clearish: '4_mid_clear', lightcloud: '5_light_clouds', cloud: '6_mid_clouds', overcast: '7_heavy_clouds', fog: '2_light_fog', heavyfog: '1_heavy_fog' };
   function writePreset(o, entries, track, layout, password) {
     const pdir = path.join(serverDir(), 'presets', 'F1E_MULTI');
     fs.mkdirSync(path.join(pdir, 'cm_content'), { recursive: true });
@@ -126,17 +128,16 @@ function Multi(env) {
       '[SERVER]', 'NAME=AC F1 Edition', 'CARS=' + cars.join(';'), 'CONFIG_TRACK=' + (layout || ''), 'TRACK=' + track, 'SUN_ANGLE=' + sun,
       'PASSWORD=' + (password || ''), 'ADMIN_PASSWORD=' + rid(6), 'UDP_PORT=' + AC_PORT, 'TCP_PORT=' + AC_PORT, 'HTTP_PORT=' + AC_HTTP,
       'PICKUP_MODE_ENABLED=1', 'LOOP_MODE=0', 'SLEEP_TIME=1', 'CLIENT_SEND_INTERVAL_HZ=18', 'SEND_BUFFER_SIZE=0', 'RECV_BUFFER_SIZE=0',
-      'RACE_OVER_TIME=60', 'KICK_QUORUM=85', 'VOTING_QUORUM=80', 'VOTE_DURATION=20', 'BLACKLIST_MODE=1', 'FUEL_RATE=100', 'DAMAGE_MULTIPLIER=' + (o.damage != null ? +o.damage : 50),
-      'TYRE_WEAR_RATE=100', 'ALLOWED_TYRES_OUT=2', 'ABS_ALLOWED=' + (o.abs === 0 ? 0 : 1), 'TC_ALLOWED=' + (o.tc === 0 ? 0 : 1), 'STABILITY_ALLOWED=0', 'AUTOCLUTCH_ALLOWED=1',
+      'RACE_OVER_TIME=60', 'KICK_QUORUM=85', 'VOTING_QUORUM=80', 'VOTE_DURATION=20', 'BLACKLIST_MODE=1', 'FUEL_RATE=' + num(o.fuelRate, 100), 'DAMAGE_MULTIPLIER=' + (o.damage != null ? +o.damage : 50),
+      'TYRE_WEAR_RATE=' + num(o.tyreWear, 100), 'ALLOWED_TYRES_OUT=' + num(o.tyresOut, 2), 'ABS_ALLOWED=' + (o.abs === 0 ? 0 : 1), 'TC_ALLOWED=' + (o.tc === 0 ? 0 : 1), 'STABILITY_ALLOWED=' + (o.stability === 1 ? 1 : 0), 'AUTOCLUTCH_ALLOWED=1',
       'TYRE_BLANKETS_ALLOWED=1', 'FORCE_VIRTUAL_MIRROR=0', 'REGISTER_TO_LOBBY=0', 'MAX_CLIENTS=' + Math.max(2, entries.length), 'UDP_PLUGIN_LOCAL_PORT=0', 'UDP_PLUGIN_ADDRESS=', 'AUTH_PLUGIN_ADDRESS=',
-      'RESULT_SCREEN_TIME=60', 'MAX_CONTACTS_PER_KM=-1', 'START_RULE=1', 'RACE_PIT_WINDOW_START=0', 'RACE_PIT_WINDOW_END=0', 'REVERSED_GRID_RACE_POSITIONS=0', 'LOCKED_ENTRY_LIST=0', 'QUALIFY_MAX_WAIT_PERC=120', 'WELCOME_MESSAGE=',
-      '', '[PRACTICE]', 'NAME=Essais libres', 'TIME=' + (o.practiceMin != null ? +o.practiceMin : 15), 'IS_OPEN=1',
-      '', '[QUALIFY]', 'NAME=Qualifications', 'TIME=' + (o.qualiMin != null ? +o.qualiMin : 10), 'IS_OPEN=1',
-      '', '[RACE]', 'NAME=Course', 'LAPS=' + (o.laps != null ? +o.laps : 5), 'WAIT_TIME=60', 'IS_OPEN=1',
+      'RESULT_SCREEN_TIME=60', 'MAX_CONTACTS_PER_KM=' + num(o.maxContacts, -1), 'START_RULE=' + num(o.startRule, 1), 'RACE_PIT_WINDOW_START=' + num(o.pitStart, 0), 'RACE_PIT_WINDOW_END=' + num(o.pitEnd, 0), 'REVERSED_GRID_RACE_POSITIONS=0', 'LOCKED_ENTRY_LIST=0', 'QUALIFY_MAX_WAIT_PERC=120', 'WELCOME_MESSAGE=',
+      ].concat(num(o.practiceMin, 15) > 0 ? ['', '[PRACTICE]', 'NAME=Essais libres', 'TIME=' + num(o.practiceMin, 15), 'IS_OPEN=1'] : [],
+      num(o.qualiMin, 10) > 0 ? ['', '[QUALIFY]', 'NAME=Qualifications', 'TIME=' + num(o.qualiMin, 10), 'IS_OPEN=1', ].concat([]) : [],
+      ['', '[RACE]', 'NAME=Course', 'LAPS=' + Math.max(1, num(o.laps, 5)), 'WAIT_TIME=' + num(o.raceWait, 60), 'IS_OPEN=' + (o.raceOpen === 0 ? 0 : 1),
       '', '[DYNAMIC_TRACK]', 'SESSION_START=95', 'RANDOMNESS=2', 'SESSION_TRANSFER=90', 'LAP_GAIN=10',
-      '', '[WEATHER_0]', 'GRAPHICS=' + (o.weather || '3_clear'), 'BASE_TEMPERATURE_AMBIENT=22', 'BASE_TEMPERATURE_ROAD=12', 'VARIATION_AMBIENT=1', 'VARIATION_ROAD=1', 'WIND_BASE_SPEED_MIN=0', 'WIND_BASE_SPEED_MAX=3', 'WIND_BASE_DIRECTION=30', 'WIND_VARIATION_DIRECTION=15',
-      '',
-    ].join('\r\n');
+      '', '[WEATHER_0]', 'GRAPHICS=' + (WEATHER_MAP[o.weather] || o.weather || '3_clear'), 'BASE_TEMPERATURE_AMBIENT=' + num(o.tempAir, 22), 'BASE_TEMPERATURE_ROAD=' + num(o.tempRoad, num(o.tempAir, 22) + 8), 'VARIATION_AMBIENT=1', 'VARIATION_ROAD=1', 'WIND_BASE_SPEED_MIN=0', 'WIND_BASE_SPEED_MAX=3', 'WIND_BASE_DIRECTION=30', 'WIND_VARIATION_DIRECTION=15',
+      '']).join('\r\n');
     fs.writeFileSync(path.join(pdir, 'server_cfg.ini'), ini, 'utf8');
     const el = entries.map((e, i) => ['[CAR_' + i + ']', 'MODEL=' + e.model, 'SKIN=' + e.skin, 'SPECTATOR_MODE=0', 'DRIVERNAME=' + (e.name || ''), 'TEAM=' + (e.team || ''), 'GUID=', 'BALLAST=0', 'RESTRICTOR=0', 'FIXED_SETUP=0', ''].join('\r\n')).join('\r\n');
     fs.writeFileSync(path.join(pdir, 'entry_list.ini'), el, 'utf8');
