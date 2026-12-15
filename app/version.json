@@ -1,5 +1,5 @@
 {
-  "version": "1.6.3",
+  "version": "1.6.4",
   "date": "2026-12-15",
-  "notes": "Mise à jour automatique plus fiable : journal de mise à jour, attente de la fermeture du launcher, relance garantie même en cas d'erreur, appli en jeu mise à jour seulement si Assetto Corsa est fermé."
+  "notes": "Multijoueur : journal du serveur (data/mp/serveur.log), test automatique des ports affiché dans le launcher, fermeture d'un ancien serveur oublié, plus d'appel de géolocalisation."
 }

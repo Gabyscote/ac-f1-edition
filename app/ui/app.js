@@ -3098,6 +3098,7 @@ async function mpLive(body) {
       h('div', { class: 'muted' }, 'Donne ce code à ton ami (par message). Il le colle dans « Rejoindre » sur son launcher.'),
       h('div', { class: 'row mt' }, h('code', { style: { fontSize: '15px', padding: '8px 12px', background: 'rgba(255,255,255,.08)', borderRadius: '8px', wordBreak: 'break-all' } }, i.code), h('button', { class: 'btn', onclick: () => mpCopy(i.code) }, 'Copier')),
       h('div', { class: 'muted small mt' }, 'Adresse : ' + i.ip + (i.password ? ' · mot de passe : ' + i.password : '') + ' · ' + i.ips.map(a => a.ip + (a.kind === 'tailscale' ? ' (Tailscale)' : '')).join(', ')),
+      st.probe ? h('div', { class: 'muted small mt' }, 'Test du serveur → partage (port 8050) : ' + st.probe.wrapper + ' · serveur AC (port 8081) : ' + st.probe.ac) : null,
       h('table', { class: 'tb mt' }, i.entries.map(e => h('tr', null, h('td', null, '#' + (e.number || '')), h('td', null, h('b', null, e.name || '—')), h('td', { class: 'muted' }, e.team), h('td', { class: 'muted small' }, e.car + ' / ' + e.skin)))),
       h('div', { class: 'row mt2' },
         h('button', { class: 'btn pri big', onclick: () => safe(async () => { await API.post('/mp/live/join', { code: i.code }); toast('Content Manager s\'ouvre sur ta partie', true); }) }, 'Jouer moi aussi ▸'),

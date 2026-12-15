@@ -42,7 +42,28 @@ function Multi(env) {
   const acRoot = () => env.acRoot();
   const serverDir = () => path.join(acRoot(), 'server');
   const wrapperJs = () => path.join(dir, 'node_modules', 'ac-server-wrapper', 'ac-server-wrapper.js');
-  const logf = s => { live.log.push(String(s).slice(0, 300)); if (live.log.length > 60) live.log.shift(); };
+  const logFile = () => path.join(dir, 'serveur.log');
+  const logf = s => {
+    const t = String(s);
+    live.log.push(t.slice(0, 300)); if (live.log.length > 60) live.log.shift();
+    try { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(logFile(), new Date().toISOString() + ' ' + t.replace(/\s+$/, '') + '\r\n', 'utf8'); } catch (e) { /* */ }
+  };
+  // reponse brute d'un port local (diagnostic : « server response is in invalid format »)
+  function probe(port, p) {
+    return new Promise(ok => {
+      const r = http.get({ host: '127.0.0.1', port, path: p, timeout: 4000 }, res => {
+        let b = ''; res.setEncoding('utf8'); res.on('data', c => { if (b.length < 600) b += c; });
+        res.on('end', () => { let json = true; try { JSON.parse(b.length < 600 ? b : '{}'); } catch (e) { json = false; } ok('HTTP ' + res.statusCode + (json ? ' JSON ok' : ' PAS du JSON') + ' : ' + b.replace(/\s+/g, ' ').slice(0, 160)); });
+      });
+      r.on('timeout', () => { r.destroy(); ok('aucune réponse (délai dépassé)'); });
+      r.on('error', e => ok('refusé : ' + e.code));
+    });
+  }
+  // ferme un ancien serveur oublie (launcher relance) qui garderait les ports 8050 / 8081 / 9600
+  function killLeftovers() {
+    if (!WIN) return;
+    try { cp.spawnSync('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*F1E_MULTI*' -and ($_.Name -eq 'node.exe' -or $_.Name -eq 'acServer.exe') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"], { windowsHide: true, timeout: 15000 }); } catch (e) { /* */ }
+  }
 
   // ------------------------------------------------------------ installation du wrapper (npm)
   let installing = null;
@@ -70,6 +91,10 @@ function Multi(env) {
       const f = path.join(dir, 'node_modules', 'ac-server-wrapper', 'src', 'AcServer.js');
       let t = fs.readFileSync(f, 'utf8');
       if (!/geo = geo \|\| \{\}/.test(t)) { t = t.replace('geoParams(geo => {', 'geoParams(geo => {\n      geo = geo || {};'); fs.writeFileSync(f, t); }
+      // plus d'appel a des sites de geolocalisation (lents, parfois en panne) : le serveur repond tout de suite
+      const g = path.join(dir, 'node_modules', 'ac-server-wrapper', 'src', 'geo-params.js');
+      const gt = fs.readFileSync(g, 'utf8');
+      if (!/F1E_NOGEO/.test(gt)) fs.writeFileSync(g, '// F1E_NOGEO : geolocalisation desactivee\nmodule.exports = function (callback) { callback && callback(null); };\n');
     } catch (e) { /* */ }
   }
 
@@ -204,24 +229,33 @@ function Multi(env) {
         await prepareContent(pdir, entries, o.track);
         firewall();
         live.msg = 'Démarrage du serveur…';
+        killLeftovers();
+        patchWrapper();
+        logf('--- demarrage du serveur : ' + pdir);
         const p = cp.spawn(process.execPath, [wrapperJs(), '-e', exe, pdir], { cwd: serverDir(), windowsHide: true });
+        p.on('error', e => logf('lancement impossible : ' + e.message));
         live.proc = p;
         p.stdout.on('data', d => logf(d)); p.stderr.on('data', d => logf(d));
-        p.on('close', code => { if (live.proc === p) { live.proc = null; if (live.state === 'running') { live.state = 'stopped'; live.msg = 'Serveur arrêté (code ' + code + ')'; } } });
+        p.on('close', code => { logf('serveur arrete, code ' + code); if (live.proc === p) { live.proc = null; if (live.state === 'running') { live.state = 'stopped'; live.msg = 'Serveur arrêté (code ' + code + ')'; } } });
         const ad = addresses();
         const ip = (ad[0] || { ip: '127.0.0.1' }).ip;
         live.info = { ip, ips: ad, code: joinCode(ip, password), password, ports: { wrapper: WRAP_PORT, ac: AC_PORT }, entries: entries.map(e => ({ car: e.model, skin: e.skin, team: e.team, name: e.name, number: e.number, color: e.color })), track: o.track, layout: o.layout || '', joinUrl: joinUrl(ip, WRAP_PORT, password) };
         live.state = 'running'; live.msg = 'Serveur en route : donne le code à ton ami.'; live.progress = 1;
+        setTimeout(async () => {
+          const a = await probe(WRAP_PORT, '/api/details'), b = await probe(AC_HTTP, '/INFO');
+          live.probe = { wrapper: a, ac: b, at: Date.now() };
+          logf('test port ' + WRAP_PORT + ' (wrapper) : ' + a); logf('test port ' + AC_HTTP + ' (serveur AC) : ' + b);
+        }, 8000);
       } catch (e) { live.state = 'error'; live.msg = e.message; }
     })();
     return liveStatus();
   }
   function liveStop() {
     if (live.proc) { try { if (WIN) cp.spawn('taskkill', ['/PID', String(live.proc.pid), '/T', '/F'], { windowsHide: true }); else live.proc.kill(); } catch (e) { /* */ } }
-    live.proc = null; live.state = 'idle'; live.msg = ''; live.info = null;
+    live.proc = null; live.state = 'idle'; live.msg = ''; live.info = null; live.probe = null;
     return liveStatus();
   }
-  function liveStatus() { return { state: live.state, msg: live.msg, progress: live.progress, info: live.info, log: live.log.slice(-8), wrapper: wrapperReady(), addresses: addresses() }; }
+  function liveStatus() { return { state: live.state, msg: live.msg, progress: live.progress, info: live.info, log: live.log.slice(-8), probe: live.probe || null, wrapper: wrapperReady(), addresses: addresses() }; }
 
   function joinUrl(ip, port, pw) { return 'acmanager://race/online/join?ip=' + encodeURIComponent(ip) + '&httpPort=' + port + (pw ? '&password=' + encodeURIComponent(pw) : ''); }
   function parseCode(code) {
