@@ -8,6 +8,7 @@ Créé par Gabriel Roger (avec Claude).
 
 1. Il te faut **Assetto Corsa** (Steam), **Content Manager** et **Custom Shaders Patch**.
 2. **[Télécharge AC-F1-Edition.zip](https://github.com/Gabyscote/ac-f1-edition/releases/latest/download/AC-F1-Edition.zip)** (ou : page **Releases** à droite → dernière version → `AC-F1-Edition.zip`).
+   Pas de release visible ? Sur la page du dépôt : bouton vert **Code → Download ZIP**, ça marche aussi (même installation).
 3. Clic droit sur le zip → **Extraire tout**, puis ouvre le dossier extrait.
 4. Double-clique sur **`INSTALLER.cmd`**. Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires → Exécuter quand même**.
 5. L'installateur installe Node.js si besoin, copie le launcher dans `Documents\Assetto Corsa\F1 Launcher`, installe l'appli en jeu dans Assetto Corsa, crée un raccourci **AC F1 Edition** sur le Bureau et lance le launcher.
