@@ -164,7 +164,7 @@ function Multi(env) {
       '', '[WEATHER_0]', 'GRAPHICS=' + (WEATHER_MAP[o.weather] || o.weather || '3_clear'), 'BASE_TEMPERATURE_AMBIENT=' + num(o.tempAir, 22), 'BASE_TEMPERATURE_ROAD=' + num(o.tempRoad, num(o.tempAir, 22) + 8), 'VARIATION_AMBIENT=1', 'VARIATION_ROAD=1', 'WIND_BASE_SPEED_MIN=0', 'WIND_BASE_SPEED_MAX=3', 'WIND_BASE_DIRECTION=30', 'WIND_VARIATION_DIRECTION=15',
       '']).join('\r\n');
     fs.writeFileSync(path.join(pdir, 'server_cfg.ini'), ini, 'utf8');
-    const el = entries.map((e, i) => ['[CAR_' + i + ']', 'MODEL=' + e.model, 'SKIN=' + e.skin, 'SPECTATOR_MODE=0', 'DRIVERNAME=' + (e.name || ''), 'TEAM=' + (e.team || ''), 'GUID=', 'BALLAST=0', 'RESTRICTOR=0', 'FIXED_SETUP=0', ''].join('\r\n')).join('\r\n');
+    const el = entries.map((e, i) => ['[CAR_' + i + ']', 'MODEL=' + e.model, 'SKIN=' + e.skin, 'SPECTATOR_MODE=0', 'DRIVERNAME=' + (e.name || ''), 'TEAM=' + (e.team || ''), 'GUID=', 'BALLAST=0', 'RESTRICTOR=0', ''].join('\r\n')).join('\r\n');
     fs.writeFileSync(path.join(pdir, 'entry_list.ini'), el, 'utf8');
     fs.writeFileSync(path.join(pdir, 'cm_wrapper_params.json'), JSON.stringify({ description: 'AC F1 Edition — course à deux', port: WRAP_PORT, verboseLog: true, downloadSpeedLimit: 0, downloadPasswordOnly: false, publishPasswordChecksum: true }, null, 1));
     return pdir;

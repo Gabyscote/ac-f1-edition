@@ -1,5 +1,5 @@
 {
-  "version": "1.6.5",
+  "version": "1.6.6",
   "date": "2026-12-15",
-  "notes": "Multijoueur : le journal du serveur contient maintenant tout ce que dit le serveur Assetto Corsa (pour trouver pourquoi il s'arrête)."
+  "notes": "Multijoueur : correction du serveur qui s'arrêtait aussitôt (réglage de setup fixe en trop dans la liste des pilotes)."
 }
