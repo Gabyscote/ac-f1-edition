@@ -1,0 +1,29 @@
+name: Publier la version
+on:
+  push:
+    branches: [main]
+    paths: ['app/version.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lire la version
+        id: v
+        run: |
+          echo "version=$(python3 -c "import json;print(json.load(open('app/version.json',encoding='utf-8'))['version'])")" >> "$GITHUB_OUTPUT"
+      - name: Construire le zip
+        run: git archive --format=zip -o AC-F1-Edition.zip HEAD -- . ':!.github'
+      - name: Creer la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.v.outputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" AC-F1-Edition.zip --clobber
+          else
+            gh release create "$TAG" AC-F1-Edition.zip --title "AC F1 Edition ${{ steps.v.outputs.version }}" --notes-file app/version.json --latest
+          fi
