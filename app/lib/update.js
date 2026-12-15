@@ -64,18 +64,31 @@ async function apply(o) {
   fs.mkdirSync(work, { recursive: true });
   const zip = path.join(work, 'maj.zip');
   await get(info.url, { file: zip, headers: { Accept: 'application/octet-stream' } });
+  const q = x => String(x).replace(/'/g, "''");
   const ps = [
-    "$ErrorActionPreference='Stop'",
-    "Start-Sleep -Seconds 2",
-    "$w='" + work.replace(/'/g, "''") + "'",
-    "if (Test-Path \"$w\\x\") { Remove-Item -Recurse -Force \"$w\\x\" }",
-    "Expand-Archive -LiteralPath \"$w\\maj.zip\" -DestinationPath \"$w\\x\" -Force",
-    "$src = Join-Path $w 'x'",
-    "$sub = Get-ChildItem -LiteralPath $src -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'app') } | Select-Object -First 1",
-    "if ($sub) { $src = $sub.FullName }",
-    "& robocopy (Join-Path $src 'app') '" + o.appDir.replace(/'/g, "''") + "' /E /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null",
-    o.acRoot ? "if (Test-Path (Join-Path $src 'lua\\Gaby_Strategie_IA')) { & robocopy (Join-Path $src 'lua\\Gaby_Strategie_IA') '" + path.join(o.acRoot, 'apps', 'lua', 'Gaby_Strategie_IA').replace(/'/g, "''") + "' /E /XD data voix_bono /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null }" : '',
-    "Start-Process -FilePath '" + o.relaunch.replace(/'/g, "''") + "' -WorkingDirectory '" + path.dirname(o.relaunch).replace(/'/g, "''") + "'",
+    "$ErrorActionPreference='Continue'",
+    "$w='" + q(work) + "'",
+    "$log=Join-Path $w 'maj.log'",
+    "function L($m){ try { Add-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 } catch {} }",
+    "Set-Content -LiteralPath $log -Value '' -Encoding UTF8",
+    "L 'debut maj vers " + q(info.latest) + "'",
+    "try {",
+    "  try { Wait-Process -Id " + process.pid + " -Timeout 20 -ErrorAction SilentlyContinue } catch {}",
+    "  Start-Sleep -Seconds 1",
+    "  $x = Join-Path $w 'x'",
+    "  if (Test-Path -LiteralPath $x) { Remove-Item -Recurse -Force -LiteralPath $x }",
+    "  Add-Type -AssemblyName System.IO.Compression.FileSystem",
+    "  [System.IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $w 'maj.zip'), $x)",
+    "  L 'zip extrait'",
+    "  $src = $x",
+    "  if (-not (Test-Path -LiteralPath (Join-Path $src 'app'))) { $sub = Get-ChildItem -LiteralPath $x -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'app') } | Select-Object -First 1; if ($sub) { $src = $sub.FullName } }",
+    "  if (-not (Test-Path -LiteralPath (Join-Path $src 'app'))) { throw 'dossier app introuvable dans le zip' }",
+    "  & robocopy (Join-Path $src 'app') '" + q(o.appDir) + "' /E /XF *.bak* /XD data __pycache__ /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null",
+    "  L ('app copiee, code robocopy ' + $LASTEXITCODE)",
+    o.acRoot ? "  if (Get-Process -Name acs,AssettoCorsa -ErrorAction SilentlyContinue) { L 'Assetto Corsa ouvert : appli en jeu non mise a jour (ferme le jeu et refais la maj)' } elseif (Test-Path -LiteralPath (Join-Path $src 'lua\\Gaby_Strategie_IA')) { & robocopy (Join-Path $src 'lua\\Gaby_Strategie_IA') '" + q(path.join(o.acRoot, 'apps', 'lua', 'Gaby_Strategie_IA')) + "' /E /XF *.bak* /XD data voix_bono /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null; L ('appli en jeu copiee, code ' + $LASTEXITCODE) }" : '',
+    "  L 'maj terminee'",
+    "} catch { L ('ERREUR : ' + $_.Exception.Message) }",
+    "finally { Start-Process -FilePath '" + q(o.relaunch) + "' -WorkingDirectory '" + q(path.dirname(o.relaunch)) + "' }",
   ].filter(Boolean).join('\r\n');
   const psFile = path.join(work, 'installer.ps1');
   fs.writeFileSync(psFile, '﻿' + ps, 'utf8');
@@ -85,4 +98,6 @@ async function apply(o) {
   return { ok: true, version: info.latest };
 }
 
-module.exports = { check, apply, cmp, REPO };
+function lastLog(dataDir) { try { return fs.readFileSync(path.join(dataDir, '_maj', 'maj.log'), 'utf8').trim().split(/\r?\n/).slice(-8); } catch (e) { return []; } }
+
+module.exports = { check, apply, cmp, REPO, lastLog };

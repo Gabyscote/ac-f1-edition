@@ -1964,7 +1964,7 @@ async function api(req, res, url) {
       if (cm && process.platform === 'win32') cp.spawn(cm, [], { detached: true, stdio: 'ignore' }).unref();
       return send(res, 200, { ok: !!cm });
     }
-    if (p === '/api/update') return send(res, 200, await UPD.check(__dirname, url.searchParams.get('force') === '1'));
+    if (p === '/api/update') return send(res, 200, Object.assign({}, await UPD.check(__dirname, url.searchParams.get('force') === '1'), { log: UPD.lastLog(DATA) }));
     if (p === '/api/update/apply' && req.method === 'POST') {
       const r = await UPD.apply({ appDir: __dirname, dataDir: DATA, acRoot: CFG.acRoot, relaunch: path.join(ROOT, 'Lancer AC F1 Edition.bat') });
       send(res, 200, r); setTimeout(() => process.exit(0), 800); return;

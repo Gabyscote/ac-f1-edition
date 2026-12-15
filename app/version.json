@@ -1,5 +1,5 @@
 {
-  "version": "1.6.2",
+  "version": "1.6.3",
   "date": "2026-12-15",
-  "notes": "Multijoueur : week-end entièrement réglable (essais, qualifs, course, météo, heure, aides, usure…), préréglages Week-end complet / Course seule / Duel ; lien d'invitation corrigé ; safety car en veille, plus de drapeau rouge."
+  "notes": "Mise à jour automatique plus fiable : journal de mise à jour, attente de la fermeture du launcher, relance garantie même en cas d'erreur, appli en jeu mise à jour seulement si Assetto Corsa est fermé."
 }
