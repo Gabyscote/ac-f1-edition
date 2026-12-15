@@ -233,7 +233,8 @@ function Multi(env) {
   function liveJoin(code) {
     const j = parseCode(code);
     const url = joinUrl(j.ip, j.port, j.pw);
-    if (WIN) cp.spawn('cmd.exe', ['/c', 'start', '""', url], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true }).unref();
+    // pas de cmd /c start : le & de l'adresse coupait le lien et Content Manager disait « HTTP port is missing »
+    if (WIN) cp.spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     return { ok: true, url, ip: j.ip, port: j.port };
   }
 

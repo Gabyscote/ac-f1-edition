@@ -4,12 +4,14 @@ Un launcher façon jeu F1 officiel pour **Assetto Corsa** (Content Manager + Cus
 
 Créé par Gabriel Roger (avec Claude).
 
-## Installation
+## Installation (Windows)
 
 1. Il te faut **Assetto Corsa** (Steam), **Content Manager** et **Custom Shaders Patch**.
-2. Télécharge la dernière version : **Releases** (à droite) → `AC-F1-Edition.zip`.
-3. Dézippe, puis double-clique sur **`INSTALLER.cmd`**.
-4. Le launcher s'ouvre. Va dans **Diagnostic → Contenu à installer** : il te dit quelles voitures, quels circuits et quelles applis installer (Pure, CMRT Complete HUD, applis de Nuzzi…), saison par saison.
+2. **[Télécharge AC-F1-Edition.zip](https://github.com/Gabyscote/ac-f1-edition/releases/latest/download/AC-F1-Edition.zip)** (ou : page **Releases** à droite → dernière version → `AC-F1-Edition.zip`).
+3. Clic droit sur le zip → **Extraire tout**, puis ouvre le dossier extrait.
+4. Double-clique sur **`INSTALLER.cmd`**. Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires → Exécuter quand même**.
+5. L'installateur installe Node.js si besoin, copie le launcher dans `Documents\Assetto Corsa\F1 Launcher`, installe l'appli en jeu dans Assetto Corsa, crée un raccourci **AC F1 Edition** sur le Bureau et lance le launcher.
+6. Dans le launcher : **Diagnostic → Contenu à installer** te dit quelles voitures, quels circuits et quelles applis installer (Pure, CMRT Complete HUD, applis de Nuzzi…), saison par saison.
 
 Les voitures, circuits et applis des autres créateurs ne sont pas inclus : ils appartiennent à leurs auteurs. Le launcher règle et adapte automatiquement les applis une fois installées.
 

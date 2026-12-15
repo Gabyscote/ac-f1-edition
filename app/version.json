@@ -1,5 +1,5 @@
 {
-  "version": "1.6.0",
-  "date": "2026-12-10",
-  "notes": "Course quittée en route : « Reprendre la course dans l'ordre » ; safety car coincée à la sortie des stands posée en piste loin devant, dans le bon sens ; micro plus fiable."
+  "version": "1.6.1",
+  "date": "2026-12-15",
+  "notes": "Multijoueur : le lien d'invitation s'ouvre enfin avec le bon port (plus d'erreur « HTTP port is missing ») ; safety car et règles coéquipier en veille, plus de drapeau rouge, pneus des IA maintenus en température sous VSC/safety car."
 }
