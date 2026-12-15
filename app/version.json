@@ -1,5 +1,5 @@
 {
-  "version": "1.6.4",
+  "version": "1.6.5",
   "date": "2026-12-15",
-  "notes": "Multijoueur : journal du serveur (data/mp/serveur.log), test automatique des ports affiché dans le launcher, fermeture d'un ancien serveur oublié, plus d'appel de géolocalisation."
+  "notes": "Multijoueur : le journal du serveur contient maintenant tout ce que dit le serveur Assetto Corsa (pour trouver pourquoi il s'arrête)."
 }
