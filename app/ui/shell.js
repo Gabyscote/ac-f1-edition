@@ -72,7 +72,7 @@ function fondsSettings() {
           h('i'), h('b', null, name(r.cat)), h('span', { class: 'muted' }, st),
           h('button', { class: 'btn', onclick: () => safe(async () => { const o = await API.post('/v2/fonds/open', { cat: r.cat }); toast('Dossier : ' + o.folder, true); }) }, 'Ouvrir le dossier'));
       })),
-      h('div', { class: 'row mt' }, h('button', { class: 'btn', onclick: () => { FX.play('select'); draw(); const c = CATBG && CATBG.id; if (c) { CATBG = null; setCatBg(c); } toast('Fonds rechargés', true); } }, 'Recharger les fonds')),
+      h('div', { class: 'row mt' }, h('button', { class: 'btn', onclick: () => { FX.play('select'); draw(); const c = CATBG && CATBG.id; if (c) { CATBG.key = ''; setCatBg(c); } toast('Fonds rechargés', true); } }, 'Recharger les fonds')),
       (() => {
         const cr = all.flatMap(r => r.items.filter(x => x.credit).map(x => [name(r.cat), x.credit]));
         return cr.length ? h('div', { class: 'fcred mt' }, h('h3', null, 'Crédits des photos'), cr.map(([n, c]) => h('div', { class: 'small muted' }, n + ' : ', h('b', null, c.title || ''), ' · ' + [c.author, c.license].filter(Boolean).join(' · ') + (c.source ? ' · ' + c.source : '')))) : null;
@@ -81,25 +81,39 @@ function fondsSettings() {
   draw();
   return [h('h2', null, 'Fonds d\'écran'), box];
 }
-function setCatBg(id) {
+// fond selon l'ecran : trace du prochain circuit sur l'accueil quand une course attend, couleurs de l'ecurie dans une partie,
+// studio sobre partout ailleurs (memorise pour ne pas changer de fond en revenant sur l'ecran)
+const BG_HOME = {}; // categorie -> options du fond de son accueil
+let BG_HUB = null;  // { id de partie, options }
+function bgOpts(id) {
+  const hs = location.hash || '#/';
+  if (hs === '#/' && BG_HOME[id]) return BG_HOME[id];
+  const m = hs.match(/^#\/partie\/([^/]+)/);
+  if (m && BG_HUB && BG_HUB.id === m[1]) return BG_HUB.o;
+  return { mode: 'studio' };
+}
+function setCatBg(id, o) {
   if (!window.CatBg) return;
   let host = document.getElementById('catbg');
   if (!host) { host = h('div', { id: 'catbg' }); $('#app').prepend(host); }
-  if (CATBG && CATBG.id === id) return;
+  o = o || bgOpts(id);
+  const key = id + '|' + JSON.stringify(o);
+  if (CATBG && CATBG.key === key) return;
   const old = CATBG;
   const el = h('div', { class: 'catbg-l' });
   host.append(el);
-  const me = CATBG = { id, el, inst: { stop() {} } };
+  const me = CATBG = { id, key, el, inst: { stop() {} } };
   const swap = () => requestAnimationFrame(() => {
+    if (CATBG !== me) return;
     el.classList.add('on');
     host.dataset.kind = el.querySelector('.catbg-m') ? 'media' : 'scene';
-    if (old) setTimeout(() => { old.inst.stop(); old.el.remove(); }, 950); // la nouvelle scene passe par-dessus l'ancienne
+    if (old) setTimeout(() => { old.inst.stop(); old.el.remove(); }, 950); // le nouveau fond passe par-dessus l'ancien
   });
-  const scene = () => { if (CATBG !== me) return; const inst = me.inst = CatBg.mount(el, id, catColor(id)); (inst.ready || Promise.resolve()).then(swap); };
-  // photo ou video si la categorie en a ; la scene animee en attendant qu'elle charge (2,5 s au plus) ou si elle manque
+  const scene = () => { if (CATBG !== me) return; const inst = me.inst = CatBg.mount(el, id, catColor(id), o); (inst.ready || Promise.resolve()).then(swap); };
+  // tes propres videos ou photos (Reglages > Fonds d'ecran) passent avant, sur les ecrans de la categorie
   fondsOf(id).then(items => {
     if (CATBG !== me) { el.remove(); return; }
-    if (!items.length) return scene();
+    if (!items.length || o.mode === 'livery') return scene();
     const inst = me.inst = mountMedia(el, items);
     let settled = false;
     const t = setTimeout(() => { if (!settled) { settled = true; inst.stop(); el.replaceChildren(); scene(); } }, 2500);
@@ -107,6 +121,20 @@ function setCatBg(id) {
       () => { if (settled) return; settled = true; clearTimeout(t); inst.stop(); el.replaceChildren(); scene(); });
   });
 }
+const outlineUrl = (track, layout) => '/img/track/' + encodeURIComponent(track) + '/' + encodeURIComponent(layout || '-') + '/outline.png';
+// partie ouverte : fond aux couleurs de l'ecurie
+(function () {
+  const orig = renderHub;
+  renderHub = async function (id) {
+    const r = await orig.apply(this, arguments);
+    const s = window.CUR, cd = (s && s.card) || {};
+    if (s && (location.hash || '').startsWith('#/partie/' + id)) {
+      BG_HUB = { id, o: { mode: 'livery', color: cd.color || catColor(homeCat()), number: (STATE.profile && STATE.profile.number) || '' } };
+      setCatBg(pageCat(), BG_HUB.o);
+    }
+    return r;
+  };
+})();
 // categorie de la page affichee
 let SHOW_CAT = null;
 function pageCat() {

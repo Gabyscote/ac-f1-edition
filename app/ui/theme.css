@@ -341,7 +341,7 @@ body[data-page="sub"] #catbg .catbg-cr { display: none; }
 @media (prefers-reduced-motion: reduce) { #catbg .catbg-m.kb { animation: none; } }
 #catbg .catbg-vg { position: absolute; inset: 0; background: radial-gradient(ellipse 80% 80% at 62% 52%, transparent 35%, rgba(0,0,0,.75) 100%); }
 .hbg { background: transparent; }
-.hbg .mark { opacity: .22; }
+#app .hbg .mark { display: none !important; } /* le sigle est maintenant dans le fond (bg.js) */
 body[data-page="sub"] #app::before { opacity: 0; }
 body[data-page="sub"] #catbg { opacity: .55; }
 body[data-page="sub"] #catbg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6,7,10,.94) 0, rgba(6,7,10,.78) 45%, rgba(6,7,10,.5) 100%), linear-gradient(0deg, rgba(6,7,10,.9), transparent 40%); }
@@ -500,3 +500,36 @@ h1.ptitle { font-size: clamp(38px, 5.4vh, 58px); line-height: .98; text-transfor
 .fset .frow > i { align-self: stretch; background: var(--cc); }
 .fset .fcred { max-width: 1000px; display: grid; gap: 4px; }
 .fset .fcred h3 { font: 700 12px/1 var(--cond); letter-spacing: .2em; text-transform: uppercase; margin: 0 0 8px; }
+
+/* fonds sobres (bg.js) : studio, trace du prochain circuit, couleurs de l'ecurie */
+.sb { position: absolute; inset: 0; overflow: hidden; }
+.sb > * { position: absolute; pointer-events: none; }
+.sb-base { inset: 0; background: linear-gradient(180deg, #08090d 0, #06070a 100%); }
+.sb-halo { inset: 0; background: radial-gradient(ellipse 55% 70% at 78% 46%, color-mix(in srgb, var(--c) 34%, transparent), transparent 70%), radial-gradient(ellipse 40% 30% at 20% 100%, color-mix(in srgb, var(--c) 10%, transparent), transparent 70%); }
+.sb-lines { inset: 0; background: repeating-linear-gradient(115deg, transparent 0 46px, rgba(255,255,255,.026) 46px 47px);
+  -webkit-mask-image: radial-gradient(ellipse 80% 90% at 70% 45%, #000, transparent 75%); mask-image: radial-gradient(ellipse 80% 90% at 70% 45%, #000, transparent 75%); }
+.sb-sweep { top: -15%; height: 130%; left: 0; width: 30%; transform: translateX(120%) skewX(-22deg); will-change: transform;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--c) 14%, transparent) 40%, color-mix(in srgb, var(--c) 26%, transparent) 50%, color-mix(in srgb, var(--c) 14%, transparent) 60%, transparent);
+  animation: sbSweep 16s cubic-bezier(.45,0,.55,1) infinite alternate; }
+@keyframes sbSweep { from { transform: translateX(110%) skewX(-22deg); } to { transform: translateX(260%) skewX(-22deg); } }
+.sb-big { right: -1.5%; bottom: 6%; font: 800 italic min(48vh, 36vw)/.8 var(--cond); letter-spacing: -.04em; color: transparent; -webkit-text-stroke: 1.5px rgba(255,255,255,.065); white-space: nowrap; }
+.sb-vg { inset: 0; background: linear-gradient(0deg, #06070a 0, transparent 38%), radial-gradient(ellipse 85% 85% at 62% 50%, transparent 45%, rgba(0,0,0,.6) 100%); }
+/* trace du circuit */
+.sb-circuit .sb-big { opacity: .5; }
+.sb-track { right: 28%; top: 15%; width: 26%; height: 44%; opacity: 0; transition: opacity 1s ease; }
+.sb-track.ok { opacity: 1; }
+.sb-track > * { position: absolute; }
+.sb-tl { inset: 0; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+.sb-tl.glow { background: var(--c); filter: blur(10px); opacity: .55; }
+.sb-tl.line { background: linear-gradient(100deg, var(--c) 0 42%, #fff 50%, var(--c) 58% 100%); background-size: 320% 100%; animation: sbRun 7s linear infinite; }
+@keyframes sbRun { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.sb-cap { left: auto; right: 0; bottom: -34px; font: 700 12px/1 var(--cond); letter-spacing: .3em; text-transform: uppercase; color: rgba(255,255,255,.45); white-space: nowrap; }
+/* couleurs de l'ecurie */
+.sb-band { top: -25%; height: 150%; transform: skewX(-24deg); }
+.sb-band.b1 { right: -14%; width: 66%; background: linear-gradient(180deg, var(--c), color-mix(in srgb, var(--c) 70%, #000)); opacity: .85; }
+.sb-band.b2 { right: 50%; width: 4.5%; background: var(--c2); opacity: .8; }
+.sb-band.b3 { right: 56.5%; width: 1.2%; background: #fff; opacity: .6; }
+.sb-fade { inset: 0; background: linear-gradient(90deg, #07080b 0, rgba(7,8,11,.94) 30%, rgba(7,8,11,.55) 52%, rgba(7,8,11,.1) 80%); }
+body[data-page="sub"] #catbg:has(.sb-livery) { opacity: .95; }
+.sb-livery .sb-big { color: rgba(255,255,255,.1); -webkit-text-stroke: 0; bottom: 10%; }
+@media (prefers-reduced-motion: reduce) { .sb-sweep, .sb-tl.line { animation: none; } }

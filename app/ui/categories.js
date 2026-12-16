@@ -165,6 +165,12 @@ async function renderCatHome(id) {
     if ((location.hash || '#/') !== '#/' || homeCat() !== id) return;
     cont.replaceChildren(continueCard(c, p));
     pad.replaceChildren(...paddockCards(c, p));
+    // fond : le trace de la prochaine course
+    const n = p && p.save && p.next;
+    if (typeof setCatBg === 'function') {
+      BG_HOME[id] = n && n.track ? { mode: 'circuit', outline: outlineUrl(n.track, n.layout), label: 'Prochaine course · ' + (n.trackName || n.name || '') } : { mode: 'studio' };
+      setCatBg(id, BG_HOME[id]);
+    }
   });
 }
 function eyebrow(c) {
