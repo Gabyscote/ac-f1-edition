@@ -328,13 +328,13 @@ body.kbnav .card.gpf .muted, body.kbnav .card.gpf .small { color: #4a4f5c; }
 #catbg .catbg-l.on { opacity: 1; }
 #catbg canvas { display: block; }
 /* vraies images de fond (photos, videos) : fondu entre elles, lent zoom sur les photos, voile pour lire le texte */
-#catbg .catbg-m { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }
+#catbg .catbg-m { position: absolute; top: 0; bottom: 0; right: 0; left: 24%; width: 76%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 30%); mask-image: linear-gradient(90deg, transparent 0, #000 30%); }
 #catbg .catbg-m.on { opacity: 1; }
 #catbg .catbg-m.kb { animation: kenburns 22s linear both; transform-origin: 65% 55%; }
 #catbg .catbg-m.kb2 { animation-name: kenburns2; transform-origin: 40% 50%; }
 @keyframes kenburns { from { transform: scale(1.04); } to { transform: scale(1.14) translateX(-1.5%); } }
 @keyframes kenburns2 { from { transform: scale(1.14) translateX(-1.5%); } to { transform: scale(1.04); } }
-#catbg .catbg-sh { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,6,9,.88) 0, rgba(5,6,9,.55) 38%, rgba(5,6,9,.12) 70%, rgba(5,6,9,.3) 100%), linear-gradient(0deg, rgba(5,6,9,.92) 0, rgba(5,6,9,0) 42%), linear-gradient(180deg, rgba(5,6,9,.75) 0, rgba(5,6,9,0) 22%); }
+#catbg .catbg-sh { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,6,9,.85) 0, rgba(5,6,9,.5) 34%, rgba(5,6,9,.05) 62%, rgba(5,6,9,.25) 100%), linear-gradient(0deg, rgba(5,6,9,.92) 0, rgba(5,6,9,0) 42%), linear-gradient(180deg, rgba(5,6,9,.75) 0, rgba(5,6,9,0) 22%); }
 #catbg .catbg-cr { position: absolute; right: 56px; top: 100px; max-width: 46vw; text-align: right; font: 500 10.5px/1.3 var(--sans, inherit); color: rgba(255,255,255,.42); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body[data-page="sub"] #catbg .catbg-cr { display: none; }
 #app:has(#catbg[data-kind="media"]) .hbg .mark { opacity: 0; transition: opacity .6s; }
