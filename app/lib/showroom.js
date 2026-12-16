@@ -147,6 +147,7 @@ function texture(acRoot, car, skin, name, max) {
   if (!file) throw new Error('Modèle introuvable');
   max = max || 1024;
   let src = null, srcFile = null, srcMt = 0;
+  if (skin && /[\\/\0]|^\.\.?$/.test(String(skin))) skin = ''; // nom de livree seulement, jamais un chemin
   if (skin) {
     const sdir = path.join(acRoot, 'content', 'cars', car, 'skins', skin);
     try {

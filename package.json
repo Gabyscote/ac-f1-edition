@@ -1,0 +1,9 @@
+{
+  "name": "ac-f1-edition",
+  "private": true,
+  "description": "Launcher Assetto Corsa F1 Edition (aucune dependance : ce fichier sert seulement a lancer les tests)",
+  "scripts": {
+    "start": "node app/server.js",
+    "test": "node --test tests/*.test.js"
+  }
+}

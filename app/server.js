@@ -102,11 +102,12 @@ function champFacts(order, final) {
     const nowRows = RU.sortStandings(rows.map(r => Object.assign({}, r)));
     const rank1 = nowRows.findIndex(r => r.id === me.id), pl1 = nowRows[rank1];
     const last = n => String(n || '').split(' ').pop();
+    const me1 = playerFirstName();
     const L = [];
-    L.push('Championnat pilotes avant cette course : ' + (pl0 ? 'Gabriel P' + (rank0 + 1) + ' avec ' + pl0.points + ' pts' : 'Gabriel pas encore classé') + (st.drivers[0] && rank0 !== 0 ? ', leader ' + last(st.drivers[0].name) + ' ' + st.drivers[0].points + ' pts' : ' (leader)') + ' ; manche ' + (ev.roundIdx + 1) + ' sur ' + s.calendar.length);
+    L.push('Championnat pilotes avant cette course : ' + (pl0 ? me1 + ' P' + (rank0 + 1) + ' avec ' + pl0.points + ' pts' : me1 + ' pas encore classé') + (st.drivers[0] && rank0 !== 0 ? ', leader ' + last(st.drivers[0].name) + ' ' + st.drivers[0].points + ' pts' : ' (leader)') + ' ; manche ' + (ev.roundIdx + 1) + ' sur ' + s.calendar.length);
     if (pl1) {
       const gained = pts[me.id] || 0, lead = nowRows[0];
-      L.push((final ? 'Résultat final : ' : 'Si la course finissait maintenant : ') + 'Gabriel marque ' + gained + ' pts et sera P' + (rank1 + 1) + ' au championnat avec ' + pl1.points + ' pts' + (rank1 === 0 ? ' (il prend ou garde la tête' + (nowRows[1] ? ', ' + (pl1.points - nowRows[1].points) + ' pts d\'avance sur ' + last(nowRows[1].name) : '') + ')' : ', à ' + (lead.points - pl1.points) + ' pts du leader ' + last(lead.name)) + (rank0 >= 0 && rank1 < rank0 ? ' ; il gagne ' + (rank0 - rank1) + ' place(s)' : (rank0 >= 0 && rank1 > rank0 ? ' ; il perd ' + (rank1 - rank0) + ' place(s)' : '')));
+      L.push((final ? 'Résultat final : ' : 'Si la course finissait maintenant : ') + me1 + ' marque ' + gained + ' pts et sera P' + (rank1 + 1) + ' au championnat avec ' + pl1.points + ' pts' + (rank1 === 0 ? ' (il prend ou garde la tête' + (nowRows[1] ? ', ' + (pl1.points - nowRows[1].points) + ' pts d\'avance sur ' + last(nowRows[1].name) : '') + ')' : ', à ' + (lead.points - pl1.points) + ' pts du leader ' + last(lead.name)) + (rank0 >= 0 && rank1 < rank0 ? ' ; il gagne ' + (rank0 - rank1) + ' place(s)' : (rank0 >= 0 && rank1 > rank0 ? ' ; il perd ' + (rank1 - rank0) + ' place(s)' : '')));
     }
     const tm = ev.entries.find(e => e.teamName === me.teamName && !e.isPlayer);
     if (tm) { const r = nowRows.find(x => x.id === tm.id); if (r) L.push('Coéquipier ' + last(tm.name) + ' : ' + (pts[tm.id] || 0) + ' pts aujourd\'hui, ' + r.points + ' au total'); }
@@ -116,6 +117,9 @@ function champFacts(order, final) {
     return L.join('\n');
   } catch (e) { return ''; }
 }
+// prenom du joueur (profil) pour l'ingenieur ; l'appli en jeu ecrit encore « Gabriel » dans ses anciennes versions
+function playerFirstName() { const n = String((store.profile() || {}).name || '').trim(); return n.split(/\s+/)[0] || 'le pilote'; }
+function withPlayerName(t) { const n = playerFirstName(); return n === 'Gabriel' ? String(t || '') : String(t || '').replace(/\bGabriel\b(?!\s+[A-ZÀ-Ý])/g, n); }
 const VOICES = ['fr-FR-HenriNeural', 'fr-FR-RemyMultilingualNeural', 'fr-FR-DeniseNeural', 'fr-FR-VivienneMultilingualNeural'];
 const wantedVoice = () => { const v = (store.settings() || {}).engineerVoiceName; return VOICES.includes(v) ? v : VOICES[0]; };
 const VF = require('./lib/voixfr')(() => CFG.acRoot, DATA, wantedVoice);
@@ -233,64 +237,8 @@ function ctx() {
     safetyCars: S.safetyCars || [], fiaApp: U.exists(path.join(CFG.acRoot, 'apps', 'lua', 'Nuzzis_FIA_App')) };
 }
 
-// ------------------------------------------------------------ utilitaires HTTP
-function send(res, code, obj) {
-  const body = JSON.stringify(obj);
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(body);
-}
-function fail(res, e, code) { send(res, code || 400, { error: e && e.message ? e.message : String(e) }); }
-
-function readBody(req) {
-  return new Promise(resolve => {
-    let b = '';
-    req.on('data', c => { b += c; if (b.length > 5e6) req.destroy(); });
-    req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch (e) { resolve({}); } });
-  });
-}
-
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
-
-const GZ = new Map();
-function serveFile(res, file, req, cc) {
-  // musique : envoi par morceaux (Range) pour que la lecture en boucle et les fondus marchent
-  if (/\.mp3$/i.test(file)) {
-    let st; try { st = fs.statSync(file); } catch (e) { res.writeHead(404); return res.end(); }
-    const m = req && req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
-    if (m) {
-      const a = m[1] ? +m[1] : 0, b = m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
-      res.writeHead(206, { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes ' + a + '-' + b + '/' + st.size, 'Content-Length': b - a + 1, 'Cache-Control': 'max-age=3600' });
-      return fs.createReadStream(file, { start: a, end: b }).pipe(res);
-    }
-    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Length': st.size, 'Cache-Control': 'max-age=3600' });
-    return fs.createReadStream(file).pipe(res);
-  }
-  // interface (js/css/html) : compressee une fois, revalidee par ETag (304 quand rien n'a change)
-  if (/\.(js|css|html)$/i.test(file) && !cc) {
-    let st; try { st = fs.statSync(file); } catch (e) { res.writeHead(404); return res.end('Introuvable'); }
-    const etag = '"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) + '"';
-    const base = { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag, Vary: 'Accept-Encoding' };
-    if (req && req.headers['if-none-match'] === etag) { res.writeHead(304, base); return res.end(); }
-    const ent = GZ.get(file);
-    const send = z => {
-      const gz = /\bgzip\b/.test((req && req.headers['accept-encoding']) || '');
-      res.writeHead(200, gz ? Object.assign({ 'Content-Encoding': 'gzip' }, base) : base);
-      res.end(gz ? z.gz : z.raw);
-    };
-    if (ent && ent.etag === etag) return send(ent);
-    return fs.readFile(file, (err, data) => {
-      if (err) { res.writeHead(404); return res.end('Introuvable'); }
-      const z = { etag, raw: data, gz: require('zlib').gzipSync(data, { level: 6 }) };
-      GZ.set(file, z); send(z);
-    });
-  }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); res.end('Introuvable'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': cc || (/\.(js|css|html)$/i.test(file) ? 'no-cache' : 'max-age=300') });
-    res.end(data);
-  });
-}
+// ------------------------------------------------------------ utilitaires HTTP (lib/core/http.js)
+const { send, fail, readBody, serveFile, MIME, trusted, safeJoin, plainName } = require('./lib/core/http');
 
 // ------------------------------------------------------------ resumes pour l'interface
 // Saison d'un autre championnat : identifiant 'series:NIVEAU:voiture'
@@ -708,7 +656,7 @@ function launchNext(save, opts) {
     if (pl && pl.fail) ev.puFail = pl.fail;
     ev.puLoss = pl ? pl.loss : 0;
   } catch (e) { console.error('Pieces', e.message); }
-  try { Apps.writeAiConfig(CFG.acRoot, { assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
+  try { Apps.writeAiConfig(CFG.acRoot, { player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: -1, // maj161 : plus de regles coequipier, il conduit comme les autres IA
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto', enginePort: PORT, voiceVol: st.engineerVolume != null ? Math.max(0, Math.min(100, +st.engineerVolume || 0)) : 80, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
@@ -2011,7 +1959,8 @@ async function api(req, res, url) {
       const b = await readBody(req);
       const gs = store.settings() || {};
       engLog('question ' + JSON.stringify(String(b.q || '').slice(0, 200)));
-      try { const rr = await ENG.ask(b.q, String(b.facts || '') + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null }); engLog('reponse ' + JSON.stringify(rr).slice(0, 400)); return send(res, 200, rr); }
+      const prof0 = store.profile() || {};
+      try { const rr = await ENG.ask(withPlayerName(b.q), withPlayerName(String(b.facts || '')) + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { player: { name: playerFirstName(), number: prof0.number || '' }, mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null }); engLog('reponse ' + JSON.stringify(rr).slice(0, 400)); return send(res, 200, rr); }
       catch (e) { engLog('erreur IA ' + String(e && e.message || e).slice(0, 400)); return send(res, 200, { error: String(e && e.message || e) }); }
     }
     // micro de l'ingenieur (Whisper) : start / stop -> texte
@@ -2065,13 +2014,23 @@ function teamLogoFile(name) {
   return best;
 }
 
+// morceau d'adresse decode : refuse s'il essaie de sortir du dossier (..%2F, \\, octet nul)
+function dec(x) {
+  let v; try { v = decodeURIComponent(x); } catch (e) { v = null; }
+  if (v === '') return v;
+  if (v == null || plainName(v) == null) { const err = new Error('Adresse refusée'); err.code = 403; throw err; }
+  return v;
+}
 function serveImg(res, p, u) {
+  try { return serveImg0(res, p, u); } catch (e) { res.writeHead(e.code === 403 ? 403 : 500); return res.end(); }
+}
+function serveImg0(res, p, u) {
   let mm = p.match(/^\/img\/car\/([^/]+)\/([^/]+)\/(preview\.jpg|livery\.png)$/);
   // apercu = la photo rendue dans le jeu (fond de couleur) quand elle existe
-  if (mm && mm[3] === 'preview.jpg') { const th = require('./lib/acrender').thumbPath(DATA, decodeURIComponent(mm[1]), decodeURIComponent(mm[2])); if (th) return serveFile(res, th, null, 'max-age=300'); }
-  if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'cars', decodeURIComponent(mm[1]), 'skins', decodeURIComponent(mm[2]), mm[3]));
+  if (mm && mm[3] === 'preview.jpg') { const th = require('./lib/acrender').thumbPath(DATA, dec(mm[1]), dec(mm[2])); if (th) return serveFile(res, th, null, 'max-age=300'); }
+  if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'cars', dec(mm[1]), 'skins', dec(mm[2]), mm[3]));
   mm = p.match(/^\/img\/acrender\/([^/]+)\/([^/]+)\/(\d{2,3}(?:_m)?(?:_a)?\.(?:jpg|png)|rot\.f1v)$/);
-  if (mm) return serveFile(res, path.join(require('./lib/acrender').dirOf(DATA, decodeURIComponent(mm[1]), decodeURIComponent(mm[2])), mm[3]), null, u && u.searchParams.get('v') ? 'max-age=31536000, immutable' : null);
+  if (mm) return serveFile(res, path.join(require('./lib/acrender').dirOf(DATA, dec(mm[1]), dec(mm[2])), mm[3]), null, u && u.searchParams.get('v') ? 'max-age=31536000, immutable' : null);
   mm = p.match(/^\/img\/acbench\/([A-Za-z]\w*_\d{3}(?:_m)?\.(?:jpg|png|bmp))$/);
   if (mm) return serveFile(res, path.join(require('./lib/acrender').benchDir(DATA), mm[1]));
   // apercus du casque : le tien tel quel, ou aux sponsors d'une ecurie
@@ -2090,13 +2049,13 @@ function serveImg(res, p, u) {
     } catch (e) { res.writeHead(500); return res.end(String(e.message)); }
   }
   mm = p.match(/^\/img\/teamlogo\/([^/?]+)/);
-  if (mm) { const f = teamLogoFile(decodeURIComponent(mm[1])); if (f) return serveFile(res, f); res.writeHead(404); return res.end(); }
+  if (mm) { const f = teamLogoFile(dec(mm[1])); if (f) return serveFile(res, f); res.writeHead(404); return res.end(); }
   mm = p.match(/^\/img\/badge\/([^/]+)$/);
-  if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'cars', decodeURIComponent(mm[1]), 'ui', 'badge.png'));
+  if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'cars', dec(mm[1]), 'ui', 'badge.png'));
   mm = p.match(/^\/img\/track\/([^/]+)\/([^/]*)\/(preview|outline)\.png$/);
   if (mm) {
-    const lay = decodeURIComponent(mm[2]);
-    return serveFile(res, path.join(CFG.acRoot, 'content', 'tracks', decodeURIComponent(mm[1]), 'ui', lay === '-' ? '' : lay, mm[3] + '.png'));
+    const lay = dec(mm[2]);
+    return serveFile(res, path.join(CFG.acRoot, 'content', 'tracks', dec(mm[1]), 'ui', lay === '-' ? '' : lay, mm[3] + '.png'));
   }
   mm = p.match(/^\/img\/flag\/([A-Z]{3})$/);
   if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'gui', 'NationFlags', mm[1] + '.png'));
@@ -2170,6 +2129,8 @@ function start() {
   // voix de l'ingenieur : phrases fixes preparees une fois en arriere-plan (Windows)
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
+    // requetes venant d'un autre site (page web malveillante) ou d'un autre nom d'hote : refusees
+    if (!trusted(req, PORT)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Requête refusée'); }
     if (url.pathname.startsWith('/api/')) return api(req, res, url);
     if (url.pathname.startsWith('/img/')) return serveImg(res, url.pathname, url);
     let f = url.pathname === '/' ? '/index.html' : url.pathname;

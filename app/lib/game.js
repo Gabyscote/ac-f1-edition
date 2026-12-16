@@ -65,13 +65,33 @@ function launch(opts) {
   return { method: 'cm', started, uri, cm: cm || 'protocole' };
 }
 
+// « AC est-il ouvert ? » : tasklist prend 100 a 300 ms sous Windows. L'appel synchrone bloquait tout le moteur
+// (interface figee) a chaque verification. On garde la derniere reponse et on la rafraichit en arriere-plan.
+const AC_RUN = { v: false, t: 0, busy: false };
+function tasklistAc(cb) {
+  cp.execFile('tasklist', ['/FI', 'IMAGENAME eq acs.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8', windowsHide: true, timeout: 8000 }, (e, out) => cb(!e && /"acs\.exe"/i.test(out || '')));
+}
+function refreshAcRunning() {
+  if (!IS_WIN || AC_RUN.busy) return;
+  AC_RUN.busy = true;
+  tasklistAc(v => { AC_RUN.v = v; AC_RUN.t = Date.now(); AC_RUN.busy = false; });
+}
 function isAcRunning() {
   if (!IS_WIN) return false;
-  try {
-    const out = cp.execFileSync('tasklist', ['/FI', 'IMAGENAME eq acs.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-    return /"acs\.exe"/i.test(out);
-  } catch (e) { return false; }
+  if (!AC_RUN.t) {
+    // tout premier appel : reponse exacte (une seule fois)
+    try {
+      const out = cp.execFileSync('tasklist', ['/FI', 'IMAGENAME eq acs.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000 });
+      AC_RUN.v = /"acs\.exe"/i.test(out); AC_RUN.t = Date.now();
+    } catch (e) { AC_RUN.t = Date.now(); }
+    return AC_RUN.v;
+  }
+  if (Date.now() - AC_RUN.t > 1500) refreshAcRunning();
+  return AC_RUN.v;
 }
+// version exacte, pour les rares cas ou il faut attendre la vraie reponse
+function isAcRunningAsync() { return new Promise(ok => { if (!IS_WIN) return ok(false); tasklistAc(v => { AC_RUN.v = v; AC_RUN.t = Date.now(); ok(v); }); }); }
+if (IS_WIN) setInterval(refreshAcRunning, 2000).unref();
 
 function raceOutFile(docsAc) { return path.join(docsAc, 'out', 'race_out.json'); }
 
@@ -263,4 +283,4 @@ function fmtTime(ms) {
   return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
 }
 
-module.exports = { launch, isAcRunning, readResults, parseResults, findContentManager, raceUri, fmtTime, raceOutFile };
+module.exports = { isAcRunningAsync, launch, isAcRunning, readResults, parseResults, findContentManager, raceUri, fmtTime, raceOutFile };

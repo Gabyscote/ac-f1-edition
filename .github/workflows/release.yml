@@ -16,7 +16,7 @@ jobs:
         run: |
           echo "version=$(python3 -c "import json;print(json.load(open('app/version.json',encoding='utf-8'))['version'])")" >> "$GITHUB_OUTPUT"
       - name: Construire le zip
-        run: git archive --format=zip -o AC-F1-Edition.zip HEAD -- . ':!.github'
+        run: git archive --format=zip -o AC-F1-Edition.zip HEAD -- . ':!.github' ':!tests' ':!package.json'
       - name: Creer la release
         env:
           GH_TOKEN: ${{ github.token }}

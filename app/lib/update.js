@@ -67,6 +67,7 @@ async function apply(o) {
   const q = x => String(x).replace(/'/g, "''");
   const ps = [
     "$ErrorActionPreference='Continue'",
+    "$script:copied = $false",
     "$w='" + q(work) + "'",
     "$log=Join-Path $w 'maj.log'",
     "function L($m){ try { Add-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 } catch {} }",
@@ -83,11 +84,24 @@ async function apply(o) {
     "  $src = $x",
     "  if (-not (Test-Path -LiteralPath (Join-Path $src 'app'))) { $sub = Get-ChildItem -LiteralPath $x -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'app') } | Select-Object -First 1; if ($sub) { $src = $sub.FullName } }",
     "  if (-not (Test-Path -LiteralPath (Join-Path $src 'app'))) { throw 'dossier app introuvable dans le zip' }",
+    "  if (-not (Test-Path -LiteralPath (Join-Path $src 'app\\server.js'))) { throw 'zip incomplet (server.js absent)' }",
+    // copie de secours de la version actuelle : remise en place si la nouvelle ne demarre pas
+    "  $bak = Join-Path $w 'ancienne_version'",
+    "  if (Test-Path -LiteralPath $bak) { Remove-Item -Recurse -Force -LiteralPath $bak }",
+    "  & robocopy '" + q(o.appDir) + "' $bak /E /XD data music __pycache__ /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null",
+    "  L ('copie de secours, code robocopy ' + $LASTEXITCODE)",
+    "  $script:copied = $true",
     "  & robocopy (Join-Path $src 'app') '" + q(o.appDir) + "' /E /XF *.bak* /XD data __pycache__ /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null",
     "  L ('app copiee, code robocopy ' + $LASTEXITCODE)",
     o.acRoot ? "  if (Get-Process -Name acs,AssettoCorsa -ErrorAction SilentlyContinue) { L 'Assetto Corsa ouvert : appli en jeu non mise a jour (ferme le jeu et refais la maj)' } elseif (Test-Path -LiteralPath (Join-Path $src 'lua\\Gaby_Strategie_IA')) { & robocopy (Join-Path $src 'lua\\Gaby_Strategie_IA') '" + q(path.join(o.acRoot, 'apps', 'lua', 'Gaby_Strategie_IA')) + "' /E /XF *.bak* /XD data voix_bono /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null; L ('appli en jeu copiee, code ' + $LASTEXITCODE) }" : '',
+    // la nouvelle version doit au moins se lire sans erreur, sinon on remet l'ancienne
+    "  & '" + q(process.execPath) + "' --check '" + q(path.join(o.appDir, 'server.js')) + "'",
+    "  if ($LASTEXITCODE -ne 0) { throw 'la nouvelle version ne se lance pas' }",
     "  L 'maj terminee'",
-    "} catch { L ('ERREUR : ' + $_.Exception.Message) }",
+    "} catch {",
+    "  L ('ERREUR : ' + $_.Exception.Message)",
+    "  if ($script:copied -and (Test-Path -LiteralPath (Join-Path $w 'ancienne_version\\server.js'))) { & robocopy (Join-Path $w 'ancienne_version') '" + q(o.appDir) + "' /E /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null; L 'ancienne version remise en place' }",
+    "}",
     "finally { Start-Process -FilePath '" + q(o.relaunch) + "' -WorkingDirectory '" + q(path.dirname(o.relaunch)) + "' }",
   ].filter(Boolean).join('\r\n');
   const psFile = path.join(work, 'installer.ps1');

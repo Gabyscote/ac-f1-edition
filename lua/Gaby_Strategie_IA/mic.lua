@@ -2,6 +2,8 @@
 -- Reconnaissance vocale : moteur Windows (System.Speech) lance en tache de fond ; aucune connexion internet.
 -- Gabriel Roger & Claude, 2026
 local M = {}
+-- prenom du pilote (PLAYER dans f1e_ia.ini, ecrit par le launcher)
+local function pname() local n = M.cfg and M.cfg.PLAYER; return (type(n) == 'string' and n ~= '') and n or 'Gabriel' end
 
 M.radio = nil            -- module radio
 M.continuous = true      -- reste a l'ecoute tant que la fenetre est ouverte
@@ -185,7 +187,7 @@ local function factsText(text)
   local lapsTot = (ok and ses and ses.laps and ses.laps > 0) and ses.laps or 0
   add('Séance : ' .. (race and 'course' or ((ok and ses and tostring(ses.name)) or 'essais')) .. (lapsTot > 0 and (' de ' .. lapsTot .. ' tours') or ''))
   local p = rankOf(0)
-  add('Gabriel est P' .. p .. ' sur ' .. sim.carsCount .. ' voitures' .. (race and '' or ' (classement au meilleur tour)'))
+  add(pname() .. ' est P' .. p .. ' sur ' .. sim.carsCount .. ' voitures' .. (race and '' or ' (classement au meilleur tour)'))
   add('Tour en cours : ' .. (me.lapCount + 1) .. (lapsTot > 0 and (' sur ' .. lapsTot .. ' (reste ' .. math.max(0, lapsTot - me.lapCount) .. ')') or ''))
   local function gapTxt(a, b)
     local g = R and R.gapBetween and R.gapBetween(a, b)
@@ -200,9 +202,9 @@ local function factsText(text)
   local mate = R and R.lastCtx and R.lastCtx.mate
   if mate and mate >= 0 then
     local mc = ac.getCar(mate)
-    if mc then add('Coéquipier : ' .. lastName(mate) .. ' P' .. rankOf(mate) .. (rankOf(mate) < p and ' (devant Gabriel)' or ' (derrière Gabriel)')) end
+    if mc then add('Coéquipier : ' .. lastName(mate) .. ' P' .. rankOf(mate) .. (rankOf(mate) < p and ' (devant ' .. pname() .. ')' or ' (derrière ' .. pname() .. ')')) end
   end
-  if me.bestLapTimeMs and me.bestLapTimeMs > 0 then add('Meilleur tour de Gabriel : ' .. fmtLap(me.bestLapTimeMs) .. ' ; dernier tour : ' .. fmtLap(me.previousLapTimeMs)) end
+  if me.bestLapTimeMs and me.bestLapTimeMs > 0 then add('Meilleur tour de ' .. pname() .. ' : ' .. fmtLap(me.bestLapTimeMs) .. ' ; dernier tour : ' .. fmtLap(me.previousLapTimeMs)) end
   -- pneus
   local used = nil
   pcall(function()
@@ -220,7 +222,7 @@ local function factsText(text)
     local rain, wet = sim.rainIntensity or 0, sim.rainWetness or 0
     add('Météo : ' .. ((rain > 0.05) and 'il pleut' or (wet > 0.15 and 'piste humide' or 'sec')) .. (sim.ambientTemperature and string.format(', air %.0f °C, piste %.0f °C', sim.ambientTemperature, sim.roadTemperature or 0) or ''))
   end)
-  if me.isInPitlane then add('Gabriel est aux stands') end
+  if me.isInPitlane then add(pname() .. ' est aux stands') end
   local dd = findDriver(text or '')
   if dd and dd.i ~= 0 then
     local c = ac.getCar(dd.i)
@@ -283,7 +285,7 @@ end
 
 -- ---------- reponses du coequipier, annonces de course et briefing (IA) ----------
 function M.mateReply(order, mateName, label, fallback)
-  local q = '[COÉQUIPIER ' .. tostring(mateName) .. '] Gabriel lui demande par radio : « ' .. tostring(label) .. ' ». Réponds en tant que ' .. tostring(mateName) .. ', une phrase courte avec ton caractère de pilote professionnel.'
+  local q = '[COÉQUIPIER ' .. tostring(mateName) .. '] ' .. pname() .. ' lui demande par radio : « ' .. tostring(label) .. ' ». Réponds en tant que ' .. tostring(mateName) .. ', une phrase courte avec ton caractère de pilote professionnel.'
   return askAI(q, fallback, { who = tostring(mateName):upper(), voice = 'mate' })
 end
 
@@ -305,7 +307,7 @@ local function commentUpdate(dt)
   -- briefing d'avant-course : une seule fois, sur la grille
   if cm.briefed ~= cm.sess and me.lapCount == 0 and (me.speedKmh or 0) < 10 and now - cm.sessClock > 10 then
     cm.briefed = cm.sess
-    local q = '[BRIEFING AVANT-COURSE] Gabriel est sur la grille. Fais un briefing radio de deux phrases courtes : sa place de départ, les pneus et la météo, et un objectif simple pour la course.'
+    local q = '[BRIEFING AVANT-COURSE] ' .. pname() .. ' est sur la grille. Fais un briefing radio de deux phrases courtes : sa place de départ, les pneus et la météo, et un objectif simple pour la course.'
     askAI(q, function() end)
     return
   end
@@ -319,9 +321,9 @@ local function commentUpdate(dt)
         local near = math.abs(pos - p) <= 3
         local pv = cm.prev[d.i]
         if pv and near and me.lapCount >= 1 and not me.isInPitlane then
-          if c.isRetired and not pv.ret then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ' (P' .. pos .. ') vient d\'abandonner. Dis à Gabriel ce que ça change pour lui, en une phrase.') end
-          if c.isInPitlane and not pv.pit and pos < p and not c.isRetired then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ', juste devant à P' .. pos .. ', rentre aux stands. Dis à Gabriel ce que ça peut changer pour sa stratégie, en une phrase.') end
-          if c.isInPitlane and not pv.pit and pos > p and pos - p <= 2 and not c.isRetired then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ', juste derrière à P' .. pos .. ', rentre aux stands : attention à l\'undercut. Une phrase à Gabriel.') end
+          if c.isRetired and not pv.ret then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ' (P' .. pos .. ') vient d\'abandonner. Dis à ' .. pname() .. ' ce que ça change pour lui, en une phrase.') end
+          if c.isInPitlane and not pv.pit and pos < p and not c.isRetired then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ', juste devant à P' .. pos .. ', rentre aux stands. Dis à ' .. pname() .. ' ce que ça peut changer pour sa stratégie, en une phrase.') end
+          if c.isInPitlane and not pv.pit and pos > p and pos - p <= 2 and not c.isRetired then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ', juste derrière à P' .. pos .. ', rentre aux stands : attention à l\'undercut. Une phrase à ' .. pname() .. '.') end
         end
         cm.prev[d.i] = { ret = c.isRetired, pit = c.isInPitlane }
       end
@@ -528,7 +530,7 @@ end
 -- debrief radio apres le drapeau a damier : reaction adaptee a ta place et a l'effet sur le championnat
 function M.finishRadio(pos)
   if not isRace() then return end
-  local q = '[FIN DE COURSE] Gabriel vient de passer sous le drapeau à damier en P' .. tostring(pos) .. '. Fais-lui un court debrief radio, avec l\'émotion qui correspond (victoire, podium, bonne course, déception), en citant ce que ça change au championnat.'
+  local q = '[FIN DE COURSE] ' .. pname() .. ' vient de passer sous le drapeau à damier en P' .. tostring(pos) .. '. Fais-lui un court debrief radio, avec l\'émotion qui correspond (victoire, podium, bonne course, déception), en citant ce que ça change au championnat.'
   setTimeout(function() pcall(askAI, q, function() end, { final = true }) end, 7)
 end
 
