@@ -318,6 +318,9 @@ renderShowroom = async function () {
     const menu = h('div', { class: 'sp-menu', style: { left: (r.left / z) + 'px', top: (r.bottom / z + 6) + 'px', gridTemplateColumns: 'repeat(' + Math.min(6, years.length) + ', 110px)' } },
       years.map(y => h('button', { class: 'sp-m' + (y === year ? ' on' : ''), onclick: () => { menu.remove(); if (y !== year) setYear(y, true); } }, h('b', null, y), h('small', null, entries.filter(e => e.year === y).length + ' voiture(s)'))));
     $('#app').append(menu); FX.play('tab');
+    // Echap (ou B a la manette) ferme la grille sans quitter le showroom
+    const esc = ev => { if (!document.body.contains(menu)) { window.removeEventListener('keydown', esc, true); return; } if (ev.key === 'Escape' || ev.key === 'Backspace') { ev.preventDefault(); ev.stopImmediatePropagation(); menu.remove(); window.removeEventListener('keydown', esc, true); } };
+    window.addEventListener('keydown', esc, true);
     setTimeout(() => document.addEventListener('click', function off(ev) { if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('click', off); } }), 0);
   };
   const drawPick = () => {
@@ -561,7 +564,7 @@ function fitView(reset) {
       const o = fitOver(v); if (o <= 2) break;
       st.style.minHeight = '0'; st.style.height = Math.max(200, st.offsetHeight - o - 2) + 'px';
     }
-    for (let k = 0; k < 4 && fitOver(v) > 2; k++) { const c = fitPick(v); if (!c) break; fitPaginate(v, c); }
+    for (let k = 0; k < 12 && fitOver(v) > 2; k++) { const c = fitPick(v); if (!c) break; fitPaginate(v, c); }
     // dernier recours, s'il manque encore un peu de place : le contenu est legerement reduit (jamais sous 75 %)
     if (fitOver(v) > 2) {
       const main = Array.from(v.children).filter(x => !x.hidden && !x.matches('.hhero, .tabs, h1, .sub, .row, .pager, .footer-actions')).sort((a, b) => b.offsetHeight - a.offsetHeight)[0];

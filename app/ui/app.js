@@ -7,6 +7,11 @@ const API = {
   async get(p) { const r = await fetch('/api' + p); const j = await r.json(); if (j && j.error) throw new Error(j.error); return j; },
   async post(p, b) { const r = await fetch('/api' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }); const j = await r.json(); if (j && j.error) throw new Error(j.error); return j; },
 };
+// append(null) ecrirait « null » a l'ecran : les methodes d'insertion ignorent null, undefined et false
+for (const proto of [Element.prototype, DocumentFragment.prototype]) for (const m of ['append', 'prepend', 'replaceChildren', 'after', 'before']) {
+  const orig = proto[m]; if (!orig) continue;
+  proto[m] = function (...nodes) { return orig.apply(this, nodes.filter(n => n != null && n !== false)); };
+}
 function h(tag, a, ...kids) {
   const el = document.createElement(tag);
   if (a) for (const [k, v] of Object.entries(a)) {

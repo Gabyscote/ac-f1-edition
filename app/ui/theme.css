@@ -625,3 +625,5 @@ button.sp-y:hover { background: rgba(255,255,255,.08); }
   font: 500 12.5px/1.4 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; pointer-events: none; opacity: 0; transform: translateY(-3px); transition: opacity .14s, transform .14s; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
 .uitip.on { opacity: 1; transform: none; }
 .lv-cur b { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+/* jamais de defilement horizontal non plus */
+main#view { overflow-x: hidden; }
