@@ -15,11 +15,7 @@ module.exports = function v2(o) {
   const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), port: o.port, weatherName: o.weatherName });
 
   const preview = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
-  function categoryOfSave(sv) {
-    const lv = sv && sv.season && sv.season.level;
-    if (!lv || lv === 'F1' || (SER.get(lv) || {}).f1) return 'f1';
-    return 'monoplaces';
-  }
+  function categoryOfSave(sv) { return CATS.ofLevel(sv && sv.season && sv.season.level); }
   function legacySaves() {
     return store.listSaves().map(x => { let cat = 'f1'; try { cat = categoryOfSave(store.load(x.id)); } catch (e) { /* */ }
       return Object.assign({}, x, { category: cat, legacy: true, href: '/#/partie/' + encodeURIComponent(x.id) }); });
@@ -38,12 +34,12 @@ module.exports = function v2(o) {
       const cat = categoryOfSave(sv);
       scanCal(cat, sv.season.calendar);
       const ad = path.join(o.data, 'archives', U.slug(sv.id));
-      for (const f of U.listFiles(ad).filter(f => /^\d+\.json$/.test(f))) { const a = U.readJson(path.join(ad, f), null); if (a) scanCal(a.level && a.level !== 'F1' && !(SER.get(a.level) || {}).f1 ? 'monoplaces' : 'f1', a.calendar); }
+      for (const f of U.listFiles(ad).filter(f => /^\d+\.json$/.test(f))) { const a = U.readJson(path.join(ad, f), null); if (a) scanCal(CATS.ofLevel(a.level), a.calendar); }
     }
     for (const x of EM.list()) {
       const s = EM.load(x.id);
       for (const rd of (s && s.calendar) || []) { const res = rd.results && rd.results.race; if (!res) continue; const me = res.find(r => r.isPlayer); if (!me) continue;
-        addRace('endurance', me.posClass, me.dnf, !!(rd.results.pole && Object.values(rd.results.pole).includes('player'))); }
+        addRace(s.category === 'gt' ? 'gt' : 'endurance', me.posClass, me.dnf, !!(rd.results.pole && Object.values(rd.results.pole).includes('player'))); }
     }
     return by;
   }
@@ -52,35 +48,137 @@ module.exports = function v2(o) {
     const det = S.content ? ENDU.detect(S.content) : {};
     const year = new Date().getFullYear();
     const TR = require('../tracks'), CI = require('../data/circuits');
+    const cal = ev => { const t = S.content ? TR.resolve(S.content, ev.event, year, {}) : null; const c = CI.circuit(ev.event) || {};
+      return Object.assign({}, ev, { flag: c.flag, circuit: c.name, installed: !!t, track: t && t.track, layout: t && t.layout, trackName: t && t.name, pitboxes: t && t.pitboxes }); };
     return {
       classes: ENDU.CLASSES.map(c => ({ id: c.id, label: c.label, color: c.color, desc: c.desc,
         cars: (det[c.id] || []).map(x => ({ car: x.car, name: x.name, brand: x.brand, year: x.year, liveries: x.skins.map(s => ({ skin: s.skin, team: s.team, number: s.number, driver: s.driver, preview: preview(x.car, s.skin) })) })) })),
-      calendar: ENDU.CALENDAR.map(ev => { const t = S.content ? TR.resolve(S.content, ev.event, year, {}) : null; const c = CI.circuit(ev.event) || {};
-        return Object.assign({}, ev, { flag: c.flag, circuit: c.name, installed: !!t, track: t && t.track, layout: t && t.layout, trackName: t && t.name, pitboxes: t && t.pitboxes }); }),
+      calendar: ENDU.CALENDAR.map(cal),
+      gtCalendar: ENDU.GT_CALENDAR.map(cal),
       tracks: S.content ? TR.allLayouts(S.content).map(t => ({ track: t.track, layout: t.layout || '', name: t.name, pitboxes: t.pitboxes, km: t.length ? Math.round(t.length / 100) / 10 : null })).sort((a, b) => a.name.localeCompare(b.name)) : [],
       points: ENDU.POINTS,
     };
   }
 
-  // Bibliotheque : tout le contenu installe, range par categorie
+  // Paddock d'une categorie : la partie la plus recente, sa prochaine manche et le haut du classement
+  function paddock(cat) {
+    const C = CATS.get(cat);
+    if (!C) return null;
+    if (C.engine !== 'legacy') {
+      const x = EM.list().find(v => v.category === cat);
+      if (!x) return { save: null };
+      const s = EM.view(EM.load(x.id));
+      const me = s.roster.find(e => e.isPlayer) || {};
+      const st = (s.standings[me.cls] || []).slice(0, 5).map((r, i) => ({ pos: i + 1, name: r.name, team: r.car, color: (ENDU.BY_ID[me.cls] || {}).color, points: r.points, isPlayer: !!r.isPlayer }));
+      const mine = (s.standings[me.cls] || []).findIndex(r => r.isPlayer);
+      return { save: { id: s.id, name: s.name, type: s.type, summary: s.summary, href: '#/endurance/' + encodeURIComponent(s.id), engine: 'endurance', car: me.car, skin: me.skin, cls: me.cls },
+        next: s.next ? { name: s.next.name, flag: s.next.flag, trackName: s.next.trackName, track: s.next.track, layout: s.next.layout, date: s.next.date, round: s.next.round, total: s.calendar.length, hours: s.cfg.raceHours || s.next.hours } : null,
+        standings: st, me: mine >= 0 ? { pos: mine + 1, points: s.standings[me.cls][mine].points, label: (ENDU.BY_ID[me.cls] || {}).label } : null, pending: !!s.pending };
+    }
+    let best = null;
+    for (const x of store.listSaves()) { let sv; try { sv = store.load(x.id); } catch (e) { continue; } if (!sv || !sv.season || categoryOfSave(sv) !== cat) continue; if (!best || (x.updated || 0) > (best.x.updated || 0)) best = { x, sv }; }
+    if (!best) return { save: null };
+    const sv = best.sv, Modes = require('../modes');
+    const st = Modes.standings(sv.season);
+    const ni = sv.season.calendar.findIndex(r => r.status !== 'done' && r.status !== 'skipped');
+    const r = ni >= 0 ? sv.season.calendar[ni] : null;
+    const me = st.drivers.findIndex(d => d.id === 'player');
+    const pl = sv.season.cfg && sv.season.cfg.player || {};
+    return { save: { id: sv.id, name: best.x.name, type: sv.type, summary: best.x.summary, href: '#/partie/' + encodeURIComponent(sv.id), engine: 'legacy', team: (best.x.card && best.x.card.team) || pl.team, career: !!sv.career, level: sv.season.level, year: sv.season.year,
+        programmes: sv.career ? programmesOf(sv.id).map(p => ({ label: p.clsLabel, color: p.color, team: p.team, pos: p.pos, category: p.category, next: p.next && p.next.name })) : [] },
+      next: r ? { name: r.gp, flag: r.flag, trackName: r.trackName || r.name, track: r.track, layout: r.layout, date: r.date, round: r.round || ni + 1, total: sv.season.calendar.length, sprint: !!r.sprint } : null,
+      standings: st.drivers.slice(0, 5).map((d, i) => ({ pos: i + 1, name: d.name, team: d.teamName, color: d.color, points: d.points, isPlayer: d.id === 'player' })),
+      me: me >= 0 ? { pos: me + 1, points: st.drivers[me].points, gap: me > 0 ? st.drivers[0].points - st.drivers[me].points : 0 } : null, pending: !!sv.pending, done: st.done, total: st.total };
+  }
+
+  // Bibliotheque : tout le contenu installe, range par categorie (F1, F2, F3… Endurance, GT, autres)
   function library() {
     const cars = Object.values((S.content && S.content.cars) || {});
-    const f1Cars = new Set(); for (const p of S.packs || []) for (const c of p.cars || []) f1Cars.add(c);
-    const monoCars = new Set(); for (const j of S.juniors || []) for (const v of (j.variants || [{ car: j.car }])) monoCars.add(v.car);
-    const out = { f1: [], monoplaces: [], endurance: [], autres: [] };
+    const catOf = {};
+    for (const p of S.packs || []) for (const c of p.cars || []) catOf[c] = 'f1';
+    for (const j of S.juniors || []) for (const v of (j.variants || [{ car: j.car }])) if (!catOf[v.car]) catOf[v.car] = CATS.ofLevel(j.level) || 'autres';
+    const out = {};
+    for (const C of CATS.CATEGORIES) out[C.id] = [];
+    out.autres = [];
     for (const c of cars) {
       const skins = Object.values(c.skins || {}).filter(s => !s.generated);
       const first = skins[0];
       const item = { car: c.id, name: c.name, brand: c.brand, year: c.year, cls: c.cls, liveries: skins.length, preview: first ? preview(c.id, first.id) : null };
       const ec = ENDU.classOf(c);
-      if (f1Cars.has(c.id)) out.f1.push(item);
-      else if (monoCars.has(c.id)) out.monoplaces.push(item);
+      if (catOf[c.id] && out[catOf[c.id]]) out[catOf[c.id]].push(item);
+      else if (ec === 'GT3') out.gt.push(Object.assign(item, { enduClass: ec }));
       else if (ec) out.endurance.push(Object.assign(item, { enduClass: ec }));
       else out.autres.push(item);
     }
     for (const k of Object.keys(out)) out[k].sort((a, b) => (b.year || 0) - (a.year || 0) || String(a.name).localeCompare(String(b.name)));
+    const groups = CATS.CATEGORIES.map(C => ({ id: C.id, name: C.name, color: C.color })).concat([{ id: 'autres', name: 'Autres voitures', color: '#777' }]);
     const tracks = Object.values((S.content && S.content.tracks) || {}).map(t => ({ id: t.id, layouts: Object.values(t.layouts).map(L => ({ layout: L.layout || '', name: L.name, km: L.length ? Math.round(L.length / 100) / 10 : null, pitboxes: L.pitboxes, ai: !!L.ai, country: L.country })) }));
-    return { cars: out, tracks, counts: { cars: cars.length, tracks: tracks.length } };
+    return { cars: out, groups, tracks, counts: { cars: cars.length, tracks: tracks.length } };
+  }
+
+  // ---------------------------------------------------------------- carriere multi-categories
+  // Une carriere (partie « career » de l'ancien moteur : F4 -> F3 -> F2 -> F1…) peut avoir des programmes en parallele :
+  // championnat d'endurance (Hypercar, LMP2, LMP3) ou championnat GT (GT3). Les offres dependent de la reputation.
+  const OFFER_REP = { HYPERCAR: 60, LMP2: 40, LMP3: 0, GT3: 0 };
+  function programmesOf(id) {
+    return EM.list().filter(x => x.career === id).map(x => {
+      const s = EM.load(x.id); if (!s) return null;
+      const v = EM.view(s);
+      const me = v.roster.find(e => e.isPlayer) || {};
+      const st = v.standings[me.cls] || [];
+      const i = st.findIndex(r => r.isPlayer);
+      const n = v.next;
+      return { id: v.id, name: v.name, category: v.category || 'endurance', cls: me.cls, clsLabel: (ENDU.BY_ID[me.cls] || {}).label, color: (ENDU.BY_ID[me.cls] || {}).color, team: me.team, car: me.carName || me.car, skin: me.skin, carId: me.car,
+        summary: v.summary, pos: i >= 0 ? i + 1 : null, points: i >= 0 ? st[i].points : 0, done: v.calendar.filter(r => r.status === 'done').length, total: v.calendar.length, pending: !!v.pending,
+        next: n ? { name: n.name, date: n.date, flag: n.flag, round: n.round, hours: v.cfg.raceHours || n.hours } : null, href: '#/endurance/' + encodeURIComponent(v.id) };
+    }).filter(Boolean);
+  }
+  function careerInfo(id) {
+    const sv = store.load(id);
+    if (!sv || !sv.career) throw new Error('Carrière introuvable');
+    const rep = sv.career.rep || 0;
+    const det = S.content ? ENDU.detect(S.content) : {};
+    const progs = programmesOf(id);
+    const busy = new Set(progs.filter(p => p.next).map(p => p.category === 'gt' ? 'gt' : 'endurance'));
+    const offers = [];
+    for (const cls of ['HYPERCAR', 'LMP2', 'LMP3', 'GT3']) {
+      const cars = det[cls] || [];
+      if (!cars.length) continue;
+      const series = cls === 'GT3' ? 'gt' : 'endurance';
+      // une offre par ecurie (livree) : on en propose 3 au plus, les mieux placees d'abord
+      const seen = new Set(), teams = [];
+      // a tour de role dans chaque modele installe, pour varier les constructeurs
+      const most = Math.max(...cars.map(c => c.skins.length));
+      for (let i = 0; i < most; i++) for (const c of cars) { const k = c.skins[i]; if (!k) continue; const t = k.team || c.brand || c.name; if (seen.has(t)) continue; seen.add(t); teams.push({ team: t, car: c.car, carName: c.name, skin: k.skin, number: k.number, preview: preview(c.car, k.skin) }); }
+      const need = OFFER_REP[cls];
+      offers.push({ cls, label: ENDU.BY_ID[cls].label, color: ENDU.BY_ID[cls].color, series, seriesName: series === 'gt' ? 'Championnat GT' : 'Championnat du monde d\'endurance',
+        need, open: rep >= need, busy: busy.has(series), teams: teams.slice(0, 3) });
+    }
+    // agenda commun : prochaine manche de la saison principale et de chaque programme, par date
+    const Modes = require('../modes');
+    const agenda = [];
+    const cal = (sv.season && sv.season.calendar) || [];
+    const ni = cal.findIndex(r => r.status !== 'done' && r.status !== 'skipped');
+    const md = d => String(d || '').slice(5);
+    if (ni >= 0) { const r = cal[ni]; agenda.push({ kind: 'main', level: sv.season.level, cat: CATS.ofLevel(sv.season.level), name: r.gp, flag: r.flag, date: r.date, md: md(r.date), round: r.round || ni + 1, total: cal.length, href: '#/partie/' + encodeURIComponent(id) }); }
+    for (const p of progs) if (p.next) agenda.push({ kind: 'prog', cat: p.category, cls: p.cls, label: p.clsLabel, color: p.color, name: p.next.name, flag: p.next.flag, date: p.next.date, md: md(p.next.date), round: p.next.round, total: p.total, href: p.href, pending: p.pending });
+    agenda.sort((a, b) => a.md.localeCompare(b.md));
+    let main = null;
+    try { const st = Modes.standings(sv.season); const i = st.drivers.findIndex(d => d.id === 'player'); main = { level: sv.season.level, cat: CATS.ofLevel(sv.season.level), year: sv.season.year, pos: i >= 0 ? i + 1 : null, points: i >= 0 ? st.drivers[i].points : 0, team: (sv.season.cfg && sv.season.cfg.player || {}).team }; } catch (e) { /* */ }
+    return { id, rep, main, programmes: progs, offers, agenda };
+  }
+  function signProgramme(id, b) {
+    const sv = store.load(id);
+    if (!sv || !sv.career) throw new Error('Carrière introuvable');
+    const cls = String(b.cls || '');
+    if (!(cls in OFFER_REP)) throw new Error('Classe inconnue');
+    if ((sv.career.rep || 0) < OFFER_REP[cls]) throw new Error('Réputation insuffisante pour cette offre (il faut ' + OFFER_REP[cls] + ')');
+    const series = cls === 'GT3' ? 'gt' : 'endurance';
+    const counts = series === 'gt' ? { GT3: 14 } : { HYPERCAR: 8, LMP2: 6, LMP3: 4, GT3: 8 };
+    const st = sv.season && sv.season.cfg && sv.season.cfg.settings || {};
+    return EM.create({ type: 'championship', series, career: id, counts, year: sv.season && sv.season.year, player: { cls, car: b.car, skin: b.skin },
+      name: (series === 'gt' ? 'Programme GT3' : 'Programme WEC ' + ENDU.BY_ID[cls].label) + (b.team ? ' · ' + String(b.team).slice(0, 30) : ''),
+      realMinutes: +b.realMinutes || 45, difficulty: st.difficulty || 92, aggression: st.aggression || 30, quali: true, practice: false, events: b.events });
   }
 
   async function handle(req, res, url) {
@@ -93,10 +191,13 @@ module.exports = function v2(o) {
           categories: CATS.list(S), saves: legacySaves().concat(EM.list()).sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 30) });
       }
       if (p === '/categories') return send(res, 200, CATS.list(S));
+      if (p === '/paddock') return send(res, 200, paddock(url.searchParams.get('cat') || 'f1') || { save: null });
       if (p === '/stats') return send(res, 200, stats());
+      if ((m = p.match(/^\/career\/([^/]+)$/))) return send(res, 200, careerInfo(decodeURIComponent(m[1])));
+      if ((m = p.match(/^\/career\/([^/]+)\/programme$/)) && req.method === 'POST') return send(res, 200, EM.view(signProgramme(decodeURIComponent(m[1]), await readBody(req))));
       if (p === '/library') return send(res, 200, library());
       if (p === '/endurance/content') return send(res, 200, enduranceContent());
-      if (p === '/endurance/saves') return send(res, 200, EM.list());
+      if (p === '/endurance/saves') { const c = url.searchParams.get('cat'); return send(res, 200, EM.list().filter(x => !c || x.category === c)); }
       if (p === '/endurance/new' && req.method === 'POST') { const s = EM.create(await readBody(req)); return send(res, 200, EM.view(s)); }
       if ((m = p.match(/^\/endurance\/save\/([^/]+)(\/[a-z]+)?$/))) {
         const s = EM.load(decodeURIComponent(m[1]));

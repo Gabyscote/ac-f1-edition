@@ -28,6 +28,18 @@ const CALENDAR = [
   { event: 'bahrain', md: '11-08', name: '8 Heures de Bahreïn', hours: 8 },
 ];
 
+// Championnat GT (GT3 seules) : manches sprint d'1 h, manches de 3 h et les 24 Heures de Spa
+const GT_CALENDAR = [
+  { event: 'paulricard', md: '04-12', name: '3 Heures du Paul Ricard', hours: 3 },
+  { event: 'monza', md: '04-27', name: '3 Heures de Monza', hours: 3 },
+  { event: 'zandvoort', md: '05-11', name: 'Sprint de Zandvoort', hours: 1 },
+  { event: 'spa', md: '06-29', name: '24 Heures de Spa', hours: 24 },
+  { event: 'nurburgring', md: '08-31', name: '3 Heures du Nürburgring', hours: 3 },
+  { event: 'hungaroring', md: '09-14', name: 'Sprint du Hungaroring', hours: 1 },
+  { event: 'valencia', md: '09-28', name: 'Sprint de Valence', hours: 1 },
+  { event: 'barcelona', md: '10-12', name: '3 Heures de Barcelone', hours: 3 },
+];
+
 // Bareme WEC (par classe) ; les courses de plus de 10 h comptent double
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const POLE_POINTS = 1;
@@ -181,4 +193,4 @@ function standings(calendar) {
   return res;
 }
 
-module.exports = { CLASSES, BY_ID, CALENDAR, POINTS, classOf, detect, summary, buildRoster, startingGrid, timing, classify, standings, pointsFor };
+module.exports = { GT_CALENDAR, CLASSES, BY_ID, CALENDAR, POINTS, classOf, detect, summary, buildRoster, startingGrid, timing, classify, standings, pointsFor };

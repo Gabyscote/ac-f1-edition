@@ -20,7 +20,7 @@ module.exports = function enduranceMode(o) {
   const load = id => U.readJson(file(id), null);
   const save = s => { s.updated = Date.now(); U.writeJson(file(s.id), s); return s; };
   const list = () => U.listFiles(dir()).filter(f => f.endsWith('.json')).map(f => U.readJson(path.join(dir(), f), null)).filter(Boolean)
-    .map(s => ({ id: s.id, type: s.type, name: s.name, updated: s.updated, created: s.created, summary: summaryOf(s), category: 'endurance' })).sort((a, b) => b.updated - a.updated);
+    .map(s => ({ id: s.id, type: s.type, name: s.name, updated: s.updated, created: s.created, summary: summaryOf(s), category: s.category || 'endurance', career: s.career || null })).sort((a, b) => b.updated - a.updated);
   const remove = id => { const f = file(id); if (fs.existsSync(f)) fs.renameSync(f, f + '.supprime'); };
 
   function resolveRound(content, ev, year, gridSize) {
@@ -44,6 +44,9 @@ module.exports = function enduranceMode(o) {
     const content = o.content();
     if (!content) throw new Error('Contenu pas encore chargé');
     const type = body.type === 'championship' ? 'championship' : 'quick';
+    const gt = body.series === 'gt';
+    const CAL = gt ? ENDU.GT_CALENDAR : ENDU.CALENDAR;
+    if (gt) { body.counts = { GT3: (body.counts || {}).GT3 || 0 }; if (!body.player || body.player.cls !== 'GT3') throw new Error('En GT, choisis une GT3'); }
     const year = +body.year || new Date().getFullYear();
     const det = ENDU.detect(content);
     const pcls = body.player && body.player.cls;
@@ -60,19 +63,19 @@ module.exports = function enduranceMode(o) {
         calendar = [{ event: cid || 'custom', name: L.name, flag: cid ? (CI.circuit(cid) || {}).flag : '', hours: +body.raceHours || 6, date: year + '-06-14',
           track: body.track, layout: body.layout || '', trackName: L.name, pitboxes: L.pitboxes, status: 'pending', results: {} }];
       } else {
-        const ev = ENDU.CALENDAR.find(x => x.event === body.event) || { event: body.event, hours: +body.raceHours || 6 };
+        const ev = CAL.find(x => x.event === body.event) || { event: body.event, hours: +body.raceHours || 6 };
         calendar = [resolveRound(content, Object.assign({}, ev, { hours: +body.raceHours || ev.hours }), year, roster.length)];
       }
     } else {
-      const want = Array.isArray(body.events) && body.events.length ? body.events : ENDU.CALENDAR.map(x => x.event);
-      calendar = ENDU.CALENDAR.filter(x => want.includes(x.event)).map(ev => resolveRound(content, ev, year, roster.length));
+      const want = Array.isArray(body.events) && body.events.length ? body.events : CAL.map(x => x.event);
+      calendar = CAL.filter(x => want.includes(x.event)).map(ev => resolveRound(content, ev, year, roster.length));
     }
     calendar = calendar.filter(r => r.track);
     if (!calendar.length) throw new Error('Aucun circuit de ce calendrier n\'est installé');
     calendar.forEach((r, i) => { r.round = i + 1; });
     const tm = ENDU.timing({ realMinutes: body.realMinutes, raceHours: body.raceHours || (calendar[0] && calendar[0].hours) });
-    const s = { id, type, category: 'endurance', created: Date.now(), year, roster, calendar,
-      name: String(body.name || '').slice(0, 60) || (type === 'quick' ? 'Endurance — ' + calendar[0].name : 'Championnat d\'endurance ' + year),
+    const s = { id, type, category: gt ? 'gt' : 'endurance', created: Date.now(), year, roster, calendar, career: body.career || null,
+      name: String(body.name || '').slice(0, 60) || (type === 'quick' ? (gt ? 'GT — ' : 'Endurance — ') + calendar[0].name : (gt ? 'Championnat GT ' : 'Championnat d\'endurance ') + year),
       cfg: { realMinutes: tm.realMin, raceHours: body.raceHours ? tm.raceHours : null, startHour: body.startHour != null && body.startHour !== '' ? +body.startHour : null,
         weather: body.weather || 'auto', practice: !!body.practice, quali: body.quali !== false, difficulty: +body.difficulty || 92, aggression: +body.aggression || 30 } };
     return save(s);

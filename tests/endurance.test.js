@@ -100,7 +100,8 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   const endu = home.json.categories.find(c => c.id === 'endurance');
   assert.ok(endu.available);
   const lib = await req('GET', '/api/v2/library');
-  assert.strictEqual(lib.json.cars.endurance.length, 4);
+  assert.strictEqual(lib.json.cars.endurance.length + lib.json.cars.gt.length, 4);
+  assert.ok(lib.json.cars.gt.every(c => c.enduClass === 'GT3'), 'les GT3 sont rangées en GT');
   const ec = await req('GET', '/api/v2/endurance/content');
   assert.ok(ec.json.calendar.find(e => e.event === 'spa').installed, 'Spa reconnu');
   const created = await req('POST', '/api/v2/endurance/new', { type: 'championship', counts: { HYPERCAR: 2, LMP2: 2, GT3: 3 }, player: { cls: 'GT3', car: 'ferrari_296_gt3' }, realMinutes: 30, raceHours: 6 });
@@ -127,6 +128,19 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   assert.strictEqual(me.points, 25, 'joueur 1er de sa classe');
   const stats = await req('GET', '/api/v2/stats');
   assert.strictEqual(stats.json.endurance.wins, 1);
+  // championnat GT : GT3 seules, calendrier GT (24 h de Spa)
+  assert.ok(ec.json.gtCalendar.find(e => e.event === 'spa').installed);
+  const gt = await req('POST', '/api/v2/endurance/new', { type: 'championship', series: 'gt', counts: { HYPERCAR: 4, GT3: 3 }, player: { cls: 'GT3', car: 'ferrari_296_gt3' } });
+  assert.strictEqual(gt.code, 200, gt.body);
+  assert.strictEqual(gt.json.category, 'gt');
+  assert.ok(gt.json.roster.every(e => e.cls === 'GT3'), 'pas de prototype en GT');
+  assert.strictEqual(gt.json.calendar[0].name, '24 Heures de Spa');
+  const gts = await req('GET', '/api/v2/endurance/saves?cat=gt');
+  assert.deepStrictEqual(gts.json.map(x => x.id), [gt.json.id]);
+  const pad = await req('GET', '/api/v2/paddock?cat=gt');
+  assert.strictEqual(pad.json.save.id, gt.json.id);
+  const pad2 = await req('GET', '/api/v2/paddock?cat=f2');
+  assert.strictEqual(pad2.json.save, null);
   const ui = await req('GET', '/categories.js');
   assert.strictEqual(ui.code, 200);
 });

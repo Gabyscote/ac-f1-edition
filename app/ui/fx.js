@@ -176,7 +176,8 @@ const FX = (() => {
 // Manette standard (Xbox…) reconnue d'office. Volant (T300 + SF1000…) : touches a apprendre une fois dans Reglages.
 const PAD = (() => {
   const ACTIONS = [['up', 'Haut'], ['down', 'Bas'], ['left', 'Gauche'], ['right', 'Droite'], ['ok', 'Valider'], ['back', 'Retour'], ['prevTab', 'Onglet précédent (facultatif)'], ['nextTab', 'Onglet suivant (facultatif)']];
-  const STANDARD = { up: [{ b: 12 }, { a: 1, v: -1, r: 0.45 }], down: [{ b: 13 }, { a: 1, v: 1, r: 0.45 }], left: [{ b: 14 }, { a: 0, v: -1, r: 0.45 }], right: [{ b: 15 }, { a: 0, v: 1, r: 0.45 }], ok: { b: 0 }, back: { b: 1 }, prevTab: { b: 4 }, nextTab: { b: 5 } };
+  const STANDARD = { up: [{ b: 12 }, { a: 1, v: -1, r: 0.45 }], down: [{ b: 13 }, { a: 1, v: 1, r: 0.45 }], left: [{ b: 14 }, { a: 0, v: -1, r: 0.45 }], right: [{ b: 15 }, { a: 0, v: 1, r: 0.45 }], ok: { b: 0 }, back: { b: 1 }, prevTab: { b: 4 }, nextTab: { b: 5 }, y: { b: 3 }, start: { b: 9 } };
+  const LOOP = ACTIONS.concat([['y'], ['start']]); // Y (showroom) et Start (reglages) : manettes standard seulement
   let maps = {};           // id de peripherique -> { action: {b} | {a, v} }
   let learning = null;     // { pad, idx, cb, base }
   let prev = {};           // etats precedents par peripherique
@@ -210,7 +211,7 @@ const PAD = (() => {
           continue;
         }
         const st = prev[gp.id] || (prev[gp.id] = {});
-        for (const [act] of ACTIONS) {
+        for (const [act] of LOOP) {
           const on = active(gp, m[act]);
           const was = st[act];
           if (on && !was) { onAction(act, gp); hold[gp.id + act] = now + 380; }

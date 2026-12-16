@@ -1,17 +1,5 @@
 /* Catégories du menu principal (onglets façon jeu de course) et mode Endurance */
 
-/* ---------- onglets de catégorie : LB  FORMULE 1  MONOPLACES  ENDURANCE  RB ---------- */
-.catbar { display: flex; align-items: stretch; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
-.catbar .tab.cattab { flex: 1; text-align: center; padding: 12px 6px 11px; font-size: 15px; font-style: italic; font-weight: 800; letter-spacing: 1.2px; white-space: nowrap;
-  border-bottom: 0; color: rgba(255,255,255,.5); transition: color .2s, background .2s; }
-.catbar .tab.cattab::after { background: var(--cc); height: 4px; transform: skewX(-20deg); }
-.catbar .tab.cattab.on { color: #fff; background: linear-gradient(0deg, color-mix(in srgb, var(--cc) 28%, transparent), transparent 85%); }
-.catbar .tab.cattab:hover { color: #fff; }
-.catbar .bump { align-self: center; flex: none; width: 38px; height: 24px; padding: 0; border-radius: 6px 6px 3px 3px; border: 1px solid rgba(255,255,255,.22);
-  background: rgba(255,255,255,.05); color: rgba(255,255,255,.65); font: 800 11px/1 var(--cond); letter-spacing: .5px; cursor: pointer; transition: background .15s, color .15s; }
-.catbar .bump:hover { background: rgba(255,255,255,.14); color: #fff; }
-body.kbnav .catbar .tab.cattab.gpf { outline: 2px solid var(--cc); outline-offset: -2px; }
-
 /* ---------- classes d'endurance ---------- */
 .ecls { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border-radius: 3px; font: 700 12px/1.4 var(--cond); text-transform: uppercase; letter-spacing: .8px;
   background: color-mix(in srgb, var(--c) 22%, rgba(0,0,0,.35)); color: #fff; border-left: 4px solid var(--c); white-space: nowrap; }
@@ -19,11 +7,6 @@ body.kbnav .catbar .tab.cattab.gpf { outline: 2px solid var(--cc); outline-offse
 .clsrow { position: relative; padding-left: 24px; gap: 22px; }
 .clsrow .cbar { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--c); }
 .clsrow .row input[type=range] { flex: 1; }
-
-/* ---------- héros de l'endurance : vraies livrées installées ---------- */
-.endu-hero .big span { color: #4da3ff; }
-.endu-hero .info .ecls { font-size: 13px; }
-.hero.endu-hero { min-height: 520px; }
 
 /* ---------- divers ---------- */
 .rc.cur .n { color: #fff; }
@@ -35,15 +18,6 @@ body.kbnav .catbar .tab.cattab.gpf { outline: 2px solid var(--cc); outline-offse
 .top .chip, .top .backbtn { flex: none; white-space: nowrap; }
 .step.done { border-color: color-mix(in srgb, var(--red) 45%, #000); }
 
-/* ---------- menu principal avec onglets : un peu plus compact pour tout garder à l'écran ---------- */
-.menu:has(.catbar) > .mi { padding-top: 12px; padding-bottom: 12px; }
-.menu:has(.catbar) > .mi > div:last-child { min-width: 0; }
-.menu:has(.catbar) > .mi .d { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.menu:has(.catbar) > .mi .t { font-size: 28px; }
-.menu:has(.catbar) .secgrid .mi { padding-top: 9px; padding-bottom: 9px; }
-.menu:has(.catbar) .secgrid .mi.small-mi { padding-left: 12px; padding-right: 12px; gap: 8px; }
-.menu:has(.catbar) .secgrid .mi.small-mi:hover { padding-left: 16px; }
-.menu:has(.catbar) .secgrid .mi.small-mi .t { font-size: 15px; white-space: nowrap; }
 
 /* ---------- réglages d'une course d'endurance ---------- */
 .eset { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }

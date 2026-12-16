@@ -55,12 +55,16 @@ const ICONS = {
   clock: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M12 13.5l3 2"/><path d="M9.5 3h5M12 3v3"/><path d="m18.5 6.5 1.5-1.5"/>',
   book: '<path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
   stats: '<path d="M4 20V4"/><path d="M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>',
+  multi: '<circle cx="8" cy="9" r="3.5"/><circle cx="16.5" cy="9" r="3.5"/><path d="M2 20a6 6 0 0 1 12 0M10.5 20a6 6 0 0 1 11.5 0"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h13l-2.5 4.5L18 13H5"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  ai: '<rect x="5" y="7" width="14" height="12" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>',
   back: '<path d="M15 5 8 12l7 7"/>', prev: '<path d="M15 5 8 12l7 7"/>', next: '<path d="m9 5 7 7-7 7"/>',
 };
 function icon(name, size) { return h('span', { class: 'svgi', html: '<svg viewBox="0 0 24 24" width="' + (size || 24) + '" height="' + (size || 24) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>' }); }
 
 // ------------------------------------------------------------------ navigation au volant / manette / clavier
-const FOCUSABLE = 'button:not([disabled]), select, input:not([type=hidden]):not([disabled]), .mi, .card, .tab, .year, .rc, .helmet-opt, .crumbs a';
+const FOCUSABLE = 'button:not([disabled]), select, input:not([type=hidden]):not([disabled]), .mi, .card, .tab, .year, .rc, .helmet-opt, .crumbs a, .mtile, .contcard, .qlink, .cattop, .offer';
 let NAVF = null;
 function navScope() { const o = document.querySelectorAll('.overlay'); return o.length ? o[o.length - 1] : document.body; }
 function navItems() {
@@ -85,7 +89,7 @@ function navEnsure() {
   if (NAVF && document.contains(NAVF) && navScope().contains(NAVF) && NAVF.offsetParent !== null) return true;
   const items = navItems();
   const inView = items.filter(el => el.closest('#view, .overlay'));
-  const pref = inView.find(el => el.matches('.overlay .btn.pri')) || inView.find(el => el.matches('.mi, .card.sel, .card, .tab.on')) || inView[0] || items[0];
+  const pref = inView.find(el => el.matches('.overlay .btn.pri')) || inView.find(el => el.matches('.contcard, .mtile')) || inView.find(el => el.matches('.mi, .card.sel, .card, .tab.on')) || inView[0] || items[0];
   navSet(pref || null, true);
   return false;
 }
@@ -126,6 +130,9 @@ function navAction(act) {
   FX.init();
   if (act === 'unmapped') { toast('Volant détecté : règle ses boutons une fois dans Réglages › Son & volant (le volant pourra alors piloter les menus).', true); return; }
   if (act === 'back') return goBack();
+  if (act === 'y') { if (!document.querySelector('.overlay')) go('#/showroom'); return; }
+  if (act === 'start') { if (!document.querySelector('.overlay')) go('#/reglages'); return; }
+  if ((act === 'prevTab' || act === 'nextTab') && typeof TAB_HOOK === 'function' && !document.querySelector('.overlay') && TAB_HOOK(act === 'nextTab' ? 1 : -1)) return;
   // palettes (onglet precedent / suivant) : font tourner la voiture affichee en vue 360°
   if ((act === 'prevTab' || act === 'nextTab') && acrRotate(act === 'nextTab' ? 1 : -1)) return;
   if (act === 'prevTab' || act === 'nextTab') {
@@ -166,10 +173,12 @@ function toggleFull() { try { if (document.fullscreenElement) document.exitFulls
 function toggleMusic() {
   const on = FX.toggleMusic();
   $('#sndwave').style.display = on ? '' : 'none'; $('#sndx').style.display = on ? 'none' : '';
+  if (typeof musicUi === 'function') musicUi();
 }
 
 // ------------------------------------------------------------------ navigation : fleche retour, fil d'ariane cliquable
 let BACK = null;     // retour « local » (etape precedente d'un assistant)
+let PRESET_LEVEL = null; // championnat impose quand un mode est lance depuis l'ecran d'une categorie (F2, F3, IndyCar…)
 let NAVN = 0;        // nombre de pages visitees dans l'appli (pour l'historique)
 function goBack() {
   FX.play('back');
@@ -188,6 +197,8 @@ function crumbs(...parts) {
   });
   const b = $('#backbtn');
   if (b) b.style.display = parts.length > 1 ? '' : 'none';
+  document.body.dataset.page = parts.length > 1 ? 'sub' : 'home';
+  if (typeof hintsUi === 'function') hintsUi();
 }
 function view(...kids) { const v = $('#view'); v.innerHTML = ''; v.scrollTop = 0; v.append(...kids.flat()); return v; }
 
@@ -198,10 +209,14 @@ async function loadState() {
   $('#pname').textContent = p.name;
   $('#cmdot').className = 'dot ' + (STATE.cm ? 'ok' : 'ko');
   $('#cmtxt').textContent = STATE.cm ? 'Content Manager OK' : 'Content Manager introuvable';
-  $('#stLeft').textContent = STATE.stats ? (STATE.stats.cars + ' voitures · ' + STATE.stats.tracks + ' circuits · ' + STATE.packs.length + ' saisons F1 détectées · ' + STATE.juniors.filter(j => !j.hidden).length + ' autres championnats') : 'Analyse du contenu…';
+  $('#stLeft').textContent = STATE.stats ? (STATE.stats.cars + ' voitures · ' + STATE.stats.tracks + ' circuits') : 'Analyse du contenu…';
+  $('#stLeft').title = STATE.stats ? STATE.packs.length + ' saisons F1 détectées · ' + STATE.juniors.filter(j => !j.hidden).length + ' autres championnats' : '';
+  const lastCareer = (STATE.saves || []).filter(x => x.type === 'career' && x.card).sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
+  if ($('#psub')) $('#psub').textContent = lastCareer && lastCareer.card.team ? lastCareer.card.team : (NATS[p.nat] || 'Mon pilote');
   try { FX.init(); FX.setVolumes((STATE.settings.musicVol != null ? STATE.settings.musicVol : 35) / 100, (STATE.settings.sfxVol != null ? STATE.settings.sfxVol : 60) / 100); PAD.setMaps(STATE.settings.pad || {}); } catch (e) { /* audio indisponible */ }
   refreshAcr();
-  $('#stRight').textContent = 'v' + STATE.version + ' · lancement via ' + (STATE.settings.launchMethod === 'direct' ? 'acs.exe direct' : 'Content Manager (Pure + CSP)');
+  $('#stRight').textContent = 'v' + STATE.version;
+  $('#stRight').title = 'Lancement via ' + (STATE.settings.launchMethod === 'direct' ? 'acs.exe direct' : 'Content Manager (Pure + CSP)');
   return STATE;
 }
 
@@ -275,26 +290,7 @@ function homeHero() {
 
 function renderHome() {
   crumbs('Menu principal');
-  const cat = typeof homeCat === 'function' ? homeCat() : 'f1';
-  if (cat !== 'f1') return renderCatHome(cat);
-  teamTheme(null); try { const t = localStorage.getItem('f1e_theme'); if (t) teamTheme(t); } catch (e) { /* */ }
-  themeFromSaves();
-  const items = [
-    ['career', 'Carrière pilote', 'De la F4 à la F1, ou ton propre parcours saison après saison', '#/carriere'],
-    ['team', 'Mon Écurie', 'Crée ton équipe, recrute, développe la voiture', '#/ecurie'],
-    ['champ', 'Championnat', 'Une saison complète : F1 de l\'année de ton choix, F2, F3, F4, IndyCar…', '#/championnat'],
-    ['quick', 'Course rapide', 'Un Grand Prix ou un week-end, tout de suite, en F1 ou dans une autre monoplace', '#/rapide'],
-    ['clock', 'Contre-la-montre', 'Seul en piste contre ton fantôme : bats tes records', '#/contre-la-montre'],
-    ['car', 'Showroom', 'Les vraies voitures et livrées en 3D, sous tous les angles', '#/showroom'],
-    ['quick', 'Multijoueur', 'Une course en direct avec un ami, ou une carrière à deux avec un classement commun', '#/multi'],
-  ];
-  const sec = [['saves', 'Sauvegardes', '#/parties'], ['driver', 'Mon pilote', '#/pilote'], ['book', 'Bibliothèque', '#/bibliotheque'], ['stats', 'Statistiques', '#/stats'], ['settings', 'Réglages', '#/reglages'], ['diag', 'Analyse IA', '#/analyse-ia'], ['diag', 'Diagnostic', '#/diag']];
-  view(h('div', { class: 'home' },
-    h('div', { class: 'menu' }, typeof catBar === 'function' ? catBar('f1') : null,
-      items.map(([ic, t, d, href]) => h('div', { class: 'mi', onclick: () => go(href) }, h('div', { class: 'ic' }, icon(ic, 34)), h('div', null, h('div', { class: 't' }, t), h('div', { class: 'd' }, d)))),
-      h('div', { style: { height: '10px' } }),
-      h('div', { class: 'secgrid' }, sec.map(([ic, t, href]) => h('div', { class: 'mi small-mi', onclick: () => go(href) }, h('div', { class: 'ic' }, icon(ic, 20)), h('div', { class: 't' }, t))))),
-    homeHero()));
+  renderCatHome(homeCat()); // nouvel ecran principal par categorie : voir categories.js
   setTimeout(() => { if ((location.hash || '#/') === '#/') firstRunCheck(); }, 900);
 }
 
@@ -320,6 +316,8 @@ function seasonCatalog(opts) {
   const cats = [{ key: 'F1', title: 'Formule 1', byYear: true, entries: f1 }];
   for (const j of series.filter(j => !j.hidden)) cats.push({ key: j.level, title: j.title, byYear: j.byYear, desc: j.desc,
     entries: j.variants.map(v => ({ id: v.id, year: v.year, label: v.carName, sub: (j.byYear ? '' : j.title + ' · voitures ') + seriesYears(v) + ' · ' + v.drivers + ' pilotes', variant: v, level: j.level })) });
+  // categorie imposee (mode lance depuis l'ecran d'une categorie) : on ne montre qu'elle
+  if (opts.only) { const one = cats.filter(c => c.key === opts.only); if (one.length) return one; }
   return cats;
 }
 function catOf(cats, sel) { return (cats.find(c => c.entries.some(e => e.id === sel)) || cats[0]); }
@@ -1367,16 +1365,17 @@ function customGridModal() {
 }
 
 async function renderQuick() {
-  crumbs('Menu', 'Course rapide / Week-end');
+  const PL = PRESET_LEVEL, PT = PL ? presetTitle(PL) : '';
+  crumbs('Menu', PT || 'Course rapide', 'Course rapide');
   const W = { step: 0, pack: null, team: null, seat: null, event: null, track: null, layout: '', weather: 'auto', hour: '', st: Object.assign({}, STATE.settings), sprint: false };
   let TR = null;
   async function draw() {
     const steps = ['Saison', 'Écurie', 'Circuit', 'Réglages'];
     const body = h('div');
-    view(h('h1', null, 'Course rapide / Week-end'), h('div', { class: 'sub' }, 'Choisis l\'année, ton écurie et le circuit. Content Manager lance ensuite la course avec Pure et CSP.'), wizardSteps(steps, W.step, i => { W.step = i; draw(); }), body);
+    view(h('h1', null, PL === 'F1' ? 'Grand Prix' : 'Course rapide', PT && PL !== 'F1' ? h('span', { class: 'h1cat' }, PT) : null), h('div', { class: 'sub' }, 'Choisis ' + (PL && PL !== 'F1' ? 'ta voiture' : 'l\'année') + ', ton écurie et le circuit. Content Manager lance ensuite la course avec Pure et CSP.'), wizardSteps(steps, W.step, i => { W.step = i; draw(); }), body);
     if (W.step === 0) body.append(h('div', { class: 'panel mb' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Grille de la saison, ou ta propre grille ?'), h('div', { class: 'muted small' }, 'Choisis une saison ci-dessous (voitures et pilotes de cette année), ou compose ta grille avec des écuries de plusieurs époques.')),
       h('button', { class: 'btn pri', onclick: () => safe(async () => { const pk = await customGridModal(); if (pk) { W.pack = pk; W.team = null; W.seat = null; W.livery = null; W.step = 1; draw(); } }) }, 'Plateau personnalisé…'))),
-      seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.step = 1; draw(); }, { selected: W.pack && W.pack.id }));
+      seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.step = 1; draw(); }, { selected: W.pack && W.pack.id, only: PL }));
     if (W.step === 1) {
       body.append(h('div', { class: 'row' }, h('h2', { class: 'grow' }, W.pack.title), liveryButton(W.pack, W.livery, l => { W.team = 'own'; W.seat = 0; W.livery = l.skin; W.step = 2; draw(); })),
         h('div', { class: 'sub mb' }, 'Clique sur un pilote pour prendre son baquet.'),
@@ -1414,13 +1413,14 @@ async function renderQuick() {
 }
 
 async function renderChampionship() {
-  crumbs('Menu', 'Championnat');
+  const PL = PRESET_LEVEL, PT = PL ? presetTitle(PL) : '';
+  crumbs('Menu', PT || 'Championnat', 'Championnat');
   const W = { step: 0, pack: null, team: null, seat: null, rounds: null, st: Object.assign({}, STATE.settings), allTeams: false };
   function draw() {
     const body = h('div');
-    view(h('h1', null, 'Championnat'), h('div', { class: 'sub' }, 'Une saison complète : en F1 avec le vrai calendrier, les vrais pilotes et le barème de l\'époque, ou dans un autre championnat de monoplaces avec ses propres règles.'),
+    view(h('h1', null, 'Championnat', PT ? h('span', { class: 'h1cat' }, PT) : null), h('div', { class: 'sub' }, PL && PL !== 'F1' ? 'Une saison complète avec le calendrier, le barème et les règles de ce championnat.' : 'Une saison complète : en F1 avec le vrai calendrier, les vrais pilotes et le barème de l\'époque, ou dans un autre championnat de monoplaces avec ses propres règles.'),
       wizardSteps(['Saison', 'Écurie', 'Calendrier', 'Règles & IA'], W.step, i => { W.step = i; draw(); }), body);
-    if (W.step === 0) body.append(seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.rounds = W.pack.calendar.filter(r => r.status !== 'missing').map(r => r.event); W.step = 1; draw(); }));
+    if (W.step === 0) body.append(seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.rounds = W.pack.calendar.filter(r => r.status !== 'missing').map(r => r.event); W.step = 1; draw(); }, { only: PL }));
     if (W.step === 1) body.append(h('div', { class: 'row' }, h('h2', { class: 'grow' }, W.pack.title), liveryButton(W.pack, W.livery, l => { W.team = 'own'; W.seat = 0; W.livery = l.skin; W.step = 2; draw(); })),
       h('div', { class: 'sub mb' }, 'Prends le baquet d\'un pilote.'), teamPicker(W.pack, W, (t, s) => { W.team = t.id; W.seat = s; W.livery = null; W.step = 2; draw(); }));
     if (W.step === 2) {
@@ -1755,6 +1755,7 @@ async function renderHub(id, tab) {
     h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('div', { class: 'tab' + (HUB_TAB === k ? ' on' : ''), onclick: () => { HUB_TAB = k; renderHub(id); } }, l))), body);
   const T = { next: hubNext, cal: hubCalendar, drivers: hubDrivers, teams: hubTeams, grid: hubGrid, settings: hubSettings, team: hubMyTeam, career: hubCareer, dev: hubDev, garage: hubGarage, archives: hubArchives }[HUB_TAB];
   await T(s, body);
+  if (s.career && HUB_TAB === 'next' && typeof careerStrip === 'function') body.prepend(careerStrip(s));
   if (s.pending && !POLL && !OV_DISMISSED[s.id]) raceOverlay(s.id);
 }
 
@@ -2431,7 +2432,8 @@ function hubCareer(s, body) {
       s.feed && s.feed.length ? h('div', { class: 'mt' }, h('h3', null, 'Dans le paddock'), h('div', { class: 'feed mt' }, s.feed.map(feedItem))) : null,
       c.lastMoves && c.lastMoves.length ? h('div', { class: 'mt' }, h('h3', null, 'Mercato'), h('div', { class: 'small muted mt' }, c.lastMoves.map(m => m.retired ? m.driver + ' prend sa ' + m.to : m.driver + ' : ' + m.from + ' → ' + m.to + (m.rookie ? ' (débutant)' : '')).join(' · '))) : null),
     h('div', { class: 'panel' }, h('h3', null, 'Palmarès'), (s.history || []).length ? h('table', { class: 'tb mt' }, (s.history || []).map((x, i) => { const ar = (s.archives || []).includes(i); return h('tr', { class: ar ? 'clk' : '', title: ar ? 'Voir cette saison' : '', onclick: ar ? () => { ARCH_SEL = i; renderHub(s.id, 'archives'); } : null }, h('td', null, x.label, x.champion ? ' 🏆' : ''), h('td', null, x.team), h('td', { class: 'pos' }, 'P' + x.pos), h('td', { class: 'pts' }, x.points + ' pts'), h('td', null, ar ? h('span', { class: 'muted small' }, 'Voir ▸') : null)); })) : h('div', { class: 'muted mt' }, 'Première saison en cours.'))),
-    contractPanel(s),
+    contractPanel(s) || '',
+    typeof careerProgrammes === 'function' ? careerProgrammes(s) : '',
     h('div', { class: 'panel mt' }, h('h3', null, 'Parcours'), h('div', { class: 'row mt' }, c.path.map((p, i) => h('span', { class: 'badge' + (i === c.stageIdx ? ' red' : i < c.stageIdx ? ' ok' : '') }, p.level === 'F1' ? 'F1 ' + p.year : p.level + ' ' + p.year)))),
     statsPanel(s));
 }
@@ -3026,7 +3028,7 @@ function sceneForHub(s) {
 function sceneForRoute() {
   const hsh = location.hash || '#/';
   if (hsh.startsWith('#/partie/')) { if (window.CUR) FX.setScene(sceneForHub(window.CUR)); return; }
-  FX.setScene(SCENES[hsh] || 'main_menu');
+  FX.setScene(SCENES[hsh] || SCENES[hsh.replace(/\/[^/]+$/, '')] || 'main_menu');
 }
 async function route() {
   const hsh = location.hash || '#/';
@@ -3035,6 +3037,7 @@ async function route() {
   }
   if (!hsh.startsWith('#/partie/')) sceneForRoute();
   BACK = null;
+  PRESET_LEVEL = null;
   if (HERO_T) { clearInterval(HERO_T); HERO_T = null; }
   KEYHOOK = null;
   // on quitte la page qui suit une seance : le suivi s'arrete (sinon la fenetre du contre-la-montre suivait jusque dans une carriere)
