@@ -56,7 +56,7 @@ body:not([data-page="home"]) .cats { display: none; }
 
 .cats { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; margin: 0 auto; }
 .catscroll { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; scroll-behavior: smooth;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent); padding: 0 12px; }
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 40px, #000 calc(100% - 40px), transparent); padding: 0 12px; }
 .catscroll::-webkit-scrollbar { display: none; }
 .cattop { position: relative; flex: none; background: none; border: 0; cursor: pointer; padding: 12px 13px; font: 700 13px/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.5); white-space: nowrap; transition: color .2s; }
 .cattop .n { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; background: var(--cc); }
@@ -327,6 +327,7 @@ body.kbnav .card.gpf .muted, body.kbnav .card.gpf .small { color: #4a4f5c; }
 #catbg .catbg-l { position: absolute; inset: 0; opacity: 0; transition: opacity .9s ease; }
 #catbg .catbg-l.on { opacity: 1; }
 #catbg canvas { display: block; }
+#catbg .catbg-vg { position: absolute; inset: 0; background: radial-gradient(ellipse 80% 80% at 62% 52%, transparent 35%, rgba(0,0,0,.75) 100%); }
 .hbg { background: transparent; }
 .hbg .mark { opacity: .22; }
 body[data-page="sub"] #app::before { opacity: 0; }
@@ -473,3 +474,10 @@ h1.ptitle { font-size: clamp(38px, 5.4vh, 58px); line-height: .98; text-transfor
 .hh-stats small { display: block; margin-top: 6px; color: #c0c4cc; font: 700 9.5px/1 var(--cond); letter-spacing: .18em; text-transform: uppercase; }
 .hhero > .btn { position: relative; }
 .hh-stats b, .hh-stats small { text-shadow: 0 2px 12px rgba(0,0,0,.9); }
+
+/* animations d'entree : « backwards » et non « both », sinon l'etat final de l'animation reste colle
+   et bloque le survol (les tuiles ne se soulevaient plus, les cartes non plus) */
+.mtile, .stile, .contslot, .paddock, .qlinks, .eyebrow, .ctitle, .lead, .peyebrow, h1.ptitle, #view > *, .panel, .card, .tile, .home .menu .mi { animation-fill-mode: backwards; }
+/* contenu qui arrive apres coup (carte Continuer, panneau paddock) : fondu au lieu d'un saut */
+.contslot > .contcard:not(.ghost), .paddock > * { animation: fadeIn .35s var(--ease) backwards; }
+@keyframes fadeIn { from { opacity: 0; } }

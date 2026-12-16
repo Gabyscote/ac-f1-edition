@@ -24,8 +24,11 @@ function setCatBg(id) {
   host.append(el);
   const inst = CatBg.mount(el, id, catColor(id));
   CATBG = { id, el, inst };
-  requestAnimationFrame(() => el.classList.add('on'));
-  if (old) { old.el.classList.remove('on'); setTimeout(() => { old.inst.stop(); old.el.remove(); }, 900); }
+  // fondu enchaine seulement quand la nouvelle scene a sa premiere image (pas de passage par le noir)
+  (inst.ready || Promise.resolve()).then(() => requestAnimationFrame(() => {
+    el.classList.add('on');
+    if (old) setTimeout(() => { old.inst.stop(); old.el.remove(); }, 950); // la nouvelle scene passe par-dessus l'ancienne
+  }));
 }
 // categorie de la page affichee
 let SHOW_CAT = null;
