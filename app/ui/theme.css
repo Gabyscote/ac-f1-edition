@@ -533,3 +533,26 @@ h1.ptitle { font-size: clamp(38px, 5.4vh, 58px); line-height: .98; text-transfor
 body[data-page="sub"] #catbg:has(.sb-livery) { opacity: .95; }
 .sb-livery .sb-big { color: rgba(255,255,255,.1); -webkit-text-stroke: 0; bottom: 10%; }
 @media (prefers-reduced-motion: reduce) { .sb-sweep, .sb-tl.line { animation: none; } }
+
+/* pagination des listes (aucun ecran ne defile) */
+.pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 10px 0 0; font: 700 12px/1 var(--cond); letter-spacing: .2em; color: var(--mut); }
+.pager .pg-b { width: 34px; height: 30px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); color: #fff; font: 700 18px/1 var(--cond); cursor: pointer; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%); transition: background .15s, color .15s; }
+.pager .pg-b:hover { background: #fff; color: var(--ink); }
+.pg-anim > :not([hidden]), tbody.pg-anim > tr:not([hidden]), table.pg-anim tr:not([hidden]) { animation: pgIn .28s var(--ease) backwards; }
+@keyframes pgIn { from { opacity: 0; transform: translateX(14px); } }
+/* reglages : deux colonnes sur grand ecran pour que chaque onglet tienne */
+@media (min-width: 1280px) { .ppane .form { display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; align-items: start; } .ppane .form > :not(label):not(.f) { grid-column: 1 / -1; } }
+#view [hidden] { display: none !important; }
+/* page presque trop haute : titre et marges resserres */
+#view.tight h1.ptitle { font-size: clamp(30px, 4.2vh, 44px); }
+#view.tight .peyebrow { margin-bottom: 6px; }
+#view.tight > * > .sub, #view.tight > .sub { margin-top: 4px; margin-bottom: 8px; }
+#view.tight .mt { margin-top: 10px; }
+#view.tight .ptabs { margin-top: 8px; margin-bottom: 10px; }
+#view.tight .footer-actions { margin-top: 8px; }
+/* echelle de l'interface (petits ecrans) : #app est reduit par zoom, il garde la taille de la fenetre */
+#app { height: calc(100vh / var(--z, 1)); width: calc(100vw / var(--z, 1)); }
+#view.tight .mt2 { margin-top: 14px; }
+#view.tight h2 { margin-bottom: 8px; }
+/* le titre de l'onglet actif suffit : pas de second titre identique dans le volet */
+.ppane > h2.ppane-t { display: none; }

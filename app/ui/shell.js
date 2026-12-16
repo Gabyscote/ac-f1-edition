@@ -244,6 +244,7 @@ function tabify(root, opts) {
     try { sessionStorage.setItem(key, i); } catch (e) { /* */ }
     if (snd) FX.play('tab');
     root.scrollTop = 0;
+    if (typeof fitView === 'function') setTimeout(() => fitView(), 30);
   }
   bar.append(...secs.map((s, i) => h('div', { class: 'tab', onclick: () => show(i, true) }, s.title)));
   const tail = keep.length ? h('div', { class: 'footer-actions ptail' }, keep) : null;
@@ -389,4 +390,135 @@ renderSaves = async function () {
             h('div', { class: 'tt' }, 'Commencer un nouveau parcours'), h('div', { class: 'dd' }, 'Ton pilote, ton casque, ton numéro, puis une première écurie. Les bonnes saisons t\'ouvrent les meilleures places.'), ladder, h('i', { class: 'bar' })),
           mine.length > 1 ? h('div', { class: 'cl-more' }, h('h3', null, 'Tes autres carrières'), h('div', { class: 'sgrid sm' }, mine.slice(1).map(s => saveTile(s)))) : null)));
   };
+})();
+
+// ------------------------------------------------------------------ rien ne defile : tout tient sur un ecran
+// Regle de gaby : aucun ecran ne doit defiler. Apres chaque affichage, si la page depasse :
+//  1) la scene du showroom se resserre a la hauteur libre ;
+//  2) les listes trop longues (tuiles, cartes, lignes de tableau) passent en pages « ‹ 1 / 3 › »
+//     (molette sur la liste, Page prec. / Page suiv., ou les fleches du bandeau).
+let FIT_BUSY = false;
+const FIT_SKIP = '.ptabs, .tabs, .srcats, .pkchips, .st-strip, .st-nav, .row, .chips, select, .modes, .hh-stats, .pager, svg';
+function fitOver(v) { return v.scrollHeight - v.clientHeight; }
+function fitItems(c) { return c.tagName === 'TABLE' ? Array.from((c.tBodies[0] || c).rows) : Array.from(c.children).filter(x => !x.classList.contains('pager')); }
+function fitPick(v) {
+  const vb = v.getBoundingClientRect().bottom;
+  let best = null, bestN = 0;
+  for (const c of v.querySelectorAll('*')) {
+    if (c.dataset.paged || c.closest(FIT_SKIP) || c.closest('[data-paged="skip"]') || c.offsetParent === null) continue;
+    if (c.tagName === 'TBODY' || c.tagName === 'TR' || c.tagName === 'THEAD') continue;
+    const items = fitItems(c);
+    if (items.length < 4) continue;
+    const k0 = items[0].tagName + '.' + (items[0].classList[0] || '');
+    const same = items.filter(x => x.tagName + '.' + (x.classList[0] || '') === k0).length;
+    if (same < items.length * 0.8) continue;
+    if (items[items.length - 1].getBoundingClientRect().bottom <= vb) continue;
+    if (items.length > bestN) { best = c; bestN = items.length; }
+  }
+  return best;
+}
+function fitPaginate(v, c) {
+  const items = fitItems(c);
+  c.dataset.paged = '1';
+  const pager = h('div', { class: 'pager' });
+  (c.tagName === 'TABLE' ? c : c).after(pager);
+  pager.append(h('button', { class: 'pg-b', onclick: () => go(-1) }, '‹'), h('span', { class: 'pg-t' }), h('button', { class: 'pg-b', onclick: () => go(1) }, '›'));
+  // combien tiennent : on masque depuis la fin jusqu'a ce que la page ne depasse plus
+  let per = items.length;
+  while (per > 1 && fitOver(v) > 2) { per--; items[per].hidden = true; }
+  // moins de 3 elements par page : pas lisible, on laisse cette liste (une autre sera paginee)
+  if (per < Math.min(3, items.length)) { items.forEach(x => { x.hidden = false; }); pager.remove(); c.dataset.paged = 'skip'; return; }
+  // grille : une page = des rangees completes
+  const top0 = items[0].offsetTop, cols = Math.max(1, items.slice(0, per).filter(x => x.offsetTop === top0).length);
+  if (per > cols) per = Math.floor(per / cols) * cols;
+  const pages = Math.ceil(items.length / per);
+  let pg = 0;
+  function show(i, anim) {
+    pg = (i + pages) % pages;
+    items.forEach((x, k) => { x.hidden = k < pg * per || k >= (pg + 1) * per; });
+    pager.querySelector('.pg-t').textContent = (pg + 1) + ' / ' + pages;
+    if (anim) { c.classList.remove('pg-anim'); void c.offsetWidth; c.classList.add('pg-anim'); }
+  }
+  function go(d) { if (pages < 2) return; FX.play('tab'); show(pg + d, true); }
+  c.fitGo = go; c.fitN = items.length;
+  c.querySelectorAll('[data-paged]').forEach(x => { delete x.dataset.paged; });
+  if (pages < 2) { pager.remove(); items.forEach(x => { x.hidden = false; }); return; }
+  let wt = 0;
+  c.addEventListener('wheel', e => { if (Math.abs(e.deltaY) < 4) return; e.preventDefault(); const now = Date.now(); if (now - wt < 260) return; wt = now; go(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+  show(0);
+}
+function fitUnpage(v) {
+  v.querySelectorAll('[data-paged]').forEach(c => { if (c.dataset.paged === '1') fitItems(c).forEach(x => { x.hidden = false; }); delete c.dataset.paged; c.fitGo = null; });
+  v.querySelectorAll('.pager').forEach(p => p.remove());
+  v.querySelectorAll('.stage').forEach(st => { st.style.height = ''; st.style.minHeight = ''; });
+  v.classList.remove('tight');
+}
+function fitView(reset) {
+  const v = $('#view'); if (!v || FIT_BUSY) return;
+  FIT_BUSY = true;
+  try {
+    // une liste dont le contenu a change (filtre, recherche) est remise a plat puis repaginee
+    v.querySelectorAll('[data-paged="1"]').forEach(c => { if (fitItems(c).length !== c.fitN) reset = true; });
+    if (reset) fitUnpage(v);
+    // la scene et le mode serre se recalculent a chaque fois depuis leur taille normale (une etape intermediaire ne les fige pas)
+    else { v.querySelectorAll('.stage').forEach(st => { st.style.height = ''; st.style.minHeight = ''; }); if (!v.querySelector('[data-paged="1"]')) v.classList.remove('tight'); }
+    if (fitOver(v) <= 2) return;
+    // page en plusieurs parties (titres de section) : une partie par onglet, comme un menu de jeu
+    if (!v.querySelector('.ptabs')) {
+      const root = Array.from(v.children).find(x => x.querySelectorAll(':scope > h2').length >= 2) || (v.querySelectorAll(':scope > h2').length >= 2 ? v : null);
+      if (root) {
+        // ce qui precede le premier titre (encadres, tableaux) devient le premier onglet « General »
+        const kids = Array.from(root.children), f = kids.findIndex(k => k.tagName === 'H2');
+        const big = kids.slice(0, f).find(k => !k.matches('h1, .sub, .row, .peyebrow, .ptitle, .steps'));
+        if (big) big.before(h('h2', null, 'Général'));
+        tabify(root, { key: (location.hash || '#/').slice(2) || 'page' });
+      }
+    }
+    if (fitOver(v) <= 2) return;
+    // plusieurs encadres titres les uns sous les autres (ex. multijoueur) : un onglet par encadre
+    for (const par of v.querySelectorAll('*')) {
+      if (fitOver(v) <= 2) break;
+      if (par.dataset.ptab || par.offsetParent === null) continue;
+      const pans = Array.from(par.children).filter(x => x.classList.contains('panel') && x.firstElementChild && x.firstElementChild.tagName === 'H2');
+      if (pans.length < 2) continue;
+      par.dataset.ptab = '1';
+      const bar = h('div', { class: 'tabs ptabs' });
+      let on = 0;
+      const show = (i, snd) => { on = i; pans.forEach((p, k) => { p.hidden = k !== i; p.classList.remove('mt'); }); Array.from(bar.children).forEach((t, k) => t.classList.toggle('on', k === i)); if (snd) FX.play('tab'); setTimeout(() => fitView(), 30); };
+      bar.append(...pans.map((p, i) => h('div', { class: 'tab', onclick: () => show(i, true) }, p.firstElementChild.textContent)));
+      pans[0].before(bar);
+      show(0);
+    }
+    if (fitOver(v) <= 2) return;
+    // il ne manque presque rien : on resserre les marges et le titre
+    if (fitOver(v) < 180) v.classList.add('tight');
+    if (fitOver(v) <= 2) return;
+    for (const st of v.querySelectorAll('.stage')) {
+      const o = fitOver(v); if (o <= 2) break;
+      st.style.minHeight = '0'; st.style.height = Math.max(260, st.offsetHeight - o - 2) + 'px';
+    }
+    for (let k = 0; k < 4 && fitOver(v) > 2; k++) { const c = fitPick(v); if (!c) break; fitPaginate(v, c); }
+  } finally { FIT_BUSY = false; }
+}
+// echelle de l'interface, comme dans un jeu : pense pour 1600 x 900 au minimum ; sur un ecran plus petit tout est reduit d'un bloc
+function fitScale() {
+  const z = Math.max(0.6, Math.min(1, innerWidth / 1600, innerHeight / 900));
+  const app = document.getElementById('app'); if (!app) return;
+  app.style.zoom = z < 0.995 ? String(+z.toFixed(3)) : '';
+  document.documentElement.style.setProperty('--z', z < 0.995 ? z.toFixed(3) : '1');
+}
+fitScale();
+(function () {
+  let t = null;
+  const later = (reset, ms) => { clearTimeout(t); t = setTimeout(() => fitView(reset), ms == null ? 120 : ms); };
+  new MutationObserver(() => { if (!FIT_BUSY) later(false); }).observe($('#view'), { childList: true, subtree: true });
+  window.addEventListener('resize', () => { fitScale(); later(true, 200); });
+  // filet : une image ou une scene 3D qui finit de charger change la hauteur sans toucher au DOM
+  setInterval(() => { const v = $('#view'); if (v && !FIT_BUSY && fitOver(v) > 2) fitView(); }, 600);
+  // Page prec. / Page suiv. : page de la premiere liste paginee
+  window.addEventListener('keydown', e => {
+    if (e.key !== 'PageDown' && e.key !== 'PageUp') return;
+    const c = document.querySelector('#view [data-paged]'); if (!c || !c.fitGo) return;
+    e.preventDefault(); c.fitGo(e.key === 'PageDown' ? 1 : -1);
+  });
 })();
