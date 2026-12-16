@@ -383,18 +383,24 @@ async function renderEnduNew(type, series) {
     if (W.step === 0) {
       const car = carOf();
       if (!car.liveries.some(l => l.skin === W.skin)) W.skin = (car.liveries[0] || {}).skin;
-      body.append(
-        h('div', { class: 'tabs' }, withCars.map(c => h('div', { class: 'tab' + (c.id === W.cls ? ' on' : ''), style: { '--scene': c.color }, onclick: () => { W.cls = c.id; W.car = c.cars[0].car; W.skin = null; draw(); } },
-          h('span', { class: 'cdot', style: { background: c.color } }), c.label + ' · ' + c.cars.length))),
-        h('div', { class: 'sub mb' }, clsOf(W.cls).desc || ''),
-        h('div', { class: 'cards' }, clsOf(W.cls).cars.map(c => h('div', { class: 'card' + (c.car === W.car ? ' sel' : ''), onclick: () => { W.car = c.car; W.skin = null; draw(); } },
-          h('div', { class: 'stripe', style: { background: clsOf(W.cls).color } }),
-          h('img', { class: 'pv', src: (c.liveries[0] || {}).preview || '', loading: 'lazy', onerror: 'this.style.visibility="hidden"' }),
-          h('div', { class: 'ti' }, c.name), h('div', { class: 'muted small' }, [c.year, c.liveries.length + ' livrée' + (c.liveries.length > 1 ? 's' : '')].filter(Boolean).join(' · '))))),
-        h('h2', { class: 'mt2' }, 'Ta livrée'),
-        h('div', { class: 'lv-grid trk-grid mt' }, car.liveries.map(l => h('div', { class: 'lv' + (l.skin === W.skin ? ' on' : ''), onclick: e => { W.skin = l.skin; [...e.currentTarget.parentNode.children].forEach(x => x.classList.toggle('on', x === e.currentTarget)); FX.play('select'); } },
-          h('div', { class: 'lv-img', style: { backgroundImage: 'url("' + l.preview + '")' } }),
-          h('div', { class: 'lv-t' }, l.number ? h('b', null, '#' + l.number) : null, h('span', { class: 'muted' }, l.team || l.skin))))));
+      // deux temps, un seul a l'ecran : la voiture, puis sa livree (un clic sur la voiture passe directement a la livree)
+      if (W.pick !== 'liv' || car.liveries.length < 2) {
+        body.append(
+          h('div', { class: 'tabs' }, withCars.map(c => h('div', { class: 'tab' + (c.id === W.cls ? ' on' : ''), style: { '--scene': c.color }, onclick: () => { W.cls = c.id; W.car = c.cars[0].car; W.skin = null; draw(); } },
+            h('span', { class: 'cdot', style: { background: c.color } }), c.label + ' · ' + c.cars.length))),
+          h('div', { class: 'sub mb' }, clsOf(W.cls).desc || ''),
+          h('div', { class: 'cards' }, clsOf(W.cls).cars.map(c => h('div', { class: 'card' + (c.car === W.car ? ' sel' : ''), tabindex: 0, onclick: () => { FX.play('select'); W.car = c.car; W.skin = null; W.pick = 'liv'; draw(); } },
+            h('div', { class: 'stripe', style: { background: clsOf(W.cls).color } }),
+            h('img', { class: 'pv', src: (c.liveries[0] || {}).preview || '', loading: 'lazy', onerror: 'this.style.visibility="hidden"' }),
+            h('div', { class: 'ti' }, c.name), h('div', { class: 'muted small' }, [c.year, c.liveries.length + ' livrée' + (c.liveries.length > 1 ? 's' : '')].filter(Boolean).join(' · '))))));
+      } else {
+        body.append(
+          h('div', { class: 'row mb' }, h('button', { class: 'btn ghost', onclick: () => { W.pick = 'car'; draw(); } }, '◂ Autre voiture'),
+            h('h2', { class: 'grow', style: { margin: 0 } }, car.name + ' · ta livrée')),
+          h('div', { class: 'lv-grid trk-grid mt' }, car.liveries.map(l => h('div', { class: 'lv' + (l.skin === W.skin ? ' on' : ''), tabindex: 0, onclick: () => { FX.play('select'); W.skin = l.skin; draw(); } },
+            h('div', { class: 'lv-img', style: { backgroundImage: 'url("' + l.preview + '")' } }),
+            h('div', { class: 'lv-t' }, l.number ? h('b', null, '#' + l.number) : null, h('span', { class: 'muted' }, l.team || l.skin))))));
+      }
     }
 
     if (W.step === 1) {
@@ -445,9 +451,9 @@ async function renderEnduNew(type, series) {
           h('label', { class: 'f' }, 'Nom de la partie (facultatif)', h('input', { type: 'text', maxlength: 60, value: W.name, placeholder: champ ? 'Championnat d\'endurance' : 'Endurance', oninput: e => { W.name = e.target.value; } }))));
     }
 
-    BACK = W.step > 0 ? () => { W.step--; draw(); } : null;
+    BACK = W.step > 0 ? () => { W.step--; draw(); } : (W.pick === 'liv' ? () => { W.pick = 'car'; draw(); } : null);
     body.append(h('div', { class: 'footer-actions' },
-      W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu'),
+      W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : W.pick === 'liv' ? h('button', { class: 'btn ghost', onclick: () => { W.pick = 'car'; draw(); } }, '◂ Autre voiture') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu'),
       W.step < 3 ? h('button', { class: 'btn pri big', disabled: !canNext(), onclick: () => { W.step++; draw(); } }, 'Suivant ▸')
         : h('button', { class: 'btn pri big', onclick: () => safe(create) }, champ ? 'Créer le championnat ▸' : 'Lancer la course ▸')));
     hintsUi();
