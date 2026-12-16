@@ -53,6 +53,8 @@ const ICONS = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
   diag: '<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>',
   clock: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M12 13.5l3 2"/><path d="M9.5 3h5M12 3v3"/><path d="m18.5 6.5 1.5-1.5"/>',
+  book: '<path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
+  stats: '<path d="M4 20V4"/><path d="M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>',
   back: '<path d="M15 5 8 12l7 7"/>', prev: '<path d="M15 5 8 12l7 7"/>', next: '<path d="m9 5 7 7-7 7"/>',
 };
 function icon(name, size) { return h('span', { class: 'svgi', html: '<svg viewBox="0 0 24 24" width="' + (size || 24) + '" height="' + (size || 24) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>' }); }
@@ -273,6 +275,9 @@ function homeHero() {
 
 function renderHome() {
   crumbs('Menu principal');
+  const cat = typeof homeCat === 'function' ? homeCat() : 'f1';
+  if (cat !== 'f1') return renderCatHome(cat);
+  teamTheme(null); try { const t = localStorage.getItem('f1e_theme'); if (t) teamTheme(t); } catch (e) { /* */ }
   themeFromSaves();
   const items = [
     ['career', 'Carrière pilote', 'De la F4 à la F1, ou ton propre parcours saison après saison', '#/carriere'],
@@ -283,9 +288,9 @@ function renderHome() {
     ['car', 'Showroom', 'Les vraies voitures et livrées en 3D, sous tous les angles', '#/showroom'],
     ['quick', 'Multijoueur', 'Une course en direct avec un ami, ou une carrière à deux avec un classement commun', '#/multi'],
   ];
-  const sec = [['saves', 'Sauvegardes', '#/parties'], ['driver', 'Mon pilote', '#/pilote'], ['settings', 'Réglages', '#/reglages'], ['diag', 'Analyse IA', '#/analyse-ia'], ['diag', 'Diagnostic', '#/diag']];
+  const sec = [['saves', 'Sauvegardes', '#/parties'], ['driver', 'Mon pilote', '#/pilote'], ['book', 'Bibliothèque', '#/bibliotheque'], ['stats', 'Statistiques', '#/stats'], ['settings', 'Réglages', '#/reglages'], ['diag', 'Analyse IA', '#/analyse-ia'], ['diag', 'Diagnostic', '#/diag']];
   view(h('div', { class: 'home' },
-    h('div', { class: 'menu' },
+    h('div', { class: 'menu' }, typeof catBar === 'function' ? catBar('f1') : null,
       items.map(([ic, t, d, href]) => h('div', { class: 'mi', onclick: () => go(href) }, h('div', { class: 'ic' }, icon(ic, 34)), h('div', null, h('div', { class: 't' }, t), h('div', { class: 'd' }, d)))),
       h('div', { style: { height: '10px' } }),
       h('div', { class: 'secgrid' }, sec.map(([ic, t, href]) => h('div', { class: 'mi small-mi', onclick: () => go(href) }, h('div', { class: 'ic' }, icon(ic, 20)), h('div', { class: 't' }, t))))),
@@ -3039,6 +3044,8 @@ async function route() {
   if (!STATE) await loadState();
   const m = hsh.match(/^#\/partie\/([^/]+)(?:\/(\w+))?/);
   if (m) return safe(() => renderHub(m[1], m[2]));
+  const extra = typeof catRoute === 'function' ? catRoute(hsh) : null; // categories (endurance, bibliotheque, statistiques)
+  if (extra) return safe(extra);
   const R = { '#/': renderHome, '#/rapide': renderQuick, '#/championnat': renderChampionship, '#/carriere': renderCareer, '#/ecurie': renderMyTeam, '#/analyse-ia': renderAiAnalysis, '#/parties': renderSaves, '#/pilote': renderProfile, '#/reglages': renderSettings, '#/diag': renderDiag, '#/contenu': renderMissing, '#/contre-la-montre': renderTimeTrial, '#/showroom': renderShowroom, '#/multi': renderMulti };
   return safe(() => (R[hsh] || renderHome)());
 }

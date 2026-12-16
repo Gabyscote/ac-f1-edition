@@ -118,6 +118,6 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   assert.strictEqual(me.points, 25, 'joueur 1er de sa classe');
   const stats = await req('GET', '/api/v2/stats');
   assert.strictEqual(stats.json.endurance.wins, 1);
-  const ui = await req('GET', '/v2/');
+  const ui = await req('GET', '/categories.js');
   assert.strictEqual(ui.code, 200);
 });

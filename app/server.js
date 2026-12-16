@@ -2074,14 +2074,8 @@ function start() {
     if (!trusted(req, PORT)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Requête refusée'); }
     if (url.pathname.startsWith('/api/')) return api(req, res, url);
     if (url.pathname.startsWith('/img/')) return serveImg(res, url.pathname, url);
-    // nouvelle interface : /v2 (dossier ui2) ; l'ancienne reste a la racine, inchangee
-    if (url.pathname === '/v2') { res.writeHead(302, { Location: '/v2/' }); return res.end(); }
-    if (url.pathname.startsWith('/v2/')) {
-      let f2 = url.pathname === '/v2/' ? 'index.html' : url.pathname.slice(4);
-      const file2 = safeJoin(path.join(__dirname, 'ui2'), path.normalize(f2).replace(/^([/\\])+/, ''));
-      if (!file2) { res.writeHead(403); return res.end(); }
-      return serveFile(res, file2, req);
-    }
+    // ancienne adresse de l'interface d'essai : tout est maintenant dans l'interface principale (onglets de categorie)
+    if (url.pathname === '/v2' || url.pathname.startsWith('/v2/')) { res.writeHead(302, { Location: '/' }); return res.end(); }
     let f = url.pathname === '/' ? '/index.html' : url.pathname;
     f = path.normalize(f).replace(/^([/\\])+/, '');
     const file = path.join(__dirname, 'ui', f);
