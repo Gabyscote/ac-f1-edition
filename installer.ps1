@@ -34,4 +34,4 @@ if ($ac) {
 } else { Write-Host ' Assetto Corsa introuvable : l appli en jeu sera installee au premier lancement.' }
 # 4) lancement
 Start-Process -FilePath (Join-Path $dest 'Lancer AC F1 Edition.bat') -WorkingDirectory $dest
-Write-Host ' Termine. Un raccourci « AC F1 Edition » est cree sur le Bureau.'
+Write-Host ' Termine. Un raccourci « AC Paddock » est cree sur le Bureau.'

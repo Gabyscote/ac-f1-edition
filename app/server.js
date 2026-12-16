@@ -2147,6 +2147,7 @@ function start() {
   });
   server.keepAliveTimeout = 120000; server.headersTimeout = 125000; // le jeu reutilise la connexion (micro start -> stop)
   server.listen(PORT, '127.0.0.1', () => {
+    setTimeout(() => require('./lib/core/shortcut').ensure(ROOT), 4000); // raccourci du Bureau « AC Paddock »
     const url = 'http://127.0.0.1:' + PORT + '/';
     console.log('AC Paddock ' + VERSION + ' — ' + url);
     console.log('Dossier AC : ' + CFG.acRoot);
