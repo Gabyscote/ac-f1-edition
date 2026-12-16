@@ -95,6 +95,9 @@ const C = {
     tracks: [['ks_vallelunga', 'extended_circuit']] },
   lemans: { name: 'Le Mans Bugatti', gp: 'Grand Prix du Mans', country: 'France', flag: 'fr', lat: 47.9504, lon: 0.2146, tz: 1, dst: 'eu', hour: 14, rain: 0.25, km: 4.185, nonF1: true,
     tracks: [['bugatti_GPE2023', '']] },
+  // Endurance : le grand circuit des 24 Heures (reconnu par son nom et sa longueur, quel que soit le mod)
+  sarthe: { name: 'Circuit de la Sarthe', gp: '24 Heures du Mans', country: 'France', flag: 'fr', lat: 47.9504, lon: 0.2146, tz: 1, dst: 'eu', hour: 16, rain: 0.25, km: 13.626, nonF1: true,
+    tracks: [] },
 };
 
 // Noms d'evenements speciaux (meme circuit, autre Grand Prix)

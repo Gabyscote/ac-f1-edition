@@ -11,7 +11,7 @@ const RI = require('../raceini');
 const Game = require('../game');
 const Apps = require('../apps');
 
-const START_HOUR = { lemans: 16, spa: 13, losail: 11, bahrain: 14, imola: 13, interlagos: 12, cota: 12, fuji: 11 };
+const START_HOUR = { sarthe: 16, spa: 13, losail: 11, bahrain: 14, imola: 13, interlagos: 12, cota: 12, fuji: 11 };
 
 module.exports = function enduranceMode(o) {
   // o = { data, cfg: () => CFG, content: () => S.content, profile: () => profil, settings: () => reglages, port, weatherName: () => fn }
@@ -35,7 +35,7 @@ module.exports = function enduranceMode(o) {
     const me = (s.roster || []).find(e => e.isPlayer);
     let pos = '';
     try { const st = ENDU.standings(s.calendar)[me.cls] || []; const i = st.findIndex(r => r.isPlayer); if (i >= 0 && done) pos = ' · P' + (i + 1) + ' ' + ENDU.BY_ID[me.cls].label; } catch (e) { /* */ }
-    return (s.type === 'quick' ? 'Course rapide' : 'Championnat') + ' · ' + done + '/' + (s.calendar || []).length + pos;
+    return (s.type === 'quick' ? (done ? 'Terminée' : 'À courir') : 'Manche ' + done + '/' + (s.calendar || []).length) + pos;
   }
 
   // body = { type: 'quick'|'championship', name, counts, player: { cls, car, skin }, realMinutes, raceHours, startHour, weather, difficulty, aggression, practice, quali,

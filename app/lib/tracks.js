@@ -81,6 +81,7 @@ const KEYWORDS = {
   suzuka: ['suzuka'], melbourne: ['melbourne', 'albert park', 'albertpark'], bahrain: ['bahrain', 'sakhir'], abudhabi: ['abu dhabi', 'yas marina'],
   interlagos: ['interlagos', 'jose carlos pace'], mexico: ['mexico', 'hermanos rodriguez'], cota: ['cota', 'circuit of the americas', 'austin'],
   montreal: ['montreal', 'gilles villeneuve'], austria: ['red bull ring', 'spielberg', 'redbullring'], silverstone: ['silverstone'],
+  lemans: ['bugatti'], sarthe: ['sarthe', 'le mans', 'lemans', 'la sarthe'], daytona: ['daytona'], lagunaseca: ['laguna seca', 'lagunaseca'],
   hungaroring: ['hungaroring'], spa: ['spa'], monza: ['monza'], barcelona: ['barcelona', 'catalunya'],
 };
 

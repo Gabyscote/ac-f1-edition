@@ -21,7 +21,7 @@ const CALENDAR = [
   { event: 'losail', md: '02-28', name: '1812 km du Qatar', hours: 10 },
   { event: 'imola', md: '04-20', name: '6 Heures d\'Imola', hours: 6 },
   { event: 'spa', md: '05-10', name: '6 Heures de Spa-Francorchamps', hours: 6 },
-  { event: 'lemans', md: '06-14', name: '24 Heures du Mans', hours: 24 },
+  { event: 'sarthe', md: '06-14', name: '24 Heures du Mans', hours: 24 },
   { event: 'interlagos', md: '07-13', name: '6 Heures de São Paulo', hours: 6 },
   { event: 'cota', md: '09-07', name: 'Lone Star Le Mans', hours: 6 },
   { event: 'fuji', md: '09-28', name: '6 Heures de Fuji', hours: 6 },
