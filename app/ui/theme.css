@@ -556,3 +556,20 @@ body[data-page="sub"] #catbg:has(.sb-livery) { opacity: .95; }
 #view.tight h2 { margin-bottom: 8px; }
 /* le titre de l'onglet actif suffit : pas de second titre identique dans le volet */
 .ppane > h2.ppane-t { display: none; }
+/* showroom : choix compact sur une ligne (saison puis voitures de la saison) */
+.srpick { display: flex; align-items: stretch; gap: 8px; margin-bottom: 12px; min-width: 0; }
+.sp-year { display: flex; align-items: stretch; flex: none; background: rgba(10,11,15,.7); border: 1px solid var(--line); }
+.sp-y { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 92px; padding: 4px 10px; }
+.sp-y small { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; opacity: .6; }
+.sp-y b { font: italic 800 22px/1 var(--disp, inherit); letter-spacing: .02em; }
+.sp-yb, .sp-arr { flex: none; width: 34px; background: transparent; border: 0; color: inherit; font-size: 22px; cursor: pointer; opacity: .75; }
+.sp-yb:hover:not(:disabled), .sp-arr:hover { opacity: 1; background: rgba(255,255,255,.08); }
+.sp-yb:disabled { opacity: .2; cursor: default; }
+.sp-arr { background: rgba(10,11,15,.7); border: 1px solid var(--line); }
+.sp-arr[hidden] { display: none; }
+.sp-row { display: flex; gap: 8px; flex: 1; min-width: 0; overflow: hidden; scrollbar-width: none; }
+.sp-c { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 2px; max-width: 280px; padding: 6px 14px; text-align: left; background: rgba(10,11,15,.7); border: 1px solid var(--line); border-left: 3px solid var(--tc, rgba(255,255,255,.25)); color: inherit; cursor: pointer; }
+.sp-c b { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-c small { font-size: 11px; opacity: .6; white-space: nowrap; }
+.sp-c:hover { background: rgba(255,255,255,.08); }
+.sp-c.on { background: #f3f4f6; color: #0b0c10; border-color: #f3f4f6; border-left-color: var(--red); }

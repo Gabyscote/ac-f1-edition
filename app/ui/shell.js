@@ -300,10 +300,29 @@ renderShowroom = async function () {
   };
   lvButton();
   const seasonBtn = acrSeasonButton(() => sel, () => st.redraw());
-  const pickBar = h('div', { class: 'pkchips srpick' });
-  const drawPick = () => pickBar.replaceChildren(...entries.map(e => h('button', { class: 'pkchip' + (e.id === sel ? ' on' : ''), style: e.color ? { '--tc': e.color } : null,
-    onclick: () => safe(async () => { if (e.id === sel) return; sel = e.id; SHOW_PICK[c.id] = sel; drawPick(); pack = await load(sel); st.setPack(pack); lvButton(); seasonBtn.refresh(); }) },
-    h('b', null, e.label), h('small', null, e.year && c.level === 'F1' ? e.year + ' · ' + e.sub : e.sub))));
+  // choix compact, sur une seule ligne : la saison (‹ 2026 ›), puis les voitures de cette saison en carrousel
+  const pickBar = h('div', { class: 'srpick' });
+  const years = Array.from(new Set(entries.map(e => e.year).filter(Boolean))).sort((a, b) => b - a);
+  let year = (entries.find(e => e.id === sel) || {}).year || years[0];
+  const choose = e => safe(async () => { if (e.id === sel) return; FX.play('select'); sel = e.id; SHOW_PICK[c.id] = sel; drawPick(); pack = await load(sel); st.setPack(pack); lvButton(); seasonBtn.refresh(); });
+  const row = h('div', { class: 'sp-row' });
+  const slide = d => { row.scrollBy({ left: d * row.clientWidth * 0.8, behavior: 'smooth' }); FX.play('tab'); };
+  const arrows = () => { const more = row.scrollWidth > row.clientWidth + 4; pickBar.querySelectorAll('.sp-arr').forEach(a => { a.hidden = !more; }); };
+  row.addEventListener('wheel', e => { if (row.scrollWidth <= row.clientWidth + 4) return; e.preventDefault(); row.scrollBy({ left: e.deltaY + e.deltaX, behavior: 'auto' }); }, { passive: false });
+  const setYear = (y, snd) => { year = y; if (snd) FX.play('tab'); const list = entries.filter(e => e.year === year); drawPick(); if (list.length && !list.some(e => e.id === sel)) choose(list[0]); };
+  const drawPick = () => {
+    const list = years.length ? entries.filter(e => e.year === year) : entries;
+    const yi = years.indexOf(year);
+    row.replaceChildren(...list.map(e => h('button', { class: 'sp-c' + (e.id === sel ? ' on' : ''), style: e.color ? { '--tc': e.color } : null, title: e.label, onclick: () => choose(e) },
+      h('b', null, e.label), h('small', null, e.sub))));
+    pickBar.replaceChildren(
+      years.length ? h('div', { class: 'sp-year' },
+        h('button', { class: 'sp-yb', title: 'Saison suivante', disabled: yi <= 0, onclick: () => setYear(years[yi - 1], true) }, '‹'),
+        h('div', { class: 'sp-y' }, h('small', null, 'Saison'), h('b', null, year)),
+        h('button', { class: 'sp-yb', title: 'Saison précédente', disabled: yi >= years.length - 1, onclick: () => setYear(years[yi + 1], true) }, '›')) : null,
+      h('button', { class: 'sp-arr', onclick: () => slide(-1) }, '‹'), row, h('button', { class: 'sp-arr', onclick: () => slide(1) }, '›'));
+    requestAnimationFrame(() => { arrows(); const on = row.querySelector('.on'); if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 8); });
+  };
   drawPick();
   view(h('div', { class: 'sr-page' }, top(lvBox,
       h('button', { class: 'btn sm', onclick: () => { const x = st.current(); if (x && x.d) acRenderView(x.d.car, x.d.skin, (x.t.fullName || x.t.name) + ' · ' + x.d.name, x.t.color, () => st.redraw()); } }, 'Photo de cette livrée'),
@@ -495,7 +514,7 @@ function fitView(reset) {
     if (fitOver(v) <= 2) return;
     for (const st of v.querySelectorAll('.stage')) {
       const o = fitOver(v); if (o <= 2) break;
-      st.style.minHeight = '0'; st.style.height = Math.max(260, st.offsetHeight - o - 2) + 'px';
+      st.style.minHeight = '0'; st.style.height = Math.max(200, st.offsetHeight - o - 2) + 'px';
     }
     for (let k = 0; k < 4 && fitOver(v) > 2; k++) { const c = fitPick(v); if (!c) break; fitPaginate(v, c); }
   } finally { FIT_BUSY = false; }
