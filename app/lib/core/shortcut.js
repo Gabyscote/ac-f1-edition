@@ -36,9 +36,10 @@ function ensure(root) {
   if (!fs.existsSync(bat)) return;
   try { const t = fs.readFileSync(bat, 'latin1'); const n = fixBat(t); if (n !== t) fs.writeFileSync(bat, n, 'latin1'); } catch (e) { /* */ }
   try {
-    const p = cp.spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', '-'], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+    // -EncodedCommand et pas l'entree standard : par stdin, PowerShell ignore le dernier bloc multi-ligne (le raccourci n'etait jamais cree)
+    const enc = Buffer.from(script(root), 'utf16le').toString('base64');
+    const p = cp.spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], { windowsHide: true, stdio: 'ignore' });
     p.on('error', () => {});
-    p.stdin.end(script(root));
   } catch (e) { /* */ }
 }
 module.exports = { ensure, script, fixBat };
