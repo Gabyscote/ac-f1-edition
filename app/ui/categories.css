@@ -1,0 +1,25 @@
+/* Catégories du menu principal (onglets façon jeu de course) et mode Endurance */
+
+/* ---------- classes d'endurance ---------- */
+.ecls { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border-radius: 3px; font: 700 12px/1.4 var(--cond); text-transform: uppercase; letter-spacing: .8px;
+  background: color-mix(in srgb, var(--c) 22%, rgba(0,0,0,.35)); color: #fff; border-left: 4px solid var(--c); white-space: nowrap; }
+.cdot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 8px; transform: skewX(-12deg); vertical-align: 1px; }
+.clsrow { position: relative; padding-left: 24px; gap: 22px; }
+.clsrow .cbar { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--c); }
+.clsrow .row input[type=range] { flex: 1; }
+
+/* ---------- divers ---------- */
+.rc.cur .n { color: #fff; }
+
+/* ---------- barre du haut : ne passe plus sur deux lignes quand le fil d'Ariane est long ---------- */
+.top .logo { flex: none; white-space: nowrap; }
+.top .crumbs { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .sp { flex: 0 1 0; }
+.top .chip, .top .backbtn { flex: none; white-space: nowrap; }
+.step.done { border-color: color-mix(in srgb, var(--red) 45%, #000); }
+
+
+/* ---------- réglages d'une course d'endurance ---------- */
+.eset { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
+.eset .wide { grid-column: 1 / -1; }
+.eset .seg { flex-wrap: wrap; }

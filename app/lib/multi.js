@@ -150,7 +150,7 @@ function Multi(env) {
     const sun = Math.max(-80, Math.min(80, Math.round((hour - 13) * 16)));
     const cars = [...new Set(entries.map(e => e.model))];
     const ini = [
-      '[SERVER]', 'NAME=AC F1 Edition', 'CARS=' + cars.join(';'), 'CONFIG_TRACK=' + (layout || ''), 'TRACK=' + track, 'SUN_ANGLE=' + sun,
+      '[SERVER]', 'NAME=AC Paddock', 'CARS=' + cars.join(';'), 'CONFIG_TRACK=' + (layout || ''), 'TRACK=' + track, 'SUN_ANGLE=' + sun,
       'PASSWORD=' + (password || ''), 'ADMIN_PASSWORD=' + rid(6), 'UDP_PORT=' + AC_PORT, 'TCP_PORT=' + AC_PORT, 'HTTP_PORT=' + AC_HTTP,
       'PICKUP_MODE_ENABLED=1', 'LOOP_MODE=0', 'SLEEP_TIME=1', 'CLIENT_SEND_INTERVAL_HZ=18', 'SEND_BUFFER_SIZE=0', 'RECV_BUFFER_SIZE=0',
       'RACE_OVER_TIME=60', 'KICK_QUORUM=85', 'VOTING_QUORUM=80', 'VOTE_DURATION=20', 'BLACKLIST_MODE=1', 'FUEL_RATE=' + num(o.fuelRate, 100), 'DAMAGE_MULTIPLIER=' + (o.damage != null ? +o.damage : 50),
@@ -166,7 +166,7 @@ function Multi(env) {
     fs.writeFileSync(path.join(pdir, 'server_cfg.ini'), ini, 'utf8');
     const el = entries.map((e, i) => ['[CAR_' + i + ']', 'MODEL=' + e.model, 'SKIN=' + e.skin, 'SPECTATOR_MODE=0', 'DRIVERNAME=' + (e.name || ''), 'TEAM=' + (e.team || ''), 'GUID=', 'BALLAST=0', 'RESTRICTOR=0', ''].join('\r\n')).join('\r\n');
     fs.writeFileSync(path.join(pdir, 'entry_list.ini'), el, 'utf8');
-    fs.writeFileSync(path.join(pdir, 'cm_wrapper_params.json'), JSON.stringify({ description: 'AC F1 Edition — course à deux', port: WRAP_PORT, verboseLog: true, downloadSpeedLimit: 0, downloadPasswordOnly: false, publishPasswordChecksum: true }, null, 1));
+    fs.writeFileSync(path.join(pdir, 'cm_wrapper_params.json'), JSON.stringify({ description: 'AC Paddock — course à deux', port: WRAP_PORT, verboseLog: true, downloadSpeedLimit: 0, downloadPasswordOnly: false, publishPasswordChecksum: true }, null, 1));
     return pdir;
   }
 

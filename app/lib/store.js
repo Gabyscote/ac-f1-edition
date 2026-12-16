@@ -46,18 +46,38 @@ class Store {
       try { const st = fs.statSync(file); key = st.mtimeMs + ':' + st.size; } catch (e) { return null; }
       const c = cache.get(file);
       if (c && c.key === key) return c.v;
-      const s = U.readJson(file, null);
+      const s = U.readJson(file, null) || this.load(f.replace(/\.json$/, '')); // abimee : sa copie de secours
       const v = s ? { id: s.id, type: s.type, name: s.name, updated: s.updated, created: s.created, summary: s.summary || '', card: s.card || null } : null;
       cache.set(file, { key, v });
       return v;
     }).filter(Boolean).sort((a, b) => b.updated - a.updated);
     return out;
   }
-  load(id) { return U.readJson(path.join(this.savesDir, U.slug(id) + '.json'), null); }
-  save(s) {
-    s.updated = Date.now();
-    U.writeJson(path.join(this.savesDir, U.slug(s.id) + '.json'), s);
+  save(s, keepDate) {
+    if (!keepDate || !s.updated) s.updated = Date.now();
+    const f = path.join(this.savesDir, U.slug(s.id) + '.json');
+    this.backup(f, U.slug(s.id));
+    U.writeJson(f, s);
     return s;
+  }
+  // copies de secours tournantes (3 par partie, au plus une toutes les 10 minutes) dans saves\secours
+  backup(file, slug) {
+    try {
+      const dir = path.join(this.savesDir, 'secours');
+      const b1 = path.join(dir, slug + '.1.json');
+      if (!fs.existsSync(file) || Date.now() - U.mtime(b1) < 10 * 60 * 1000) return;
+      fs.mkdirSync(dir, { recursive: true });
+      for (let i = 2; i >= 1; i--) { const a = path.join(dir, slug + '.' + i + '.json'); if (fs.existsSync(a)) fs.copyFileSync(a, path.join(dir, slug + '.' + (i + 1) + '.json')); }
+      fs.copyFileSync(file, b1);
+    } catch (e) { /* une copie de secours ratee ne bloque jamais la sauvegarde */ }
+  }
+  // partie abimee (fichier illisible) : on reprend la copie de secours la plus recente
+  load(id) {
+    const slug = U.slug(id);
+    const v = U.readJson(path.join(this.savesDir, slug + '.json'), null);
+    if (v || !fs.existsSync(path.join(this.savesDir, slug + '.json'))) return v;
+    for (let i = 1; i <= 3; i++) { const b = U.readJson(path.join(this.savesDir, 'secours', slug + '.' + i + '.json'), null); if (b) { console.error('Partie ' + id + ' illisible : copie de secours n°' + i + ' reprise'); return b; } }
+    return null;
   }
   remove(id) {
     const f = path.join(this.savesDir, U.slug(id) + '.json');

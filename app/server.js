@@ -102,11 +102,12 @@ function champFacts(order, final) {
     const nowRows = RU.sortStandings(rows.map(r => Object.assign({}, r)));
     const rank1 = nowRows.findIndex(r => r.id === me.id), pl1 = nowRows[rank1];
     const last = n => String(n || '').split(' ').pop();
+    const me1 = playerFirstName();
     const L = [];
-    L.push('Championnat pilotes avant cette course : ' + (pl0 ? 'Gabriel P' + (rank0 + 1) + ' avec ' + pl0.points + ' pts' : 'Gabriel pas encore classé') + (st.drivers[0] && rank0 !== 0 ? ', leader ' + last(st.drivers[0].name) + ' ' + st.drivers[0].points + ' pts' : ' (leader)') + ' ; manche ' + (ev.roundIdx + 1) + ' sur ' + s.calendar.length);
+    L.push('Championnat pilotes avant cette course : ' + (pl0 ? me1 + ' P' + (rank0 + 1) + ' avec ' + pl0.points + ' pts' : me1 + ' pas encore classé') + (st.drivers[0] && rank0 !== 0 ? ', leader ' + last(st.drivers[0].name) + ' ' + st.drivers[0].points + ' pts' : ' (leader)') + ' ; manche ' + (ev.roundIdx + 1) + ' sur ' + s.calendar.length);
     if (pl1) {
       const gained = pts[me.id] || 0, lead = nowRows[0];
-      L.push((final ? 'Résultat final : ' : 'Si la course finissait maintenant : ') + 'Gabriel marque ' + gained + ' pts et sera P' + (rank1 + 1) + ' au championnat avec ' + pl1.points + ' pts' + (rank1 === 0 ? ' (il prend ou garde la tête' + (nowRows[1] ? ', ' + (pl1.points - nowRows[1].points) + ' pts d\'avance sur ' + last(nowRows[1].name) : '') + ')' : ', à ' + (lead.points - pl1.points) + ' pts du leader ' + last(lead.name)) + (rank0 >= 0 && rank1 < rank0 ? ' ; il gagne ' + (rank0 - rank1) + ' place(s)' : (rank0 >= 0 && rank1 > rank0 ? ' ; il perd ' + (rank1 - rank0) + ' place(s)' : '')));
+      L.push((final ? 'Résultat final : ' : 'Si la course finissait maintenant : ') + me1 + ' marque ' + gained + ' pts et sera P' + (rank1 + 1) + ' au championnat avec ' + pl1.points + ' pts' + (rank1 === 0 ? ' (il prend ou garde la tête' + (nowRows[1] ? ', ' + (pl1.points - nowRows[1].points) + ' pts d\'avance sur ' + last(nowRows[1].name) : '') + ')' : ', à ' + (lead.points - pl1.points) + ' pts du leader ' + last(lead.name)) + (rank0 >= 0 && rank1 < rank0 ? ' ; il gagne ' + (rank0 - rank1) + ' place(s)' : (rank0 >= 0 && rank1 > rank0 ? ' ; il perd ' + (rank1 - rank0) + ' place(s)' : '')));
     }
     const tm = ev.entries.find(e => e.teamName === me.teamName && !e.isPlayer);
     if (tm) { const r = nowRows.find(x => x.id === tm.id); if (r) L.push('Coéquipier ' + last(tm.name) + ' : ' + (pts[tm.id] || 0) + ' pts aujourd\'hui, ' + r.points + ' au total'); }
@@ -116,6 +117,9 @@ function champFacts(order, final) {
     return L.join('\n');
   } catch (e) { return ''; }
 }
+// prenom du joueur (profil) pour l'ingenieur ; l'appli en jeu ecrit encore « Gabriel » dans ses anciennes versions
+function playerFirstName() { const n = String((store.profile() || {}).name || '').trim(); return n.split(/\s+/)[0] || 'le pilote'; }
+function withPlayerName(t) { const n = playerFirstName(); return n === 'Gabriel' ? String(t || '') : String(t || '').replace(/\bGabriel\b(?!\s+[A-ZÀ-Ý])/g, n); }
 const VOICES = ['fr-FR-HenriNeural', 'fr-FR-RemyMultilingualNeural', 'fr-FR-DeniseNeural', 'fr-FR-VivienneMultilingualNeural'];
 const wantedVoice = () => { const v = (store.settings() || {}).engineerVoiceName; return VOICES.includes(v) ? v : VOICES[0]; };
 const VF = require('./lib/voixfr')(() => CFG.acRoot, DATA, wantedVoice);
@@ -233,64 +237,8 @@ function ctx() {
     safetyCars: S.safetyCars || [], fiaApp: U.exists(path.join(CFG.acRoot, 'apps', 'lua', 'Nuzzis_FIA_App')) };
 }
 
-// ------------------------------------------------------------ utilitaires HTTP
-function send(res, code, obj) {
-  const body = JSON.stringify(obj);
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(body);
-}
-function fail(res, e, code) { send(res, code || 400, { error: e && e.message ? e.message : String(e) }); }
-
-function readBody(req) {
-  return new Promise(resolve => {
-    let b = '';
-    req.on('data', c => { b += c; if (b.length > 5e6) req.destroy(); });
-    req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch (e) { resolve({}); } });
-  });
-}
-
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
-
-const GZ = new Map();
-function serveFile(res, file, req, cc) {
-  // musique : envoi par morceaux (Range) pour que la lecture en boucle et les fondus marchent
-  if (/\.mp3$/i.test(file)) {
-    let st; try { st = fs.statSync(file); } catch (e) { res.writeHead(404); return res.end(); }
-    const m = req && req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
-    if (m) {
-      const a = m[1] ? +m[1] : 0, b = m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
-      res.writeHead(206, { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes ' + a + '-' + b + '/' + st.size, 'Content-Length': b - a + 1, 'Cache-Control': 'max-age=3600' });
-      return fs.createReadStream(file, { start: a, end: b }).pipe(res);
-    }
-    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Length': st.size, 'Cache-Control': 'max-age=3600' });
-    return fs.createReadStream(file).pipe(res);
-  }
-  // interface (js/css/html) : compressee une fois, revalidee par ETag (304 quand rien n'a change)
-  if (/\.(js|css|html)$/i.test(file) && !cc) {
-    let st; try { st = fs.statSync(file); } catch (e) { res.writeHead(404); return res.end('Introuvable'); }
-    const etag = '"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) + '"';
-    const base = { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag, Vary: 'Accept-Encoding' };
-    if (req && req.headers['if-none-match'] === etag) { res.writeHead(304, base); return res.end(); }
-    const ent = GZ.get(file);
-    const send = z => {
-      const gz = /\bgzip\b/.test((req && req.headers['accept-encoding']) || '');
-      res.writeHead(200, gz ? Object.assign({ 'Content-Encoding': 'gzip' }, base) : base);
-      res.end(gz ? z.gz : z.raw);
-    };
-    if (ent && ent.etag === etag) return send(ent);
-    return fs.readFile(file, (err, data) => {
-      if (err) { res.writeHead(404); return res.end('Introuvable'); }
-      const z = { etag, raw: data, gz: require('zlib').gzipSync(data, { level: 6 }) };
-      GZ.set(file, z); send(z);
-    });
-  }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); res.end('Introuvable'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': cc || (/\.(js|css|html)$/i.test(file) ? 'no-cache' : 'max-age=300') });
-    res.end(data);
-  });
-}
+// ------------------------------------------------------------ utilitaires HTTP (lib/core/http.js)
+const { send, fail, readBody, serveFile, MIME, trusted, safeJoin, plainName } = require('./lib/core/http');
 
 // ------------------------------------------------------------ resumes pour l'interface
 // Saison d'un autre championnat : identifiant 'series:NIVEAU:voiture'
@@ -305,7 +253,12 @@ let _diag = null;
 function diagCached() { if (!_diag || Date.now() - _diag.t > 8000) _diag = { t: Date.now(), v: Apps.diagnose(CFG.acRoot, CFG.docsAc) }; return _diag.v; }
 function packSummary(p) {
   return { id: p.id, year: p.year, kind: p.kind, label: p.label, title: p.title, source: p.source, complete: p.complete,
-    officialTeams: p.officialTeams, expectedTeams: p.expectedTeams, drivers: p.drivers, hasCalendar: p.hasCalendar, cars: p.cars.length };
+    officialTeams: p.officialTeams, expectedTeams: p.expectedTeams, drivers: p.drivers, hasCalendar: p.hasCalendar, cars: p.cars.length, preview: packPreview(p) };
+}
+// photo d'une saison (tuiles de choix) : la premiere livree de la premiere ecurie officielle
+function packPreview(p) {
+  const t = (p.teams || []).find(x => x.official && x.drivers && x.drivers[0]);
+  return t ? '/img/car/' + encodeURIComponent(t.drivers[0].car) + '/' + encodeURIComponent(t.drivers[0].skin) + '/preview.jpg' : null;
 }
 
 function teamPreview(car, skin) { return '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg'; }
@@ -604,9 +557,32 @@ function cardOf(save) {
   const lastPos = lastRes ? lastRes.order.findIndex(o => o.id === 'player') : -1;
   return { season: save.season.label, year: save.season.year, team: team.name || save.season.cfg.player.team, color: team.color, pos: me >= 0 ? me + 1 : null, points: me >= 0 ? st.drivers[me].points : 0,
     done: st.done, total: st.total, money: save.career ? save.career.money : null, stage: save.career ? (save.career.stageIdx + 1) + '/' + save.career.path.length : null,
-    last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : null };
+    last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : null,
+    level: save.season.level || 'F1', preview: playerPreview(save),
+    // manches passees : courues, mais aussi sautees ou sans circuit (une course interrompue puis passee compte)
+    passed: save.season.calendar.filter(r => r.status === 'done' || r.status === 'skipped' || r.status === 'missing').length };
 }
 
+// photo de la voiture du joueur (cartes de carriere et de sauvegarde)
+function playerPreview(save) {
+  try {
+    const pl = save.season.cfg.player;
+    const pk = Modes.getPack(ctx(), save.season);
+    const t = pk && pk.teams.find(x => x.id === pl.team);
+    const d = t && (t.drivers[pl.seat || 0] || t.drivers[0]);
+    return d ? '/img/car/' + encodeURIComponent(d.car) + '/' + encodeURIComponent(d.skin) + '/preview.jpg' : null;
+  } catch (e) { return null; }
+}
+// cartes des parties : celles d'avant la photo de la voiture sont refaites une fois (contenu analyse)
+function savesWithCards() {
+  const list = store.listSaves();
+  if (!S.content) return list;
+  for (const x of list) {
+    if (!x.card || (x.card.level && x.card.passed != null)) continue;
+    try { const sv = store.load(x.id); if (sv && sv.season) { sv.card = cardOf(sv); store.save(sv, true); x.card = sv.card; } } catch (e) { /* partie illisible : carte gardee */ }
+  }
+  return list;
+}
 function summaryOf(save) {
   if (!save.season) return '';
   const st = Modes.standings(save.season);
@@ -708,7 +684,7 @@ function launchNext(save, opts) {
     if (pl && pl.fail) ev.puFail = pl.fail;
     ev.puLoss = pl ? pl.loss : 0;
   } catch (e) { console.error('Pieces', e.message); }
-  try { Apps.writeAiConfig(CFG.acRoot, { assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
+  try { Apps.writeAiConfig(CFG.acRoot, { player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: -1, // maj161 : plus de regles coequipier, il conduit comme les autres IA
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto', enginePort: PORT, voiceVol: st.engineerVolume != null ? Math.max(0, Math.min(100, +st.engineerVolume || 0)) : 80, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
@@ -899,7 +875,12 @@ function recolorSpecials(done) {
 
 // couleurs des livrees speciales (calculees une fois sur leur apercu, voir lib/livcolors.js)
 const LIVCOL_FILE = () => path.join(DATA, 'livery_colors.json');
-function livColCache() { try { return JSON.parse(fs.readFileSync(LIVCOL_FILE(), 'utf8')); } catch (e) { return {}; } }
+let _livCol = { mt: -1, v: {} };
+function livColCache() { // relu seulement quand le fichier change (appele pour chaque livree d'une page)
+  const mt = U.mtime(LIVCOL_FILE());
+  if (mt !== _livCol.mt) { try { _livCol = { mt, v: JSON.parse(fs.readFileSync(LIVCOL_FILE(), 'utf8')) }; } catch (e) { _livCol = { mt, v: {} }; } }
+  return _livCol.v;
+}
 function bandsOf(car, skin, color) {
   const T = require('./lib/data/teams');
   for (const pk of S.packs) for (const t of pk.teams) for (const d of t.drivers.concat(t.reserves || [])) {
@@ -968,6 +949,7 @@ function launchRender(carId, items, fast, calib, bench) {
 // Toutes les livrees utilisees par le launcher (saisons F1 + autres championnats + tes livrees), regroupees par voiture
 // livrees d'une saison (pack F1 ou autre championnat)
 function packLiveries(packId) {
+  if (require('./lib/categories/showroom').isPackId(packId)) return require('./lib/categories/showroom').liveries(S.content, packId);
   const pk = seriesOf(packId) ? seriesPack(packId) : S.packs.find(p => p.id === packId);
   if (!pk) return [];
   const out = [];
@@ -1018,6 +1000,8 @@ function renderQueue(scopePackId) {
   for (const pk of S.packs) for (const car of new Set([].concat(pk.cars || [], ...pk.teams.map(t => [t.car].concat(t.altCars || []))))) for (const l of carLiveries(car)) add(car, l.skin, l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600');
   for (const pk of S.packs) if ((pk.cars || []).length === 1) for (const l of carLiveries(pk.cars[0])) add(pk.cars[0], l.skin, l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600');
   for (const j of S.juniors) for (const v of (j.variants || [])) for (const l of (v.liveries || [])) add(v.car, l.skin, l.own ? '#f5c400' : (colorOf[v.car] || '#e10600')); // toutes les livrees installees (visibles dans le showroom)
+  // endurance et GT : toutes les livrees des Hypercar, LMP et GT3 installees (memes photos que les monoplaces dans le showroom)
+  { const SH = require('./lib/categories/showroom'); for (const k of SH.CAT_CLASSES.endurance) for (const l of SH.liveries(S.content, 'endu:' + k)) add(l.car, l.skin, l.color); }
   const cars = [];
   let total = 0, done = 0;
   for (const map of [first, later]) for (const [car, m] of map) {
@@ -1366,17 +1350,34 @@ function mpBlueprint(save) {
   return { type: save.type, body, label: s.label, hostTeam: pl.team, hostSeat: pl.seat === 1 ? 1 : 0, teams, total: s.calendar.length };
 }
 
+// fonds des ecrans de categorie (videos et photos, lib/core/fonds.js)
+const FONDS = require('./lib/core/fonds')(path.join(__dirname, 'ui'), DATA);
+setTimeout(() => FONDS.ensureDirs(), 5000);
+// ------------------------------------------------------------ nouvelle interface (routes /api/v2, lib/v2/api.js)
+let _v2 = null;
+const V2 = () => _v2 || (_v2 = require('./lib/v2/api')({ S, store, cfg: () => CFG, data: DATA, port: PORT, version: VERSION, weatherName: weatherNameMapper }));
+
 // ------------------------------------------------------------ routes
 async function api(req, res, url) {
   const p = url.pathname;
   const m = (re) => p.match(re);
   let mm;
+  if (p === '/api/v2/fonds') return send(res, 200, FONDS.list(url.searchParams.get('cat') || ''));
+  if (p === '/api/v2/fonds/all') return send(res, 200, FONDS.CATS.map(c => FONDS.list(c)));
+  if (p === '/api/v2/fonds/open' && req.method === 'POST') { // ouvre le dossier ou deposer ses videos pour une categorie
+    const b = await readBody(req); const r = FONDS.list(String(b.cat || ''));
+    if (!r.folder) return fail(res, 'Catégorie inconnue');
+    FONDS.ensureDirs();
+    if (process.platform === 'win32') cp.spawn('explorer.exe', [r.folder], { detached: true, stdio: 'ignore' }).unref();
+    return send(res, 200, { ok: true, folder: r.folder });
+  }
+  if (p.startsWith('/api/v2/')) { heartbeat(); return V2().handle(req, res, url); }
   try {
     if (p === '/api/ping') { heartbeat(); return send(res, 200, { app: 'f1e', version: VERSION, build: BUILD }); }
     if (p === '/api/state') {
       heartbeat();
       return send(res, 200, {
-        version: VERSION, config: CFG, profile: store.profile(), settings: store.settings(), saves: store.listSaves(), scanning: S.scanning, error: S.error,
+        version: VERSION, config: CFG, profile: store.profile(), settings: store.settings(), saves: savesWithCards(), scanning: S.scanning, error: S.error,
         stats: S.content ? { cars: Object.keys(S.content.cars).length, tracks: Object.keys(S.content.tracks).length, scanMs: S.scanMs } : null,
         packs: S.packs.filter(p => !p.custom).map(packSummary), juniors: seriesState(),
         playerSkins: S.playerSkins, safetyCars: S.safetyCars || [], cm: Game.findContentManager(CFG), diagnostic: diagCached(), platform: process.platform,
@@ -2011,7 +2012,8 @@ async function api(req, res, url) {
       const b = await readBody(req);
       const gs = store.settings() || {};
       engLog('question ' + JSON.stringify(String(b.q || '').slice(0, 200)));
-      try { const rr = await ENG.ask(b.q, String(b.facts || '') + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null }); engLog('reponse ' + JSON.stringify(rr).slice(0, 400)); return send(res, 200, rr); }
+      const prof0 = store.profile() || {};
+      try { const rr = await ENG.ask(withPlayerName(b.q), withPlayerName(String(b.facts || '')) + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { player: { name: playerFirstName(), number: prof0.number || '' }, mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null }); engLog('reponse ' + JSON.stringify(rr).slice(0, 400)); return send(res, 200, rr); }
       catch (e) { engLog('erreur IA ' + String(e && e.message || e).slice(0, 400)); return send(res, 200, { error: String(e && e.message || e) }); }
     }
     // micro de l'ingenieur (Whisper) : start / stop -> texte
@@ -2040,68 +2042,9 @@ async function api(req, res, url) {
   }
 }
 
-// images des skins / circuits
-// Emblemes des ecuries : bibliotheque « Brand Badges » de Content Manager (McLaren, Ferrari, Williams…)
-let BADGES = null;
-const BADGE_ALIAS = { 'mercedes': 'Mercedes-Benz', 'red bull': 'Red Bull', 'redbull': 'Red Bull', 'toro rosso': 'Toro Rosso', 'kick': 'Sauber', 'stake': 'Sauber',
-  'force india': 'Force India', 'racing point': 'Racing Point', 'hrt': 'HRT F1 Team', 'hispania': 'HRT F1 Team', 'manor': 'Marussia', 'virgin': 'Marussia', 'bar': 'British American Racing', 'lotus': 'Lotus',
-  'racing bulls': 'Toro Rosso', 'rb': 'Toro Rosso', 'alphatauri': 'Toro Rosso', 'alpha tauri': 'Toro Rosso' };
-function badgeList() {
-  if (BADGES) return BADGES;
-  BADGES = {};
-  const base = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'AcTools Content Manager') : null;
-  for (const d of base ? [path.join(base, 'Data', 'Brand Badges'), path.join(base, 'Data (User)', 'Brand Badges')] : []) {
-    try { for (const f of fs.readdirSync(d)) if (/\.png$/i.test(f)) BADGES[f.replace(/\.png$/i, '').toLowerCase()] = path.join(d, f); } catch (e) { /* absent */ }
-  }
-  return BADGES;
-}
-function teamLogoFile(name) {
-  const B = badgeList();
-  const n = ' ' + String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
-  let best = null, bi = 1e9, bl = 0;
-  const consider = (key, file) => { const i = n.indexOf(' ' + key.replace(/[^a-z0-9]+/g, ' ').trim() + ' '); if (i >= 0 && file && (i < bi || (i === bi && key.length > bl))) { best = file; bi = i; bl = key.length; } };
-  for (const [a, b] of Object.entries(BADGE_ALIAS)) consider(a, B[b.toLowerCase()]);
-  for (const [k, f] of Object.entries(B)) if (k.length >= 3) consider(k, f);
-  return best;
-}
-
-function serveImg(res, p, u) {
-  let mm = p.match(/^\/img\/car\/([^/]+)\/([^/]+)\/(preview\.jpg|livery\.png)$/);
-  // apercu = la photo rendue dans le jeu (fond de couleur) quand elle existe
-  if (mm && mm[3] === 'preview.jpg') { const th = require('./lib/acrender').thumbPath(DATA, decodeURIComponent(mm[1]), decodeURIComponent(mm[2])); if (th) return serveFile(res, th, null, 'max-age=300'); }
-  if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'cars', decodeURIComponent(mm[1]), 'skins', decodeURIComponent(mm[2]), mm[3]));
-  mm = p.match(/^\/img\/acrender\/([^/]+)\/([^/]+)\/(\d{2,3}(?:_m)?(?:_a)?\.(?:jpg|png)|rot\.f1v)$/);
-  if (mm) return serveFile(res, path.join(require('./lib/acrender').dirOf(DATA, decodeURIComponent(mm[1]), decodeURIComponent(mm[2])), mm[3]), null, u && u.searchParams.get('v') ? 'max-age=31536000, immutable' : null);
-  mm = p.match(/^\/img\/acbench\/([A-Za-z]\w*_\d{3}(?:_m)?\.(?:jpg|png|bmp))$/);
-  if (mm) return serveFile(res, path.join(require('./lib/acrender').benchDir(DATA), mm[1]));
-  // apercus du casque : le tien tel quel, ou aux sponsors d'une ecurie
-  if (p === '/img/helmet/raw' || p === '/img/helmet/team') {
-    try {
-      const TH = require('./lib/teamhelmet');
-      const prof = store.profile();
-      const q = u.searchParams;
-      const tpl = (q.get('tpl') || '').toLowerCase();
-      let file = (prof.helmets || {})[tpl];
-      if (p === '/img/helmet/team') file = TH.make({ acRoot: CFG.acRoot, dataDir: DATA, prof, car: q.get('car') || '', tpl, isMine: (c, s) => S.playerSkins.some(x => x.car === c && x.skin === s) }) || file;
-      if (!file) { res.writeHead(404); return res.end(); }
-      const png = TH.previewPng(file);
-      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'no-cache' });
-      return res.end(png);
-    } catch (e) { res.writeHead(500); return res.end(String(e.message)); }
-  }
-  mm = p.match(/^\/img\/teamlogo\/([^/?]+)/);
-  if (mm) { const f = teamLogoFile(decodeURIComponent(mm[1])); if (f) return serveFile(res, f); res.writeHead(404); return res.end(); }
-  mm = p.match(/^\/img\/badge\/([^/]+)$/);
-  if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'cars', decodeURIComponent(mm[1]), 'ui', 'badge.png'));
-  mm = p.match(/^\/img\/track\/([^/]+)\/([^/]*)\/(preview|outline)\.png$/);
-  if (mm) {
-    const lay = decodeURIComponent(mm[2]);
-    return serveFile(res, path.join(CFG.acRoot, 'content', 'tracks', decodeURIComponent(mm[1]), 'ui', lay === '-' ? '' : lay, mm[3] + '.png'));
-  }
-  mm = p.match(/^\/img\/flag\/([A-Z]{3})$/);
-  if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'gui', 'NationFlags', mm[1] + '.png'));
-  res.writeHead(404); res.end();
-}
+// images des skins / circuits (lib/core/images.js)
+const IMG = require('./lib/core/images')({ cfg: () => CFG, data: DATA, store, S });
+const serveImg = IMG.serveImg, teamLogoFile = IMG.teamLogoFile;
 
 // ------------------------------------------------------------ arret automatique si l'interface est fermee
 let lastBeat = Date.now();
@@ -2170,8 +2113,18 @@ function start() {
   // voix de l'ingenieur : phrases fixes preparees une fois en arriere-plan (Windows)
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
+    // requetes venant d'un autre site (page web malveillante) ou d'un autre nom d'hote : refusees
+    if (!trusted(req, PORT)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Requête refusée'); }
     if (url.pathname.startsWith('/api/')) return api(req, res, url);
     if (url.pathname.startsWith('/img/')) return serveImg(res, url.pathname, url);
+    if (url.pathname.startsWith('/fonds-perso/')) {
+      const m = url.pathname.split('/'); let name = ''; try { name = decodeURIComponent(m[3] || ''); } catch (e) { /* */ }
+      const f = m.length === 4 && FONDS.ownFile(m[2], name);
+      if (!f) { res.writeHead(404); return res.end(); }
+      return serveFile(res, f, req);
+    }
+    // ancienne adresse de l'interface d'essai : tout est maintenant dans l'interface principale (onglets de categorie)
+    if (url.pathname === '/v2' || url.pathname.startsWith('/v2/')) { res.writeHead(302, { Location: '/' }); return res.end(); }
     let f = url.pathname === '/' ? '/index.html' : url.pathname;
     f = path.normalize(f).replace(/^([/\\])+/, '');
     const file = path.join(__dirname, 'ui', f);
@@ -2194,8 +2147,9 @@ function start() {
   });
   server.keepAliveTimeout = 120000; server.headersTimeout = 125000; // le jeu reutilise la connexion (micro start -> stop)
   server.listen(PORT, '127.0.0.1', () => {
+    setTimeout(() => require('./lib/core/shortcut').ensure(ROOT), 4000); // raccourci du Bureau « AC Paddock »
     const url = 'http://127.0.0.1:' + PORT + '/';
-    console.log('Assetto Corsa F1 Edition ' + VERSION + ' — ' + url);
+    console.log('AC Paddock ' + VERSION + ' — ' + url);
     console.log('Dossier AC : ' + CFG.acRoot);
     console.log('Documents AC : ' + CFG.docsAc);
     ensureSteam();
@@ -2216,7 +2170,7 @@ function start() {
     // mise a jour des fichiers pendant que le moteur tourne : il se relance tout seul (jamais pendant que le jeu est ouvert)
     setInterval(() => {
       try {
-        if (computeBuild() === BUILD || Game.isAcRunning()) return;
+        if (Game.isAcRunning() || computeBuild() === BUILD) return; // pendant la course : aucun parcours du disque
         const cp = require('child_process');
         cp.spawn(process.execPath, [path.join(__dirname, 'server.js')], { detached: true, stdio: 'ignore', env: Object.assign({}, process.env, { F1E_NOWINDOW: '1' }) }).unref();
       } catch (e) { /* ignore */ }

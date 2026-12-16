@@ -1,0 +1,211 @@
+'use strict';
+// Moteur du mode Endurance : course rapide et championnat multi-classes.
+// Parties gardees a part (data\endurance\*.json) : l'ancienne interface ne les voit pas et ne peut pas s'y tromper.
+const fs = require('fs');
+const path = require('path');
+const U = require('../util');
+const ENDU = require('../categories/endurance');
+const CI = require('../data/circuits');
+const TR = require('../tracks');
+const RI = require('../raceini');
+const Game = require('../game');
+const Apps = require('../apps');
+
+const START_HOUR = { sarthe: 16, spa: 13, losail: 11, bahrain: 14, imola: 13, interlagos: 12, cota: 12, fuji: 11 };
+
+module.exports = function enduranceMode(o) {
+  // o = { data, cfg: () => CFG, content: () => S.content, profile: () => profil, settings: () => reglages, port, weatherName: () => fn }
+  const dir = () => path.join(o.data, 'endurance');
+  const file = id => path.join(dir(), U.slug(id) + '.json');
+  const load = id => U.readJson(file(id), null);
+  const save = s => { s.updated = Date.now(); U.writeJson(file(s.id), s); return s; };
+  const list = () => U.listFiles(dir()).filter(f => f.endsWith('.json')).map(f => U.readJson(path.join(dir(), f), null)).filter(Boolean)
+    .map(s => ({ id: s.id, type: s.type, name: s.name, updated: s.updated, created: s.created, summary: summaryOf(s), category: s.category || 'endurance', career: s.career || null, preview: previewOf(s) })).sort((a, b) => b.updated - a.updated);
+  function previewOf(s) { const p = (s.roster || []).find(e => e.isPlayer); return p ? '/img/car/' + encodeURIComponent(p.car) + '/' + encodeURIComponent(p.skin) + '/preview.jpg' : null; }
+  const remove = id => { const f = file(id); if (fs.existsSync(f)) fs.renameSync(f, f + '.supprime'); };
+
+  function resolveRound(content, ev, year, gridSize) {
+    const c = CI.circuit(ev.event);
+    const t = c ? TR.resolve(content, ev.event, year, { gridSize }) : null;
+    return { event: ev.event, name: ev.name || (c ? c.name : ev.event), flag: c ? c.flag : '', hours: ev.hours || 6, date: year + '-' + (ev.md || '06-01'),
+      track: t && t.track, layout: t ? (t.layout || '') : '', trackName: t && t.name, pitboxes: t ? t.pitboxes : 0, status: 'pending', results: {} };
+  }
+
+  function summaryOf(s) {
+    const done = (s.calendar || []).filter(r => r.status === 'done').length;
+    const me = (s.roster || []).find(e => e.isPlayer);
+    let pos = '';
+    try { const st = ENDU.standings(s.calendar)[me.cls] || []; const i = st.findIndex(r => r.isPlayer); if (i >= 0 && done) pos = ' · P' + (i + 1) + ' ' + ENDU.BY_ID[me.cls].label; } catch (e) { /* */ }
+    return (s.type === 'quick' ? (done ? 'Terminée' : 'À courir') : 'Manche ' + done + '/' + (s.calendar || []).length) + pos;
+  }
+
+  // body = { type: 'quick'|'championship', name, counts, player: { cls, car, skin }, realMinutes, raceHours, startHour, weather, difficulty, aggression, practice, quali,
+  //          event (course rapide : circuit connu) | track + layout (n'importe quel circuit installe) | events (championnat) }
+  function create(body) {
+    const content = o.content();
+    if (!content) throw new Error('Contenu pas encore chargé');
+    const type = body.type === 'championship' ? 'championship' : 'quick';
+    const gt = body.series === 'gt';
+    const CAL = gt ? ENDU.GT_CALENDAR : ENDU.CALENDAR;
+    if (gt) { body.counts = { GT3: (body.counts || {}).GT3 || 0 }; if (!body.player || body.player.cls !== 'GT3') throw new Error('En GT, choisis une GT3'); }
+    const year = +body.year || new Date().getFullYear();
+    const det = ENDU.detect(content);
+    const pcls = body.player && body.player.cls;
+    if (!pcls || !det[pcls] || !det[pcls].length) throw new Error('Choisis ta classe et ta voiture (aucune voiture installée dans cette classe)');
+    const id = U.uid('endu');
+    const roster = ENDU.buildRoster({ content, counts: body.counts || {}, player: body.player, profile: o.profile(), seed: id, difficulty: body.difficulty, aggression: body.aggression });
+    if (roster.length < 2) throw new Error('Plateau trop petit : ajoute des voitures dans au moins une classe');
+    let calendar;
+    if (type === 'quick') {
+      if (body.track) {
+        const tr = content.tracks[body.track]; const L = tr && tr.layouts[body.layout || ''];
+        if (!L) throw new Error('Circuit introuvable');
+        const cid = TR.circuitOfTrack(body.track);
+        calendar = [{ event: cid || 'custom', name: L.name, flag: cid ? (CI.circuit(cid) || {}).flag : '', hours: +body.raceHours || 6, date: year + '-06-14',
+          track: body.track, layout: body.layout || '', trackName: L.name, pitboxes: L.pitboxes, status: 'pending', results: {} }];
+      } else {
+        const ev = CAL.find(x => x.event === body.event) || { event: body.event, hours: +body.raceHours || 6 };
+        calendar = [resolveRound(content, Object.assign({}, ev, { hours: +body.raceHours || ev.hours }), year, roster.length)];
+      }
+    } else {
+      const want = Array.isArray(body.events) && body.events.length ? body.events : CAL.map(x => x.event);
+      calendar = CAL.filter(x => want.includes(x.event)).map(ev => resolveRound(content, ev, year, roster.length));
+    }
+    calendar = calendar.filter(r => r.track);
+    if (!calendar.length) throw new Error('Aucun circuit de ce calendrier n\'est installé');
+    calendar.forEach((r, i) => { r.round = i + 1; });
+    const tm = ENDU.timing({ realMinutes: body.realMinutes, raceHours: body.raceHours || (calendar[0] && calendar[0].hours) });
+    const s = { id, type, category: gt ? 'gt' : 'endurance', created: Date.now(), year, roster, calendar, career: body.career || null,
+      name: String(body.name || '').slice(0, 60) || (type === 'quick' ? (gt ? 'GT — ' : 'Endurance — ') + calendar[0].name : (gt ? 'Championnat GT ' : 'Championnat d\'endurance ') + year),
+      cfg: { realMinutes: tm.realMin, raceHours: body.raceHours ? tm.raceHours : null, startHour: body.startHour != null && body.startHour !== '' ? +body.startHour : null,
+        weather: body.weather || 'auto', practice: !!body.practice, quali: body.quali !== false, difficulty: +body.difficulty || 92, aggression: +body.aggression || 30 } };
+    return save(s);
+  }
+
+  function nextRound(s) { return (s.calendar || []).findIndex(r => r.status !== 'done' && r.status !== 'skipped'); }
+
+  function view(s) {
+    const out = JSON.parse(JSON.stringify(s));
+    out.summary = summaryOf(s);
+    out.standings = ENDU.standings(s.calendar);
+    const ni = nextRound(s);
+    out.next = ni >= 0 ? Object.assign({ roundIdx: ni }, s.calendar[ni]) : null;
+    out.classes = ENDU.CLASSES.filter(c => s.roster.some(e => e.cls === c.id)).map(c => ({ id: c.id, label: c.label, color: c.color, entries: s.roster.filter(e => e.cls === c.id).length }));
+    return out;
+  }
+
+  function launch(s) {
+    const ri = nextRound(s);
+    if (ri < 0) throw new Error('Championnat terminé');
+    if (s.pending && Game.isAcRunning()) throw new Error('Assetto Corsa est encore ouvert : ferme-le avant de relancer.');
+    const rd = s.calendar[ri];
+    const content = o.content();
+    const L = content.tracks[rd.track] && content.tracks[rd.track].layouts[rd.layout || ''];
+    if (!L) throw new Error('Circuit introuvable : ' + rd.trackName);
+    const CFG = o.cfg(), st = o.settings() || {};
+    // les classes rapides partent devant ; le joueur reste CAR_0 pour AC
+    const others = s.roster.slice(1);
+    const order = ENDU.CLASSES.map(c => c.id);
+    others.sort((a, b) => order.indexOf(a.cls) - order.indexOf(b.cls));
+    const roster = [s.roster[0]].concat(others);
+    const grid = ENDU.startingGrid(roster);
+    const hours = s.cfg.raceHours || rd.hours || 6;
+    const tm = ENDU.timing({ realMinutes: s.cfg.realMinutes, raceHours: hours });
+    const sessions = [];
+    if (s.cfg.practice) sessions.push({ type: 'P', minutes: 20, name: 'Essais libres' });
+    if (s.cfg.quali) sessions.push({ type: 'Q', minutes: 15, name: 'Qualifications' });
+    sessions.push({ type: 'R', minutes: tm.realMin, name: rd.name });
+    const base = U.readIni(path.join(CFG.docsAc, 'cfg', 'race.ini')) || {};
+    // applis en jeu : regles neutres (pas de DRS, pas de regles F1 de pneus / pieces / parc ferme)
+    try { Apps.applyF1Rules(CFG.acRoot, { drsLap: 999, sc: false, vsc: true }); } catch (e) { /* applis facultatives */ }
+    try { Apps.ensureTrackPhysics(CFG.acRoot, rd.track, rd.layout); } catch (e) { /* */ }
+    try { Apps.writeAiConfig(CFG.acRoot, { player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: false, mate: -1,
+      baseMult: tm.timeMult, raceMult: tm.timeMult, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto',
+      enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, setup: false, parcFerme: false, sprint: false, trackKey: s.id + '_' + ri }); } catch (e) { /* */ }
+    try { if (st.assists && Object.keys(st.assists).length) Apps.writeAssists(CFG.docsAc, st.assists); } catch (e) { /* */ }
+    const built = RI.build({
+      track: rd.track, layout: rd.layout, circuitId: rd.event !== 'custom' ? rd.event : null, date: rd.date, hour: s.cfg.startHour != null ? s.cfg.startHour : (START_HOUR[rd.event] || 13),
+      timeMult: tm.timeMult, weather: s.cfg.weather, weatherSeed: s.id + '_' + ri, sessions,
+      entries: roster.map(e => ({ model: e.car, skin: e.skin, name: e.name, nat: e.nat, natName: '', level: e.level, aggression: e.aggression })),
+      startingPosition: grid.indexOf(0) + 1, penalties: true, trackState: s.cfg.practice ? 'green' : 'fast', geo: L.geo, base,
+    }, { weatherName: o.weatherName(), weatherController: CFG.weatherController });
+    const iniFile = path.join(o.data, 'courses', 'endu_' + s.id + '_' + ri + '.ini');
+    const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
+    if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
+    s.pending = { roundIdx: ri, launchedAt: info.started, iniFile, sawRunning: false, order: roster.map(e => e.id), hours, timeMult: tm.timeMult, realMinutes: tm.realMin,
+      weatherLabel: built.weatherLabel, startHour: built.startHour, simulated: !!info.simulated };
+    save(s);
+    return s.pending;
+  }
+
+  function rosterOf(s) { const p = s.pending; return p && p.order ? p.order.map(id => s.roster.find(e => e.id === id)) : s.roster; }
+
+  function status(s) {
+    const ev = s.pending;
+    if (!ev) return { status: 'none' };
+    const running = Game.isAcRunning();
+    if (running && !ev.sawRunning) { ev.sawRunning = true; save(s); }
+    const CFG = o.cfg();
+    const out = Game.readResults(CFG.docsAc, ev.launchedAt, CFG.acRoot);
+    let st = running ? 'running' : out ? 'finished' : ev.sawRunning ? 'closed' : (Date.now() - ev.launchedAt > 240000 ? 'notStarted' : 'waiting');
+    const r = { status: st, event: ev };
+    if (out && !running) {
+      const roster = rosterOf(s);
+      const parsed = Game.parseResults(out, roster.length, {});
+      if (parsed.race && parsed.race.rows && parsed.race.rows.length) r.preview = ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best) })), ev.hours);
+      else r.status = 'closed';
+    }
+    return r;
+  }
+
+  function poleOf(roster, parsed) {
+    if (!parsed.quali || !parsed.quali.anyTime) return null;
+    const pole = {};
+    for (const i of parsed.quali.order) { const e = roster[i]; if (e && parsed.quali.best[i] != null && !pole[e.cls]) pole[e.cls] = e.id; }
+    return pole;
+  }
+
+  function apply(s, mode) {
+    const ev = s.pending;
+    if (!ev) throw new Error('Aucune course en attente');
+    const rd = s.calendar[ev.roundIdx];
+    if (mode === 'simulate') return simulate(s);
+    if (mode !== 'discard') {
+      const CFG = o.cfg();
+      const out = Game.readResults(CFG.docsAc, ev.launchedAt, CFG.acRoot);
+      if (!out) throw new Error('Pas de résultats trouvés (race_out.json). Termine la course dans le jeu ou choisis « Simuler ».');
+      const roster = rosterOf(s);
+      const parsed = Game.parseResults(out, roster.length, {});
+      if (!parsed.race || !parsed.race.rows) throw new Error('La course n\'a pas été courue');
+      rd.results = { race: ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best) })), ev.hours), pole: poleOf(roster, parsed), at: Date.now() };
+      rd.status = 'done';
+    }
+    s.pending = null;
+    return save(s);
+  }
+
+  // Resultat simule (passer une manche) : niveau de l'equipage + hasard, par classe
+  function simulate(s) {
+    const ri = s.pending ? s.pending.roundIdx : nextRound(s);
+    if (ri < 0) throw new Error('Championnat terminé');
+    const rd = s.calendar[ri];
+    const cls = ENDU.CLASSES.map(c => c.id);
+    const rnd = U.rng(s.id + '_sim_' + ri);
+    const me = (s.cfg.difficulty || 92) - 1;
+    const scored = s.roster.map((e, i) => ({ i, e, sc: (e.isPlayer ? me : e.level || 90) + rnd() * 6 - (rnd() < 0.08 ? 50 : 0) }));
+    scored.sort((a, b) => cls.indexOf(a.e.cls) - cls.indexOf(b.e.cls) || b.sc - a.sc);
+    const kmh = c => (ENDU.BY_ID[c] || {}).kmh || 180;
+    const lenKm = 6;
+    const hours = s.cfg.raceHours || rd.hours || 6;
+    const rows = scored.map((x, k) => ({ car: x.i, pos: k + 1, laps: Math.round(hours * kmh(x.e.cls) / lenKm * (x.sc < 60 ? 0.5 : 1 - k * 0.0005)), gap: '', best: '', dnf: x.sc < 60 }));
+    rows.sort((a, b) => (a.dnf - b.dnf) || b.laps - a.laps); rows.forEach((r, k) => { r.pos = k + 1; });
+    rd.results = { race: ENDU.classify(s.roster, rows, hours), pole: null, simulated: true, at: Date.now() };
+    rd.status = 'done';
+    s.pending = null;
+    return save(s);
+  }
+
+  function cancel(s) { s.pending = null; return save(s); }
+
+  return { list, load, save, create, view, launch, status, apply, simulate, cancel, remove };
+};

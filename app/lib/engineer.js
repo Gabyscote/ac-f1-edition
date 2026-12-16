@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), http = require('http'), https = require('https'), cp = require('child_process');
 
 const SYSTEM = [
-  "Tu es Bono, l'ingénieur de course de Gabriel, pilote n°88, dans une course de F1. Tu lui parles par radio, en français, en le tutoyant.",
+  "Tu es Bono, l'ingénieur de course de {PILOTE}, pilote n°{NUMERO}, dans une course. Tu lui parles par radio, en français, en le tutoyant.",
   "Ton ton : calme, pro, chaleureux, un peu complice, parfois une pointe d'humour. Tu varies tes formulations d'une réponse à l'autre.",
   "Réponds en 1 à 2 phrases courtes (35 mots maximum), sans liste, sans emoji, sans markdown, sans guillemets.",
   "Pour tout chiffre, nom de pilote, écart, pneu ou carburant, utilise UNIQUEMENT les DONNÉES fournies. Si une info manque, dis-le simplement ou donne un conseil de pilotage général.",
@@ -40,8 +40,10 @@ module.exports = function (getAcRoot, DATA) {
   let seq = 0, py = null, pyChecked = false, pyAt = 0, polAt = 0;
   const dir = () => path.join(getAcRoot(), 'apps', 'lua', 'Gaby_Strategie_IA', 'data');
 
+  let player = { name: 'Gabriel', number: 88 }; // remplace a chaque question par le profil du launcher
   function messages(q, facts) {
-    const m = [{ role: 'system', content: SYSTEM + '\n\nDONNÉES EN DIRECT :\n' + facts }];
+    const sys = SYSTEM.replace('{PILOTE}', player.name || 'ton pilote').replace('{NUMERO}', player.number || '');
+    const m = [{ role: 'system', content: sys + '\n\nDONNÉES EN DIRECT :\n' + facts }];
     for (const h of hist.slice(-3)) { m.push({ role: 'user', content: h.q }); m.push({ role: 'assistant', content: h.a }); }
     m.push({ role: 'user', content: q });
     return m;
@@ -121,6 +123,7 @@ module.exports = function (getAcRoot, DATA) {
   // q : question ; facts : donnees de la course (texte) ; opt : { mode: 'auto'|'local', cfg }
   async function ask(q, facts, opt) {
     q = String(q || '').slice(0, 300);
+    if (opt && opt.player && opt.player.name) player = opt.player;
     const text = await think(q, String(facts || '').slice(0, 3000), (opt && opt.mode) || 'auto', opt && opt.cfg);
     if (!(opt && opt.mate)) { hist.push({ q, a: text }); if (hist.length > 6) hist.shift(); }
     const v = await say(text, opt && opt.mate);
@@ -130,7 +133,7 @@ module.exports = function (getAcRoot, DATA) {
   async function sample(voice) {
     voice = /^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$/.test(voice || '') ? voice : 'fr-FR-HenriNeural';
     const out = path.join(DATA, 'voix_essai.wav');
-    const txt = 'Salut Gabriel, ici Bono. Les pneus tiennent bien, tu es P3, Hamilton est à deux secondes devant. On continue comme ça.';
+    const txt = 'Salut ' + (player.name || 'champion') + ', ici Bono. Les pneus tiennent bien, tu es P3, Hamilton est à deux secondes devant. On continue comme ça.';
     const dur = await new Promise(resolve => findPython(p => {
       if (!p) return resolve(0);
       const c = cp.spawn(p[0], p[1].concat([path.join(__dirname, 'tts_reply.py'), out, voice]), { windowsHide: true });
