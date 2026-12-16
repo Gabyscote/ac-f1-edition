@@ -310,17 +310,27 @@ renderShowroom = async function () {
   const arrows = () => { const more = row.scrollWidth > row.clientWidth + 4; pickBar.querySelectorAll('.sp-arr').forEach(a => { a.hidden = !more; }); };
   row.addEventListener('wheel', e => { if (row.scrollWidth <= row.clientWidth + 4) return; e.preventDefault(); row.scrollBy({ left: e.deltaY + e.deltaX, behavior: 'auto' }); }, { passive: false });
   const setYear = (y, snd) => { year = y; if (snd) FX.play('tab'); const list = entries.filter(e => e.year === year); drawPick(); if (list.length && !list.some(e => e.id === sel)) choose(list[0]); };
+  // toutes les saisons d'un coup : grille des annees sous le selecteur
+  const yearMenu = () => {
+    const old = document.querySelector('.sp-menu'); if (old) { old.remove(); return; }
+    const anchor = pickBar.querySelector('.sp-year'); const r = anchor.getBoundingClientRect();
+    const z = parseFloat(document.getElementById('app').style.zoom) || 1;
+    const menu = h('div', { class: 'sp-menu', style: { left: (r.left / z) + 'px', top: (r.bottom / z + 6) + 'px', gridTemplateColumns: 'repeat(' + Math.min(6, years.length) + ', 110px)' } },
+      years.map(y => h('button', { class: 'sp-m' + (y === year ? ' on' : ''), onclick: () => { menu.remove(); if (y !== year) setYear(y, true); } }, h('b', null, y), h('small', null, entries.filter(e => e.year === y).length + ' voiture(s)'))));
+    $('#app').append(menu); FX.play('tab');
+    setTimeout(() => document.addEventListener('click', function off(ev) { if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('click', off); } }), 0);
+  };
   const drawPick = () => {
     const list = years.length ? entries.filter(e => e.year === year) : entries;
     const yi = years.indexOf(year);
     row.replaceChildren(...list.map(e => h('button', { class: 'sp-c' + (e.id === sel ? ' on' : ''), style: e.color ? { '--tc': e.color } : null, title: e.label, onclick: () => choose(e) },
       h('b', null, e.label), h('small', null, e.sub))));
-    pickBar.replaceChildren(
+    pickBar.replaceChildren(...[
       years.length ? h('div', { class: 'sp-year' },
         h('button', { class: 'sp-yb', title: 'Saison suivante', disabled: yi <= 0, onclick: () => setYear(years[yi - 1], true) }, '‹'),
-        h('div', { class: 'sp-y' }, h('small', null, 'Saison'), h('b', null, year)),
+        h('button', { class: 'sp-y', title: 'Choisir une saison', onclick: e => { e.stopPropagation(); yearMenu(); } }, h('small', null, 'Saison ▾'), h('b', null, year)),
         h('button', { class: 'sp-yb', title: 'Saison précédente', disabled: yi >= years.length - 1, onclick: () => setYear(years[yi + 1], true) }, '›')) : null,
-      h('button', { class: 'sp-arr', onclick: () => slide(-1) }, '‹'), row, h('button', { class: 'sp-arr', onclick: () => slide(1) }, '›'));
+      h('button', { class: 'sp-arr', onclick: () => slide(-1) }, '‹'), row, h('button', { class: 'sp-arr', onclick: () => slide(1) }, '›')].filter(Boolean));
     requestAnimationFrame(() => { arrows(); const on = row.querySelector('.on'); if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 8); });
   };
   drawPick();
@@ -585,4 +595,33 @@ fitScale();
     const c = document.querySelector('#view [data-paged]'); if (!c || !c.fitGo) return;
     e.preventDefault(); c.fitGo(e.key === 'PageDown' ? 1 : -1);
   });
+})();
+
+// ------------------------------------------------------------------ infobulles au style du launcher (a la place de celles de Windows)
+(function () {
+  let tip = null, timer = null, curEl = null;
+  const hide = () => { clearTimeout(timer); timer = null; curEl = null; if (tip) tip.classList.remove('on'); };
+  const place = el => {
+    const z = parseFloat(document.getElementById('app').style.zoom) || 1;
+    const r = el.getBoundingClientRect(); tip.style.left = '0px'; tip.style.top = '0px';
+    const tw = tip.offsetWidth, th = tip.offsetHeight, W = innerWidth, H = innerHeight;
+    let x = r.left + r.width / 2 - tw / 2, y = r.bottom + 10;
+    if (y + th > H - 8) y = r.top - th - 10;
+    x = Math.max(8, Math.min(W - tw - 8, x));
+    tip.style.left = x + 'px'; tip.style.top = Math.max(8, y) + 'px'; void z;
+  };
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest && e.target.closest('[title], [data-tip]');
+    if (!el || el instanceof SVGElement) { if (curEl && !(el && el === curEl)) hide(); return; }
+    if (el.hasAttribute('title')) { const t = el.getAttribute('title'); el.removeAttribute('title'); if (t) el.dataset.tip = t; }
+    if (el === curEl || !el.dataset.tip) return;
+    hide(); curEl = el;
+    timer = setTimeout(() => {
+      if (curEl !== el || !document.body.contains(el)) return;
+      if (!tip) { tip = document.createElement('div'); tip.className = 'uitip'; document.body.append(tip); }
+      tip.textContent = el.dataset.tip; place(el); tip.classList.add('on');
+    }, 420);
+  }, true);
+  document.addEventListener('mouseout', e => { if (curEl && (!e.relatedTarget || !curEl.contains(e.relatedTarget))) hide(); }, true);
+  ['mousedown', 'wheel', 'keydown', 'hashchange'].forEach(ev => window.addEventListener(ev, hide, true));
 })();

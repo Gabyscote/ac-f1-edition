@@ -450,8 +450,15 @@ function teamStage(pack, opts) {
     head.append(h('span', { class: 'st-tag' }, opts.tag || 'Showroom virtuel'), h('div', { class: 'st-name' }, t.fullName || t.name),
       h('div', { class: 'st-sub' }, (pack.title || pack.label) + ' · ' + t.carName + (d ? ' · ' + d.name + (d.number ? ' #' + d.number : '') + (d.special ? ' · livrée spéciale ' + specialName(d.special) : '') : '')));
     side.innerHTML = '';
-    side.append(...[...choices(t).map((dd, i) => h('button', { class: 'chip-btn light' + (i === S.seat ? ' on' : ''), title: dd.title || '', onclick: () => { S.seat = i; S.vi = -1; memo(); draw(true); } },
-      dd.own ? '★ Ta livrée' : [flag(dd.nat), dd.name.split(' ').pop(), dd.number ? ' #' + dd.number : ''])),
+    const chs = choices(t);
+    const pickSeat = i => { S.seat = (i + chs.length) % chs.length; S.vi = -1; memo(); draw(true); FX.play('move'); };
+    const label = dd => dd.own ? '★ Ta livrée' : [flag(dd.nat), dd.name.split(' ').pop(), dd.number ? ' #' + dd.number : ''];
+    // beaucoup de livrees (Hypercar, GT3...) : un selecteur ‹ livree k / N › et une grille d'apercus, au lieu d'une rangee de puces
+    side.append(...[...(chs.length > 3 ? [h('div', { class: 'lv-step' },
+        h('button', { class: 'lv-b', title: 'Livrée précédente', onclick: () => pickSeat(S.seat - 1) }, '‹'),
+        h('button', { class: 'lv-cur', title: 'Voir toutes les livrées', onclick: () => liveryPicker(t, chs) }, h('b', null, (dd => dd.own ? '★ Ta livrée' : (dd.number ? '#' + dd.number + ' ' : '') + dd.name)(chs[S.seat] || chs[0])), h('small', null, (S.seat + 1) + ' / ' + chs.length)),
+        h('button', { class: 'lv-b', title: 'Livrée suivante', onclick: () => pickSeat(S.seat + 1) }, '›'))]
+      : chs.map((dd, i) => h('button', { class: 'chip-btn light' + (i === S.seat ? ' on' : ''), title: dd.title || '', onclick: () => { S.seat = i; S.vi = -1; memo(); draw(true); } }, label(dd)))),
       // livrees speciales de l'ecurie (tous ses pilotes) : fenetre avec les apercus, comme pour les autres livrees
       (() => {
         const n = t.drivers.reduce((s, dd) => s + (dd.variants || []).length, 0);
@@ -491,6 +498,23 @@ function teamStage(pack, opts) {
       if (m.seat >= 0 && m.seat < l.length) S.seat = m.seat;
       if (m.skin) S.vi = ((l[S.seat] || {}).variants || []).findIndex(v => v.skin === m.skin);
     } catch (e) { /* */ }
+  }
+  // toutes les livrees d'une voiture : grille d'apercus, par pages (rien ne defile)
+  function liveryPicker(t, chs) {
+    const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
+    const grid = h('div', { class: 'lvp-grid' }), pg = h('span', { class: 'pg-t' });
+    const per = 12, pages = Math.ceil(chs.length / per);
+    let p0 = Math.floor(S.seat / per);
+    const show = k => { p0 = (k + pages) % pages; pg.textContent = (p0 + 1) + ' / ' + pages;
+      grid.replaceChildren(...chs.slice(p0 * per, p0 * per + per).map((dd, j) => { const i = p0 * per + j;
+        return h('button', { class: 'lvp-c' + (i === S.seat ? ' on' : ''), onclick: () => { ov.remove(); S.seat = i; S.vi = -1; memo(); draw(true); } },
+          h('div', { class: 'lvp-img', style: { backgroundImage: 'url("/img/car/' + encodeURIComponent(dd.car || t.car || '') + '/' + encodeURIComponent(dd.skin || '') + '/preview.jpg")' } }),
+          h('b', null, dd.own ? '★ Ta livrée' : (dd.number ? '#' + dd.number + ' ' : '') + dd.name), h('small', null, dd.title || t.name || '')); })); };
+    const box = h('div', { class: 'modal lvp' },
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, (t.fullName || t.name) + ' · ' + chs.length + ' livrées'), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Fermer ✕')),
+      grid, pages > 1 ? h('div', { class: 'pager' }, h('button', { class: 'pg-b', onclick: () => { FX.play('tab'); show(p0 - 1); } }, '‹'), pg, h('button', { class: 'pg-b', onclick: () => { FX.play('tab'); show(p0 + 1); } }, '›')) : null);
+    box.addEventListener('wheel', e => { if (pages > 1 && Math.abs(e.deltaY) > 4) { e.preventDefault(); show(p0 + (e.deltaY > 0 ? 1 : -1)); } }, { passive: false });
+    ov.append(box); document.body.append(ov); show(p0);
   }
   function specialPicker(t) {
     const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
