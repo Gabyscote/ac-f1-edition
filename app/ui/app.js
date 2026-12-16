@@ -1752,8 +1752,15 @@ async function renderHub(id, tab) {
   if (s.type === 'quick') { tabs.length = 0; tabs.push(['next', s.seasonOver ? 'Résultats' : 'Course'], ['grid', 'Grille'], ['settings', 'Réglages']); }
   if (!tabs.find(t => t[0] === HUB_TAB)) HUB_TAB = 'next';
   const body = h('div');
-  view(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h1', null, s.season.label), h('div', { class: 'sub' }, s.name + ' · ' + (s.standings.done) + '/' + s.standings.total + ' manches')),
-    s.pending ? h('button', { class: 'btn pri', onclick: () => raceOverlay(s.id) }, 'Reprendre la course ▸') : null),
+  // bandeau de la partie : ton ecurie, ta voiture et tes chiffres, comme l'ecran de carriere d'un jeu
+  const cd = s.card || {};
+  const hst = (k, v) => h('div', null, h('b', null, v == null || v === '' ? '—' : v), h('small', null, k));
+  view(h('div', { class: 'hhero', style: { '--tc': cd.color || 'var(--red)' } },
+      cd.preview ? h('div', { class: 'hh-img', style: { backgroundImage: 'url("' + cd.preview + '")' } }) : null,
+      h('div', { class: 'hh-l' }, h('h1', null, s.type === 'quick' ? s.season.label : (cd.team || s.season.label)), h('div', { class: 'sub' }, (s.type === 'quick' ? s.name : s.season.label + ' · ' + s.name))),
+      h('div', { class: 'hh-stats' }, hst('Classement', cd.pos ? 'P' + cd.pos : null), hst('Points', cd.points), hst('Manches', s.standings.done + ' / ' + s.standings.total),
+        cd.money != null ? hst('Budget', cd.money + ' M€') : null, cd.rep != null ? hst('Réputation', cd.rep) : null),
+      s.pending ? h('button', { class: 'btn pri', onclick: () => raceOverlay(s.id) }, 'Reprendre la course ▸') : null),
     h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('div', { class: 'tab' + (HUB_TAB === k ? ' on' : ''), onclick: () => { HUB_TAB = k; renderHub(id); } }, l))), body);
   const T = { next: hubNext, cal: hubCalendar, drivers: hubDrivers, teams: hubTeams, grid: hubGrid, settings: hubSettings, team: hubMyTeam, career: hubCareer, dev: hubDev, garage: hubGarage, archives: hubArchives }[HUB_TAB];
   await T(s, body);

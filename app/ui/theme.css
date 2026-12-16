@@ -411,7 +411,6 @@ h1.ptitle { font-size: clamp(38px, 5.4vh, 58px); line-height: .98; text-transfor
 #view .tb { background: rgba(10,11,15,.5); }
 #view .tb th { padding-top: 12px; padding-bottom: 12px; background: rgba(255,255,255,.03); }
 #view .sub { font-size: 16px; color: #c4c8d0; }
-#view > .footer-actions, #view .footer-actions { position: sticky; bottom: -40px; z-index: 2; }
 
 /* tuiles de partie (sauvegardes, carriere) */
 .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; margin-top: 20px; }
@@ -462,3 +461,15 @@ h1.ptitle { font-size: clamp(38px, 5.4vh, 58px); line-height: .98; text-transfor
 .card.imgc > :not(.cimg) { position: relative; }
 .gm-i { justify-content: flex-start; }
 .gm-i span { text-align: left; }
+
+/* fiche d'une partie : bandeau ecurie / voiture / chiffres */
+.hhero { position: relative; display: flex; align-items: flex-end; gap: 40px; flex-wrap: wrap; padding: 26px 30px 22px; margin: 0 0 6px; min-height: 150px; overflow: hidden;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--tc) 26%, rgba(12,13,18,.92)) 0, rgba(12,13,18,.88) 55%); border: 1px solid var(--line); border-left: 5px solid var(--tc); clip-path: var(--cut); }
+.hh-img { position: absolute; right: -40px; top: -10px; bottom: -10px; width: 46%; background: center / cover no-repeat; opacity: .55; -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%); mask-image: linear-gradient(90deg, transparent, #000 45%); pointer-events: none; }
+.hh-l { position: relative; flex: 1 1 380px; min-width: 0; }
+.hhero h1 { margin: 0; }
+.hh-stats { position: relative; display: flex; gap: 30px; }
+.hh-stats b { display: block; font: 700 28px/1 var(--cond); }
+.hh-stats small { display: block; margin-top: 6px; color: #c0c4cc; font: 700 9.5px/1 var(--cond); letter-spacing: .18em; text-transform: uppercase; }
+.hhero > .btn { position: relative; }
+.hh-stats b, .hh-stats small { text-shadow: 0 2px 12px rgba(0,0,0,.9); }
