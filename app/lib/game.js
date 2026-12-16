@@ -48,6 +48,8 @@ function launch(opts) {
   fs.mkdirSync(path.dirname(opts.iniFile), { recursive: true });
   fs.writeFileSync(opts.iniFile, opts.iniText, 'utf8');
   const started = Date.now();
+  // tests automatiques (F1E_NO_LAUNCH=1) : on ecrit la course mais on ne lance jamais le jeu, meme sous Windows
+  if (process.env.F1E_NO_LAUNCH === '1') return { method: opts.method || 'cm', started, uri: raceUri(opts.iniFile), simulated: true };
   if (opts.method === 'direct') {
     const cfgIni = path.join(opts.docsAc, 'cfg', 'race.ini');
     try { if (U.exists(cfgIni)) fs.copyFileSync(cfgIni, cfgIni + '.f1e_backup'); } catch (e) { /* ignore */ }
