@@ -1319,11 +1319,16 @@ function mpBlueprint(save) {
   return { type: save.type, body, label: s.label, hostTeam: pl.team, hostSeat: pl.seat === 1 ? 1 : 0, teams, total: s.calendar.length };
 }
 
+// ------------------------------------------------------------ nouvelle interface (routes /api/v2, lib/v2/api.js)
+let _v2 = null;
+const V2 = () => _v2 || (_v2 = require('./lib/v2/api')({ S, store, cfg: () => CFG, data: DATA, port: PORT, version: VERSION, weatherName: weatherNameMapper }));
+
 // ------------------------------------------------------------ routes
 async function api(req, res, url) {
   const p = url.pathname;
   const m = (re) => p.match(re);
   let mm;
+  if (p.startsWith('/api/v2/')) { heartbeat(); return V2().handle(req, res, url); }
   try {
     if (p === '/api/ping') { heartbeat(); return send(res, 200, { app: 'f1e', version: VERSION, build: BUILD }); }
     if (p === '/api/state') {
@@ -2069,6 +2074,14 @@ function start() {
     if (!trusted(req, PORT)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Requête refusée'); }
     if (url.pathname.startsWith('/api/')) return api(req, res, url);
     if (url.pathname.startsWith('/img/')) return serveImg(res, url.pathname, url);
+    // nouvelle interface : /v2 (dossier ui2) ; l'ancienne reste a la racine, inchangee
+    if (url.pathname === '/v2') { res.writeHead(302, { Location: '/v2/' }); return res.end(); }
+    if (url.pathname.startsWith('/v2/')) {
+      let f2 = url.pathname === '/v2/' ? 'index.html' : url.pathname.slice(4);
+      const file2 = safeJoin(path.join(__dirname, 'ui2'), path.normalize(f2).replace(/^([/\\])+/, ''));
+      if (!file2) { res.writeHead(403); return res.end(); }
+      return serveFile(res, file2, req);
+    }
     let f = url.pathname === '/' ? '/index.html' : url.pathname;
     f = path.normalize(f).replace(/^([/\\])+/, '');
     const file = path.join(__dirname, 'ui', f);
