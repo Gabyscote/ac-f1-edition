@@ -430,8 +430,10 @@ function teamStage(pack, opts) {
     }
     teams.forEach((x, k) => {
       const word = h('div', { class: 'st-word' }, x.name);
-      const logo = h('img', { src: '/img/teamlogo/' + encodeURIComponent(x.fullName || x.name) + '?alt=' + encodeURIComponent(x.name), alt: '' });
-      logo.onerror = () => { logo.remove(); word.classList.add('big'); };
+      // ecuries generiques (« Équipe 3 ») et modeles d'endurance : pas de logo a chercher
+      const noLogo = pack.kind === 'endurance' || /^(Équipe|Equipe|Team)\s*\d+$/i.test(x.name || '');
+      const logo = noLogo ? null : h('img', { src: '/img/teamlogo/' + encodeURIComponent(x.fullName || x.name) + '?alt=' + encodeURIComponent(x.name), alt: '' });
+      if (logo) logo.onerror = () => { logo.remove(); word.classList.add('big'); }; else word.classList.add('big');
       const tile = h('div', { class: 'st-tile' + (!S.custom && k === S.i ? ' on' : ''), style: { '--tc': x.color || '#333' }, title: x.name, onclick: () => { if (!S.custom && k === S.i) choose(); else { S.i = k; recall(); draw(true); } } },
         logo, word);
       strip.append(tile);
@@ -3078,7 +3080,7 @@ fetch('/api/ping').then(r => r.json()).then(p => { BUILD_SEEN = p.build; }).catc
     try { await loadState(); ready = true; if (!STATE.scanning) break; } catch (e) { /* serveur en demarrage */ }
     await new Promise(r => setTimeout(r, 500));
   }
-  if (!ready) { try { view(h('div', { class: 'page' }, h('h1', null, 'Le moteur ne répond pas'), h('div', { class: 'muted' }, 'Ferme cette fenêtre et relance AC F1 Edition.'), h('button', { class: 'btn mt', onclick: () => location.reload() }, 'Réessayer'))); } catch (e) { /* */ } return; }
+  if (!ready) { try { view(h('div', { class: 'page' }, h('h1', null, 'Le moteur ne répond pas'), h('div', { class: 'muted' }, 'Ferme cette fenêtre et relance AC Paddock.'), h('button', { class: 'btn mt', onclick: () => location.reload() }, 'Réessayer'))); } catch (e) { /* */ } return; }
   route();
   updateChip(); setInterval(updateChip, 30 * 60 * 1000);
   try { const mc = await API.get('/missing'); if (mc.missingCount && !(STATE.settings && STATE.settings.hideMissing)) toast(mc.missingCount + ' élément(s) de contenu à installer : Diagnostic > Contenu à installer'); } catch (e) { /* */ }

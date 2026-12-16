@@ -2128,7 +2128,7 @@ function start() {
   server.keepAliveTimeout = 120000; server.headersTimeout = 125000; // le jeu reutilise la connexion (micro start -> stop)
   server.listen(PORT, '127.0.0.1', () => {
     const url = 'http://127.0.0.1:' + PORT + '/';
-    console.log('Assetto Corsa F1 Edition ' + VERSION + ' — ' + url);
+    console.log('AC Paddock ' + VERSION + ' — ' + url);
     console.log('Dossier AC : ' + CFG.acRoot);
     console.log('Documents AC : ' + CFG.docsAc);
     ensureSteam();

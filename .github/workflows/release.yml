@@ -25,5 +25,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" AC-F1-Edition.zip --clobber
           else
-            gh release create "$TAG" AC-F1-Edition.zip --title "AC F1 Edition ${{ steps.v.outputs.version }}" --notes "$(python3 -c "import json;print(json.load(open('app/version.json',encoding='utf-8'))['notes'])")" --latest
+            gh release create "$TAG" AC-F1-Edition.zip --title "AC Paddock ${{ steps.v.outputs.version }}" --notes "$(python3 -c "import json;print(json.load(open('app/version.json',encoding='utf-8'))['notes'])")" --latest
           fi
