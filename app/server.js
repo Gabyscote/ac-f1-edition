@@ -253,7 +253,12 @@ let _diag = null;
 function diagCached() { if (!_diag || Date.now() - _diag.t > 8000) _diag = { t: Date.now(), v: Apps.diagnose(CFG.acRoot, CFG.docsAc) }; return _diag.v; }
 function packSummary(p) {
   return { id: p.id, year: p.year, kind: p.kind, label: p.label, title: p.title, source: p.source, complete: p.complete,
-    officialTeams: p.officialTeams, expectedTeams: p.expectedTeams, drivers: p.drivers, hasCalendar: p.hasCalendar, cars: p.cars.length };
+    officialTeams: p.officialTeams, expectedTeams: p.expectedTeams, drivers: p.drivers, hasCalendar: p.hasCalendar, cars: p.cars.length, preview: packPreview(p) };
+}
+// photo d'une saison (tuiles de choix) : la premiere livree de la premiere ecurie officielle
+function packPreview(p) {
+  const t = (p.teams || []).find(x => x.official && x.drivers && x.drivers[0]);
+  return t ? '/img/car/' + encodeURIComponent(t.drivers[0].car) + '/' + encodeURIComponent(t.drivers[0].skin) + '/preview.jpg' : null;
 }
 
 function teamPreview(car, skin) { return '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg'; }
@@ -552,9 +557,30 @@ function cardOf(save) {
   const lastPos = lastRes ? lastRes.order.findIndex(o => o.id === 'player') : -1;
   return { season: save.season.label, year: save.season.year, team: team.name || save.season.cfg.player.team, color: team.color, pos: me >= 0 ? me + 1 : null, points: me >= 0 ? st.drivers[me].points : 0,
     done: st.done, total: st.total, money: save.career ? save.career.money : null, stage: save.career ? (save.career.stageIdx + 1) + '/' + save.career.path.length : null,
-    last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : null };
+    last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : null,
+    level: save.season.level || 'F1', preview: playerPreview(save) };
 }
 
+// photo de la voiture du joueur (cartes de carriere et de sauvegarde)
+function playerPreview(save) {
+  try {
+    const pl = save.season.cfg.player;
+    const pk = Modes.getPack(ctx(), save.season);
+    const t = pk && pk.teams.find(x => x.id === pl.team);
+    const d = t && (t.drivers[pl.seat || 0] || t.drivers[0]);
+    return d ? '/img/car/' + encodeURIComponent(d.car) + '/' + encodeURIComponent(d.skin) + '/preview.jpg' : null;
+  } catch (e) { return null; }
+}
+// cartes des parties : celles d'avant la photo de la voiture sont refaites une fois (contenu analyse)
+function savesWithCards() {
+  const list = store.listSaves();
+  if (!S.content) return list;
+  for (const x of list) {
+    if (!x.card || x.card.level) continue;
+    try { const sv = store.load(x.id); if (sv && sv.season) { sv.card = cardOf(sv); store.save(sv, true); x.card = sv.card; } } catch (e) { /* partie illisible : carte gardee */ }
+  }
+  return list;
+}
 function summaryOf(save) {
   if (!save.season) return '';
   const st = Modes.standings(save.season);
@@ -921,6 +947,7 @@ function launchRender(carId, items, fast, calib, bench) {
 // Toutes les livrees utilisees par le launcher (saisons F1 + autres championnats + tes livrees), regroupees par voiture
 // livrees d'une saison (pack F1 ou autre championnat)
 function packLiveries(packId) {
+  if (require('./lib/categories/showroom').isPackId(packId)) return require('./lib/categories/showroom').liveries(S.content, packId);
   const pk = seriesOf(packId) ? seriesPack(packId) : S.packs.find(p => p.id === packId);
   if (!pk) return [];
   const out = [];
@@ -971,6 +998,8 @@ function renderQueue(scopePackId) {
   for (const pk of S.packs) for (const car of new Set([].concat(pk.cars || [], ...pk.teams.map(t => [t.car].concat(t.altCars || []))))) for (const l of carLiveries(car)) add(car, l.skin, l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600');
   for (const pk of S.packs) if ((pk.cars || []).length === 1) for (const l of carLiveries(pk.cars[0])) add(pk.cars[0], l.skin, l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600');
   for (const j of S.juniors) for (const v of (j.variants || [])) for (const l of (v.liveries || [])) add(v.car, l.skin, l.own ? '#f5c400' : (colorOf[v.car] || '#e10600')); // toutes les livrees installees (visibles dans le showroom)
+  // endurance et GT : toutes les livrees des Hypercar, LMP et GT3 installees (memes photos que les monoplaces dans le showroom)
+  { const SH = require('./lib/categories/showroom'); for (const k of SH.CAT_CLASSES.endurance) for (const l of SH.liveries(S.content, 'endu:' + k)) add(l.car, l.skin, l.color); }
   const cars = [];
   let total = 0, done = 0;
   for (const map of [first, later]) for (const [car, m] of map) {
@@ -1334,7 +1363,7 @@ async function api(req, res, url) {
     if (p === '/api/state') {
       heartbeat();
       return send(res, 200, {
-        version: VERSION, config: CFG, profile: store.profile(), settings: store.settings(), saves: store.listSaves(), scanning: S.scanning, error: S.error,
+        version: VERSION, config: CFG, profile: store.profile(), settings: store.settings(), saves: savesWithCards(), scanning: S.scanning, error: S.error,
         stats: S.content ? { cars: Object.keys(S.content.cars).length, tracks: Object.keys(S.content.tracks).length, scanMs: S.scanMs } : null,
         packs: S.packs.filter(p => !p.custom).map(packSummary), juniors: seriesState(),
         playerSkins: S.playerSkins, safetyCars: S.safetyCars || [], cm: Game.findContentManager(CFG), diagnostic: diagCached(), platform: process.platform,

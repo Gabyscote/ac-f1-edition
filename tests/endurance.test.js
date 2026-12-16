@@ -143,4 +143,11 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   assert.strictEqual(pad2.json.save, null);
   const ui = await req('GET', '/categories.js');
   assert.strictEqual(ui.code, 200);
+  // showroom par categorie : le GT ne montre que les GT3, une ecurie par modele et une entree par livree
+  const sp = await req('GET', '/api/v2/showroom/packs?cat=gt');
+  assert.deepStrictEqual(sp.json.map(x => x.cls), ['GT3']);
+  const pk = await req('GET', '/api/v2/showroom/pack?id=' + encodeURIComponent(sp.json[0].id));
+  assert.ok(pk.json.teams.length >= 1);
+  assert.ok(pk.json.teams.every(t => t.drivers.length && t.drivers.every(d => d.car === t.car && d.skin)));
+  for (const f of ['/shell.js', '/bg.js']) assert.strictEqual((await req('GET', f)).code, 200);
 });

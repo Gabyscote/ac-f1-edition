@@ -85,8 +85,8 @@ function hintsUi() {
   const tabs = !home && document.querySelector('#view .tab');
   const k = (keys, label, cls) => h('span', { class: 'hint' }, keys.map(x => h('span', { class: 'kb' + (cls ? ' ' + cls : '') + (x.length > 2 ? ' wide' : '') }, x)), label);
   const out = pad
-    ? [k(['A'], 'Sélectionner'), home ? null : k(['B'], 'Retour'), home ? k(['LB', 'RB'], 'Catégorie', 'r') : tabs ? k(['LB', 'RB'], 'Onglet', 'r') : null, k(['Y'], 'Showroom'), k(['≡'], 'Réglages')]
-    : [k(['↑↓←→'], 'Naviguer'), k(['Entrée'], 'Sélectionner'), home ? null : k(['Échap'], 'Retour'), home ? k(['Q', 'E'], 'Catégorie', 'r') : null];
+    ? [k(['A'], 'Sélectionner'), home ? null : k(['B'], 'Retour'), home ? k(['LB', 'RB'], 'Catégorie', 'r') : tabs ? k(['LB', 'RB'], 'Onglet', 'r') : null, k(['Y'], 'Showroom'), k(['≡'], 'Menu')]
+    : [k(['↑↓←→'], 'Naviguer'), k(['Entrée'], 'Sélectionner'), home ? null : k(['Échap'], 'Retour'), home ? k(['Q', 'E'], 'Catégorie', 'r') : null, k(['M'], 'Menu')];
   el.replaceChildren(...out.filter(Boolean));
 }
 window.addEventListener('gamepadconnected', hintsUi); window.addEventListener('gamepaddisconnected', hintsUi);
@@ -154,11 +154,10 @@ async function renderCatHome(id) {
       h('div', { class: 'eyebrow' }, eyebrow(c)),
       h('h1', { class: 'ctitle' }, c.name),
       h('p', { class: 'lead' }, c.tagline || ''),
-      cont,
-      h('div', { class: 'qlinks' }, QUICK_LINKS.map(([ic, t, href]) => h('button', { class: 'qlink', onclick: () => go(href) }, icon(ic, 16), h('span', null, t))))),
+      cont),
     pad,
     h('section', { class: 'modes n' + (c.modes || []).length }, (c.modes || []).map((k, i) => modeTile(c, k, i)))));
-  heroSlides(c, bg.querySelector('.slides'));
+  if (typeof setCatBg === 'function') setCatBg(c.id);
   hintsUi();
   if (off) { cont.replaceChildren(missingCard(c)); pad.replaceChildren(libraryCard(c)); return; }
   safe(async () => {

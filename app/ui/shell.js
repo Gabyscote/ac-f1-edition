@@ -1,0 +1,283 @@
+// Habillage commun a toutes les pages (charge apres app.js et categories.js) :
+//  - fond anime de la categorie (ui/bg.js) derriere chaque page, plus discret hors de l'accueil ;
+//  - menu general (bouton MENU en haut, touche Start / M) : reglages, diagnostic, showroom... accessibles partout ;
+//  - en-tete des pages (categorie + rubrique au-dessus du titre) ;
+//  - pages longues rangees en onglets (reglages) ;
+//  - showroom qui suit la categorie choisie (monoplaces, endurance, GT).
+
+Object.assign(ICONS, {
+  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/>',
+  menu: '<rect x="4" y="4" width="6.5" height="6.5"/><rect x="13.5" y="4" width="6.5" height="6.5"/><rect x="4" y="13.5" width="6.5" height="6.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5"/>',
+  box: '<path d="M4 8 12 4l8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+});
+
+// ------------------------------------------------------------------ fond anime de la categorie
+let CATBG = null; // { id, el, inst }
+function setCatBg(id) {
+  if (!window.CatBg) return;
+  let host = document.getElementById('catbg');
+  if (!host) { host = h('div', { id: 'catbg' }); $('#app').prepend(host); }
+  if (CATBG && CATBG.id === id) return;
+  const old = CATBG;
+  const el = h('div', { class: 'catbg-l' });
+  host.append(el);
+  const inst = CatBg.mount(el, id, catColor(id));
+  CATBG = { id, el, inst };
+  requestAnimationFrame(() => el.classList.add('on'));
+  if (old) { old.el.classList.remove('on'); setTimeout(() => { old.inst.stop(); old.el.remove(); }, 900); }
+}
+// categorie de la page affichee
+let SHOW_CAT = null;
+function pageCat() {
+  const hs = location.hash || '#/';
+  let m;
+  if ((m = hs.match(/^#\/(championnat|rapide)\/([a-z0-9]+)/))) return m[2];
+  if (/^#\/gt(\/|$)/.test(hs)) return 'gt';
+  if (/^#\/endurance(\/|$)/.test(hs)) return 'endurance';
+  if (hs.startsWith('#/showroom') && SHOW_CAT) return SHOW_CAT;
+  return homeCat();
+}
+
+// ------------------------------------------------------------------ menu general
+const GMENU = [
+  ['Jouer', [['home', 'Accueil', '#/'], ['saves', 'Parties sauvegardées', '#/parties'], ['clock', 'Contre-la-montre', '#/contre-la-montre'], ['multi', 'Multijoueur', '#/multi']]],
+  ['Garage', [['car', 'Showroom', '#/showroom'], ['driver', 'Mon pilote', '#/pilote'], ['book', 'Bibliothèque', '#/bibliotheque'], ['stats', 'Statistiques', '#/stats'], ['ai', 'Analyse des IA', '#/analyse-ia']]],
+  ['Système', [['settings', 'Réglages', '#/reglages'], ['diag', 'Diagnostic', '#/diag'], ['box', 'Contenu à installer', '#/contenu']]],
+];
+function openMenu() {
+  if (document.querySelector('.gmenu')) { closeMenu(); return; }
+  FX.play('select');
+  const here = location.hash || '#/';
+  const ov = h('div', { class: 'overlay gmenu-ov', onclick: e => { if (e.target === ov) closeMenu(); } });
+  const pane = h('aside', { class: 'gmenu' },
+    h('div', { class: 'gm-head' }, h('div', null, h('div', { class: 'gm-k' }, 'Menu'), h('div', { class: 'gm-t' }, catById(homeCat()).name)),
+      h('button', { class: 'icob', title: 'Fermer (Échap)', onclick: closeMenu }, icon('close', 18))),
+    GMENU.map(([sec, items]) => h('section', null, h('div', { class: 'gm-sec' }, sec),
+      items.map(([ic, t, href]) => h('button', { class: 'gm-i' + (here === href ? ' on' : ''), onclick: () => { closeMenu(); if (href === '#/' && here !== '#/') go('#/'); else go(href); } }, icon(ic, 20), h('span', null, t), h('i', { class: 'ar' }, '›'))))),
+    h('div', { class: 'gm-foot' }, $('#stLeft') ? $('#stLeft').textContent : '', ' · ', STATE && STATE.version ? 'v' + STATE.version : ''));
+  ov.append(pane);
+  document.body.append(ov);
+  requestAnimationFrame(() => { ov.classList.add('on'); const f = pane.querySelector('.gm-i'); if (f) f.focus(); });
+}
+function closeMenu() { const ov = document.querySelector('.gmenu-ov'); if (!ov) return; ov.classList.remove('on'); setTimeout(() => ov.remove(), 220); }
+window.addEventListener('keydown', e => {
+  const t = document.activeElement || {};
+  if (t.matches && t.matches('input, textarea, select')) return;
+  if (e.key === 'Escape' && document.querySelector('.gmenu')) { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(); return; }
+  if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey && (!document.querySelector('.overlay') || document.querySelector('.gmenu'))) { e.preventDefault(); openMenu(); }
+}, true);
+// bouton Start de la manette : le menu general (au lieu d'aller directement aux reglages)
+(() => {
+  const orig = navAction;
+  navAction = function (act) {
+    if (act === 'start') { if (!document.querySelector('.overlay') || document.querySelector('.gmenu')) openMenu(); return; }
+    if (act === 'back' && document.querySelector('.gmenu')) { closeMenu(); return; }
+    return orig.apply(this, arguments);
+  };
+})();
+
+// ------------------------------------------------------------------ en-tete des pages
+// rubrique de la page : la categorie quand la page en depend, sinon le groupe du menu general (Jouer, Garage, Systeme)
+function pageContext() {
+  const hs = location.hash || '#/';
+  if (/^#\/(championnat\/|rapide\/|endurance|gt|showroom)/.test(hs)) { const c = catById(pageCat()); return { label: c.name, color: c.color }; }
+  if (/^#\/partie\//.test(hs) && window.CUR && CUR.season) { const c = catById(LEVEL_CAT[CUR.season.level] || 'f1'); return { label: c.name, color: c.color }; }
+  const seg = '#/' + (hs.slice(2).split('/')[0] || '');
+  for (const [sec, items] of GMENU) if (items.some(i => i[2] === seg)) return { label: sec, color: null };
+  if (/^#\/(carriere|ecurie|championnat|rapide)/.test(hs)) return { label: 'Jouer', color: null };
+  return { label: 'Menu', color: null };
+}
+function decoratePage() {
+  const sub = document.body.dataset.page === 'sub';
+  setCatBg(pageCat());
+  if (!sub) return;
+  const v = $('#view');
+  const h1 = v.querySelector('h1');
+  if (!h1 || h1.dataset.dec) return;
+  h1.dataset.dec = '1';
+  h1.classList.add('ptitle');
+  const ctx = pageContext();
+  const parts = Array.from($('#crumbs').children).filter(x => !x.classList.contains('sep')).map(x => x.textContent).filter(x => !/^Menu/.test(x));
+  const sect = parts.length > 1 ? parts.slice(0, -1).join(' · ') : '';
+  const eb = h('div', { class: 'peyebrow', style: ctx.color ? { '--cc': ctx.color } : null }, h('i'), h('span', null, ctx.label), sect && sect !== ctx.label ? h('b', null, sect) : null);
+  (h1.parentElement && h1.parentElement.classList.contains('row') ? h1.parentElement : h1).before(eb);
+}
+(() => {
+  const orig = view;
+  view = function () { const r = orig.apply(this, arguments); try { decoratePage(); } catch (e) { console.error(e); } return r; };
+  // pages qui se remplissent apres coup (fiche de partie, contre-la-montre...) : l'en-tete suit
+  let pend = null;
+  new MutationObserver(() => { if (pend) return; pend = requestAnimationFrame(() => { pend = null; try { decoratePage(); } catch (e) { /* */ } }); }).observe($('#view'), { childList: true, subtree: true });
+})();
+window.addEventListener('hashchange', () => setTimeout(() => setCatBg(pageCat()), 0));
+
+// ------------------------------------------------------------------ pages longues en onglets
+// Range les sections (chaque h2 et ce qui suit) dans des onglets ; LB / RB passent d'un onglet a l'autre.
+// keep : boutons (texte exact) sortis des onglets et toujours visibles en bas.
+function tabify(root, opts) {
+  opts = opts || {};
+  const kids = Array.from(root.children);
+  const first = kids.findIndex(k => k.tagName === 'H2');
+  if (first < 0) return;
+  const head = kids.slice(0, first);
+  const secs = [];
+  for (const k of kids.slice(first)) { if (k.tagName === 'H2') secs.push({ title: k.textContent, nodes: [] }); else if (secs.length) secs[secs.length - 1].nodes.push(k); }
+  const keep = [];
+  for (const s of secs) for (const n of s.nodes) for (const b of Array.from(n.matches && n.matches('button') ? [n] : n.querySelectorAll ? n.querySelectorAll('button') : [])) if ((opts.keep || []).includes(b.textContent.trim())) keep.push(b);
+  const key = 'f1e_tab_' + (opts.key || 'page');
+  let on = 0; try { on = Math.min(secs.length - 1, +sessionStorage.getItem(key) || 0); } catch (e) { /* */ }
+  const bar = h('div', { class: 'tabs ptabs' });
+  const panes = secs.map(s => h('div', { class: 'ppane' }, h('h2', { class: 'ppane-t' }, s.title), ...s.nodes));
+  function show(i, snd) {
+    on = i;
+    Array.from(bar.children).forEach((t, k) => t.classList.toggle('on', k === i));
+    panes.forEach((p, k) => { p.hidden = k !== i; });
+    try { sessionStorage.setItem(key, i); } catch (e) { /* */ }
+    if (snd) FX.play('tab');
+    root.scrollTop = 0;
+  }
+  bar.append(...secs.map((s, i) => h('div', { class: 'tab', onclick: () => show(i, true) }, s.title)));
+  const tail = keep.length ? h('div', { class: 'footer-actions ptail' }, keep) : null;
+  root.replaceChildren(...head, bar, h('div', { class: 'pwrap' }, panes), ...(tail ? [tail] : []));
+  show(on);
+}
+(() => {
+  const orig = renderSettings;
+  renderSettings = function () { const r = orig.apply(this, arguments); tabify($('#view'), { key: 'reglages', keep: ['Enregistrer'] }); return r; };
+})();
+
+// ------------------------------------------------------------------ showroom par categorie
+const SHOW_PICK = {}; // categorie -> saison / classe choisie
+renderShowroom = async function () {
+  crumbs('Menu', 'Showroom');
+  const list = await catList();
+  const avail = list.filter(c => c.available !== false);
+  if (!SHOW_CAT || !list.some(c => c.id === SHOW_CAT)) SHOW_CAT = homeCat();
+  const c = catById(SHOW_CAT);
+  catTheme(c.color); setCatBg(c.id);
+  const tabs = h('div', { class: 'tabs srcats' }, (avail.some(x => x.id === c.id) ? avail : [c].concat(avail)).map(x => h('div', { class: 'tab' + (x.id === c.id ? ' on' : ''), style: { '--cc': x.color },
+    onclick: () => { if (x.id === SHOW_CAT) return; SHOW_CAT = x.id; FX.play('tab'); renderShowroom(); } }, h('i', { class: 'cdot', style: { background: x.color } }), TAB_NAME[x.short] || x.short)));
+  const top = (...btns) => h('div', { class: 'row sr-top' }, h('h1', { class: 'grow' }, 'Showroom'), ...btns);
+  if (c.available === false) {
+    view(h('div', { class: 'sr-page' }, top(), tabs, h('div', { class: 'empty' }, 'Aucune voiture de ' + c.name + ' n\'est installée.', h('div', { class: 'mt' }, h('button', { class: 'btn pri', onclick: () => go('#/contenu') }, 'Voir le contenu à installer ▸')))));
+    return;
+  }
+  // choix de la saison (monoplaces) ou de la classe (endurance, GT)
+  let entries = [];
+  if (c.engine === 'legacy') {
+    const cats = seasonCatalog({ only: c.level === 'F1' ? 'F1' : c.level });
+    const C = cats.find(x => x.key === (c.level === 'F1' ? 'F1' : c.level)) || (c.level === 'F1' ? cats[0] : null);
+    entries = C ? C.entries.slice().sort((a, b) => (b.year || 0) - (a.year || 0)) : [];
+  } else entries = (await API.get('/v2/showroom/packs?cat=' + c.id)).map(p => ({ id: p.id, label: p.label, sub: p.cars + ' voiture' + (p.cars > 1 ? 's' : '') + ' · ' + p.liveries + ' livrées', color: p.color }));
+  if (!entries.length) { view(h('div', { class: 'sr-page' }, top(), tabs, h('div', { class: 'empty' }, 'Aucune voiture de ' + c.name + ' trouvée.'))); return; }
+  let sel = SHOW_PICK[c.id] && entries.some(e => e.id === SHOW_PICK[c.id]) ? SHOW_PICK[c.id] : entries[0].id;
+  const load = id => c.engine === 'legacy' ? API.get('/pack/' + encodeURIComponent(id)) : API.get('/v2/showroom/pack?id=' + encodeURIComponent(id));
+  let pack = await load(sel);
+  const st = teamStage(pack, { tag: c.name, present: true, pickLabel: c.engine === 'legacy' ? 'Voir les pilotes ▸' : 'Voir les livrées ▸', pickTitle: c.engine === 'legacy' ? null : 'Choisis une livrée' });
+  const lvBox = h('span');
+  const lvButton = () => {
+    lvBox.innerHTML = '';
+    if (!(pack.liveries || []).length) return;
+    const colorOf = skin => { for (const t of pack.teams) if (t.drivers.some(d => d.skin === skin)) return t.color; return null; };
+    lvBox.append(h('button', { class: 'btn sm', onclick: () => {
+      const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
+      ov.append(h('div', { class: 'modal', style: { width: 'min(1100px, 94vw)', maxHeight: '88vh', overflow: 'auto' } },
+        h('div', { class: 'row' }, h('h2', { class: 'grow' }, pack.carName || pack.title), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Fermer ✕')),
+        liveryGrid(pack, null, l => { ov.remove(); st.showLivery(Object.assign({ car: pack.car, color: l.own ? '#f5c400' : colorOf(l.skin) || '#e10600' }, l)); },
+          { title: 'Toutes les livrées de cette voiture', desc: 'Clique sur une livrée pour l\'afficher dans le showroom.' })));
+      document.body.append(ov);
+    } }, 'Toutes les livrées (' + pack.liveries.length + ')'));
+  };
+  lvButton();
+  const seasonBtn = acrSeasonButton(() => sel, () => st.redraw());
+  const pickBar = h('div', { class: 'pkchips srpick' });
+  const drawPick = () => pickBar.replaceChildren(...entries.map(e => h('button', { class: 'pkchip' + (e.id === sel ? ' on' : ''), style: e.color ? { '--tc': e.color } : null,
+    onclick: () => safe(async () => { if (e.id === sel) return; sel = e.id; SHOW_PICK[c.id] = sel; drawPick(); pack = await load(sel); st.setPack(pack); lvButton(); seasonBtn.refresh(); }) },
+    h('b', null, e.label), h('small', null, e.year && c.level === 'F1' ? e.year + ' · ' + e.sub : e.sub))));
+  drawPick();
+  view(h('div', { class: 'sr-page' }, top(lvBox,
+      h('button', { class: 'btn sm', onclick: () => { const x = st.current(); if (x && x.d) acRenderView(x.d.car, x.d.skin, (x.t.fullName || x.t.name) + ' · ' + x.d.name, x.t.color, () => st.redraw()); } }, 'Photo de cette livrée'),
+      seasonBtn, acrBatchButton(() => st.redraw())),
+    tabs, pickBar, st));
+  SHOW_PICK[c.id] = sel;
+};
+
+// ------------------------------------------------------------------ tuiles de partie (carriere, championnat, endurance...)
+const SAVE_TYPES = { quick: 'Course rapide', championship: 'Championnat', career: 'Carrière', myteam: 'Mon écurie' };
+function saveTile(s, opts) {
+  opts = opts || {};
+  const endu = !!s.category && !s.card;
+  const c = s.card || {};
+  const cat = catById(endu ? s.category : (LEVEL_CAT[c.level] || 'f1'));
+  const href = endu ? '#/endurance/' + encodeURIComponent(s.id) : '#/partie/' + s.id;
+  const pct = c.total ? Math.round(100 * (c.done || 0) / c.total) : null;
+  const img = s.preview || c.preview;
+  const del = opts.onDelete ? h('button', { class: 'stl-del', title: 'Supprimer cette partie', onclick: e => { e.stopPropagation(); opts.onDelete(s); } }, icon('close', 14)) : null;
+  return h('div', { class: 'stile', style: { '--tc': c.color || cat.color }, tabindex: 0, onclick: () => { FX.play('select'); go(href); } },
+    img ? h('div', { class: 'stl-img', style: { backgroundImage: 'url("' + img + '")' } }) : h('div', { class: 'stl-img none' }),
+    h('div', { class: 'stl-body' },
+      h('div', { class: 'stl-k' }, h('span', { class: 'stl-cat', style: { background: cat.color } }, cat.short === 'Classiques' ? 'Classique' : cat.short), (endu ? (s.type === 'quick' ? 'Course' : 'Championnat') : SAVE_TYPES[s.type] || s.type) + (s.career ? ' · programme de carrière' : '')),
+      h('div', { class: 'stl-t' }, endu ? s.name : (c.team || s.name)),
+      h('div', { class: 'stl-s' }, endu ? (s.summary || '') : (c.season || s.summary || '')),
+      endu ? null : h('div', { class: 'stl-stats' },
+        h('div', null, h('b', null, c.pos ? 'P' + c.pos : '—'), h('small', null, 'Classement')),
+        h('div', null, h('b', null, c.points != null ? c.points : '—'), h('small', null, 'Points')),
+        c.money != null ? h('div', null, h('b', null, c.money + ' M€'), h('small', null, 'Budget')) : null,
+        c.rep != null ? h('div', null, h('b', null, c.rep), h('small', null, 'Réputation')) : null),
+      pct != null ? h('div', { class: 'stl-bar' }, h('i', { style: { width: pct + '%' } }), h('span', null, c.done + ' / ' + c.total + ' manches' + (c.stage ? ' · saison ' + c.stage : ''))) : null,
+      h('div', { class: 'stl-f' }, h('span', null, new Date(s.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' · ' + new Date(s.updated).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })), h('span', { class: 'stl-go' }, 'Continuer ▸'))),
+    del);
+}
+
+// Parties sauvegardees : toutes les categories, filtrables
+let SAVES_TAB = 'all';
+renderSaves = async function () {
+  crumbs('Menu', 'Parties sauvegardées');
+  await loadState();
+  const endu = await API.get('/v2/endurance/saves').catch(() => []);
+  const all = STATE.saves.concat(endu).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const catOfSave = s => s.card ? (LEVEL_CAT[s.card.level] || 'f1') : s.card === undefined && s.category ? s.category : 'f1';
+  const present = Array.from(new Set(all.map(catOfSave)));
+  if (SAVES_TAB !== 'all' && !present.includes(SAVES_TAB)) SAVES_TAB = 'all';
+  const unused = STATE.saves.filter(s => s.type === 'quick' && /manche 0\//.test(s.summary || ''));
+  const remove = s => { if (!confirm('Supprimer « ' + s.name + ' » ?')) return; safe(async () => { await API.post(s.card === undefined && s.category ? '/v2/endurance/save/' + encodeURIComponent(s.id) + '/delete' : '/save/' + s.id + '/delete'); renderSaves(); }); };
+  const grid = h('div', { class: 'sgrid' });
+  const tabs = h('div', { class: 'tabs' });
+  function draw() {
+    tabs.replaceChildren(...[['all', 'Toutes', null]].concat(present.map(id => [id, catById(id).name, catById(id).color])).map(([id, t, col]) => h('div', { class: 'tab' + (SAVES_TAB === id ? ' on' : ''), style: col ? { '--scene': col } : null,
+      onclick: () => { SAVES_TAB = id; FX.play('tab'); draw(); } }, col ? h('span', { class: 'cdot', style: { background: col } }) : null, t + ' · ' + (id === 'all' ? all.length : all.filter(s => catOfSave(s) === id).length))));
+    const list = all.filter(s => SAVES_TAB === 'all' || catOfSave(s) === SAVES_TAB);
+    grid.replaceChildren(...list.map(s => saveTile(s, { onDelete: remove })));
+  }
+  if (!all.length) {
+    view(h('h1', null, 'Parties sauvegardées'), h('div', { class: 'empty mt' }, 'Aucune partie pour l\'instant. Lance une carrière, un championnat ou une course depuis l\'accueil.'));
+    return;
+  }
+  draw();
+  view(h('div', { class: 'row' }, h('h1', { class: 'grow' }, 'Parties sauvegardées'),
+      unused.length ? h('button', { class: 'btn', title: 'Les fichiers sont gardés avec l\'extension .supprime dans data\\saves (récupérables)', onclick: () => { if (confirm('Supprimer les ' + unused.length + ' courses rapides jamais courues ?')) safe(async () => { for (const s of unused) await API.post('/save/' + s.id + '/delete'); renderSaves(); }); } }, 'Ranger ' + unused.length + ' course' + (unused.length > 1 ? 's' : '') + ' jamais courue' + (unused.length > 1 ? 's' : '')) : null),
+    h('div', { class: 'sub' }, 'Toutes tes parties, toutes catégories confondues. La plus récente en premier.'),
+    tabs, grid);
+};
+
+// Carriere pilote : ecran d'accueil (tes carrieres en grand, et la nouvelle carriere)
+(() => {
+  const orig = renderCareer;
+  renderCareer = async function () {
+    if (renderCareer.fresh) { const r = orig.apply(this, arguments); return r; }
+    await loadState();
+    const mine = STATE.saves.filter(x => x.type === 'career').sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    if (!mine.length) return orig.apply(this, arguments);
+    crumbs('Menu', 'Carrière pilote');
+    const ladder = h('div', { class: 'ladder' }, LADDER.map(([id, l]) => h('span', { style: { '--lc': catColor(id) } }, l)));
+    view(h('h1', null, 'Carrière pilote'), h('div', { class: 'sub' }, 'Un seul pilote, plusieurs programmes : F4, F3, F2, F1, Hypercar… à la suite ou la même saison, selon les offres que tu reçois.'),
+      h('div', { class: 'cland' },
+        h('div', { class: 'cl-main' }, saveTile(mine[0])),
+        h('div', { class: 'cl-side' },
+          h('div', { class: 'mtile big cl-new', tabindex: 0, onclick: () => { FX.play('select'); renderCareer.fresh = true; renderCareer(); } },
+            h('span', { class: 'tag' }, 'NOUVELLE CARRIÈRE'), h('span', { class: 'ic' }, icon('career', 40)),
+            h('div', { class: 'tt' }, 'Commencer un nouveau parcours'), h('div', { class: 'dd' }, 'Ton pilote, ton casque, ton numéro, puis une première écurie. Les bonnes saisons t\'ouvrent les meilleures places.'), ladder, h('i', { class: 'bar' })),
+          mine.length > 1 ? h('div', { class: 'cl-more' }, h('h3', null, 'Tes autres carrières'), h('div', { class: 'sgrid sm' }, mine.slice(1).map(s => saveTile(s)))) : null)));
+  };
+})();

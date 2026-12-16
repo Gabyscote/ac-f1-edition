@@ -20,7 +20,8 @@ module.exports = function enduranceMode(o) {
   const load = id => U.readJson(file(id), null);
   const save = s => { s.updated = Date.now(); U.writeJson(file(s.id), s); return s; };
   const list = () => U.listFiles(dir()).filter(f => f.endsWith('.json')).map(f => U.readJson(path.join(dir(), f), null)).filter(Boolean)
-    .map(s => ({ id: s.id, type: s.type, name: s.name, updated: s.updated, created: s.created, summary: summaryOf(s), category: s.category || 'endurance', career: s.career || null })).sort((a, b) => b.updated - a.updated);
+    .map(s => ({ id: s.id, type: s.type, name: s.name, updated: s.updated, created: s.created, summary: summaryOf(s), category: s.category || 'endurance', career: s.career || null, preview: previewOf(s) })).sort((a, b) => b.updated - a.updated);
+  function previewOf(s) { const p = (s.roster || []).find(e => e.isPlayer); return p ? '/img/car/' + encodeURIComponent(p.car) + '/' + encodeURIComponent(p.skin) + '/preview.jpg' : null; }
   const remove = id => { const f = file(id); if (fs.existsSync(f)) fs.renameSync(f, f + '.supprime'); };
 
   function resolveRound(content, ev, year, gridSize) {

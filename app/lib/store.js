@@ -53,8 +53,8 @@ class Store {
     }).filter(Boolean).sort((a, b) => b.updated - a.updated);
     return out;
   }
-  save(s) {
-    s.updated = Date.now();
+  save(s, keepDate) {
+    if (!keepDate || !s.updated) s.updated = Date.now();
     const f = path.join(this.savesDir, U.slug(s.id) + '.json');
     this.backup(f, U.slug(s.id));
     U.writeJson(f, s);

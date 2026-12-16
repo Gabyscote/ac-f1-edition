@@ -369,7 +369,9 @@ function seasonPicker(onPick, opts) {
     }
     wrap.append(h('div', { class: 'cards mt' }, list.map(e => {
       const p = e.pack;
-      return h('div', { class: 'card' + (opts.selected === e.id ? ' sel' : ''), onclick: () => onPick(p || { id: e.id, series: true, level: e.level }) },
+      const pv = p ? p.preview : e.variant && e.variant.preview;
+      return h('div', { class: 'card' + (pv ? ' imgc' : '') + (opts.selected === e.id ? ' sel' : ''), onclick: () => onPick(p || { id: e.id, series: true, level: e.level }) },
+        pv ? h('div', { class: 'cimg', style: { backgroundImage: 'url("' + pv + '")' } }) : null,
         h('div', { class: 'ti' }, p ? p.label : e.label),
         h('div', { class: 'muted small' }, p ? (KIND[p.kind] || p.kind) : e.sub),
         p ? h('div', { class: 'row mt' }, h('span', { class: 'badge' + (p.complete ? ' ok' : ' warn') }, p.officialTeams + '/' + p.expectedTeams + ' écuries'),
