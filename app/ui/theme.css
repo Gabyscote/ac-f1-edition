@@ -203,6 +203,10 @@ body.kbnav .mtile.gpf { outline: none !important; }
 @media (max-height: 860px) { .chome { padding-top: 40px; } .lead { font-size: 15px; margin-top: 10px; } .qlinks { margin-top: 12px; } .mtile .dd { -webkit-line-clamp: 2; } .paddock { padding-top: 40px; } .hcap { top: 96px; } }
 @media (max-height: 760px) { .lead { display: none; } .paddock .pcard:nth-child(2) { display: none; } .ctitle { font-size: 52px; margin-top: 6px; } .chome { padding-top: 30px; row-gap: 20px; } .paddock { padding-top: 34px; }
   .contslot { margin-top: 16px; } .contcard { padding: 14px 20px 14px 26px; } .contcard .t { font-size: 22px; } .qlinks { margin-top: 8px; } .qlink { padding: 6px 9px; } .modes { height: 168px; } .mtile .ic { top: 14px; } .mtile .tag { top: 14px; } .mtile.big .dd { display: none; } .hcap { display: none; } }
+/* tuiles etroites : l'etiquette passe dans le flux (sous l'icone, au-dessus du titre) au lieu de chevaucher le titre */
+@media (max-width: 1180px) { .modes { height: auto; } .mtile { padding-top: 68px; min-height: 150px; } .mtile .tag { position: static; align-self: flex-start; margin-bottom: 10px; } .mtile .ic { top: 18px; } }
+/* tres petite largeur : le nom du pilote se replie (le numero reste) pour laisser la place aux categories */
+@media (max-width: 960px) { .me .who { display: none; } .cats { flex: 1 1 auto; justify-content: center; } }
 /* fenetre trop petite pour tout montrer : la page defile au lieu de faire passer les tuiles sur la carte */
 @media (max-height: 860px), (max-width: 1180px) { body[data-page="home"] main { overflow-y: auto; } .chome { height: auto; min-height: 100%; grid-template-rows: minmax(min-content, 1fr) auto; } }
 
