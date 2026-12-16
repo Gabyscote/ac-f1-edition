@@ -30,7 +30,7 @@ function mountMedia(el, items) {
     const it = items[k % items.length]; k++;
     const m = it.type === 'video'
       ? h('video', { class: 'catbg-m', muted: true, autoplay: true, playsinline: true, preload: 'auto', loop: items.length === 1, src: it.url })
-      : h('img', { class: 'catbg-m kb' + (k % 2 ? ' kb2' : ''), alt: '', src: it.url, decoding: 'async' });
+      : h('img', { class: 'catbg-m kbz' + (k % 2 ? ' kb2' : ''), alt: '', src: it.url, decoding: 'async' });
     if (it.type === 'video') { m.muted = true; m.defaultMuted = true; }
     const go = () => {
       if (stopped) return;
@@ -466,10 +466,32 @@ function fitPaginate(v, c) {
   c.addEventListener('wheel', e => { if (Math.abs(e.deltaY) < 4) return; e.preventDefault(); const now = Date.now(); if (now - wt < 260) return; wt = now; go(e.deltaY > 0 ? 1 : -1); }, { passive: false });
   show(0);
 }
+const FIT_SUB = {};
+// decoupe un conteneur en parties : chaque encadre (.panel, .split) ou chaque titre h2 et ce qui le suit
+function fitGroups(par) {
+  const kids = Array.from(par.children).filter(k => !k.classList.contains('pager') && !k.hidden && k.offsetParent !== null && k.offsetHeight > 0);
+  const blocks = kids.filter(k => k.matches('.panel, .split') || k.tagName === 'H2');
+  if (blocks.length < 2) return [];
+  const titleOf = k => {
+    if (k.tagName === 'H2') return k.textContent.trim();
+    if (k.classList.contains('split')) return Array.from(k.children).map(c => { const t = c.querySelector('h2, h3'); return t ? t.textContent.trim() : ''; }).filter(Boolean).slice(0, 2).join(' · ');
+    const t = k.querySelector('h2, h3'); return t ? t.textContent.trim() : '';
+  };
+  const groups = []; let cur = null;
+  const last = kids[kids.length - 1];
+  kids.forEach(k => {
+    // la derniere rangee de boutons (Enregistrer...) reste toujours visible
+    if (k === last && !blocks.includes(k) && k.querySelector('button') && groups.length) return;
+    if (blocks.includes(k) && !(k.tagName !== 'H2' && cur && cur.h2 && !cur.block)) { cur = { title: titleOf(k), nodes: [k], h2: k.tagName === 'H2', block: k.tagName !== 'H2' }; groups.push(cur); }
+    else if (cur) { cur.nodes.push(k); if (blocks.includes(k)) cur.block = true; }
+  });
+  groups.forEach((g, i) => { if (!g.title) g.title = i ? 'Plus' : 'Général'; if (g.title.length > 34) g.title = g.title.slice(0, 32) + '…'; });
+  return groups.length >= 2 ? groups : [];
+}
 function fitUnpage(v) {
   v.querySelectorAll('[data-paged]').forEach(c => { if (c.dataset.paged === '1') fitItems(c).forEach(x => { x.hidden = false; }); delete c.dataset.paged; c.fitGo = null; });
   v.querySelectorAll('.pager').forEach(p => p.remove());
-  v.querySelectorAll('.stage').forEach(st => { st.style.height = ''; st.style.minHeight = ''; });
+  v.querySelectorAll('.stage, .sr.garage').forEach(st => { st.style.height = ''; st.style.minHeight = ''; });
   v.classList.remove('tight');
 }
 function fitView(reset) {
@@ -480,7 +502,7 @@ function fitView(reset) {
     v.querySelectorAll('[data-paged="1"]').forEach(c => { if (fitItems(c).length !== c.fitN) reset = true; });
     if (reset) fitUnpage(v);
     // la scene et le mode serre se recalculent a chaque fois depuis leur taille normale (une etape intermediaire ne les fige pas)
-    else { v.querySelectorAll('.stage').forEach(st => { st.style.height = ''; st.style.minHeight = ''; }); if (!v.querySelector('[data-paged="1"]')) v.classList.remove('tight'); }
+    else { v.querySelectorAll('.stage, .sr.garage').forEach(st => { st.style.height = ''; st.style.minHeight = ''; }); if (!v.querySelector('[data-paged="1"]')) v.classList.remove('tight'); }
     if (fitOver(v) <= 2) return;
     // page en plusieurs parties (titres de section) : une partie par onglet, comme un menu de jeu
     if (!v.querySelector('.ptabs')) {
@@ -494,25 +516,25 @@ function fitView(reset) {
       }
     }
     if (fitOver(v) <= 2) return;
-    // plusieurs encadres titres les uns sous les autres (ex. multijoueur) : un onglet par encadre
+    // plusieurs encadres les uns sous les autres (multijoueur, onglets d'une partie...) : un sous-onglet par encadre
     for (const par of v.querySelectorAll('*')) {
       if (fitOver(v) <= 2) break;
-      if (par.dataset.ptab || par.offsetParent === null) continue;
-      const pans = Array.from(par.children).filter(x => x.classList.contains('panel') && x.firstElementChild && x.firstElementChild.tagName === 'H2');
-      if (pans.length < 2) continue;
+      if (par.dataset.ptab || par.offsetParent === null || (par.parentElement && par.parentElement.closest('[data-ptab]'))) continue;
+      const groups = fitGroups(par);
+      if (groups.length < 2) continue;
       par.dataset.ptab = '1';
-      const bar = h('div', { class: 'tabs ptabs' });
-      let on = 0;
-      const show = (i, snd) => { on = i; pans.forEach((p, k) => { p.hidden = k !== i; p.classList.remove('mt'); }); Array.from(bar.children).forEach((t, k) => t.classList.toggle('on', k === i)); if (snd) FX.play('tab'); setTimeout(() => fitView(), 30); };
-      bar.append(...pans.map((p, i) => h('div', { class: 'tab', onclick: () => show(i, true) }, p.firstElementChild.textContent)));
-      pans[0].before(bar);
-      show(0);
+      const bar = h('div', { class: 'tabs ptabs subtabs' });
+      const key = (location.hash || '') + '|' + groups.map(g => g.title).join('|');
+      const show = (i, snd) => { FIT_SUB[key] = i; groups.forEach((g, k) => g.nodes.forEach(n => { n.hidden = k !== i; })); Array.from(bar.children).forEach((t, k) => t.classList.toggle('on', k === i)); if (snd) { FX.play('tab'); setTimeout(() => fitView(true), 30); } };
+      bar.append(...groups.map((g, i) => h('div', { class: 'tab', onclick: () => show(i, true) }, g.title)));
+      groups[0].nodes[0].before(bar);
+      show(Math.min(groups.length - 1, FIT_SUB[key] || 0));
     }
     if (fitOver(v) <= 2) return;
     // il ne manque presque rien : on resserre les marges et le titre
     if (fitOver(v) < 180) v.classList.add('tight');
     if (fitOver(v) <= 2) return;
-    for (const st of v.querySelectorAll('.stage')) {
+    for (const st of v.querySelectorAll('.stage, .sr.garage')) {
       const o = fitOver(v); if (o <= 2) break;
       st.style.minHeight = '0'; st.style.height = Math.max(200, st.offsetHeight - o - 2) + 'px';
     }
