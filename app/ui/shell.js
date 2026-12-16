@@ -211,7 +211,8 @@ function saveTile(s, opts) {
   const c = s.card || {};
   const cat = catById(endu ? s.category : (LEVEL_CAT[c.level] || 'f1'));
   const href = endu ? '#/endurance/' + encodeURIComponent(s.id) : '#/partie/' + s.id;
-  const pct = c.total ? Math.round(100 * (c.done || 0) / c.total) : null;
+  const passed = c.passed != null ? c.passed : c.done;
+  const pct = c.total ? Math.round(100 * (passed || 0) / c.total) : null;
   const img = s.preview || c.preview;
   const del = opts.onDelete ? h('button', { class: 'stl-del', title: 'Supprimer cette partie', onclick: e => { e.stopPropagation(); opts.onDelete(s); } }, icon('close', 14)) : null;
   return h('div', { class: 'stile', style: { '--tc': c.color || cat.color }, tabindex: 0, onclick: () => { FX.play('select'); go(href); } },
@@ -225,7 +226,7 @@ function saveTile(s, opts) {
         h('div', null, h('b', null, c.points != null ? c.points : '—'), h('small', null, 'Points')),
         c.money != null ? h('div', null, h('b', null, c.money + ' M€'), h('small', null, 'Budget')) : null,
         c.rep != null ? h('div', null, h('b', null, c.rep), h('small', null, 'Réputation')) : null),
-      pct != null ? h('div', { class: 'stl-bar' }, h('i', { style: { width: pct + '%' } }), h('span', null, c.done + ' / ' + c.total + ' manches' + (c.stage ? ' · saison ' + c.stage : ''))) : null,
+      pct != null ? h('div', { class: 'stl-bar' }, h('i', { style: { width: pct + '%' } }), h('span', null, passed + ' / ' + c.total + ' manches passées' + (c.stage ? ' · saison ' + c.stage : ''))) : null,
       h('div', { class: 'stl-f' }, h('span', null, new Date(s.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' · ' + new Date(s.updated).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })), h('span', { class: 'stl-go' }, 'Continuer ▸'))),
     del);
 }

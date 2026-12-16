@@ -558,7 +558,9 @@ function cardOf(save) {
   return { season: save.season.label, year: save.season.year, team: team.name || save.season.cfg.player.team, color: team.color, pos: me >= 0 ? me + 1 : null, points: me >= 0 ? st.drivers[me].points : 0,
     done: st.done, total: st.total, money: save.career ? save.career.money : null, stage: save.career ? (save.career.stageIdx + 1) + '/' + save.career.path.length : null,
     last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : null,
-    level: save.season.level || 'F1', preview: playerPreview(save) };
+    level: save.season.level || 'F1', preview: playerPreview(save),
+    // manches passees : courues, mais aussi sautees ou sans circuit (une course interrompue puis passee compte)
+    passed: save.season.calendar.filter(r => r.status === 'done' || r.status === 'skipped' || r.status === 'missing').length };
 }
 
 // photo de la voiture du joueur (cartes de carriere et de sauvegarde)
@@ -576,7 +578,7 @@ function savesWithCards() {
   const list = store.listSaves();
   if (!S.content) return list;
   for (const x of list) {
-    if (!x.card || x.card.level) continue;
+    if (!x.card || (x.card.level && x.card.passed != null)) continue;
     try { const sv = store.load(x.id); if (sv && sv.season) { sv.card = cardOf(sv); store.save(sv, true); x.card = sv.card; } } catch (e) { /* partie illisible : carte gardee */ }
   }
   return list;

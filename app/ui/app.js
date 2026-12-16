@@ -1760,7 +1760,7 @@ async function renderHub(id, tab) {
   view(h('div', { class: 'hhero', style: { '--tc': cd.color || 'var(--red)' } },
       cd.preview ? h('div', { class: 'hh-img', style: { backgroundImage: 'url("' + cd.preview + '")' } }) : null,
       h('div', { class: 'hh-l' }, h('h1', null, s.type === 'quick' ? s.season.label : (cd.team || s.season.label)), h('div', { class: 'sub' }, (s.type === 'quick' ? s.name : s.season.label + ' · ' + s.name))),
-      h('div', { class: 'hh-stats' }, hst('Classement', cd.pos ? 'P' + cd.pos : null), hst('Points', cd.points), hst('Manches', s.standings.done + ' / ' + s.standings.total),
+      h('div', { class: 'hh-stats' }, hst('Classement', cd.pos ? 'P' + cd.pos : null), hst('Points', cd.points), hst('Manche', (s.seasonOver || !s.next ? s.standings.total : (s.next.round || s.next.roundIdx + 1)) + ' / ' + s.standings.total),
         cd.money != null ? hst('Budget', cd.money + ' M€') : null, cd.rep != null ? hst('Réputation', cd.rep) : null),
       s.pending ? h('button', { class: 'btn pri', onclick: () => raceOverlay(s.id) }, 'Reprendre la course ▸') : null),
     h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('div', { class: 'tab' + (HUB_TAB === k ? ' on' : ''), onclick: () => { HUB_TAB = k; renderHub(id); } }, l))), body);
