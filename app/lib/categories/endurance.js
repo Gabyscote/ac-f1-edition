@@ -6,7 +6,7 @@ const U = require('../util');
 // Classes, de la plus rapide a la plus lente (ordre de la grille de depart)
 const CLASSES = [
   { id: 'HYPERCAR', label: 'Hypercar', color: '#e4002b', kmh: 205, desc: 'Prototypes de pointe (LMH, LMDh, anciennes LMP1)',
-    re: /hypercar|\blmh\b|\blmdh\b|\bgtp\b|\blmp1\b|\b963\b|499 ?p|gr010|ts0[45]0|\b919\b|\br18\b|v-?series\.?r|9x8|m hybrid|valkyrie.*lm|scg ?007|glickenhaus|vanwall|alpine a42\d|sc63|arx-?06|isotta|tipo 6/ },
+    re: /\blmh\b|\blmdh\b|\bgtp\b|\blmp1\b|\b963\b|499 ?p|gr010|ts0[45]0|\b919\b|\br18\b|v-?series\.?r|9x8|m hybrid|valkyrie.*lm|scg ?007|glickenhaus|vanwall|alpine a42\d|sc63|arx-?06|isotta|tipo 6/ },
   { id: 'LMP2', label: 'LMP2', color: '#0072ce', kmh: 192, desc: 'Prototypes clients (Oreca 07 et voisines)',
     re: /\blmp2\b|oreca ?07|js ?p217|dallara ?p217|riley ?mk ?30|\bp217\b/ },
   { id: 'LMP3', label: 'LMP3', color: '#8e44ad', kmh: 175, desc: 'Prototypes d\'entree (Ligier JS P320, Duqueine D08, Ginetta G61…)',
@@ -36,6 +36,7 @@ function pointsFor(posInClass, hours) {
   return hours >= 10 ? p * 2 : hours >= 8 ? Math.round(p * 1.5) : p;
 }
 
+const ROAD = /safety ?car|pace ?car|medical|laferrari|\bfxx\b|fxx ?k|599 ?xx|\b\d{3} ?xx\b|pagani|zonda|huayra|aventador|sesto ?elemento|revuelto|\bsian\b|centenario|chiron|veyron|\bdivo\b|\bmclaren p1\b|\bp1 ?gtr\b|\bsenna\b|speedtail|\b918\b|carrera gt|\benzo\b|koenigsegg|agera|jesko|regera|\bone:?1\b|rimac|nevera|valkyrie(?! ?amr ?pro)(?!.*\b(lmh|wec|le ?mans)\b)|\bsf90\b|stradale|\broad ?car\b|street/;
 function carText(car) {
   return U.stripAccents([car.id, car.name, car.brand, car.cls, (car.tags || []).join(' ')].join(' ')).toLowerCase().replace(/_/g, ' ');
 }
@@ -44,7 +45,11 @@ function classOf(car) {
   if (!car) return null;
   const t = carText(car);
   if (/formula|formule|\bf1\b|open ?wheel|monoplace|\bf[234]\b|indy|kart/.test(t)) return null;
+  // voitures de route, de piste hors championnat et voitures de securite : jamais dans le plateau
+  if (String(car.cls || '').toLowerCase() === 'street' || ROAD.test(t)) return null;
   for (const c of CLASSES) if (c.re.test(t)) return c.id;
+  // le mot « hypercar » seul designe souvent une supercar de route (LaFerrari, Pagani...) : il faut un indice de prototype de course
+  if (/hypercar/.test(t) && /\bwec\b|le ?mans|prototype|\blmp\b|endurance/.test(t)) return 'HYPERCAR';
   return null;
 }
 

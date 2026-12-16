@@ -26,6 +26,15 @@ test('classes reconnues, monoplaces et voitures de route ignorees', () => {
   assert.strictEqual(ENDU.classOf(CONTENT.cars.ferrari_296_gt3), 'GT3');
   assert.strictEqual(ENDU.classOf(CONTENT.cars.rss_formula_hybrid), null);
   assert.strictEqual(ENDU.classOf(CONTENT.cars.mx5), null);
+  // supercars de route / de piste et voitures de securite (vu sur un vrai contenu) : jamais en Hypercar
+  for (const [n, cls, tags] of [['Ferrari LaFerrari', 'Hypercar', ['hypercar']], ['Ferrari FXX K', 'race', ['hypercar']], ['Ferrari 599XX Evo', 'race', []], ['Pagani Huayra BC', 'street', ['hypercar']],
+    ['Pagani Zonda R', 'race', ['hypercar']], ['Lamborghini Aventador SVJ', 'Hypercar', []], ['Lamborghini Sesto Elemento', 'race', ['hypercar']], ['McLaren P1', 'Hypercar', ['hypercar']],
+    ['Porsche 918 Spyder', 'Hypercar', ['hypercar']], ['Aston Martin Vantage Safety Car 2021', 'race', ['gt3', 'safety car']], ['Porsche 911 GT3 RS', 'street', ['gt3']]]) {
+    assert.strictEqual(ENDU.classOf({ id: n.toLowerCase().replace(/ /g, '_'), name: n, cls, tags }), null, n);
+  }
+  assert.strictEqual(ENDU.classOf({ id: 'ferrari_499p', name: 'Ferrari 499P', cls: 'race', tags: ['hypercar', 'wec'] }), 'HYPERCAR');
+  assert.strictEqual(ENDU.classOf({ id: 'toyota_gr010', name: 'Toyota GR010 Hybrid', cls: 'Hypercar', tags: ['hypercar'] }), 'HYPERCAR');
+  assert.strictEqual(ENDU.classOf({ id: 'x_proto', name: 'Mystery LMH', cls: 'race', tags: [] }), 'HYPERCAR');
 });
 
 test('plateau multi-classes : joueur en CAR_0, nombre demande par classe', () => {
