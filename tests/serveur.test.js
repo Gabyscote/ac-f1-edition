@@ -65,3 +65,10 @@ test('les adresses d\'images ne sortent pas du dossier d\'AC', async () => {
   assert.notStrictEqual(r.body, 'SECRET');
   assert.strictEqual(r.code, 403);
 });
+
+test('images absentes : 404 propre', async () => {
+  for (const p of ['/img/flag/FRA', '/img/car/x/y/preview.jpg', '/img/track/t/-/outline.png', '/img/teamlogo/Ferrari', '/img/badge/x']) {
+    const r = await req('GET', p);
+    assert.strictEqual(r.code, 404, p);
+  }
+});
