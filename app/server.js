@@ -1350,6 +1350,9 @@ function mpBlueprint(save) {
   return { type: save.type, body, label: s.label, hostTeam: pl.team, hostSeat: pl.seat === 1 ? 1 : 0, teams, total: s.calendar.length };
 }
 
+// fonds des ecrans de categorie (videos et photos, lib/core/fonds.js)
+const FONDS = require('./lib/core/fonds')(path.join(__dirname, 'ui'), DATA);
+setTimeout(() => FONDS.ensureDirs(), 5000);
 // ------------------------------------------------------------ nouvelle interface (routes /api/v2, lib/v2/api.js)
 let _v2 = null;
 const V2 = () => _v2 || (_v2 = require('./lib/v2/api')({ S, store, cfg: () => CFG, data: DATA, port: PORT, version: VERSION, weatherName: weatherNameMapper }));
@@ -1359,6 +1362,15 @@ async function api(req, res, url) {
   const p = url.pathname;
   const m = (re) => p.match(re);
   let mm;
+  if (p === '/api/v2/fonds') return send(res, 200, FONDS.list(url.searchParams.get('cat') || ''));
+  if (p === '/api/v2/fonds/all') return send(res, 200, FONDS.CATS.map(c => FONDS.list(c)));
+  if (p === '/api/v2/fonds/open' && req.method === 'POST') { // ouvre le dossier ou deposer ses videos pour une categorie
+    const b = await readBody(req); const r = FONDS.list(String(b.cat || ''));
+    if (!r.folder) return fail(res, 'Catégorie inconnue');
+    FONDS.ensureDirs();
+    if (process.platform === 'win32') cp.spawn('explorer.exe', [r.folder], { detached: true, stdio: 'ignore' }).unref();
+    return send(res, 200, { ok: true, folder: r.folder });
+  }
   if (p.startsWith('/api/v2/')) { heartbeat(); return V2().handle(req, res, url); }
   try {
     if (p === '/api/ping') { heartbeat(); return send(res, 200, { app: 'f1e', version: VERSION, build: BUILD }); }
@@ -2105,6 +2117,12 @@ function start() {
     if (!trusted(req, PORT)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Requête refusée'); }
     if (url.pathname.startsWith('/api/')) return api(req, res, url);
     if (url.pathname.startsWith('/img/')) return serveImg(res, url.pathname, url);
+    if (url.pathname.startsWith('/fonds-perso/')) {
+      const m = url.pathname.split('/'); let name = ''; try { name = decodeURIComponent(m[3] || ''); } catch (e) { /* */ }
+      const f = m.length === 4 && FONDS.ownFile(m[2], name);
+      if (!f) { res.writeHead(404); return res.end(); }
+      return serveFile(res, f, req);
+    }
     // ancienne adresse de l'interface d'essai : tout est maintenant dans l'interface principale (onglets de categorie)
     if (url.pathname === '/v2' || url.pathname.startsWith('/v2/')) { res.writeHead(302, { Location: '/' }); return res.end(); }
     let f = url.pathname === '/' ? '/index.html' : url.pathname;

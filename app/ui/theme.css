@@ -327,6 +327,18 @@ body.kbnav .card.gpf .muted, body.kbnav .card.gpf .small { color: #4a4f5c; }
 #catbg .catbg-l { position: absolute; inset: 0; opacity: 0; transition: opacity .9s ease; }
 #catbg .catbg-l.on { opacity: 1; }
 #catbg canvas { display: block; }
+/* vraies images de fond (photos, videos) : fondu entre elles, lent zoom sur les photos, voile pour lire le texte */
+#catbg .catbg-m { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }
+#catbg .catbg-m.on { opacity: 1; }
+#catbg .catbg-m.kb { animation: kenburns 22s linear both; transform-origin: 65% 55%; }
+#catbg .catbg-m.kb2 { animation-name: kenburns2; transform-origin: 40% 50%; }
+@keyframes kenburns { from { transform: scale(1.04); } to { transform: scale(1.14) translateX(-1.5%); } }
+@keyframes kenburns2 { from { transform: scale(1.14) translateX(-1.5%); } to { transform: scale(1.04); } }
+#catbg .catbg-sh { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,6,9,.88) 0, rgba(5,6,9,.55) 38%, rgba(5,6,9,.12) 70%, rgba(5,6,9,.3) 100%), linear-gradient(0deg, rgba(5,6,9,.92) 0, rgba(5,6,9,0) 42%), linear-gradient(180deg, rgba(5,6,9,.75) 0, rgba(5,6,9,0) 22%); }
+#catbg .catbg-cr { position: absolute; right: 56px; top: 100px; max-width: 46vw; text-align: right; font: 500 10.5px/1.3 var(--sans, inherit); color: rgba(255,255,255,.42); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body[data-page="sub"] #catbg .catbg-cr { display: none; }
+#app:has(#catbg[data-kind="media"]) .hbg .mark { opacity: 0; transition: opacity .6s; }
+@media (prefers-reduced-motion: reduce) { #catbg .catbg-m.kb { animation: none; } }
 #catbg .catbg-vg { position: absolute; inset: 0; background: radial-gradient(ellipse 80% 80% at 62% 52%, transparent 35%, rgba(0,0,0,.75) 100%); }
 .hbg { background: transparent; }
 .hbg .mark { opacity: .22; }
@@ -481,3 +493,10 @@ h1.ptitle { font-size: clamp(38px, 5.4vh, 58px); line-height: .98; text-transfor
 /* contenu qui arrive apres coup (carte Continuer, panneau paddock) : fondu au lieu d'un saut */
 .contslot > .contcard:not(.ghost), .paddock > * { animation: fadeIn .35s var(--ease) backwards; }
 @keyframes fadeIn { from { opacity: 0; } }
+
+/* Reglages > Fonds d'ecran */
+.fset .flist { display: grid; gap: 6px; margin-top: 16px; max-width: 860px; }
+.fset .frow { display: grid; grid-template-columns: 4px 200px 1fr auto; align-items: center; gap: 16px; padding: 10px 14px; background: rgba(255,255,255,.035); }
+.fset .frow > i { align-self: stretch; background: var(--cc); }
+.fset .fcred { max-width: 1000px; display: grid; gap: 4px; }
+.fset .fcred h3 { font: 700 12px/1 var(--cond); letter-spacing: .2em; text-transform: uppercase; margin: 0 0 8px; }

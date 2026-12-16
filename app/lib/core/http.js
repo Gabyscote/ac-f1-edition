@@ -21,20 +21,22 @@ function readBody(req) {
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.json': 'application/json; charset=utf-8' };
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.json': 'application/json; charset=utf-8',
+  '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.webp': 'image/webp', '.jpeg': 'image/jpeg' };
 
 const GZ = new Map();
 function serveFile(res, file, req, cc) {
-  // musique : envoi par morceaux (Range) pour que la lecture en boucle et les fondus marchent
-  if (/\.mp3$/i.test(file)) {
+  // musique et videos de fond : envoi par morceaux (Range) pour que la lecture en boucle et les fondus marchent
+  if (/\.(mp3|mp4|webm)$/i.test(file)) {
+    const type = MIME[path.extname(file).toLowerCase()];
     let st; try { st = fs.statSync(file); } catch (e) { res.writeHead(404); return res.end(); }
     const m = req && req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
     if (m) {
       const a = m[1] ? +m[1] : 0, b = m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
-      res.writeHead(206, { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes ' + a + '-' + b + '/' + st.size, 'Content-Length': b - a + 1, 'Cache-Control': 'max-age=3600' });
+      res.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes ' + a + '-' + b + '/' + st.size, 'Content-Length': b - a + 1, 'Cache-Control': 'max-age=3600' });
       return fs.createReadStream(file, { start: a, end: b }).pipe(res);
     }
-    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Length': st.size, 'Cache-Control': 'max-age=3600' });
+    res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': st.size, 'Cache-Control': 'max-age=3600' });
     return fs.createReadStream(file).pipe(res);
   }
   // interface (js/css/html) : compressee une fois, revalidee par ETag (304 quand rien n'a change)
