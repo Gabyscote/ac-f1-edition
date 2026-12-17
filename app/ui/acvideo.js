@@ -152,4 +152,4 @@ async function f1vQueue() {
   finally { F1V_QUEUE.running = false; }
 }
 setTimeout(f1vQueue, 6000);
-setInterval(f1vQueue, 20000);
+setInterval(f1vQueue, 60000);

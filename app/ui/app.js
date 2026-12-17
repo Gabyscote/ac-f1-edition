@@ -207,8 +207,13 @@ function crumbs(...parts) {
 }
 function view(...kids) { const v = $('#view'); v.innerHTML = ''; v.scrollTop = 0; v.append(...kids.flat()); return v; }
 
+// interface legere (Reglages) : ni flou derriere les panneaux, ni fonds animes, ni animations d'entree
+function applyLite(on) { document.body.classList.toggle('lite', !!on); }
+try { applyLite(localStorage.getItem('acp_lite') === '1'); } catch (e) { /* */ }
 async function loadState() {
   STATE = await API.get('/state');
+  applyLite(STATE.settings && STATE.settings.lite);
+  try { localStorage.setItem('acp_lite', STATE.settings && STATE.settings.lite ? '1' : '0'); } catch (e) { /* */ }
   const p = STATE.profile;
   $('#pnum').textContent = p.number || '';
   $('#pname').textContent = p.name;
@@ -2898,6 +2903,7 @@ function renderSettings() {
     h('h2', { class: 'mt2 mb' }, 'Son & volant'),
     h('div', { class: 'form' },
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.fullscreen !== false, onchange: e => { st.fullscreen = e.target.checked; API.post('/settings', { fullscreen: st.fullscreen }); } }), 'Ouvrir le launcher en plein écran (F11 pour en sortir)'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.lite, onchange: e => { st.lite = e.target.checked; applyLite(st.lite); API.post('/settings', { lite: st.lite }); } }), 'Interface légère : sans flou ni animations de fond (plus fluide sur un PC modeste)'),
       h('label', { class: 'f' }, 'Musique du menu', slider(0, 100, st.musicVol != null ? st.musicVol : 35, v => { st.musicVol = v; FX.setVolumes(v / 100, (st.sfxVol != null ? st.sfxVol : 60) / 100); }, v => v ? v + ' %' : 'coupée')),
       h('label', { class: 'f' }, 'Sons de l\'interface', slider(0, 100, st.sfxVol != null ? st.sfxVol : 60, v => { st.sfxVol = v; FX.setVolumes((st.musicVol != null ? st.musicVol : 35) / 100, v / 100); FX.play('move'); }, v => v ? v + ' %' : 'coupés'))),
     h('div', { class: 'muted small mt' }, 'Bande originale de F1 2021 (un morceau par écran) ; elle se coupe toute seule dès que le jeu passe devant.'),
