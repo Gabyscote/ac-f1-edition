@@ -92,26 +92,51 @@ async function refreshIndex(dataDir) {
   await pool(all, 16, async k => {
     const d = path.join(root, k), g = await sig(d), o = old[k];
     if (o && o.g === g) { dirs[k] = o; return; }
-    let e = null;
+    let e = null, vid = false, nf = 0;
     const id = readJson(path.join(d, 'id.json'));
-    if (id && isReady(dataDir, id.car, id.skin)) e = { car: id.car, skin: id.skin, v: +g.split(':')[2] || 0 };
-    dirs[k] = { g, e };
+    if (id && isReady(dataDir, id.car, id.skin)) {
+      e = { car: id.car, skin: id.skin, v: +g.split(':')[2] || 0 };
+      // retenus ici pour que la file des videos 360 ne relise plus tous les dossiers toutes les 20 s
+      vid = hasVideo(dataDir, id.car, id.skin);
+      if (!vid) { try { nf = (await FSP.readdir(d)).filter(f => /^\d{2,3}\.(jpg|png)$/.test(f)).length; } catch (x) { nf = 0; } }
+    }
+    dirs[k] = { g, e, vid, nf };
     if (++n % 50 === 0) await new Promise(r => setImmediate(r));   // laisse respirer le serveur
   });
-  IDX = { dirs, list: Object.values(dirs).filter(x => x.e).map(x => x.e) };
+  setIdx(dirs);
   IDX_T = Date.now();
-  try { fs.writeFileSync(idxFile(dataDir), JSON.stringify({ dirs })); } catch (e) { /* */ }
+  try { fs.writeFileSync(idxFile(dataDir), JSON.stringify({ v: 2, dirs })); } catch (e) { /* */ }
   return IDX.list;
+}
+function setIdx(dirs) {
+  const list = Object.values(dirs).filter(x => x.e).map(x => x.e);
+  IDX = { dirs, list, ready: new Set(list.map(e => e.car + '\n' + e.skin)) };
+}
+function loadIdx(dataDir) {
+  if (IDX) return;
+  const f = readJson(idxFile(dataDir));
+  // ancien format (sans « vid ») : on le relit une fois en arriere-plan
+  if (f && f.dirs && f.v === 2) setIdx(f.dirs);
 }
 // liste immediate (derniere connue) + mise a jour en arriere-plan si elle a plus d une minute
 function indexFast(dataDir) {
-  if (!IDX) { const f = readJson(idxFile(dataDir)); if (f && f.dirs) IDX = { dirs: f.dirs, list: Object.values(f.dirs).filter(x => x.e).map(x => x.e) }; }
+  loadIdx(dataDir);
   if (!IDX_RUN && Date.now() - IDX_T > 60000) IDX_RUN = refreshIndex(dataDir).catch(() => null).then(v => { IDX_RUN = null; return v; });
   if (IDX) return Promise.resolve(IDX.list);
   return IDX_RUN.then(v => v || []);
 }
 // a appeler quand une photo vient d'etre faite : la prochaine liste est relue tout de suite
 function invalidateIndex() { IDX_T = 0; }
+// « cette livree est-elle prete ? » sans relire ses fichiers quand l'index la connait deja (des milliers d'appels sur un disque dur)
+function isReadyFast(dataDir, car, skin) {
+  loadIdx(dataDir);
+  // livree connue comme prete : un seul test d'existence (ses photos ont pu etre effacees pour etre refaites)
+  if (IDX && IDX.ready.has(car + '\n' + skin) && !(current && current.car === car)) {
+    if (fs.existsSync(path.join(dirOf(dataDir, car, skin), 'id.json'))) return true;
+    IDX.ready.delete(car + '\n' + skin);
+  }
+  return isReady(dataDir, car, skin);
+}
 
 // installe l'app, ecrit la commande pour cette voiture (une ou plusieurs livrees) et vide les anciennes vues
 function benchDir(dataDir) { return path.join(dataDir, 'acbench'); }
@@ -133,6 +158,7 @@ function prepare(o) {
       return { skin: it.skin, dir, color };
     }
     const dir = dirOf(o.dataDir, o.car, it.skin);
+    if (IDX) IDX.ready.delete(o.car + '\n' + it.skin);
     fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) if (/^(s\d+_)?\d{2,3}(_m)?(_a)?\.(jpg|png)(\.tmp)?$|^status\.json$|^meta\.json$|^resized\.json$|^rot\.f1v(\.tmp)?$/.test(f)) fs.unlinkSync(path.join(dir, f));
     fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify({ state: 'loading', done: 0, total: VIEWS }));
@@ -329,9 +355,14 @@ function bench(dataDir) {
 }
 
 // rendus prets dont la video n'est pas encore faite (le launcher l'encode puis l'envoie)
-function needVideo(dataDir) {
-  return index(dataDir).filter(x => !hasVideo(dataDir, x.car, x.skin) && frames(dataDir, x.car, x.skin).length >= 300)
-    .map(x => Object.assign(x, { meta: readJson(path.join(dirOf(dataDir, x.car, x.skin), 'meta.json')) || {}, frames: frames(dataDir, x.car, x.skin) }));
+// livrees dont les images attendent d'etre transformees en video : tire de l'index (aucun parcours complet du disque)
+async function needVideo(dataDir) {
+  await indexFast(dataDir);
+  if (IDX_RUN && !IDX) await IDX_RUN;
+  if (!IDX) return [];
+  return Object.values(IDX.dirs).filter(x => x.e && !x.vid && x.nf >= 300 && !hasVideo(dataDir, x.e.car, x.e.skin)).slice(0, 3)
+    .map(x => Object.assign({}, x.e, { meta: readJson(path.join(dirOf(dataDir, x.e.car, x.e.skin), 'meta.json')) || {}, frames: frames(dataDir, x.e.car, x.e.skin) }))
+    .filter(x => x.frames.length >= 300);
 }
 // video recue : enregistree, puis les images d'origine sont retirees (la video les contient toutes)
 function saveVideo(dataDir, car, skin, buf) {
@@ -340,6 +371,8 @@ function saveVideo(dataDir, car, skin, buf) {
   fs.writeFileSync(path.join(d, 'rot.f1v.tmp'), buf);
   fs.renameSync(path.join(d, 'rot.f1v.tmp'), path.join(d, 'rot.f1v'));
   for (const f of fs.readdirSync(d)) if (/^\d{2,3}(_m)?(_a)?\.(jpg|png)$/.test(f)) { try { fs.unlinkSync(path.join(d, f)); } catch (e) { /* */ } }
+  const ent = IDX && IDX.dirs[safe(car) + '/' + safe(skin)];
+  if (ent) { ent.vid = true; ent.nf = 0; }
   return { ok: true, bytes: buf.length };
 }
 
@@ -351,7 +384,7 @@ function currentJob() { return current ? { car: current.car, skins: current.item
 const THUMB = 'thumb.jpg';
 function thumbPath(dataDir, car, skin) {
   try {
-    if (!isReady(dataDir, car, skin)) return null;
+    if (!isReadyFast(dataDir, car, skin)) return null;
     const f = path.join(dirOf(dataDir, car, skin), THUMB);
     return fs.existsSync(f) ? f : null;
   } catch (e) { return null; }
@@ -442,4 +475,4 @@ function runThumbs(todo) {
   p.on('exit', end); p.on('error', end);
 }
 
-module.exports = { indexFast, invalidateIndex, thumbPath, makeThumbs, prepare, tick, status, frames, dirOf, busy, isReady, index, currentJob, bench, benchDir, needVideo, saveVideo, VIEWS };
+module.exports = { indexFast, invalidateIndex, thumbPath, makeThumbs, prepare, tick, status, frames, dirOf, busy, isReady, isReadyFast, index, currentJob, bench, benchDir, needVideo, saveVideo, VIEWS };
