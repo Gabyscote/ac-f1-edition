@@ -82,10 +82,12 @@ test('liens : Google Drive, Dropbox, Pixeldrain, MediaFire, pages refusees', asy
   assert.strictEqual(FE.safeName('../..\\evil:name?.zip'), '_.._evil_name_.zip');
 });
 
-function hasZip() { try { cp.execFileSync('python3', ['-c', 'import zipfile'], { stdio: 'ignore' }); return true; } catch (e) { return false; } }
+// sous Windows, Python s'appelle « python » (python3 n'y est souvent qu'un raccourci vers le Microsoft Store)
+const PY = ['python3', 'python'].find(c => { try { cp.execFileSync(c, ['-c', 'import zipfile'], { stdio: 'ignore' }); return true; } catch (e) { return false; } });
+const hasZip = () => !!PY;
 function makeZip(zip, files) {
   const src = 'import sys,zipfile,json\nz=zipfile.ZipFile(sys.argv[1],"w")\nfor k,v in json.loads(sys.argv[2]).items(): z.writestr(k,v)\nz.close()';
-  cp.execFileSync('python3', ['-I', '-c', src, zip, JSON.stringify(files)]);
+  cp.execFileSync(PY, ['-I', '-c', src, zip, JSON.stringify(files)]);
 }
 
 test('archive : voiture et circuit reconnus, installes avec sauvegarde, puis retires', { skip: !hasZip() }, async () => {
