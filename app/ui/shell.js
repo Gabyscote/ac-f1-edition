@@ -457,8 +457,17 @@ function fitPaginate(v, c, force) {
   (c.tagName === 'TABLE' ? c : c).after(pager);
   pager.append(h('button', { class: 'pg-b', onclick: () => go(-1) }, '‹'), h('span', { class: 'pg-t' }), h('button', { class: 'pg-b', onclick: () => go(1) }, '›'));
   // combien tiennent : on masque depuis la fin jusqu'a ce que la page ne depasse plus
-  let per = items.length;
-  while (per > 1 && fitOver(v) > 2) { per--; items[per].hidden = true; }
+  // on s'arrete des que masquer une ligne ne fait plus gagner de place : le reste du debordement vient d'un autre bloc
+  // (sinon on finissait a une seule ligne par page, ex. Saisons passées et Dernier résultat)
+  let per = items.length, prev = fitOver(v);
+  while (per > 1 && fitOver(v) > 2) {
+    per--; items[per].hidden = true;
+    const o = fitOver(v);
+    if (o >= prev) { items[per].hidden = false; per++; break; }
+    prev = o;
+  }
+  // lignes de tableau : au moins 3 par page (le zoom de secours rattrape les quelques pixels qui manquent)
+  if (c.tagName === 'TABLE' && per < 3) { per = Math.min(3, items.length); items.forEach((x, k) => { x.hidden = k >= per; }); }
   // moins de 3 elements par page : pas lisible, on laisse cette liste (une autre sera paginee)
   const avgH = items.reduce((a, x) => a + (x.offsetHeight || 0), 0) / Math.max(1, items.filter(x => !x.hidden).length || 1);
   if (per < Math.min(force ? 1 : (avgH > 120 ? 1 : 2), items.length)) { items.forEach(x => { x.hidden = false; }); pager.remove(); c.dataset.paged = 'skip'; return; }

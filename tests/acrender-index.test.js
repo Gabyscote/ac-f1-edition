@@ -14,6 +14,8 @@ test('needVideo et isReadyFast passent par l index', async () => {
     fs.mkdirSync(d, { recursive: true });
     fs.writeFileSync(path.join(d, 'id.json'), JSON.stringify({ car, skin, v: 9 }));
     fs.writeFileSync(path.join(d, 'status.json'), JSON.stringify({ state: 'done' }));
+    // sous Windows, une livree n'est « prete » qu'une fois ses images redimensionnees (resized.json)
+    fs.writeFileSync(path.join(d, 'resized.json'), '{"ok":true}');
     for (let i = 0; i < nFrames; i++) fs.writeFileSync(path.join(d, String(i).padStart(3, '0') + '.jpg'), 'x');
     if (video) fs.writeFileSync(path.join(d, 'rot.f1v'), 'F1V1');
   };

@@ -2258,12 +2258,14 @@ async function hubArchives(s, body) {
   };
   const subs = [['drivers', 'Pilotes'], ['teams', 'Constructeurs'], ['rounds', 'Manches']];
   const subBar = h('div', { class: 'tabs' }, subs.map(([k, l]) => h('div', { class: 'tab' + (sub === k ? ' on' : ''), onclick: e => { sub = k; subBar.querySelectorAll('.tab').forEach(t => t.classList.remove('on')); e.currentTarget.classList.add('on'); draw(); } }, l)));
-  box.append(h('div', { class: 'tiles' },
-    h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Ton classement'), h('div', { class: 'v' }, sm.pos ? 'P' + sm.pos : '—'), h('div', { class: 'sub2' }, (sm.points || 0) + ' points' + (sm.team ? ' · ' + sm.team : ''))),
-    h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Victoires · podiums · poles'), h('div', { class: 'v' }, (sm.wins || 0) + ' · ' + (sm.podiums || 0) + ' · ' + (sm.poles || 0))),
-    h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Champion'), h('div', { class: 'v' }, sm.championName || '—'), h('div', { class: 'sub2' }, 'Constructeurs : ' + (sm.teamChampion || '—')))),
+  // resume de la saison sur une ligne (les grandes tuiles laissaient la place a un seul pilote par page)
+  const it = (k, v, sub2) => h('div', { class: 'arc-i' }, h('small', null, k), h('b', null, v), sub2 ? h('span', { class: 'muted' }, sub2) : null);
+  box.append(h('div', { class: 'arcsum' },
+    it('Ton classement', sm.pos ? 'P' + sm.pos : '—', (sm.points || 0) + ' pts' + (sm.team ? ' · ' + sm.team : '')),
+    it('V · podiums · poles', (sm.wins || 0) + ' · ' + (sm.podiums || 0) + ' · ' + (sm.poles || 0)),
+    it('Champion', sm.championName || '—', sm.teamChampion ? 'Constructeurs : ' + sm.teamChampion : ''),
+    it('Manches', done + ' / ' + cal.length)),
     a.partial ? h('div', { class: 'panel mt small' }, '⚠ ' + a.partial) : null,
-    h('div', { class: 'muted small mt' }, done + ' manche' + (done > 1 ? 's' : '') + ' courue' + (done > 1 ? 's' : '') + ' sur ' + cal.length),
     subBar, inner);
   draw();
 }
