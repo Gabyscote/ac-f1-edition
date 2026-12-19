@@ -459,12 +459,14 @@ function fitPaginate(v, c, force) {
   // combien tiennent : on masque depuis la fin jusqu'a ce que la page ne depasse plus
   // on s'arrete des que masquer une ligne ne fait plus gagner de place : le reste du debordement vient d'un autre bloc
   // (sinon on finissait a une seule ligne par page, ex. Saisons passées et Dernier résultat)
-  let per = items.length, prev = fitOver(v);
+  // (dans une grille, il faut masquer toute une rangee pour gagner de la place : on compte les elements par rangee)
+  const y0 = items[0].offsetTop, perRow = Math.max(1, items.filter(x => x.offsetTop === y0).length);
+  let per = items.length, prev = fitOver(v), idle = 0;
   while (per > 1 && fitOver(v) > 2) {
     per--; items[per].hidden = true;
     const o = fitOver(v);
-    if (o >= prev) { items[per].hidden = false; per++; break; }
-    prev = o;
+    if (o < prev) { prev = o; idle = 0; }
+    else if (++idle >= perRow) { for (let k = 0; k < idle; k++) items[per + k].hidden = false; per += idle; break; }
   }
   // lignes de tableau : au moins 3 par page (le zoom de secours rattrape les quelques pixels qui manquent)
   if (c.tagName === 'TABLE' && per < 3) { per = Math.min(3, items.length); items.forEach((x, k) => { x.hidden = k >= per; }); }
