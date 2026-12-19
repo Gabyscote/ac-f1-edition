@@ -1,0 +1,176 @@
+'use strict';
+// Source Telegram de « Trouver » : lecture de la page publique d'un canal, classement, verification et installation
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
+const SR = require('../app/lib/telegram/search');
+const IN = require('../app/lib/telegram/install');
+const FE = require('../app/lib/telegram/fetch');
+
+const post = (id, o) => `<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="acmods/${id}" data-view="x">
+<div class="tgme_widget_message_bubble">${o.doc ? `<a class="tgme_widget_message_document_wrap" href="https://t.me/acmods/${id}"><div class="tgme_widget_message_document"><div class="tgme_widget_message_document_title accent_color" dir="auto">${o.doc}</div><div class="tgme_widget_message_document_extra" dir="auto">${o.size}</div></div></a>` : ''}
+<div class="tgme_widget_message_text js-message_text" dir="auto">${o.text}</div>
+<div class="tgme_widget_message_footer compact js-message_footer"><div class="tgme_widget_message_info short js-message_info"><span class="tgme_widget_message_views">${o.views}</span><span class="copyonly"></span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/acmods/${id}"><time datetime="${o.date}" class="time">12:00</time></a></span></div></div></div></div></div>`;
+const PAGE = `<html><head><meta property="og:title" content="AC Mods &amp; Tracks"></head><body><div class="tgme_channel_info"></div>
+${post(10, { doc: 'vrc_2005_renault_r25.7z', size: '245.3 MB', text: 'Renault R25 2005 by VRC<br/>Bon mod', views: '12.4K', date: '2025-05-01T10:00:00+00:00' })}
+${post(11, { text: 'F1 2005 pack <a href="https://www.mediafire.com/file/abc/pack.rar/file" target="_blank">mediafire</a> et <a href="https://t.me/autre">canal</a>', views: '3.1K', date: '2024-02-01T10:00:00+00:00' })}
+${post(12, { doc: 'skin_r25_alonso.zip', size: '300 KB', text: 'skin R25 2005', views: '800', date: '2025-01-01T10:00:00+00:00' })}
+${post(13, { text: 'F1 2005 en early access sur <a href="https://www.patreon.com/x">Patreon</a>', views: '5K', date: '2025-06-01T10:00:00+00:00' })}
+${post(14, { doc: 'monza_1966.zip', size: '1.2 GB', text: 'Circuit Monza 1966 track', views: '9K', date: '2025-03-01T10:00:00+00:00' })}
+</body></html>`;
+
+test('page publique d\'un canal : messages, fichiers, liens, vues', () => {
+  const rows = SR.parsePublic(PAGE, 'acmods');
+  assert.strictEqual(rows.length, 5);
+  assert.strictEqual(rows[0].channelTitle, 'AC Mods & Tracks');
+  assert.deepStrictEqual(rows[0].file, { name: 'vrc_2005_renault_r25.7z', size: Math.round(245.3 * 1024 * 1024), mime: '' });
+  assert.strictEqual(rows[0].views, 12400);
+  assert.match(rows[0].text, /Renault R25 2005 by VRC\nBon mod/);
+  assert.deepStrictEqual(rows[1].links, ['https://www.mediafire.com/file/abc/pack.rar/file', 'https://t.me/autre']);
+  assert.strictEqual(rows[1].url, 'https://t.me/acmods/11');
+});
+
+test('nom de canal public', () => {
+  assert.strictEqual(SR.publicName('https://t.me/s/acmods'), 'acmods');
+  assert.strictEqual(SR.publicName('@acmods'), 'acmods');
+  assert.strictEqual(SR.publicName('t.me/acmods/12'), null); // sans https : on accepte seulement @nom ou lien complet
+  assert.strictEqual(SR.publicName('https://t.me/+AbCdEf'), null); // lien d'invitation prive
+});
+
+test('classement : la vraie voiture avant la skin, le payant et le circuit', () => {
+  const rows = SR.parsePublic(PAGE, 'acmods');
+  const r = SR.rank(rows, 'F1 2005 R25', { per: 10 });
+  assert.strictEqual(r.items[0].file.name, 'vrc_2005_renault_r25.7z');
+  assert.ok(r.items[0].reasons.includes('★ VRC'));
+  const skin = r.items.find(x => x.file && /skin/.test(x.file.name));
+  const paid = r.items.find(x => /patreon/i.test(x.text));
+  assert.ok(r.items.indexOf(skin) > 0 && skin.kind === 'skin');
+  assert.ok(paid.reasons.includes('Payant ?'));
+  // circuits seulement
+  const t = SR.rank(rows, 'monza', { kind: 'track' });
+  assert.strictEqual(t.total, 1);
+  assert.strictEqual(t.items[0].kind, 'track');
+  // le lien MediaFire est telechargeable directement, pas le lien vers un autre canal
+  const mf = r.items.find(x => x.id === 11);
+  assert.strictEqual(mf.direct.host, 'MediaFire');
+  assert.strictEqual(mf.links.length, 1);
+});
+
+test('recherche publique : canaux prives signales, page relue sans resultat', async () => {
+  const asked = [];
+  const get = async u => { asked.push(u); return /q=F1%202005/.test(u) ? '<div class="tgme_channel_info"></div>' : PAGE; };
+  const r = await SR.searchPublic(['@acmods', 'https://t.me/+secret'], 'F1 2005', get);
+  assert.strictEqual(r.errors.length, 1);
+  assert.match(r.errors[0].error, /privé/);
+  assert.strictEqual(asked.length, 2); // 2e essai avec le mot le plus long
+  assert.strictEqual(r.rows.length, 5);
+});
+
+test('liens : Google Drive, Dropbox, Pixeldrain, MediaFire, pages refusees', async () => {
+  assert.strictEqual(await FE.resolve('https://drive.google.com/file/d/1AbCdEfGhIjKlMn/view?usp=sharing'), 'https://drive.usercontent.google.com/download?id=1AbCdEfGhIjKlMn&export=download&confirm=t');
+  assert.match(await FE.resolve('https://www.dropbox.com/s/xx/car.zip?dl=0'), /dl=1$/);
+  assert.strictEqual(await FE.resolve('https://pixeldrain.com/u/abc123'), 'https://pixeldrain.com/api/file/abc123?download');
+  assert.strictEqual(await FE.resolve('https://www.mediafire.com/file/abc/pack.rar/file', async () => '<a class="input popsok" aria-label="Download file" href="https://download1500.mediafire.com/xyz/pack.rar" id="downloadButton">'), 'https://download1500.mediafire.com/xyz/pack.rar');
+  await assert.rejects(FE.resolve('https://mega.nz/file/abc'), /navigateur/);
+  assert.strictEqual(FE.safeName('../..\\evil:name?.zip'), '_.._evil_name_.zip');
+});
+
+function hasZip() { try { cp.execFileSync('python3', ['-c', 'import zipfile'], { stdio: 'ignore' }); return true; } catch (e) { return false; } }
+function makeZip(zip, files) {
+  const src = 'import sys,zipfile,json\nz=zipfile.ZipFile(sys.argv[1],"w")\nfor k,v in json.loads(sys.argv[2]).items(): z.writestr(k,v)\nz.close()';
+  cp.execFileSync('python3', ['-I', '-c', src, zip, JSON.stringify(files)]);
+}
+
+test('archive : voiture et circuit reconnus, installes avec sauvegarde, puis retires', { skip: !hasZip() }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-tg-'));
+  const ac = path.join(tmp, 'ac');
+  fs.mkdirSync(path.join(ac, 'content', 'cars', 'vrc_r25', 'old'), { recursive: true });
+  const zip = path.join(tmp, 'pack.zip');
+  makeZip(zip, {
+    'Pack R25/content/cars/vrc_r25/data.acd': 'x', 'Pack R25/content/cars/vrc_r25/ui/ui_car.json': '{"name": "Renault R25"}', 'Pack R25/content/cars/vrc_r25/r25.kn5': 'k',
+    'Pack R25/content/tracks/monza66/monza66.kn5': 'k', 'Pack R25/content/tracks/monza66/ui/ui_track.json': '{"name": "Monza 1966"}', 'Pack R25/content/tracks/monza66/data/surfaces.ini': '',
+    'Pack R25/extension/config/cars/vrc_r25.ini': '', 'Pack R25/LISEZMOI.txt': 'merci',
+  });
+  const stage = path.join(tmp, 'x');
+  await IN.extract(zip, stage);
+  const an = IN.analyze(stage, ac);
+  assert.ok(an.ok, an.problems.join());
+  assert.deepStrictEqual(an.items.map(i => [i.type, i.id, i.name, i.exists]).sort(), [['car', 'vrc_r25', 'Renault R25', true], ['track', 'monza66', 'Monza 1966', false]]);
+  const done = IN.install(an, ac, null, { title: 'test' });
+  assert.strictEqual(done.length, 2);
+  assert.ok(fs.existsSync(path.join(ac, 'content', 'cars', 'vrc_r25', 'data.acd')));
+  assert.ok(fs.existsSync(path.join(ac, 'content', 'tracks', 'monza66', 'ui', 'ui_track.json')));
+  const car = done.find(d => d.type === 'car');
+  assert.ok(car.backup && fs.existsSync(path.join(ac, car.backup, 'old')), 'ancienne voiture sauvegardee');
+  // retrait : le mod part dans _ac_paddock_retirees, l'ancienne version revient
+  const r = IN.remove(car, ac);
+  assert.ok(r.restored);
+  assert.ok(fs.existsSync(path.join(ac, 'content', 'cars', 'vrc_r25', 'old')));
+  assert.ok(fs.existsSync(path.join(ac, r.retired, 'data.acd')));
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('archive avec un programme : refusee', { skip: !hasZip() }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-tg-'));
+  const zip = path.join(tmp, 'p.zip');
+  makeZip(zip, { 'cars/x_car/data.acd': 'x', 'install.bat': 'del *' });
+  await IN.extract(zip, path.join(tmp, 'x'));
+  const an = IN.analyze(path.join(tmp, 'x'), null);
+  assert.ok(!an.ok);
+  assert.match(an.problems[0], /programmes/);
+  assert.throws(() => IN.install(an, tmp, null), /programmes/);
+  const zip2 = path.join(tmp, 'skin.zip');
+  makeZip(zip2, { 'skins/alonso/livery.png': 'x' });
+  await IN.extract(zip2, path.join(tmp, 'y'));
+  assert.match(IN.analyze(path.join(tmp, 'y'), null).problems[0], /Aucune voiture/);
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('module : canaux, recherche publique et parcours complet d\'un lien', { skip: !hasZip() }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-tg-'));
+  const ac = path.join(tmp, 'ac'); fs.mkdirSync(path.join(ac, 'content', 'cars'), { recursive: true });
+  const zip = path.join(tmp, 'car.zip');
+  makeZip(zip, { 'abc_car/data.acd': 'x', 'abc_car/ui/ui_car.json': '{"name":"ABC"}' });
+  // petit serveur local qui sert l'archive (lien direct)
+  const http = require('http');
+  const srv = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': fs.statSync(zip).size }); fs.createReadStream(zip).pipe(res); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const link = 'http://127.0.0.1:' + srv.address().port + '/car.zip';
+  let changed = 0;
+  const fakeWorker = { onEvent() {}, call: async () => { throw new Error('pas de compte'); }, findPython: async () => null, state: () => 'off', stop() {}, installTelethon: async () => ({}) };
+  const TG = require('../app/lib/telegram')({ data: path.join(tmp, 'data'), cfg: () => ({ acRoot: ac }), contentChanged: () => changed++, worker: fakeWorker, get: async () => PAGE });
+  const call = async (p, body, q) => {
+    let out = null, code = 0;
+    const res = { writeHead: c => { code = c; }, end: b => { out = JSON.parse(b); } };
+    const req = { method: body ? 'POST' : 'GET', on: (ev, f) => { if (ev === 'data' && body) f(Buffer.from(JSON.stringify(body))); if (ev === 'end') f(); } };
+    await TG.handle(req, res, p, new URL('http://x/api/v2' + p + (q || '')));
+    return { code, out };
+  };
+  assert.strictEqual((await call('/tg/search', null, '?q=r25')).out.empty, 'channels');
+  assert.strictEqual((await call('/tg/channels', { add: 'pas un canal !' })).code, 400);
+  const st = await call('/tg/channels', { add: 'https://t.me/s/acmods' });
+  assert.deepStrictEqual(st.out.config.channels.map(c => c.ref), ['@acmods']);
+  const s = (await call('/tg/search', null, '?q=renault%20r25&per=3')).out;
+  assert.strictEqual(s.items[0].file.name, 'vrc_2005_renault_r25.7z');
+  assert.ok(s.items[0].needLogin, 'fichier poste dans le canal : il faut le compte');
+  // fichier du canal sans compte : refuse proprement
+  await call('/tg/download', { channel: '@acmods', msg: 10, name: 'x.7z', title: 'R25' });
+  await new Promise(r => setTimeout(r, 50));
+  assert.match(TG.status && (await call('/tg/jobs')).out[0].error, /Connecte ton compte/);
+  // lien direct : telecharge, verifie, puis installe sur accord
+  await call('/tg/download', { link, title: 'ABC' });
+  let j;
+  for (let i = 0; i < 100; i++) { j = (await call('/tg/jobs')).out.find(x => x.title === 'ABC'); if (j.state !== 'download' && j.state !== 'verify') break; await new Promise(r => setTimeout(r, 50)); }
+  assert.strictEqual(j.state, 'ready', j.error);
+  assert.deepStrictEqual(j.analysis.items.map(i => i.id), ['abc_car']);
+  assert.ok(!fs.existsSync(path.join(ac, 'content', 'cars', 'abc_car')), 'rien n\'est installe avant l\'accord');
+  const after = (await call('/tg/install', { job: j.id })).out;
+  assert.ok(fs.existsSync(path.join(ac, 'content', 'cars', 'abc_car', 'data.acd')));
+  assert.strictEqual(changed, 1);
+  assert.strictEqual(after.history[0].id, 'abc_car');
+  const rm = (await call('/tg/remove', { type: 'car', id: 'abc_car', at: after.history[0].at })).out;
+  assert.ok(rm.history[0].removed);
+  assert.ok(!fs.existsSync(path.join(ac, 'content', 'cars', 'abc_car')));
+  srv.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
