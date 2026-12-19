@@ -91,3 +91,31 @@
 .arc-i span { font-size: 12px; }
 #view.tight .tb td { padding-top: 5px; padding-bottom: 5px; }
 #view.tight .tb th { padding-top: 5px; padding-bottom: 5px; }
+
+/* ---- Trouver > Telegram (ui/telegram.js) */
+.tgbar { gap: 8px; margin: 8px 0 2px; align-items: center; min-height: 32px; }
+.tginfo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tgerr { color: #ff8a7a; }
+.tgok { color: #3ddc84; font-weight: 700; }
+.tgbadge { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #2aabee; color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.tgbadge.rdy { background: #3ddc84; color: #000; }
+.tggrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tgcard .fdsub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.6em; }
+.tgscore { color: #2aabee; }
+.tgwhy { display: flex; flex-wrap: wrap; gap: 4px; height: 20px; overflow: hidden; margin-top: 3px; }
+.tgwhy span { font-size: 10.5px; padding: 1px 6px; border-radius: 2px; background: rgba(255,255,255,.06); color: #bbb; white-space: nowrap; }
+.tgmodal .tgcols { grid-template-columns: 1fr 1fr; }
+.tgin { flex: 1; min-width: 0; padding: 7px 10px; background: rgba(255,255,255,.06); color: #fff; border: 1px solid var(--line); border-radius: 3px; }
+.tglist { display: grid; gap: 6px; }
+.tgstep { display: flex; gap: 12px; margin-top: 10px; }
+.tgstep .tgn { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #2aabee; color: #fff; font-weight: 800; display: grid; place-items: center; }
+.tgstep p { margin: 4px 0 8px; }
+.tgjoblist { display: grid; gap: 10px; margin-top: 8px; }
+.tgjob { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid #2aabee; border-radius: 4px; background: rgba(255,255,255,.03); }
+.tgjob.ready { border-left-color: #3ddc84; } .tgjob.error, .tgjob.refused { border-left-color: #e10600; } .tgjob.done { opacity: .75; }
+.tgbar2 { height: 6px; background: rgba(255,255,255,.08); border-radius: 3px; overflow: hidden; }
+.tgbar2 i { display: block; height: 100%; background: #2aabee; transition: width .4s; }
+.tgitems { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tghist { grid-template-columns: 1fr 1fr; }
+@media (max-width: 1400px) { .tggrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.tgpaid { background: #f5c400 !important; color: #000; }

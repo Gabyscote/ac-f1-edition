@@ -798,8 +798,11 @@ async function renderPacks() {
   hintsUi();
 }
 // « Trouver » : saisons, categories et voitures connues (installees ou non), tri par voitures recommandees
-const FIND = { q: '', cat: '', sort: 'reco', page: 0 };
+const FIND = { q: '', cat: '', sort: 'reco', page: 0, src: 'launcher' };
+// source de la recherche : ce que le launcher connait, ou les canaux Telegram de l'utilisateur (ui/telegram.js)
+const findSrc = () => seg([['launcher', 'Launcher'], ['tg', 'Telegram']], FIND.src, v => { FIND.src = v; FX.play('tab'); safe(() => renderFinder()); });
 async function renderFinder(q0) {
+  if (FIND.src === 'tg' && typeof renderTgFinder === 'function') { if (q0) { TGF.q = q0; TGF.page = 0; } return renderTgFinder(findSrc()); }
   crumbs('Menu', 'Catégories', 'Trouver');
   FX.setScene('showroom');
   if (q0) { FIND.q = q0; FIND.page = 0; }
@@ -828,6 +831,7 @@ async function renderFinder(q0) {
         h('div', { class: 'muted small fdsub', title: it.sub || '' }, it.sub || ''),
         h('div', { class: 'fdb' }, h('span', { class: 'fdst' + (done ? ' ok' : '') }, (done ? '✓ ' : '') + stTxt), h('div', { class: 'grow' }),
           !done && it.link ? h('a', { class: 'btn sm', href: '#', onclick: e => { e.preventDefault(); API.post('/open-url', { url: it.link }).catch(() => window.open(it.link)); } }, 'Chercher ↗') : null,
+          !done && it.kind !== 'class' ? h('button', { class: 'btn sm', title: 'Chercher dans mes canaux Telegram', onclick: () => { FIND.src = 'tg'; TGF.q = it.title + (it.kind === 'season' && it.year && !String(it.title).includes(it.year) ? ' ' + it.year : ''); TGF.page = 0; safe(() => renderFinder()); } }, 'Telegram') : null,
           it.catAvailable && !it.catEnabled ? h('button', { class: 'btn sm pri', onclick: () => safe(async () => { await API.post('/v2/packs/enabled', { enabled: { [it.cat]: true } }); await catList(true); toast(it.catName + ' affichée sur l\'accueil', true); load(); }) }, 'Afficher ' + (CATS.find(c => c.id === it.cat) || {}).short) : null,
           h('button', { class: 'btn sm', title: 'Règles de course de la catégorie', onclick: () => safe(() => rulesModal(it.cat)) }, 'Règles')));
     };
@@ -839,8 +843,8 @@ async function renderFinder(q0) {
   input.addEventListener('input', () => { FIND.q = input.value; FIND.page = 0; clearTimeout(T); T = setTimeout(() => safe(load), 250); });
   await catList();
   view(h('h1', null, 'Trouver'),
-    h('div', { class: 'sub' }, 'Saisons, catégories et voitures que le launcher sait utiliser, installées ou non. Les mods ne se téléchargent pas tout seuls : « Chercher » ouvre une recherche, puis glisse le zip dans Content Manager.'),
-    h('div', { class: 'row fdbar' }, input, sorts), chips, info, res,
+    h('div', { class: 'sub' }, 'Saisons, catégories et voitures que le launcher sait utiliser, installées ou non. « Telegram » cherche le mod dans tes canaux et l\'installe pour toi ; « Chercher » ouvre une recherche sur Internet.'),
+    h('div', { class: 'row fdbar' }, findSrc(), input, sorts), chips, info, res,
     h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/categories') }, '◂ Catégories')));
   await load();
   input.focus();
