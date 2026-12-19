@@ -91,3 +91,18 @@ test('retirer puis remettre les voitures d\'une categorie (rien n\'est efface)',
     assert.throws(() => PACKS.removeCars(S, {}, 'f1', tmp), /F1/);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test('trouver : « F1 2005 », une categorie, une classe', () => {
+  const F = require(path.join(APP, 'lib/categories/finder'));
+  const cat = require(path.join(APP, 'lib/catalogue')).load();
+  const S = fakeS();
+  const r = F.find(S, cat, 'F1 2005', {});
+  assert.strictEqual(r.cat, 'f1'); assert.strictEqual(r.year, 2005);
+  assert.ok(r.items.length && r.items.every(i => i.year === 2005 && i.cat === 'f1'));
+  assert.ok(r.web);
+  const f3 = F.find(S, cat, 'f3', { sort: 'installed' });
+  assert.strictEqual(f3.items[0].have, 1); // la F3 installee passe devant
+  assert.ok(F.find(S, cat, 'hypercar', {}).items.some(i => i.kind === 'class'));
+  const p = F.find(S, cat, '', { per: 5, page: 1 });
+  assert.strictEqual(p.items.length, 5); assert.strictEqual(p.page, 1);
+});

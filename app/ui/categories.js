@@ -794,7 +794,56 @@ async function renderPacks() {
           h('button', { class: 'btn sm', onclick: () => safe(() => rulesModal(c.id)) }, 'Règles'),
           h('button', { class: 'btn sm', onclick: () => safe(() => packItemsModal(c.id, renderPacks)) }, 'Voitures')));
     })),
-    h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')));
+    h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu'), h('button', { class: 'btn pri', onclick: () => go('#/trouver') }, 'Trouver des saisons et des voitures ▸')));
+  hintsUi();
+}
+// « Trouver » : saisons, categories et voitures connues (installees ou non), tri par voitures recommandees
+const FIND = { q: '', cat: '', sort: 'reco', page: 0 };
+async function renderFinder(q0) {
+  crumbs('Menu', 'Catégories', 'Trouver');
+  FX.setScene('showroom');
+  if (q0) { FIND.q = q0; FIND.page = 0; }
+  const input = h('input', { type: 'search', class: 'fdq', placeholder: 'Ex. : F1 2005, F2, IndyCar, hypercar, Ferrari 2010…', value: FIND.q });
+  const chips = h('div', { class: 'chips fdcats' });
+  const sorts = h('div');
+  const res = h('div', { class: 'fdres' });
+  const info = h('div', { class: 'muted small' });
+  let T = null, seq = 0;
+  async function load() {
+    const my = ++seq;
+    const per = window.innerHeight < 820 ? 8 : 12;
+    const r = await API.get('/v2/packs/find?q=' + encodeURIComponent(FIND.q) + '&cat=' + FIND.cat + '&sort=' + FIND.sort + '&page=' + FIND.page + '&per=' + per);
+    if (my !== seq) return;
+    chips.replaceChildren(...[['', 'Tout']].concat(CATS.map(c => [c.id, TAB_NAME[c.short] || c.short])).map(([id, l]) => h('button', { class: 'chip' + ((FIND.cat || '') === id || (!FIND.cat && r.cat === id && id) ? ' on' : ''), style: id ? { '--cc': catColor(id) } : null,
+      onclick: () => { FIND.cat = FIND.cat === id ? '' : id; FIND.page = 0; FX.play('tab'); load(); } }, l)));
+    sorts.replaceChildren(seg([['reco', 'Recommandées'], ['year', 'Plus récentes'], ['installed', 'Installées'], ['missing', 'À installer']], FIND.sort, v => { FIND.sort = v; FIND.page = 0; load(); }));
+    info.replaceChildren(r.total + ' résultat' + (r.total > 1 ? 's' : '') + (r.catName ? ' en ' + r.catName : '') + (r.year ? ' · ' + r.year : '') + ' · « Recommandées » : studios connus pour la qualité de leurs voitures (RSS, VRC, Kunos), puis ce qui est déjà installé.');
+    const card = it => {
+      const done = it.total ? it.have >= it.total : it.have > 0;
+      const stTxt = it.kind === 'class' ? (it.have ? it.have + ' installée' + (it.have > 1 ? 's' : '') : 'aucune installée') : done ? 'Installée' : it.total > 1 && it.have ? it.have + ' / ' + it.total + ' installées' : 'Pas installée';
+      return h('div', { class: 'fdcard' + (done ? ' ok' : ''), style: { '--cc': it.color || '#777' } }, h('i', { class: 'band' }),
+        h('div', { class: 'fdtop' }, h('span', { class: 'fdk' }, it.kind === 'season' ? 'Saison' : it.kind === 'class' ? 'Classe' : 'Voiture'), h('span', { class: 'fdcat' }, it.catName || ''), it.reco ? h('span', { class: 'fdreco', title: 'Studio reconnu pour la qualité de ses voitures' }, '★ Recommandée') : null),
+        h('div', { class: 'fdt', title: it.title }, it.title),
+        h('div', { class: 'muted small' }, [it.year, it.studio].filter(Boolean).join(' · ')),
+        h('div', { class: 'muted small fdsub', title: it.sub || '' }, it.sub || ''),
+        h('div', { class: 'fdb' }, h('span', { class: 'fdst' + (done ? ' ok' : '') }, (done ? '✓ ' : '') + stTxt), h('div', { class: 'grow' }),
+          !done && it.link ? h('a', { class: 'btn sm', href: '#', onclick: e => { e.preventDefault(); API.post('/open-url', { url: it.link }).catch(() => window.open(it.link)); } }, 'Chercher ↗') : null,
+          it.catAvailable && !it.catEnabled ? h('button', { class: 'btn sm pri', onclick: () => safe(async () => { await API.post('/v2/packs/enabled', { enabled: { [it.cat]: true } }); await catList(true); toast(it.catName + ' affichée sur l\'accueil', true); load(); }) }, 'Afficher ' + (CATS.find(c => c.id === it.cat) || {}).short) : null,
+          h('button', { class: 'btn sm', title: 'Règles de course de la catégorie', onclick: () => safe(() => rulesModal(it.cat)) }, 'Règles')));
+    };
+    res.replaceChildren(r.items.length ? h('div', { class: 'fdgrid' }, r.items.map(card)) : h('div', { class: 'empty' }, 'Rien de connu pour « ' + FIND.q + ' » dans le launcher.'),
+      h('div', { class: 'row pkpager' },
+        r.pages > 1 ? [h('button', { class: 'btn sm', disabled: r.page === 0, onclick: () => { FIND.page--; load(); } }, '‹'), h('span', { class: 'muted' }, (r.page + 1) + ' / ' + r.pages), h('button', { class: 'btn sm', disabled: r.page >= r.pages - 1, onclick: () => { FIND.page++; load(); } }, '›')] : null,
+        r.web ? h('a', { class: 'btn sm ghost', href: '#', onclick: e => { e.preventDefault(); API.post('/open-url', { url: r.web }).catch(() => window.open(r.web)); } }, 'Chercher « ' + FIND.q + ' » sur Internet ↗') : null));
+  }
+  input.addEventListener('input', () => { FIND.q = input.value; FIND.page = 0; clearTimeout(T); T = setTimeout(() => safe(load), 250); });
+  await catList();
+  view(h('h1', null, 'Trouver'),
+    h('div', { class: 'sub' }, 'Saisons, catégories et voitures que le launcher sait utiliser, installées ou non. Les mods ne se téléchargent pas tout seuls : « Chercher » ouvre une recherche, puis glisse le zip dans Content Manager.'),
+    h('div', { class: 'row fdbar' }, input, sorts), chips, info, res,
+    h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/categories') }, '◂ Catégories')));
+  await load();
+  input.focus();
   hintsUi();
 }
 // premiere fois (ou nouvelles voitures) : quelles categories afficher ?
@@ -830,6 +879,7 @@ function catRoute(hsh) {
   // championnat / course rapide lances depuis l'ecran d'une categorie : le championnat est impose
   if ((m = hsh.match(/^#\/(championnat|rapide)\/(\w+)$/)) && CAT_LEVEL[m[2]]) return () => { PRESET_LEVEL = CAT_LEVEL[m[2]]; catTheme(catColor(m[2])); return m[1] === 'rapide' ? renderQuick() : renderChampionship(); };
   if (hsh === '#/categories') return renderPacks;
+  if (hsh === '#/trouver' || hsh.startsWith('#/trouver?')) return () => renderFinder(decodeURIComponent((hsh.split('?q=')[1] || '')));
   if (hsh === '#/bibliotheque') return renderLibrary;
   if (hsh === '#/stats') return renderStats;
   return null;

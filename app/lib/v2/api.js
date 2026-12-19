@@ -206,6 +206,12 @@ module.exports = function v2(o) {
   }
   async function packsRoute(req, res, p, url) {
     if (p === '/packs') return send(res, 200, packsView());
+    if (p === '/packs/find') {
+      const r = require('../categories/finder').find(S, require('../catalogue').load(), url.searchParams.get('q') || '', { cat: url.searchParams.get('cat'), sort: url.searchParams.get('sort'), page: url.searchParams.get('page'), per: url.searchParams.get('per') });
+      const by = Object.fromEntries(packsView().cats.map(c => [c.id, c]));
+      for (const it of r.items) { const c = by[it.cat] || {}; it.catEnabled = !!c.enabled; it.catAvailable = !!c.available; }
+      return send(res, 200, r);
+    }
     if (p === '/packs/items') { const cat = url.searchParams.get('cat'); if (!CATS.get(cat)) return fail(res, 'Catégorie inconnue', 404);
       return send(res, 200, { cat, items: PACKS.items(S, cat, require('../catalogue').load()), cars: PACKS.carsOf(S, cat), removed: (packState().removed || {})[cat] || [] }); }
     if (p === '/rules' && req.method !== 'POST') { const cat = url.searchParams.get('cat'); if (!RULES.PRESETS[cat]) return fail(res, 'Catégorie inconnue', 404); return send(res, 200, RULES.sheet(cat, store.settings())); }
