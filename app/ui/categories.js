@@ -22,8 +22,10 @@ let ENDU = null;        // contenu endurance (classes, voitures, calendriers, ci
 let ENDU_SAVES = null;  // parties d'endurance et de GT
 
 const catById = id => CATS.find(c => c.id === id) || CATS[0];
+// onglets de l'accueil : seulement les categories affichees (Catégories > Afficher / Masquer)
+function tabCats() { const t = CATS.filter(c => c.enabled !== false); return t.length ? t : CATS; }
 const catColor = id => catById(id).color;
-function homeCat() { try { const c = localStorage.getItem('f1e_cat'); return CATS.some(x => x.id === c) ? c : 'f1'; } catch (e) { return 'f1'; } }
+function homeCat() { const T = tabCats(); try { const c = localStorage.getItem('f1e_cat'); return T.some(x => x.id === c) ? c : T[0].id; } catch (e) { return T[0].id; } }
 function setHomeCat(id) { try { localStorage.setItem('f1e_cat', id); } catch (e) { /* */ } }
 async function catList(force) {
   if (force || !CATS_AT || Date.now() - CATS_AT > 20000) { try { CATS = await API.get('/v2/categories'); CATS_AT = Date.now(); } catch (e) { /* liste de secours */ } }
@@ -47,17 +49,19 @@ function catTheme(hex) {
 function drawCats(cur) {
   const nav = $('#cats'); if (!nav) return;
   const pick = id => { if (id === homeCat() && (location.hash || '#/') === '#/') return; setHomeCat(id); FX.play('tab'); if ((location.hash || '#/') !== '#/') go('#/'); else renderHome(); };
-  const i = Math.max(0, CATS.findIndex(c => c.id === cur));
+  const T = tabCats();
+  const i = Math.max(0, T.findIndex(c => c.id === cur));
   nav.replaceChildren(
-    h('button', { class: 'bump', title: 'Catégorie précédente (Q ou LB)', onclick: () => pick(CATS[(i + CATS.length - 1) % CATS.length].id) }, 'LB'),
-    h('div', { class: 'catscroll' }, CATS.map(c => h('button', { class: 'cattop' + (c.id === cur ? ' on' : '') + (c.available === false ? ' off' : ''), style: { '--cc': c.color },
+    h('button', { class: 'bump', title: 'Catégorie précédente (Q ou LB)', onclick: () => pick(T[(i + T.length - 1) % T.length].id) }, 'LB'),
+    h('div', { class: 'catscroll' }, T.map(c => h('button', { class: 'cattop' + (c.id === cur ? ' on' : '') + (c.available === false ? ' off' : ''), style: { '--cc': c.color },
       title: c.name + (c.available === false ? ' · contenu à installer' : ''), onclick: () => pick(c.id) }, h('i', { class: 'n' }), TAB_NAME[c.short] || c.short))),
-    h('button', { class: 'bump', title: 'Catégorie suivante (E ou RB)', onclick: () => pick(CATS[(i + 1) % CATS.length].id) }, 'RB'));
+    h('button', { class: 'bump', title: 'Catégorie suivante (E ou RB)', onclick: () => pick(T[(i + 1) % T.length].id) }, 'RB'));
   const on = nav.querySelector('.cattop.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 function stepCat(d) {
-  const i = CATS.findIndex(c => c.id === homeCat());
-  setHomeCat(CATS[(i + d + CATS.length) % CATS.length].id); FX.play('tab'); renderHome();
+  const T = tabCats();
+  const i = T.findIndex(c => c.id === homeCat());
+  setHomeCat(T[(i + d + T.length) % T.length].id); FX.play('tab'); renderHome();
 }
 // gachettes LB / RB de la manette : categorie sur l'ecran principal (ailleurs : onglets de la page)
 function TAB_HOOK(d) { if ((location.hash || '#/') !== '#/') return false; stepCat(d); return true; }
@@ -140,8 +144,10 @@ async function renderCatHome(id) {
   drawCats(id);
   const list = await catList();
   if ((location.hash || '#/') !== '#/') return;
-  if (!list.some(c => c.id === id)) id = 'f1';
+  if (!tabCats().some(c => c.id === id)) id = tabCats()[0].id;
   const c = catById(id);
+  // nouvelles voitures reconnues pour une categorie jamais choisie : on demande s'il faut l'afficher (une fois par lancement)
+  if (list.some(x => x.ask) && !ASKED_CATS) { ASKED_CATS = true; setTimeout(() => safe(askCatsModal), 400); }
   drawCats(id);
   catTheme(c.color);
   const off = c.available === false;
@@ -355,6 +361,7 @@ async function renderEnduNew(type, series) {
   const CAL = gt ? ec.gtCalendar : ec.calendar;
   const CLS = gt ? ec.classes.filter(c => c.id === 'GT3') : ec.classes;
   const withCars = CLS.filter(c => c.cars.length);
+  const RU = await API.get('/v2/rules?cat=' + (gt ? 'gt' : 'endurance')).catch(() => null);
   if (!withCars.length) {
     view(h('h1', null, champ ? 'Championnat du monde' : 'Course d\'endurance'),
       h('div', { class: 'empty mt' }, h('h2', null, gt ? 'Aucune GT3 installée' : 'Aucune voiture d\'endurance installée'), h('div', { class: 'mt' }, 'Installe des Hypercar, LMP2, LMP3 ou GT3 dans Assetto Corsa (dossier content\\cars). Le launcher les range tout seul par classe d\'après leur nom, leur classe et leurs tags, puis clique « Ré-analyser » dans Réglages.')),
@@ -369,6 +376,7 @@ async function renderEnduNew(type, series) {
     events: CAL.filter(e => e.installed).map(e => e.event),
     realMinutes: 45, raceHours: 0, startHour: '', weather: 'auto', difficulty: 92, aggression: 30, practice: false, quali: true, name: '',
   };
+  if (RU) { W.practice = RU.values.practice === true; W.quali = RU.values.quali !== false; }
   const clsOf = id => ec.classes.find(c => c.id === id);
   const carOf = () => clsOf(W.cls).cars.find(c => c.car === W.car) || clsOf(W.cls).cars[0];
   const steps = ['Voiture', 'Plateau', champ ? 'Calendrier' : 'Circuit', 'Réglages'];
@@ -461,7 +469,7 @@ async function renderEnduNew(type, series) {
 
   async function create() {
     const b = { type, series: gt ? 'gt' : 'endurance', name: W.name, counts: W.counts, player: { cls: W.cls, car: W.car, skin: W.skin }, realMinutes: W.realMinutes, raceHours: W.raceHours || undefined,
-      startHour: W.startHour, weather: W.weather, difficulty: W.difficulty, aggression: W.aggression, practice: W.practice, quali: W.quali };
+      startHour: W.startHour, weather: W.weather, difficulty: W.difficulty, aggression: W.aggression, practice: W.practice, quali: W.quali, rules: RU ? RU.values : undefined };
     if (champ) b.events = W.events; else if (W.track) Object.assign(b, { track: W.track, layout: W.layout }); else b.event = W.event;
     const s = await API.post('/v2/endurance/new', b);
     if (champ) { FX.play('ok'); go('#/endurance/' + encodeURIComponent(s.id)); return; }
@@ -667,6 +675,152 @@ async function renderStats() {
     h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')));
 }
 
+// ------------------------------------------------------------------ packs de categories et regles par categorie
+let ASKED_CATS = false;
+// categorie d'une saison choisie dans un assistant (series:F2:voiture -> f2 ; saisons F1 -> f1)
+function packCat(id) { const m = /^series:([A-Z0-9]+):/.exec(String(id || '')); return LEVEL_CAT[m ? m[1] : 'F1'] || 'f1'; }
+// copie les regles de la categorie dans les reglages d'une nouvelle partie (modifiables ensuite dans le formulaire)
+async function catRulesInto(st, cat) {
+  let r = null;
+  try { r = await API.get('/v2/rules?cat=' + encodeURIComponent(cat)); } catch (e) { return null; }
+  for (const f of r.fields) {
+    const v = r.values[f.key];
+    if (v === undefined) continue;
+    if (f.assist) st.assists = Object.assign({}, st.assists || {}, { [f.key]: v ? 1 : 0 });
+    else st[f.key] = v;
+  }
+  if (cat !== 'f1') st.sprints = false;
+  st.ruleCat = cat;
+  return Object.assign({ name: catById(cat).name }, r);
+}
+function rulesNote(r, career) {
+  if (!r) return null;
+  return h('div', { class: 'rulenote', style: { '--cc': catColor(r.cat) } }, h('b', null, 'Règles ' + r.name + (r.custom ? ' (les tiennes)' : '')),
+    h('span', null, career ? ' appliquées à ta première saison, puis celles de chaque catégorie quand tu montes. ' : ' déjà appliquées ci-dessous, tu peux encore les changer pour cette partie. '),
+    h('a', { href: '#/categories', onclick: e => { e.preventDefault(); rulesModal(r.cat); } }, 'Modifier les règles de la catégorie'));
+}
+function ruleField(f, vals) {
+  const set = v => { vals[f.key] = v; };
+  if (f.type === 'bool') return seg([[true, 'Oui'], [false, 'Non']], vals[f.key] === true, v => set(v === true || v === 'true'));
+  if (f.type === 'num') return h('input', { type: 'number', min: f.min, max: f.max, value: vals[f.key], onchange: e => set(+e.target.value) });
+  return selectEl(f.options, vals[f.key], set);
+}
+async function rulesModal(cat) {
+  const C = catById(cat);
+  const r = await API.get('/v2/rules?cat=' + encodeURIComponent(cat));
+  const vals = Object.assign({}, r.values);
+  const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
+  const form = h('div', { class: 'rform' });
+  const drawForm = () => form.replaceChildren(...r.fields.map(f => h('label', { class: 'f' + (vals[f.key] !== r.preset[f.key] ? ' chg' : '') }, f.label, ruleField(f, vals))));
+  drawForm();
+  const save = async reset => {
+    const out = await API.post('/v2/rules', reset ? { cat, reset: true } : { cat, values: vals });
+    Object.assign(r, out); Object.assign(vals, out.values); drawForm();
+    toast(reset ? 'Règles ' + C.name + ' remises par défaut' : 'Règles ' + C.name + ' enregistrées', true);
+    if (!reset) ov.remove();
+  };
+  ov.append(h('div', { class: 'modal rmodal', style: { '--cc': C.color } },
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'gm-k' }, 'Règles de course'), h('h2', null, C.name)), h('button', { class: 'icob', title: 'Fermer', onclick: () => ov.remove() }, icon('close', 18))),
+    h('div', { class: 'rcols' },
+      h('div', { class: 'rinfo' }, h('h3', null, 'Le règlement'), h('div', { class: 'kv mt' }, r.info.map(([k, v]) => [h('b', null, k), h('span', null, v)]).flat()),
+        h('p', { class: 'muted small mt' }, 'Ces règles sont reprises à chaque nouvelle partie ' + C.name + '. Tu peux toujours les changer partie par partie. La voiture de sécurité et la météo qui change restent à part.')),
+      h('div', null, h('h3', null, 'Réglages de course'), form)),
+    h('div', { class: 'row mt' }, h('button', { class: 'btn ghost', onclick: () => safe(() => save(true)) }, 'Revenir au réglage par défaut'), h('div', { class: 'grow' }),
+      h('button', { class: 'btn', onclick: () => ov.remove() }, 'Annuler'), h('button', { class: 'btn pri', onclick: () => safe(() => save(false)) }, 'Enregistrer'))));
+  document.body.append(ov);
+}
+// contenu du pack : voitures attendues, ce qui est installe, liens pour trouver le reste ; retrait / remise des voitures
+async function packItemsModal(cat, onDone) {
+  const C = catById(cat);
+  const d = await API.get('/v2/packs/items?cat=' + encodeURIComponent(cat));
+  const per = 9;
+  let page = 0;
+  const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
+  const list = h('div', { class: 'pklist' });
+  const pager = h('div', { class: 'row pkpager' });
+  const pages = Math.max(1, Math.ceil(d.items.length / per));
+  function draw() {
+    list.replaceChildren(...d.items.slice(page * per, page * per + per).map(it => h('div', { class: 'pkit' + (it.ok ? ' ok' : it.part ? ' part' : '') },
+      h('span', { class: 'st' }, it.ok ? '✓' : it.part ? '½' : '—'), h('div', { class: 'grow' }, h('b', null, it.label), h('div', { class: 'muted small', title: it.note || '' }, it.note || '')),
+      !it.ok && it.link ? h('a', { class: 'btn sm', href: '#', onclick: e => { e.preventDefault(); API.post('/open-url', { url: it.link }).catch(() => window.open(it.link)); } }, 'Chercher ↗') : null)));
+    pager.replaceChildren(...(pages > 1 ? [h('button', { class: 'btn sm', disabled: page === 0, onclick: () => { page--; draw(); } }, '‹'), h('span', { class: 'muted' }, (page + 1) + ' / ' + pages), h('button', { class: 'btn sm', disabled: page >= pages - 1, onclick: () => { page++; draw(); } }, '›')] : []));
+  }
+  draw();
+  const act = async (url, msg) => {
+    const r = await API.post(url, { cat });
+    ov.remove(); toast(msg(r), true); catList(true); if (onDone) onDone();
+  };
+  ov.append(h('div', { class: 'modal rmodal', style: { '--cc': C.color } },
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'gm-k' }, 'Voitures du pack'), h('h2', null, C.name)), h('button', { class: 'icob', title: 'Fermer', onclick: () => ov.remove() }, icon('close', 18))),
+    h('p', { class: 'muted small' }, cat === 'endurance' || cat === 'gt' ? 'Toutes les voitures d\'endurance reconnues sur ton PC, rangées par classe d\'après leur nom et leurs tags.'
+      : 'Les voitures que le launcher sait utiliser pour cette catégorie. Les mods ne peuvent pas être téléchargés automatiquement : « Chercher » ouvre une recherche, puis glisse le zip dans Content Manager.'),
+    list, pager,
+    h('div', { class: 'row mt' },
+      d.removed.length ? h('button', { class: 'btn pri', onclick: () => safe(() => act('/v2/packs/restore', r => r.back + ' voiture' + (r.back > 1 ? 's' : '') + ' remise' + (r.back > 1 ? 's' : '') + ' dans le jeu')) }, 'Remettre les ' + d.removed.length + ' voitures retirées') : null,
+      cat !== 'f1' && d.cars.length ? h('button', { class: 'btn ghost', title: 'Déplacées dans content\\_ac_paddock_retirees\\cars : rien n\'est effacé, « Remettre » les replace.', onclick: () => {
+        if (confirm('Retirer les ' + d.cars.length + ' voitures ' + C.name + ' du jeu ?\n\nElles sont déplacées dans content\\_ac_paddock_retirees\\cars (rien n\'est effacé) et la catégorie est masquée. Les voitures utilisées par une autre catégorie affichée restent en place.'))
+          safe(() => act('/v2/packs/remove', r => r.moved + ' voiture' + (r.moved > 1 ? 's' : '') + ' retirée' + (r.moved > 1 ? 's' : '') + (r.kept ? ' · ' + r.kept + ' gardée' + (r.kept > 1 ? 's' : '') + ' (autre catégorie)' : '')));
+      } }, 'Retirer ces voitures du jeu') : null,
+      h('div', { class: 'grow' }), h('button', { class: 'btn', onclick: () => ov.remove() }, 'Fermer'))));
+  document.body.append(ov);
+}
+function packStatus(c) {
+  if (c.enabled) return ['on', 'Affichée'];
+  if (c.available) return ['det', 'Détectée · masquée'];
+  if (c.removed) return ['off', 'Voitures retirées'];
+  return ['off', 'Pas installée'];
+}
+async function renderPacks() {
+  crumbs('Menu', 'Catégories');
+  FX.setScene('options');
+  const d = await API.get('/v2/packs');
+  const toggle = async (c, on) => {
+    await API.post('/v2/packs/enabled', { enabled: { [c.id]: on } });
+    await catList(true); FX.play('select'); renderPacks();
+  };
+  view(h('h1', null, 'Catégories'),
+    h('div', { class: 'sub' }, 'Le launcher regarde les voitures installées et reconnaît les catégories jouables. Affiche seulement celles que tu utilises, règle leurs règles de course, ou retire leurs voitures du jeu.'),
+    h('div', { class: 'pkgrid' }, d.cats.map((c, i) => {
+      const [k, label] = packStatus(c);
+      return h('div', { class: 'pkcard ' + k, style: { '--cc': c.color, animationDelay: (0.03 * i) + 's' } },
+        h('i', { class: 'band' }),
+        h('div', { class: 'pkt' }, h('div', { class: 'nm' }, c.name), h('span', { class: 'pst ' + k }, label)),
+        h('div', { class: 'pkn' }, h('b', null, c.cars), ' voiture' + (c.cars > 1 ? 's' : '') + ' reconnue' + (c.cars > 1 ? 's' : '')),
+        h('div', { class: 'muted small' }, c.id === 'endurance' || c.id === 'gt' ? (c.have + ' modèle' + (c.have > 1 ? 's' : '') + ' installé' + (c.have > 1 ? 's' : '')) : (c.have + ' / ' + c.total + (c.id === 'f1' ? ' saisons et voitures' : ' voitures du pack'))),
+        h('div', { class: 'muted small' }, 'Règles : ' + (c.rulesCustom ? 'les tiennes' : 'réglage par défaut')),
+        h('div', { class: 'pkb' },
+          c.enabled ? h('button', { class: 'btn sm', onclick: () => safe(() => toggle(c, false)) }, 'Masquer')
+            : h('button', { class: 'btn sm pri', disabled: !c.available, title: c.available ? '' : 'Installe d\'abord une voiture de cette catégorie', onclick: () => safe(() => toggle(c, true)) }, 'Afficher'),
+          h('button', { class: 'btn sm', onclick: () => safe(() => rulesModal(c.id)) }, 'Règles'),
+          h('button', { class: 'btn sm', onclick: () => safe(() => packItemsModal(c.id, renderPacks)) }, 'Voitures')));
+    })),
+    h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')));
+  hintsUi();
+}
+// premiere fois (ou nouvelles voitures) : quelles categories afficher ?
+async function askCatsModal(tries) {
+  // une autre fenetre est ouverte (verification de l'installation…) : on attend qu'elle se ferme
+  if (document.querySelector('.overlay')) { if ((location.hash || '#/') === '#/' && (tries || 0) < 200) setTimeout(() => safe(() => askCatsModal((tries || 0) + 1)), 1500); return; }
+  if ((location.hash || '#/') !== '#/') { ASKED_CATS = false; return; }
+  const d = await API.get('/v2/packs');
+  const ask = d.cats.filter(c => c.ask);
+  if (!ask.length) return;
+  const pick = Object.fromEntries(ask.map(c => [c.id, true]));
+  const ov = h('div', { class: 'overlay' });
+  ov.append(h('div', { class: 'modal rmodal askcats' },
+    h('div', { class: 'gm-k' }, 'Contenu reconnu'), h('h2', null, ask.length > 1 ? 'Nouvelles catégories détectées' : 'Nouvelle catégorie détectée'),
+    h('p', { class: 'muted' }, 'Des voitures de ces catégories sont installées. Coche celles que tu veux voir sur l\'accueil, avec leurs règles de course. Tu pourras changer d\'avis dans Menu › Catégories.'),
+    h('div', { class: 'askgrid' }, ask.map(c => h('label', { class: 'askc', style: { '--cc': c.color } }, h('input', { type: 'checkbox', checked: true, onchange: e => { pick[c.id] = e.target.checked; } }),
+      h('span', { class: 'grow' }, h('b', null, c.name), h('span', { class: 'muted small' }, ' · ' + c.cars + ' voiture' + (c.cars > 1 ? 's' : '')))))),
+    h('div', { class: 'row mt' }, h('div', { class: 'grow' }),
+      h('button', { class: 'btn pri', onclick: () => safe(async () => {
+        const all = Object.assign({}, pick);
+        if (!d.cats.some(c => (c.enabled && !c.ask) || all[c.id])) { toast('Garde au moins une catégorie'); return; }
+        await API.post('/v2/packs/enabled', { enabled: all }); ov.remove(); await catList(true); renderHome();
+      }) }, 'Valider'))));
+  document.body.append(ov);
+}
+
 // ------------------------------------------------------------------ routes ajoutees au routeur de app.js
 function catRoute(hsh) {
   let m;
@@ -675,6 +829,7 @@ function catRoute(hsh) {
   if ((m = hsh.match(/^#\/endurance\/([^/]+)(?:\/(\w+))?$/))) return () => renderEnduHub(decodeURIComponent(m[1]), m[2]);
   // championnat / course rapide lances depuis l'ecran d'une categorie : le championnat est impose
   if ((m = hsh.match(/^#\/(championnat|rapide)\/(\w+)$/)) && CAT_LEVEL[m[2]]) return () => { PRESET_LEVEL = CAT_LEVEL[m[2]]; catTheme(catColor(m[2])); return m[1] === 'rapide' ? renderQuick() : renderChampionship(); };
+  if (hsh === '#/categories') return renderPacks;
   if (hsh === '#/bibliotheque') return renderLibrary;
   if (hsh === '#/stats') return renderStats;
   return null;

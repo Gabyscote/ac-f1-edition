@@ -74,3 +74,23 @@ test('images absentes : 404 propre', async () => {
     assert.strictEqual(r.code, 404, p);
   }
 });
+
+test('categories : packs et regles par categorie', async () => {
+  const H = { Origin: 'http://127.0.0.1:' + PORT, 'Content-Type': 'application/json' };
+  const p = JSON.parse((await req('GET', '/api/v2/packs')).body);
+  assert.strictEqual(p.cats.length, 10);
+  const r = JSON.parse((await req('GET', '/api/v2/rules?cat=f2')).body);
+  assert.strictEqual(r.values.qualiMin, 30);
+  const w = await req('POST', '/api/v2/rules', H, JSON.stringify({ cat: 'f2', values: { qualiMin: 20, tyreRule: false } }));
+  assert.strictEqual(w.code, 200);
+  const r2 = JSON.parse((await req('GET', '/api/v2/rules?cat=f2')).body);
+  assert.strictEqual(r2.values.qualiMin, 20); assert.strictEqual(r2.custom, true);
+  const z = JSON.parse((await req('POST', '/api/v2/rules', H, JSON.stringify({ cat: 'f2', reset: true }))).body);
+  assert.strictEqual(z.values.qualiMin, 30);
+  const e = await req('POST', '/api/v2/packs/enabled', H, JSON.stringify({ enabled: { f1: true, f2: false } }));
+  assert.strictEqual(e.code, 200);
+  const cats = JSON.parse((await req('GET', '/api/v2/categories')).body);
+  assert.strictEqual(cats.find(c => c.id === 'f1').enabled, true);
+  assert.strictEqual(cats.find(c => c.id === 'f2').enabled, false);
+  assert.strictEqual((await req('GET', '/api/v2/rules?cat=nope')).code, 404);
+});

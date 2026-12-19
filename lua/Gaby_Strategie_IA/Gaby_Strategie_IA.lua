@@ -67,7 +67,7 @@ local function readLauncherConfig()
   settings.auto = true
   settings.pitLoss = 22; settings.learnPitLoss = true; settings.wearLimit = 0.70; settings.variety = 8
   -- sprint : pas d'obligation d'utiliser deux gommes (regle F1) ; Grand Prix : deux gommes seches differentes
-  settings.twoCompoundRule = not (cfg.SPRINT and tonumber(cfg.SPRINT) == 1) and (tonumber(cfg.LAPS) or 99) >= 10; settings.scStops = true; settings.scWindow = 8; settings.maxStops = 3
+  settings.twoCompoundRule = not (cfg.SPRINT and tonumber(cfg.SPRINT) == 1) and tonumber(cfg.TYRERULE or 1) ~= 0 and (tonumber(cfg.LAPS) or 99) >= 10; settings.scStops = true; settings.scWindow = 8; settings.maxStops = 3
   ac.store('gabyStrat.present', 1)
   if cfg.ASSIST then settings.assist = math.max(0, math.min(2, math.floor(cfg.ASSIST))) end
   if cfg.STABILITY then settings.stability = cfg.STABILITY ~= 0 end
@@ -880,7 +880,7 @@ local function recUpdate(dt, sim)
         rec.stopped0 = false
         local dry, n = true, 0
         for _, t in ipairs(rec.tyreList) do n = n + 1; if TYRE_WET(t) then dry = false end end
-        if dry and n == 1 and (rec.ncomp or 0) >= 2 and me.lapCount >= 1 and launcherCfg.PENALTIES == 1 and tonumber(launcherCfg.SPRINT or 0) ~= 1 and (tonumber(launcherCfg.LAPS) or 99) >= 10 then f1eMsg('MÊME TYPE DE PNEU : +30 s À L\'ARRIVÉE') end
+        if dry and n == 1 and (rec.ncomp or 0) >= 2 and me.lapCount >= 1 and launcherCfg.PENALTIES == 1 and tonumber(launcherCfg.SPRINT or 0) ~= 1 and tonumber(launcherCfg.TYRERULE or 1) ~= 0 and (tonumber(launcherCfg.LAPS) or 99) >= 10 then f1eMsg('MÊME TYPE DE PNEU : +30 s À L\'ARRIVÉE') end
       end
     end
   end

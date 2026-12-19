@@ -24,6 +24,8 @@ const Store = require('./lib/store');
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'version.json'), 'utf8')).version; } catch (e) { return '1.0.0'; } })();
 const UPD = require('./lib/update');
 const CAT = require('./lib/catalogue');
+const CATS = require('./lib/categories');
+const CRULES = require('./lib/categories/rules');
 // empreinte des fichiers du launcher : si un ancien moteur tourne encore apres une mise a jour, il est remplace
 function computeBuild() {
   const crypto = require('crypto'); const h = crypto.createHash('sha1');
@@ -541,7 +543,8 @@ function penaltyOpts(ev) {
   const recorder = U.exists(path.join(CFG.acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'Gaby_Strategie_IA.lua'));
   if (!ev.f1ePenalties) return { fillQuali, recorder };
   // regle des deux gommes : seulement en Grand Prix (pas en sprint) ; la penalite depasse le temps d'un arret, comme ca ne pas s'arreter ne paie jamais
-  return { penaltyCar: ev.entries.findIndex(e => e.isPlayer), tolerance: 3, seconds: 10, fillQuali, recorder, tyreRule: ev.step !== 'sprint', tyreSeconds: 30 };
+  // (desactivable par categorie : F3, F4, Formula E… n'ont pas cette regle)
+  return { penaltyCar: ev.entries.findIndex(e => e.isPlayer), tolerance: 3, seconds: 10, fillQuali, recorder, tyreRule: ev.step !== 'sprint' && ev.f1eTyreRule !== false, tyreSeconds: 30 };
 }
 
 // Fiche resume d'une partie (ecran "Continuer")
@@ -672,6 +675,7 @@ function launchNext(save, opts) {
     if (fp) fuelL = fp.litres;
   } catch (e) { console.error('Essence', e.message); }
   ev.f1ePenalties = st.penalties !== false;
+  ev.f1eTyreRule = st.tyreRule !== false;
   // pieces du joueur : perte de puissance liee a l'usure + panne eventuelle decidee ici (declenchee en jeu par l'appli Lua)
   ev.puFail = null; ev.puChecked = true;
   try {
@@ -689,7 +693,7 @@ function launchNext(save, opts) {
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto', enginePort: PORT, voiceVol: st.engineerVolume != null ? Math.max(0, Math.min(100, +st.engineerVolume || 0)) : 80, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
     gpLaps: (() => { try { return Modes.lapsFor(save.season.calendar[ev.roundIdx], st.distancePct || 100, false, save.season.level); } catch (e) { return 0; } })(),
-    sprint: ev.step === 'sprint', redFlag: false, setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
+    sprint: ev.step === 'sprint', tyreRule: ev.f1eTyreRule, redFlag: false, setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
   try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }
   try { Apps.writeGrid(CFG.acRoot, ev.entries, save.season && save.season.year); } catch (e) { /* widgets facultatifs */ }
   try { const ob = objectivesFor(save, ev); Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { console.error('Objectifs', e.message); }
@@ -1085,7 +1089,7 @@ function ttApply(keep) {
 // Regles de course envoyees aux apps : DRS selon l'epoque, voiture de securite, VSC
 function f1Rules(st, year, isF1, sprint, level) {
   const sd = isF1 ? null : SER.get(level);
-  let drs = st.drsLap === 'auto' || st.drsLap == null ? (isF1 || (sd && sd.drs === 'year') ? RU.drsLap(year, sprint) : (sd ? (sd.drs ? 3 : null) : 3)) : +st.drsLap;
+  let drs = st.drsLap === 'off' ? null : st.drsLap === 'auto' || st.drsLap == null ? (isF1 || (sd && sd.drs === 'year') ? RU.drsLap(year, sprint) : (sd ? (sd.drs ? 3 : null) : 3)) : +st.drsLap;
   if (drs == null) drs = 999; // pas de DRS a cette epoque / dans ce championnat
   const sc = st.safetyCar !== 'off' && st.safetyCar !== false;
   const vsc = st.vsc === 'on' ? true : st.vsc === 'off' ? false : (isF1 || (sd && sd.vsc === 'year') ? RU.vscExists(year) : !!(sd && sd.vsc));
@@ -1355,7 +1359,8 @@ const FONDS = require('./lib/core/fonds')(path.join(__dirname, 'ui'), DATA);
 setTimeout(() => FONDS.ensureDirs(), 5000);
 // ------------------------------------------------------------ nouvelle interface (routes /api/v2, lib/v2/api.js)
 let _v2 = null;
-const V2 = () => _v2 || (_v2 = require('./lib/v2/api')({ S, store, cfg: () => CFG, data: DATA, port: PORT, version: VERSION, weatherName: weatherNameMapper }));
+const V2 = () => _v2 || (_v2 = require('./lib/v2/api')({ S, store, cfg: () => CFG, data: DATA, port: PORT, version: VERSION, weatherName: weatherNameMapper,
+  contentChanged: (changed, restored) => { try { applyContent(store.profile()); } catch (e) { console.error(e); } if (restored) refreshContent(); } }));
 
 // ------------------------------------------------------------ routes
 async function api(req, res, url) {
@@ -1936,6 +1941,8 @@ async function api(req, res, url) {
         c.stageIdx++;
         save.seasonOver = false;
         Modes.startCareerStage(ctx(), save, { team: b.team, seat: b.seat, rounds: b.rounds });
+        // nouvelle categorie (F3 -> F2…) : ses regles de course remplacent celles de la saison precedente
+        try { save.settings = CRULES.applyTo(save.settings, CATS.ofLevel(save.season.level), store.settings()); } catch (e) { console.error('Règles', e.message); }
         save.summary = summaryOf(save);
         store.save(save);
         return send(res, 200, saveView(save));
