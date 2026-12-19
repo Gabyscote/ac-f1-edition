@@ -977,7 +977,7 @@ function renderQueue(scopePackId) {
     const m = new Map();
     for (const l of packLiveries(scopePackId)) { if (!m.has(l.car)) m.set(l.car, new Map()); if (!m.get(l.car).has(l.skin)) m.get(l.car).set(l.skin, l.color); }
     const cars = []; let total = 0, done = 0;
-    for (const [car, mm] of m) { const items = []; for (const [skin, color] of mm) { total++; if (AR.isReady(DATA, car, skin)) done++; else items.push({ skin, color }); } if (items.length) cars.push({ car, items }); }
+    for (const [car, mm] of m) { const items = []; for (const [skin, color] of mm) { total++; if (AR.isReadyFast(DATA, car, skin)) done++; else items.push({ skin, color }); } if (items.length) cars.push({ car, items }); }
     return { cars, total, done };
   }
   // d'abord les livrees des plateaux (pilotes des saisons et championnats), ensuite les autres livrees installees
@@ -1010,7 +1010,7 @@ function renderQueue(scopePackId) {
   let total = 0, done = 0;
   for (const map of [first, later]) for (const [car, m] of map) {
     const items = [];
-    for (const [skin, color] of m) { total++; if (AR.isReady(DATA, car, skin)) done++; else items.push({ skin, color }); }
+    for (const [skin, color] of m) { total++; if (AR.isReadyFast(DATA, car, skin)) done++; else items.push({ skin, color }); }
     if (items.length) cars.push({ car, items });
   }
   return { cars, total, done };
@@ -1521,7 +1521,7 @@ async function api(req, res, url) {
     if (p === '/api/acrender/index') { // liste des photos : memorisee 15 s (le parcours de milliers de dossiers prenait du temps a chaque page)
       return require('./lib/acrender').indexFast(DATA).then(v => send(res, 200, v), e => fail(res, e.message));
     }
-    if (p === '/api/acrender/needvideo') return send(res, 200, require('./lib/acrender').needVideo(DATA));
+    if (p === '/api/acrender/needvideo') return require('./lib/acrender').needVideo(DATA).then(v => send(res, 200, v), e => fail(res, e.message));
     if (p === '/api/acrender/video' && req.method === 'POST') {
       const parts = []; let size = 0;
       req.on('data', c => { size += c.length; if (size > 80e6) req.destroy(); else parts.push(c); });
@@ -2181,7 +2181,7 @@ function start() {
         const cp = require('child_process');
         cp.spawn(process.execPath, [path.join(__dirname, 'server.js')], { detached: true, stdio: 'ignore', env: Object.assign({}, process.env, { F1E_NOWINDOW: '1' }) }).unref();
       } catch (e) { /* ignore */ }
-    }, 5000).unref();
+    }, 20000).unref(); // toutes les 20 s (et plus 5 s) : relire tous les fichiers du launcher coute cher sur un disque dur
     setTimeout(() => {
       // couleurs des livrees speciales (une fois par version) : les photos concernees sont supprimees pour etre refaites
       setTimeout(() => { try { if (process.platform === 'win32' && !fs.existsSync(path.join(DATA, 'recolor_v4.done'))) recolorSpecials(r => { if (r && r.analysed) fs.writeFileSync(path.join(DATA, 'recolor_v4.done'), new Date().toISOString()); }); } catch (e) { console.error('Couleurs livrées', e.message); } }, 20000);

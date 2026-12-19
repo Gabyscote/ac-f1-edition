@@ -627,3 +627,22 @@ button.sp-y:hover { background: rgba(255,255,255,.08); }
 .lv-cur b { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 /* jamais de defilement horizontal non plus */
 main#view { overflow-x: hidden; }
+
+/* performances : les lignes de fond (calque deux fois plus grand que l'ecran) ne bougent plus.
+   Animees en continu sous les panneaux floutes, elles obligeaient la carte graphique a refaire le flou a chaque image. */
+#app::after { animation: none; }
+/* interface legere (Reglages > Son & volant) : pas de flou, pas de fond anime, pas d'animation d'entree */
+body.lite *, body.lite *::before, body.lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body.lite .sb-sweep, body.lite .sb-tl.line, body.lite #catbg .catbg-m.kbz, body.lite .music.on .eq i,
+body.lite .mtile, body.lite .stile, body.lite .eyebrow, body.lite .ctitle, body.lite .lead, body.lite .contslot, body.lite .qlinks, body.lite .paddock, body.lite .hcap,
+body.lite .peyebrow, body.lite h1.ptitle, body.lite .ppane, body.lite #view > *, body.lite .panel, body.lite .card, body.lite .tile,
+body.lite .contslot > .contcard, body.lite .paddock > *, body.lite .pg-anim > *, body.lite tbody.pg-anim > tr { animation: none !important; }
+body.lite .sb-sweep { display: none; }
+body.lite .sb-tl.glow { filter: none; opacity: .3; }
+body.lite .hbg .slides img { transition: opacity .4s; transform: none !important; }
+/* sans flou, les panneaux translucides sont un peu plus opaques pour rester lisibles */
+body.lite .pcard, body.lite .contcard.dark, body.lite .hhero .hh-stats { background: rgba(10,11,15,.9); }
+body.lite .panel { background: rgba(16,17,23,.92); }
+body.lite .top { background: rgba(6,7,10,.97); }
+body.lite[data-page="home"] .top { background: linear-gradient(180deg, rgba(6,7,10,.92), rgba(6,7,10,0)); }
+body.lite .overlay { background: rgba(3,4,6,.92); }

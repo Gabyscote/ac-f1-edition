@@ -600,7 +600,15 @@ fitScale();
   new MutationObserver(() => { if (!FIT_BUSY) later(false); }).observe($('#view'), { childList: true, subtree: true });
   window.addEventListener('resize', () => { fitScale(); later(true, 200); });
   // filet : une image ou une scene 3D qui finit de charger change la hauteur sans toucher au DOM
-  setInterval(() => { const v = $('#view'); if (v && !FIT_BUSY && fitOver(v) > 2) fitView(); }, 600);
+  // (seulement si la hauteur a change depuis le dernier essai : une page qui ne peut pas tenir n'est pas recalculee en boucle)
+  let lastFit = '';
+  setInterval(() => {
+    const v = $('#view'); if (!v || FIT_BUSY || document.hidden) return;
+    const k = location.hash + '|' + v.scrollHeight + 'x' + v.clientHeight;
+    if (k === lastFit || fitOver(v) <= 2) { lastFit = k; return; }
+    fitView();
+    lastFit = location.hash + '|' + v.scrollHeight + 'x' + v.clientHeight;
+  }, 600);
   // Page prec. / Page suiv. : page de la premiere liste paginee
   window.addEventListener('keydown', e => {
     if (e.key !== 'PageDown' && e.key !== 'PageUp') return;

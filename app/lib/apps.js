@@ -587,16 +587,21 @@ function writeGrid(acRoot, entries, year) {
   return true;
 }
 
-let _speech;
+let _speech, _speechRun = false;
+// reconnaissance vocale francaise installee ? PowerShell met plusieurs secondes a repondre sur un disque lent :
+// on demande en arriere-plan (le premier diagnostic dit « inconnu », le suivant a la vraie reponse)
 function speechCheck() {
   if (process.platform !== 'win32') return null;
   if (_speech !== undefined) return _speech;
-  try {
-    const r = require('child_process').spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-      "Add-Type -AssemblyName System.Speech; ([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | Where-Object { $_.Culture.Name -like 'fr*' }).Count"], { encoding: 'utf8', timeout: 12000, windowsHide: true });
-    _speech = r.status === 0 ? (parseInt(String(r.stdout).trim(), 10) > 0) : null;
-  } catch (e) { _speech = null; }
-  return _speech;
+  if (!_speechRun) {
+    _speechRun = true;
+    try {
+      require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+        "Add-Type -AssemblyName System.Speech; ([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | Where-Object { $_.Culture.Name -like 'fr*' }).Count"],
+        { encoding: 'utf8', timeout: 20000, windowsHide: true }, (e, out) => { _speech = e ? null : (parseInt(String(out).trim(), 10) > 0); });
+    } catch (e) { _speech = null; }
+  }
+  return null;
 }
 function diagnose(acRoot, docsAc) {
   const has = p => U.exists(path.join(acRoot, p));
