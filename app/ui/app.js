@@ -3099,7 +3099,8 @@ window.addEventListener('hashchange', () => { NAVN++; route(); });
 window.addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); goBack(); } });
 window.addEventListener('mousedown', e => { if (e.button === 3) e.preventDefault(); });
 window.addEventListener('keydown', e => { if (e.key === 'Backspace' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); goBack(); } });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') { const o = document.querySelector('.overlay'); if (o && !POLL) { o.remove(); sceneForRoute(); } } });
+// Echap ferme la fenetre ouverte, et seulement elle (sans ca, l'ecouteur « Echap = retour » de categories.js quittait aussi la page)
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { const o = document.querySelector('.overlay'); if (o && !POLL) { o.remove(); sceneForRoute(); e.stopImmediatePropagation(); } } });
 let BUILD_SEEN = null;
 setInterval(() => fetch('/api/ping').then(r => r.json()).then(p => { if (BUILD_SEEN && p.build && p.build !== BUILD_SEEN && !POLL) location.reload(); BUILD_SEEN = p.build || BUILD_SEEN; }).catch(() => {}), 20000);
 fetch('/api/ping').then(r => r.json()).then(p => { BUILD_SEEN = p.build; }).catch(() => {});
