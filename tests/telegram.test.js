@@ -45,11 +45,18 @@ test('classement : la vraie voiture avant la skin, le payant et le circuit', () 
   const skin = r.items.find(x => x.file && /skin/.test(x.file.name));
   const paid = r.items.find(x => /patreon/i.test(x.text));
   assert.ok(r.items.indexOf(skin) > 0 && skin.kind === 'skin');
-  assert.ok(paid.reasons.includes('Payant ?'));
+  assert.ok(paid.reasons.includes('Payant') && paid.paid);
+  assert.strictEqual(paid.shop.host, 'Patreon'); // lien boutique, sans penalite de score
+  assert.strictEqual(SR.score({ text: 'F1 2005 early access patreon', links: ['https://www.mediafire.com/file/a/x.zip/file'] }, SR.queryInfo('f1 2005')).score,
+    SR.score({ text: 'F1 2005', links: ['https://www.mediafire.com/file/a/x.zip/file'] }, SR.queryInfo('f1 2005')).score);
   // circuits seulement
   const t = SR.rank(rows, 'monza', { kind: 'track' });
   assert.strictEqual(t.total, 1);
   assert.strictEqual(t.items[0].kind, 'track');
+  // extension de circuit : a part, jamais avec les circuits
+  const ext = [{ channel: '@a', id: 1, text: 'Monza 1966 extra layouts', file: { name: 'monza66_layouts_addon.zip', size: 5e7 }, links: [] }, { channel: '@a', id: 2, text: 'Monza 1966 track', file: { name: 'monza66.zip', size: 9e8 }, links: [] }];
+  assert.deepStrictEqual(SR.rank(ext, 'monza', { kind: 'track' }).items.map(x => x.id), [2]);
+  assert.deepStrictEqual(SR.rank(ext, 'monza', { kind: 'trackext' }).items.map(x => x.id), [1]);
   // le lien MediaFire est telechargeable directement, pas le lien vers un autre canal
   const mf = r.items.find(x => x.id === 11);
   assert.strictEqual(mf.direct.host, 'MediaFire');
@@ -107,6 +114,47 @@ test('archive : voiture et circuit reconnus, installes avec sauvegarde, puis ret
   assert.ok(r.restored);
   assert.ok(fs.existsSync(path.join(ac, 'content', 'cars', 'vrc_r25', 'old')));
   assert.ok(fs.existsSync(path.join(ac, r.retired, 'data.acd')));
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('extension de circuit : par-dessus le circuit, sans l\'ecraser, et retrait de ses seuls fichiers', { skip: !hasZip() }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-tg-'));
+  const ac = path.join(tmp, 'ac');
+  const base = path.join(ac, 'content', 'tracks', 'monza66');
+  fs.mkdirSync(path.join(base, 'ui', 'gp'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'monza66.kn5'), 'BASE');
+  fs.writeFileSync(path.join(base, 'models_gp.ini'), 'GP');
+  fs.writeFileSync(path.join(base, 'ui', 'gp', 'ui_track.json'), '{"name": "Monza 1966 - GP"}');
+  const zip = path.join(tmp, 'ext.zip');
+  makeZip(zip, { 'monza66/ui/junior/ui_track.json': '{"name": "Monza Junior"}', 'monza66/models_junior.ini': 'J', 'monza66/models_gp.ini': 'GP v2',
+    'extension/config/tracks/monza66.ini': '[LIGHTS]', 'extension/config/tracks/spa.ini': '[X]' });
+  await IN.extract(zip, path.join(tmp, 'x'));
+  const an = IN.analyze(path.join(tmp, 'x'), ac);
+  assert.ok(an.ok, an.problems.join());
+  const by = Object.fromEntries(an.items.map(i => [i.ext + ':' + i.id, i]));
+  assert.strictEqual(by['layout:monza66'].type, 'trackext');
+  assert.strictEqual(by['layout:monza66'].mode, 'merge');
+  assert.match(by['layout:monza66'].name, /^Extension de Monza 1966$/);
+  assert.strictEqual(by['csp:monza66'].mode, 'merge');
+  assert.strictEqual(by['csp:spa'].mode, 'needsBase'); // circuit de base absent : pas installe
+  const done = IN.install(an, ac, null, {});
+  assert.deepStrictEqual(done.map(d => d.ext + ':' + d.id).sort(), ['csp:monza66', 'layout:monza66']);
+  assert.strictEqual(fs.readFileSync(path.join(base, 'monza66.kn5'), 'utf8'), 'BASE', 'le circuit n\'est pas ecrase');
+  assert.strictEqual(fs.readFileSync(path.join(base, 'models_gp.ini'), 'utf8'), 'GP v2');
+  assert.ok(fs.existsSync(path.join(base, 'ui', 'junior', 'ui_track.json')));
+  assert.ok(fs.existsSync(path.join(ac, 'extension', 'config', 'tracks', 'monza66.ini')));
+  assert.ok(!fs.existsSync(path.join(ac, 'extension', 'config', 'tracks', 'spa.ini')));
+  const lay = done.find(d => d.ext === 'layout');
+  const r = IN.remove(lay, ac);
+  assert.ok(r.restored);
+  assert.strictEqual(fs.readFileSync(path.join(base, 'models_gp.ini'), 'utf8'), 'GP', 'fichier remplace remis');
+  assert.ok(!fs.existsSync(path.join(base, 'models_junior.ini')));
+  assert.ok(!fs.existsSync(path.join(base, 'ui', 'junior', 'ui_track.json')));
+  assert.strictEqual(fs.readFileSync(path.join(base, 'monza66.kn5'), 'utf8'), 'BASE');
+  // extension seule sans le circuit : refusee
+  const an2 = IN.analyze(path.join(tmp, 'x'), path.join(tmp, 'vide'));
+  assert.ok(!an2.ok);
+  assert.match(an2.problems[0], /circuit de base/);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 

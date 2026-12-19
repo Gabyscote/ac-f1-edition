@@ -22,7 +22,8 @@ const HOSTS = [
   [/(^|\.)github\.com$|(^|\.)githubusercontent\.com$/, 'GitHub', true],
   [/(^|\.)mega\.nz$|(^|\.)mega\.co\.nz$/, 'MEGA', false],
   [/(^|\.)gofile\.io$/, 'Gofile', false],
-  [/(^|\.)patreon\.com$/, 'Patreon', false],
+  [/(^|\.)patreon\.com$/, 'Patreon', false, 'shop'],
+  [/(^|\.)gumroad\.com$|(^|\.)payhip\.com$|(^|\.)ko-fi\.com$|(^|\.)sellfy\.store$|(^|\.)buymeacoffee\.com$|(^|\.)itch\.io$/, null, false, 'shop'],
   [/(^|\.)racedepartment\.com$|(^|\.)overtake\.gg$/, 'OverTake', false],
   [/(^|\.)sharemods\.com$|(^|\.)modsfire\.com$|(^|\.)workupload\.com$|(^|\.)1fichier\.com$/, null, false],
 ];
@@ -31,7 +32,7 @@ function linkInfo(u) {
   if (!/^https?:$/.test(url.protocol)) return null;
   const host = url.hostname.toLowerCase();
   if (/(^|\.)t\.me$|(^|\.)telegram\.(me|org)$/.test(host)) return null;
-  for (const [re, name, direct] of HOSTS) if (re.test(host)) return { url: u, host: name || host.replace(/^www\./, ''), direct, paid: name === 'Patreon' };
+  for (const [re, name, direct, shop] of HOSTS) if (re.test(host)) return { url: u, host: name || host.replace(/^www\./, ''), direct, shop: shop === 'shop' };
   const file = ARCHIVE.test(url.pathname);
   return { url: u, host: host.replace(/^www\./, ''), direct: file, file };
 }
@@ -119,11 +120,18 @@ function queryInfo(q) {
   const nq = norm(q);
   const years = (nq.match(/\b(19|20)\d\d\b/g) || []).map(Number);
   const words = nq.replace(/\b(19|20)\d\d\b/g, ' ').split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w) && (w.length > 1 || /\d/.test(w)));
-  return { nq, years, words, wantTrack: TRACK_WORDS.test(nq), wantSkin: /\b(skin|skins|livery|liveries|livree|livrees)\b/.test(nq) };
+  return { nq, years, words, wantTrack: TRACK_WORDS.test(nq), wantExt: EXT_WORDS.test(nq), wantSkin: /\b(skin|skins|livery|liveries|livree|livrees)\b/.test(nq) };
 }
 // devine si un resultat est une voiture ou un circuit
+const EXT_WORDS = /\b(layouts?|extension|extensions|add ?-?on|addon|update|maj|mise a jour|patch|fix|hotfix|config|csp|vao|lights?|track ?config|reverse)\b/;
 function kindOf(text, fname) {
   const t = norm(fname + ' ' + text);
+  const k = kindBase(t, fname);
+  // extension de circuit (layout en plus, mise a jour, config CSP…) : jamais melangee avec un circuit
+  if (k === 'track' && EXT_WORDS.test(norm(fname).replace(/[_.+-]+/g, ' ') + ' ' + norm(text).split('\n')[0])) return 'trackext';
+  return k;
+}
+function kindBase(t, fname) {
   if (/\btracks?\b|\bcircuit|\bpiste|\blayout/.test(t) && !/\bcars?\b|\bvoiture/.test(norm(fname))) return 'track';
   if (TRACK_WORDS.test(t) && !CAR_WORDS.test(t)) return 'track';
   if (/\b(skin|skins|livery|liveries|livree)\b/.test(t)) return 'skin';
@@ -170,12 +178,16 @@ function score(row, qi) {
   if (row.views) s += Math.min(3, Math.log10(row.views + 1) * 0.7);
   if (row.date) { const age = (Date.now() - Date.parse(row.date)) / (365 * 864e5); if (age >= 0) s += Math.max(0, 1.5 - age * 0.3); }
   if (/\b(update|maj|mise a jour|v\d+(\.\d+)+|fix(ed)?|final)\b/.test(all)) s += 0.5;
-  if (PAID.test(text) || links.some(l => l.paid)) { s -= 3; reasons.push('Payant ?'); }
+  // payant : pas de penalite, juste une etiquette et le lien de la boutique du createur
+  const shop = links.find(l => l.shop);
+  const paid = !!shop || PAID.test(text);
+  if (paid) reasons.push('Payant');
   const kind = kindOf(row.text, row.file ? row.file.name : '');
   if (kind === 'skin' && !qi.wantSkin) s -= 2;
-  if (qi.wantTrack && kind === 'track') s += 2;
+  if (qi.wantTrack && (kind === 'track' || kind === 'trackext')) s += 2;
   if (qi.wantTrack && kind === 'car') s -= 2;
-  return { score: Math.round(s * 10) / 10, reasons, kind, links, direct: direct || null, studio: st.name };
+  if (qi.wantExt && kind === 'trackext') s += 2;
+  return { score: Math.round(s * 10) / 10, reasons, kind, links, direct: direct || null, studio: st.name, paid, shop: shop || null };
 }
 function human(n) { return n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(1) + ' Go' : n >= 1024 ** 2 ? Math.round(n / 1024 ** 2) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko'; }
 
