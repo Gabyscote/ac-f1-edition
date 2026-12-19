@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const U = require('../util');
 const ENDU = require('../categories/endurance');
+const RULES = require('../categories/rules');
 const CI = require('../data/circuits');
 const TR = require('../tracks');
 const RI = require('../raceini');
@@ -75,10 +76,13 @@ module.exports = function enduranceMode(o) {
     if (!calendar.length) throw new Error('Aucun circuit de ce calendrier n\'est installé');
     calendar.forEach((r, i) => { r.round = i + 1; });
     const tm = ENDU.timing({ realMinutes: body.realMinutes, raceHours: body.raceHours || (calendar[0] && calendar[0].hours) });
+    // regles de la categorie (Categories > Regles), avec les choix faits a la creation par-dessus
+    const rules = Object.assign(RULES.values(gt ? 'gt' : 'endurance', o.settings() || {}), RULES.sanitize(gt ? 'gt' : 'endurance', Object.assign({}, body.rules || {},
+      body.practice != null ? { practice: !!body.practice } : {}, body.quali != null ? { quali: body.quali !== false } : {})));
     const s = { id, type, category: gt ? 'gt' : 'endurance', created: Date.now(), year, roster, calendar, career: body.career || null,
       name: String(body.name || '').slice(0, 60) || (type === 'quick' ? (gt ? 'GT — ' : 'Endurance — ') + calendar[0].name : (gt ? 'Championnat GT ' : 'Championnat d\'endurance ') + year),
       cfg: { realMinutes: tm.realMin, raceHours: body.raceHours ? tm.raceHours : null, startHour: body.startHour != null && body.startHour !== '' ? +body.startHour : null,
-        weather: body.weather || 'auto', practice: !!body.practice, quali: body.quali !== false, difficulty: +body.difficulty || 92, aggression: +body.aggression || 30 } };
+        weather: body.weather || 'auto', practice: !!rules.practice, quali: rules.quali !== false, rules, difficulty: +body.difficulty || 92, aggression: +body.aggression || 30 } };
     return save(s);
   }
 
@@ -122,12 +126,14 @@ module.exports = function enduranceMode(o) {
     try { Apps.writeAiConfig(CFG.acRoot, { player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: false, mate: -1,
       baseMult: tm.timeMult, raceMult: tm.timeMult, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto',
       enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, setup: false, parcFerme: false, sprint: false, trackKey: s.id + '_' + ri }); } catch (e) { /* */ }
-    try { if (st.assists && Object.keys(st.assists).length) Apps.writeAssists(CFG.docsAc, st.assists); } catch (e) { /* */ }
+    const rules = s.cfg.rules || {};
+    const assists = Object.assign({}, st.assists || {}, rules.TYRE_BLANKETS != null ? { TYRE_BLANKETS: rules.TYRE_BLANKETS ? 1 : 0 } : {});
+    try { if (Object.keys(assists).length) Apps.writeAssists(CFG.docsAc, assists); } catch (e) { /* */ }
     const built = RI.build({
       track: rd.track, layout: rd.layout, circuitId: rd.event !== 'custom' ? rd.event : null, date: rd.date, hour: s.cfg.startHour != null ? s.cfg.startHour : (START_HOUR[rd.event] || 13),
       timeMult: tm.timeMult, weather: s.cfg.weather, weatherSeed: s.id + '_' + ri, sessions,
       entries: roster.map(e => ({ model: e.car, skin: e.skin, name: e.name, nat: e.nat, natName: '', level: e.level, aggression: e.aggression })),
-      startingPosition: grid.indexOf(0) + 1, penalties: true, trackState: s.cfg.practice ? 'green' : 'fast', geo: L.geo, base,
+      startingPosition: grid.indexOf(0) + 1, penalties: rules.penalties !== false, jumpStart: rules.jumpStart, trackState: s.cfg.practice ? 'green' : 'fast', geo: L.geo, base,
     }, { weatherName: o.weatherName(), weatherController: CFG.weatherController });
     const iniFile = path.join(o.data, 'courses', 'endu_' + s.id + '_' + ri + '.ini');
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });

@@ -8,10 +8,12 @@ const SER = require('../data/series');
 const CATS = require('../categories');
 const ENDU = require('../categories/endurance');
 const SHOW = require('../categories/showroom');
+const PACKS = require('../categories/packs');
+const RULES = require('../categories/rules');
 const { send, fail, readBody } = require('../core/http');
 
 module.exports = function v2(o) {
-  // o = { S, store, cfg: () => CFG, data, port, version, weatherName: () => fn }
+  // o = { S, store, cfg: () => CFG, data, port, version, weatherName: () => fn, contentChanged: () => void }
   const S = o.S, store = o.store;
   const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), port: o.port, weatherName: o.weatherName });
 
@@ -182,6 +184,67 @@ module.exports = function v2(o) {
       realMinutes: +b.realMinutes || 45, difficulty: st.difficulty || 92, aggression: st.aggression || 30, quali: true, practice: false, events: b.events });
   }
 
+  // ---------------------------------------------------------------- packs de categories et regles par categorie
+  const packState = () => store.get('categories.json', {});
+  const savePackState = st => store.set('categories.json', st);
+  function categories() {
+    const ov = PACKS.overview(S, packState(), null);
+    const by = Object.fromEntries(ov.cats.map(c => [c.id, c]));
+    const none = !ov.cats.some(c => c.enabled);
+    return CATS.list(S).map(c => Object.assign(c, { enabled: none ? c.id === 'f1' : !!(by[c.id] && by[c.id].enabled), ask: !!(by[c.id] && by[c.id].ask) }));
+  }
+  function packsView() {
+    const ov = PACKS.overview(S, packState(), require('../catalogue').load());
+    const st = store.settings();
+    for (const c of ov.cats) c.rulesCustom = RULES.sheet(c.id, st).custom;
+    return ov;
+  }
+  // voitures deplacees : le contenu en memoire est mis a jour tout de suite, puis reverifie
+  function dropCars(ids) {
+    for (const id of ids) if (S.content && S.content.cars) delete S.content.cars[id];
+    if (o.contentChanged) o.contentChanged(ids.length > 0);
+  }
+  async function packsRoute(req, res, p, url) {
+    if (p === '/packs') return send(res, 200, packsView());
+    if (p === '/packs/find') {
+      const r = require('../categories/finder').find(S, require('../catalogue').load(), url.searchParams.get('q') || '', { cat: url.searchParams.get('cat'), sort: url.searchParams.get('sort'), page: url.searchParams.get('page'), per: url.searchParams.get('per') });
+      const by = Object.fromEntries(packsView().cats.map(c => [c.id, c]));
+      for (const it of r.items) { const c = by[it.cat] || {}; it.catEnabled = !!c.enabled; it.catAvailable = !!c.available; }
+      return send(res, 200, r);
+    }
+    if (p === '/packs/items') { const cat = url.searchParams.get('cat'); if (!CATS.get(cat)) return fail(res, 'Catégorie inconnue', 404);
+      return send(res, 200, { cat, items: PACKS.items(S, cat, require('../catalogue').load()), cars: PACKS.carsOf(S, cat), removed: (packState().removed || {})[cat] || [] }); }
+    if (p === '/rules' && req.method !== 'POST') { const cat = url.searchParams.get('cat'); if (!RULES.PRESETS[cat]) return fail(res, 'Catégorie inconnue', 404); return send(res, 200, RULES.sheet(cat, store.settings())); }
+    if (req.method !== 'POST') return null;
+    const b = await readBody(req);
+    if (p === '/packs/enabled') {
+      const st = PACKS.setEnabled(packState(), b.enabled);
+      if (!PACKS.overview(S, st, null).cats.some(c => c.enabled)) throw new Error('Garde au moins une catégorie affichée');
+      savePackState(st); return send(res, 200, packsView());
+    }
+    if (p === '/packs/remove') {
+      const r = PACKS.removeCars(S, packState(), String(b.cat || ''), (o.cfg() || {}).acRoot);
+      savePackState(r.state); dropCars(r.moved);
+      return send(res, 200, Object.assign(packsView(), { moved: r.moved.length, kept: r.kept.length, errors: r.errors }));
+    }
+    if (p === '/packs/restore') {
+      const r = PACKS.restoreCars(packState(), String(b.cat || ''), (o.cfg() || {}).acRoot);
+      savePackState(r.state); if (o.contentChanged) o.contentChanged(true, true);
+      return send(res, 200, Object.assign(packsView(), { back: r.back.length, left: r.left }));
+    }
+    if (p === '/rules') {
+      const cat = String(b.cat || '');
+      if (!RULES.PRESETS[cat]) return fail(res, 'Catégorie inconnue', 404);
+      const st = store.settings();
+      const all = Object.assign({}, st.catRules || {});
+      if (b.reset) delete all[cat]; else all[cat] = RULES.sanitize(cat, b.values || {});
+      const saved = Object.assign({}, store.get('settings.json', {}), { catRules: all });
+      store.saveSettings(saved);
+      return send(res, 200, RULES.sheet(cat, store.settings()));
+    }
+    return null;
+  }
+
   async function handle(req, res, url) {
     const p = url.pathname.slice('/api/v2'.length);
     let m;
@@ -189,9 +252,10 @@ module.exports = function v2(o) {
       if (p === '/home') {
         const prof = store.profile();
         return send(res, 200, { version: o.version, scanning: !!S.scanning, profile: { name: prof.name, number: prof.number, nat: prof.nat, short: prof.short },
-          categories: CATS.list(S), saves: legacySaves().concat(EM.list()).sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 30) });
+          categories: categories(), saves: legacySaves().concat(EM.list()).sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 30) });
       }
-      if (p === '/categories') return send(res, 200, CATS.list(S));
+      if (p === '/categories') return send(res, 200, categories());
+      if (p === '/packs' || p.startsWith('/packs/') || p === '/rules') { const r = await packsRoute(req, res, p, url); if (r !== null) return r; return fail(res, 'Action inconnue', 404); }
       if (p === '/paddock') return send(res, 200, paddock(url.searchParams.get('cat') || 'f1') || { save: null });
       if (p === '/stats') return send(res, 200, stats());
       if ((m = p.match(/^\/career\/([^/]+)$/))) return send(res, 200, careerInfo(decodeURIComponent(m[1])));

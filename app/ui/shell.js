@@ -151,7 +151,7 @@ function pageCat() {
 const GMENU = [
   ['Jouer', [['home', 'Accueil', '#/'], ['saves', 'Parties sauvegardées', '#/parties'], ['clock', 'Contre-la-montre', '#/contre-la-montre'], ['multi', 'Multijoueur', '#/multi']]],
   ['Garage', [['car', 'Showroom', '#/showroom'], ['driver', 'Mon pilote', '#/pilote'], ['book', 'Bibliothèque', '#/bibliotheque'], ['stats', 'Statistiques', '#/stats'], ['ai', 'Analyse des IA', '#/analyse-ia']]],
-  ['Système', [['settings', 'Réglages', '#/reglages'], ['diag', 'Diagnostic', '#/diag'], ['box', 'Contenu à installer', '#/contenu']]],
+  ['Système', [['menu', 'Catégories', '#/categories'], ['book', 'Trouver des voitures', '#/trouver'], ['settings', 'Réglages', '#/reglages'], ['diag', 'Diagnostic', '#/diag'], ['box', 'Contenu à installer', '#/contenu']]],
 ];
 function openMenu() {
   if (document.querySelector('.gmenu')) { closeMenu(); return; }
@@ -433,14 +433,14 @@ let FIT_BUSY = false;
 const FIT_SKIP = '.ptabs, .tabs, .srcats, .pkchips, .st-strip, .st-nav, .row, .chips, select, .modes, .hh-stats, .pager, svg';
 function fitOver(v) { return v.scrollHeight - v.clientHeight; }
 function fitItems(c) { return c.tagName === 'TABLE' ? Array.from((c.tBodies[0] || c).rows).filter(r => !r.querySelector('th')) : Array.from(c.children).filter(x => !x.classList.contains('pager')); }
-function fitPick(v) {
+function fitPick(v, force) {
   const vb = v.getBoundingClientRect().bottom;
   let best = null, bestN = 0;
   for (const c of v.querySelectorAll('*')) {
-    if (c.dataset.paged || c.closest(FIT_SKIP) || c.closest('[data-paged="skip"]') || c.offsetParent === null) continue;
+    if ((c.dataset.paged && !(force && c.dataset.paged === 'skip')) || c.closest(FIT_SKIP) || (!force && c.closest('[data-paged="skip"]')) || c.offsetParent === null) continue;
     if (c.tagName === 'TBODY' || c.tagName === 'TR' || c.tagName === 'THEAD') continue;
     const items = fitItems(c);
-    if (items.length < 4) continue;
+    if (items.length < (force ? 3 : 4)) continue;
     const key = x => c.tagName === 'TABLE' ? 'TR' : x.tagName + '.' + (x.classList[0] || '');
     const k0 = key(items[0]);
     const same = items.filter(x => key(x) === k0).length;
@@ -450,18 +450,29 @@ function fitPick(v) {
   }
   return best;
 }
-function fitPaginate(v, c) {
+function fitPaginate(v, c, force) {
   const items = fitItems(c);
   c.dataset.paged = '1';
   const pager = h('div', { class: 'pager' });
   (c.tagName === 'TABLE' ? c : c).after(pager);
   pager.append(h('button', { class: 'pg-b', onclick: () => go(-1) }, '‹'), h('span', { class: 'pg-t' }), h('button', { class: 'pg-b', onclick: () => go(1) }, '›'));
   // combien tiennent : on masque depuis la fin jusqu'a ce que la page ne depasse plus
-  let per = items.length;
-  while (per > 1 && fitOver(v) > 2) { per--; items[per].hidden = true; }
+  // on s'arrete des que masquer une ligne ne fait plus gagner de place : le reste du debordement vient d'un autre bloc
+  // (sinon on finissait a une seule ligne par page, ex. Saisons passées et Dernier résultat)
+  // (dans une grille, il faut masquer toute une rangee pour gagner de la place : on compte les elements par rangee)
+  const y0 = items[0].offsetTop, perRow = Math.max(1, items.filter(x => x.offsetTop === y0).length);
+  let per = items.length, prev = fitOver(v), idle = 0;
+  while (per > 1 && fitOver(v) > 2) {
+    per--; items[per].hidden = true;
+    const o = fitOver(v);
+    if (o < prev) { prev = o; idle = 0; }
+    else if (++idle >= perRow) { for (let k = 0; k < idle; k++) items[per + k].hidden = false; per += idle; break; }
+  }
+  // lignes de tableau : au moins 3 par page (le zoom de secours rattrape les quelques pixels qui manquent)
+  if (c.tagName === 'TABLE' && per < 3) { per = Math.min(3, items.length); items.forEach((x, k) => { x.hidden = k >= per; }); }
   // moins de 3 elements par page : pas lisible, on laisse cette liste (une autre sera paginee)
   const avgH = items.reduce((a, x) => a + (x.offsetHeight || 0), 0) / Math.max(1, items.filter(x => !x.hidden).length || 1);
-  if (per < Math.min(avgH > 120 ? 1 : 2, items.length)) { items.forEach(x => { x.hidden = false; }); pager.remove(); c.dataset.paged = 'skip'; return; }
+  if (per < Math.min(force ? 1 : (avgH > 120 ? 1 : 2), items.length)) { items.forEach(x => { x.hidden = false; }); pager.remove(); c.dataset.paged = 'skip'; return; }
   // grille : une page = des rangees completes
   const top0 = items[0].offsetTop, cols = Math.max(1, items.slice(0, per).filter(x => x.offsetTop === top0).length);
   if (per > cols) per = Math.floor(per / cols) * cols;
@@ -528,6 +539,8 @@ function fitView(reset) {
     // la scene et le mode serre se recalculent a chaque fois depuis leur taille normale (une etape intermediaire ne les fige pas)
     else { v.querySelectorAll('.stage, .sr.garage').forEach(st => { st.style.height = ''; st.style.minHeight = ''; }); if (!v.querySelector('[data-paged="1"]')) v.classList.remove('tight'); }
     if (fitOver(v) <= 2) return;
+    // une liste ecartee trop tot (contenu pas fini de charger) est reexaminee a chaque passage
+    v.querySelectorAll('[data-paged="skip"]').forEach(c => { delete c.dataset.paged; });
     // page en plusieurs parties (titres de section) : une partie par onglet, comme un menu de jeu
     if (!v.querySelector('.ptabs')) {
       const root = Array.from(v.children).find(x => x.querySelectorAll(':scope > h2').length >= 2) || (v.querySelectorAll(':scope > h2').length >= 2 ? v : null);
@@ -544,7 +557,9 @@ function fitView(reset) {
     // plusieurs encadres les uns sous les autres (multijoueur, onglets d'une partie...) : un sous-onglet par encadre
     for (const par of v.querySelectorAll('*')) {
       if (fitOver(v) <= 2) break;
-      if (par.dataset.ptab || par.offsetParent === null || (par.parentElement && par.parentElement.closest('[data-ptab]') && !(par.classList.contains('panel') && par.offsetHeight > 400))) continue;
+      if (par.dataset.ptab || par.offsetParent === null) continue;
+      let depth = 0; for (let a = par.parentElement; a && a !== v; a = a.parentElement) if (a.dataset && a.dataset.ptab) depth++;
+      if (depth >= 2) continue;
       const groups = fitGroups(par, v.clientHeight - (par.getBoundingClientRect().top - v.getBoundingClientRect().top) / (parseFloat(document.getElementById('app').style.zoom) || 1) - 60);
       if (groups.length < 2) continue;
       par.dataset.ptab = '1';
@@ -565,6 +580,11 @@ function fitView(reset) {
       st.style.minHeight = '0'; st.style.height = Math.max(200, st.offsetHeight - o - 2) + 'px';
     }
     for (let k = 0; k < 12 && fitOver(v) > 2; k++) { const c = fitPick(v); if (!c) break; fitPaginate(v, c); }
+    // toujours trop haut : la plus grande liste restante est paginee meme avec peu de lignes par page
+    for (let k = 0; k < 4 && fitOver(v) > 2; k++) {
+      const c = fitPick(v, true); if (!c) break;
+      fitPaginate(v, c, true);
+    }
     // dernier recours, s'il manque encore un peu de place : le contenu est legerement reduit (jamais sous 75 %)
     if (fitOver(v) > 2) {
       const main = Array.from(v.children).filter(x => !x.hidden && !x.matches('.hhero, .tabs, h1, .sub, .row, .pager, .footer-actions')).sort((a, b) => b.offsetHeight - a.offsetHeight)[0];
@@ -591,7 +611,15 @@ fitScale();
   new MutationObserver(() => { if (!FIT_BUSY) later(false); }).observe($('#view'), { childList: true, subtree: true });
   window.addEventListener('resize', () => { fitScale(); later(true, 200); });
   // filet : une image ou une scene 3D qui finit de charger change la hauteur sans toucher au DOM
-  setInterval(() => { const v = $('#view'); if (v && !FIT_BUSY && fitOver(v) > 2) fitView(); }, 600);
+  // (seulement si la hauteur a change depuis le dernier essai : une page qui ne peut pas tenir n'est pas recalculee en boucle)
+  let lastFit = '';
+  setInterval(() => {
+    const v = $('#view'); if (!v || FIT_BUSY || document.hidden) return;
+    const k = location.hash + '|' + v.scrollHeight + 'x' + v.clientHeight;
+    if (k === lastFit || fitOver(v) <= 2) { lastFit = k; return; }
+    fitView();
+    lastFit = location.hash + '|' + v.scrollHeight + 'x' + v.clientHeight;
+  }, 600);
   // Page prec. / Page suiv. : page de la premiere liste paginee
   window.addEventListener('keydown', e => {
     if (e.key !== 'PageDown' && e.key !== 'PageUp') return;

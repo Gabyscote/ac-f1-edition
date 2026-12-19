@@ -23,3 +23,71 @@
 .eset { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
 .eset .wide { grid-column: 1 / -1; }
 .eset .seg { flex-wrap: wrap; }
+
+/* ---------- Catégories : packs (afficher / masquer, règles, voitures) ---------- */
+.pkgrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.pkcard { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 14px 20px; background: linear-gradient(160deg, color-mix(in srgb, var(--cc) 14%, var(--bg2)), var(--bg2) 60%);
+  border: 1px solid var(--line); border-radius: 6px; overflow: hidden; animation: pkin .35s ease backwards; }
+.pkcard .band { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--cc); }
+.pkcard.off { opacity: .62; }
+.pkcard.off .band { background: #3a3a48; }
+.pkt { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.pkt .nm { font: italic 800 20px/1.1 var(--cond, inherit); text-transform: uppercase; letter-spacing: .3px; }
+.pst { flex: none; font: 700 11px/1.5 var(--cond, inherit); text-transform: uppercase; letter-spacing: .6px; padding: 1px 8px; border-radius: 3px; background: #262634; color: #bbb; }
+.pst.on { background: color-mix(in srgb, var(--cc) 70%, #000); color: #fff; }
+.pst.det { background: #f5c40033; color: #f5c400; }
+.pkn { font-size: 15px; } .pkn b { font-size: 22px; margin-right: 2px; }
+.pkb { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; }
+@keyframes pkin { from { opacity: 0; transform: translateY(8px); } }
+
+.rmodal { width: min(1060px, 94vw); max-height: 92vh; overflow: hidden; border-top: 4px solid var(--cc, var(--red)); }
+.rmodal h2 { margin: 2px 0 6px; }
+.rcols { display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 26px; margin-top: 10px; }
+.rinfo .kv { grid-template-columns: max-content 1fr; }
+.rform { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin-top: 10px; }
+.rform label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.rform label.f.chg { color: var(--cc, #fff); }
+.rform select, .rform input[type=number] { width: 100%; }
+.rulenote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 0 0 12px; padding: 8px 12px; border-left: 4px solid var(--cc); background: color-mix(in srgb, var(--cc) 10%, transparent); font-size: 13px; }
+.pklist { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+.pkit { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 4px; min-width: 0; }
+.pkit b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pkit .grow { min-width: 0; }
+.pkit .st { flex: none; width: 22px; text-align: center; font-weight: 800; color: #777; }
+.pkit.ok .st { color: #3ddc84; } .pkit.part .st { color: #f5c400; }
+.pkpager { justify-content: center; gap: 12px; margin-top: 8px; min-height: 30px; }
+.askcats { width: min(720px, 94vw); }
+.askgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.askc { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--cc); border-radius: 4px; cursor: pointer; }
+@media (max-width: 1400px) { .pkgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .pklist { grid-template-columns: 1fr 1fr; } }
+.pkit .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Trouver : saisons, catégories, voitures ---------- */
+.fdbar { gap: 16px; margin-top: 14px; }
+.fdq { flex: 1; font-size: 16px; padding: 10px 14px; }
+.fdcats { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+.fdcats .chip { font-size: 12px; padding: 4px 11px; border-radius: 3px; }
+.fdcats .chip.on { background: var(--cc, #fff); color: #fff; border-color: var(--cc, #fff); }
+.fdcats .chip.on:not([style]) { color: #000; }
+.fdgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.fdcard { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 11px 12px 10px 16px; background: var(--bg2); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; min-width: 0; animation: pkin .3s ease backwards; }
+.fdcard .band { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--cc); }
+.fdtop { display: flex; gap: 6px; align-items: center; font: 700 10.5px/1.4 var(--cond, inherit); text-transform: uppercase; letter-spacing: .6px; }
+.fdk { background: #262634; padding: 0 6px; border-radius: 2px; }
+.fdcat { color: var(--cc); }
+.fdreco { margin-left: auto; color: #f5c400; }
+.fdt { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fdsub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fdb { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.fdst { font-size: 12px; color: #999; } .fdst.ok { color: #3ddc84; }
+@media (max-width: 1400px) { .fdgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.fdq { background: rgba(255,255,255,.06) !important; color: #fff !important; border: 1px solid var(--line) !important; }
+
+/* ---------- Saisons passées : résumé sur une ligne ; tableaux plus serrés quand la page manque de place ---------- */
+.arcsum { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: baseline; padding: 10px 16px; background: rgba(255,255,255,.03); border-left: 4px solid var(--tc, var(--red)); margin-bottom: 6px; }
+.arc-i { display: flex; align-items: baseline; gap: 8px; }
+.arc-i small { font: 700 10.5px/1 var(--cond, inherit); text-transform: uppercase; letter-spacing: .14em; color: var(--mut); }
+.arc-i b { font-size: 18px; }
+.arc-i span { font-size: 12px; }
+#view.tight .tb td { padding-top: 5px; padding-bottom: 5px; }
+#view.tight .tb th { padding-top: 5px; padding-bottom: 5px; }

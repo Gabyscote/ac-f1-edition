@@ -207,8 +207,13 @@ function crumbs(...parts) {
 }
 function view(...kids) { const v = $('#view'); v.innerHTML = ''; v.scrollTop = 0; v.append(...kids.flat()); return v; }
 
+// interface legere (Reglages) : ni flou derriere les panneaux, ni fonds animes, ni animations d'entree
+function applyLite(on) { document.body.classList.toggle('lite', !!on); }
+try { applyLite(localStorage.getItem('acp_lite') === '1'); } catch (e) { /* */ }
 async function loadState() {
   STATE = await API.get('/state');
+  applyLite(STATE.settings && STATE.settings.lite);
+  try { localStorage.setItem('acp_lite', STATE.settings && STATE.settings.lite ? '1' : '0'); } catch (e) { /* */ }
   const p = STATE.profile;
   $('#pnum').textContent = p.number || '';
   $('#pname').textContent = p.name;
@@ -1331,7 +1336,7 @@ function raceSettingsForm(st, opts) {
     h('label', { class: 'f' }, 'Durée essais (min)', h('input', { type: 'number', min: 5, max: 120, value: st.practiceMin, onchange: e => { st.practiceMin = +e.target.value; } })),
     h('label', { class: 'f' }, 'Faux départ', selectEl([[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']], st.jumpStart != null ? st.jumpStart : 2, v => { st.jumpStart = +v; })),
     h('label', { class: 'f' }, 'Durée qualifs (min)', h('input', { type: 'number', min: 5, max: 60, value: st.qualiMin, onchange: e => { st.qualiMin = +e.target.value; } })),
-    h('label', { class: 'f' }, 'DRS autorisé à partir du', selectEl([['auto', 'Auto : selon l\'année'], [2, 'Tour 2'], [3, 'Tour 3'], [1, 'Tour 1']], st.drsLap == null ? 'auto' : st.drsLap, v => { st.drsLap = v === 'auto' ? 'auto' : +v; })),
+    h('label', { class: 'f' }, 'DRS autorisé à partir du', selectEl([['auto', 'Auto : selon l\'année'], [2, 'Tour 2'], [3, 'Tour 3'], [1, 'Tour 1'], ['off', 'Pas de DRS']], st.drsLap == null ? 'auto' : st.drsLap, v => { st.drsLap = v === 'auto' || v === 'off' ? v : +v; })),
     h('label', { class: 'f' }, 'Voiture de sécurité', seg([['on', 'Activée'], ['off', 'Désactivée']], st.safetyCar === 'off' || st.safetyCar === false ? 'off' : 'on', v => { st.safetyCar = v; })),
     h('label', { class: 'f' }, 'Modèle de la voiture de sécurité', (STATE.safetyCars || []).length ? selectEl([['auto', 'Auto : celle de l\'année']].concat(STATE.safetyCars.map(x => [x.car + '/' + x.skin, x.label])), st.safetyCarModel || 'auto', v => { st.safetyCarModel = v; })
       : h('div', { class: 'muted small' }, 'Aucune voiture de sécurité installée : la safety car est désactivée.')),
@@ -1346,7 +1351,8 @@ function raceSettingsForm(st, opts) {
       h('label', { class: 'check', title: 'Pendant les essais libres, l\'ingénieur te donne des missions (tours de référence, validation, relais), mesure la voiture et règle ailerons, équilibre, freins, pressions et carrossage. Le meilleur réglage est enregistré sous « F1E Ingenieur » et rechargé la prochaine fois sur ce circuit.' }, h('input', { type: 'checkbox', checked: st.engineerSetup !== false, onchange: e => { st.engineerSetup = e.target.checked; } }), 'Ingénieur aux essais libres : missions et réglages automatiques de la voiture'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.adaptive !== false, onchange: e => { st.adaptive = e.target.checked; } }), 'Niveau des IA adaptatif (s\'ajuste à ton rythme après chaque course)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.repaintNumbers !== false, onchange: e => { st.repaintNumbers = e.target.checked; } }), 'Repeindre mon numéro sur la livrée du pilote remplacé'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.penalties !== false, onchange: e => { st.penalties = e.target.checked; } }), 'Pénalités : sorties de piste (3 tolérées, puis +10 s), contacts (+5 / +10 s, toi et les IA), un seul type de pneus en Grand Prix de 10 tours ou plus (+30 s, plus qu\'un arrêt)'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.penalties !== false, onchange: e => { st.penalties = e.target.checked; } }), 'Pénalités : sorties de piste (3 tolérées, puis +10 s), contacts (+5 / +10 s, toi et les IA), et la règle des pneus ci-dessous si elle est active'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.tyreRule !== false, onchange: e => { st.tyreRule = e.target.checked; } }), 'Deux types de pneus secs obligatoires en course (sinon +30 s)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.parcFerme !== false, onchange: e => { st.parcFerme = e.target.checked; } }), 'Parc fermé : réglages bloqués entre les qualifications et la course (sauf si la météo change)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.components !== false, onchange: e => { st.components = e.target.checked; } }), 'Moteurs et boîtes de vitesses limités par saison (règles de l\'époque) : usure, puis pénalité de grille au-delà du quota (toi et les IA)')),
     h('div', { class: 'muted small', style: { gridColumn: '1 / -1' } }, 'Écarts de performance : sur les saisons où toutes les écuries ont la même voiture (RSS, VRC, Formula Ultra…), le launcher ajoute du lest et une bride moteur selon la hiérarchie réelle de l\'année. Anti-glisse : les IA retrouvent du grip quand elles commencent à glisser et restent calmes au premier tour et aux relances.'),
@@ -1408,7 +1414,7 @@ async function renderQuick() {
     view(h('h1', null, PL === 'F1' ? 'Grand Prix' : 'Course rapide', PT && PL !== 'F1' ? h('span', { class: 'h1cat' }, PT) : null), h('div', { class: 'sub' }, 'Choisis ' + (PL && PL !== 'F1' ? 'ta voiture' : 'l\'année') + ', ton écurie et le circuit. Content Manager lance ensuite la course avec Pure et CSP.'), wizardSteps(steps, W.step, i => { W.step = i; draw(); }), body);
     if (W.step === 0) body.append(h('div', { class: 'panel mb' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Grille de la saison, ou ta propre grille ?'), h('div', { class: 'muted small' }, 'Choisis une saison ci-dessous (voitures et pilotes de cette année), ou compose ta grille avec des écuries de plusieurs époques.')),
       h('button', { class: 'btn pri', onclick: () => safe(async () => { const pk = await customGridModal(); if (pk) { W.pack = pk; W.team = null; W.seat = null; W.livery = null; W.step = 1; draw(); } }) }, 'Plateau personnalisé…'))),
-      seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.step = 1; draw(); }, { selected: W.pack && W.pack.id, only: PL }));
+      seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.st = Object.assign({}, STATE.settings); W.rules = await catRulesInto(W.st, packCat(p.id)); W.step = 1; draw(); }, { selected: W.pack && W.pack.id, only: PL }));
     if (W.step === 1) {
       body.append(h('div', { class: 'row' }, h('h2', { class: 'grow' }, W.pack.title), liveryButton(W.pack, W.livery, l => { W.team = 'own'; W.seat = 0; W.livery = l.skin; W.step = 2; draw(); })),
         h('div', { class: 'sub mb' }, 'Clique sur un pilote pour prendre son baquet.'),
@@ -1432,7 +1438,7 @@ async function renderQuick() {
         ev && ev.sprint && W.pack.year >= 2021 ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: W.sprint, onchange: e => { W.sprint = e.target.checked; } }), 'Week-end sprint') : null,
         h('label', { class: 'f' }, 'Heure du départ', selectEl([['', 'Heure réelle']].concat(Array.from({ length: 17 }, (_, i) => [i + 8, (i + 8) + ' h'])), W.hour, v => { W.hour = v; })),
         h('label', { class: 'f' }, 'Météo', selectEl(WEATHER, W.weather, v => { W.weather = v; })))),
-      h('h2', { class: 'mt2 mb' }, 'Réglages'), raceSettingsForm(W.st, { noWeather: true, redraw: draw }));
+      h('h2', { class: 'mt2 mb' }, 'Réglages'), rulesNote(W.rules), raceSettingsForm(W.st, { noWeather: true, redraw: draw }));
     }
     const actions = h('div', { class: 'footer-actions' },
       (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')),
@@ -1453,7 +1459,7 @@ async function renderChampionship() {
     const body = h('div');
     view(h('h1', null, 'Championnat', PT ? h('span', { class: 'h1cat' }, PT) : null), h('div', { class: 'sub' }, PL && PL !== 'F1' ? 'Une saison complète avec le calendrier, le barème et les règles de ce championnat.' : 'Une saison complète : en F1 avec le vrai calendrier, les vrais pilotes et le barème de l\'époque, ou dans un autre championnat de monoplaces avec ses propres règles.'),
       wizardSteps(['Saison', 'Écurie', 'Calendrier', 'Règles & IA'], W.step, i => { W.step = i; draw(); }), body);
-    if (W.step === 0) body.append(seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.rounds = W.pack.calendar.filter(r => r.status !== 'missing').map(r => r.event); W.step = 1; draw(); }, { only: PL }));
+    if (W.step === 0) body.append(seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.st = Object.assign({}, STATE.settings); W.rules = await catRulesInto(W.st, packCat(p.id)); W.rounds = W.pack.calendar.filter(r => r.status !== 'missing').map(r => r.event); W.step = 1; draw(); }, { only: PL }));
     if (W.step === 1) body.append(h('div', { class: 'row' }, h('h2', { class: 'grow' }, W.pack.title), liveryButton(W.pack, W.livery, l => { W.team = 'own'; W.seat = 0; W.livery = l.skin; W.step = 2; draw(); })),
       h('div', { class: 'sub mb' }, 'Prends le baquet d\'un pilote.'), teamPicker(W.pack, W, (t, s) => { W.team = t.id; W.seat = s; W.livery = null; W.step = 2; draw(); }));
     if (W.step === 2) {
@@ -1479,7 +1485,7 @@ async function renderChampionship() {
         h('b', null, 'DRS'), h('span', null, ru.drs.label), h('b', null, 'Voiture de sécurité virtuelle'), h('span', null, ru.vsc ? 'Oui' : ru.series ? 'Non' : 'Non (pas encore inventée)'),
         h('b', null, 'Pneus'), h('span', null, ru.tyres + (ru.refuel ? ' · ravitaillement autorisé à l\'époque (ici : plein au départ, comme depuis 2010)' : '')),
         ru.engines ? h('b', null, 'Moteurs') : null, ru.engines ? h('span', null, ru.engines) : null)),
-        raceSettingsForm(W.st),
+        rulesNote(W.rules), raceSettingsForm(W.st),
         W.pack.series ? null : h('label', { class: 'check mt' }, h('input', { type: 'checkbox', checked: W.allTeams, onchange: e => { W.allTeams = e.target.checked; } }), 'Inclure les écuries hors saison (ex. Cadillac en 2025)'));
     }
     body.append(h('div', { class: 'footer-actions' },
@@ -1687,7 +1693,8 @@ async function renderCareer() {
         h('label', { class: 'check mt mb' }, h('input', { type: 'checkbox', checked: W.realistic, onchange: e => { W.realistic = e.target.checked; } }), 'Réputation de débutant (tu commences en bas de l\'affiche, les offres viennent avec les résultats)'),
         teamPicker(W.firstPack, W, (t, s) => { W.team = t.id; W.seat = s; W.step = 4; draw(); }));
     }
-    if (W.step === 4) body.append(raceSettingsForm(W.st), h('h2', { class: 'mt2' }, 'Aides et dégâts de cette carrière'), h('div', { class: 'muted small mb' }, 'Gardés avec la carrière : tu peux avoir des dégâts différents d\'une carrière à l\'autre. Modifiables plus tard dans l\'onglet Réglages de la carrière.'), assistsPanel(W.st));
+    if (W.step === 4 && W.stages && W.rulesFor !== W.stages[0].level) { W.rulesFor = W.stages[0].level; W.st = Object.assign({}, STATE.settings); W.rules = await catRulesInto(W.st, LEVEL_CAT[W.stages[0].level] || 'f1'); }
+    if (W.step === 4) body.append(rulesNote(W.rules, true), raceSettingsForm(W.st), h('h2', { class: 'mt2' }, 'Aides et dégâts de cette carrière'), h('div', { class: 'muted small mb' }, 'Gardés avec la carrière : tu peux avoir des dégâts différents d\'une carrière à l\'autre. Modifiables plus tard dans l\'onglet Réglages de la carrière.'), assistsPanel(W.st));
     body.append(h('div', { class: 'footer-actions' },
       (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')),
       W.step < 3 ? h('button', { class: 'btn pri', disabled: (W.step === 1 && !W.stages) || (W.step === 2 && W.target && W.rounds && W.rounds.length !== W.target), onclick: () => { if (W.step === 1) { W.firstPack = null; W.rounds = null; } W.step++; draw(); } }, 'Suivant ▸') : null,
@@ -2251,12 +2258,14 @@ async function hubArchives(s, body) {
   };
   const subs = [['drivers', 'Pilotes'], ['teams', 'Constructeurs'], ['rounds', 'Manches']];
   const subBar = h('div', { class: 'tabs' }, subs.map(([k, l]) => h('div', { class: 'tab' + (sub === k ? ' on' : ''), onclick: e => { sub = k; subBar.querySelectorAll('.tab').forEach(t => t.classList.remove('on')); e.currentTarget.classList.add('on'); draw(); } }, l)));
-  box.append(h('div', { class: 'tiles' },
-    h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Ton classement'), h('div', { class: 'v' }, sm.pos ? 'P' + sm.pos : '—'), h('div', { class: 'sub2' }, (sm.points || 0) + ' points' + (sm.team ? ' · ' + sm.team : ''))),
-    h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Victoires · podiums · poles'), h('div', { class: 'v' }, (sm.wins || 0) + ' · ' + (sm.podiums || 0) + ' · ' + (sm.poles || 0))),
-    h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Champion'), h('div', { class: 'v' }, sm.championName || '—'), h('div', { class: 'sub2' }, 'Constructeurs : ' + (sm.teamChampion || '—')))),
+  // resume de la saison sur une ligne (les grandes tuiles laissaient la place a un seul pilote par page)
+  const it = (k, v, sub2) => h('div', { class: 'arc-i' }, h('small', null, k), h('b', null, v), sub2 ? h('span', { class: 'muted' }, sub2) : null);
+  box.append(h('div', { class: 'arcsum' },
+    it('Ton classement', sm.pos ? 'P' + sm.pos : '—', (sm.points || 0) + ' pts' + (sm.team ? ' · ' + sm.team : '')),
+    it('V · podiums · poles', (sm.wins || 0) + ' · ' + (sm.podiums || 0) + ' · ' + (sm.poles || 0)),
+    it('Champion', sm.championName || '—', sm.teamChampion ? 'Constructeurs : ' + sm.teamChampion : ''),
+    it('Manches', done + ' / ' + cal.length)),
     a.partial ? h('div', { class: 'panel mt small' }, '⚠ ' + a.partial) : null,
-    h('div', { class: 'muted small mt' }, done + ' manche' + (done > 1 ? 's' : '') + ' courue' + (done > 1 ? 's' : '') + ' sur ' + cal.length),
     subBar, inner);
   draw();
 }
@@ -2880,7 +2889,7 @@ function renderSettings() {
   const st = Object.assign({}, STATE.settings);
   const cfg = Object.assign({}, STATE.config);
   view(h('h1', null, 'Réglages'), h('div', { class: 'sub' }, 'Valeurs par défaut des nouvelles parties.'),
-    h('h2', { class: 'mt2 mb' }, 'Course & IA'), raceSettingsForm(st),
+    h('h2', { class: 'mt2 mb' }, 'Course & IA'), h('div', { class: 'muted small mb' }, 'Réglages de base. Chaque catégorie a en plus ses propres règles de course (format, DRS, pneus, pénalités…) : ', h('a', { href: '#/categories' }, 'Menu › Catégories'), '.'), raceSettingsForm(st),
     h('h2', { class: 'mt2 mb' }, 'Voix de l\'ingénieur'),
     h('div', { class: 'form' },
       h('label', { class: 'f' }, 'Voix', selectEl([['fr-FR-HenriNeural', 'Henri · homme, posé (recommandé)'], ['fr-FR-RemyMultilingualNeural', 'Rémy · homme, très naturel'], ['fr-FR-DeniseNeural', 'Denise · femme'], ['fr-FR-VivienneMultilingualNeural', 'Vivienne · femme, très naturelle']], st.engineerVoiceName || 'fr-FR-HenriNeural', v => { st.engineerVoiceName = v; })),
@@ -2898,6 +2907,7 @@ function renderSettings() {
     h('h2', { class: 'mt2 mb' }, 'Son & volant'),
     h('div', { class: 'form' },
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.fullscreen !== false, onchange: e => { st.fullscreen = e.target.checked; API.post('/settings', { fullscreen: st.fullscreen }); } }), 'Ouvrir le launcher en plein écran (F11 pour en sortir)'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.lite, onchange: e => { st.lite = e.target.checked; applyLite(st.lite); API.post('/settings', { lite: st.lite }); } }), 'Interface légère : sans flou ni animations de fond (plus fluide sur un PC modeste)'),
       h('label', { class: 'f' }, 'Musique du menu', slider(0, 100, st.musicVol != null ? st.musicVol : 35, v => { st.musicVol = v; FX.setVolumes(v / 100, (st.sfxVol != null ? st.sfxVol : 60) / 100); }, v => v ? v + ' %' : 'coupée')),
       h('label', { class: 'f' }, 'Sons de l\'interface', slider(0, 100, st.sfxVol != null ? st.sfxVol : 60, v => { st.sfxVol = v; FX.setVolumes((st.musicVol != null ? st.musicVol : 35) / 100, v / 100); FX.play('move'); }, v => v ? v + ' %' : 'coupés'))),
     h('div', { class: 'muted small mt' }, 'Bande originale de F1 2021 (un morceau par écran) ; elle se coupe toute seule dès que le jeu passe devant.'),
@@ -3097,7 +3107,8 @@ window.addEventListener('hashchange', () => { NAVN++; route(); });
 window.addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); goBack(); } });
 window.addEventListener('mousedown', e => { if (e.button === 3) e.preventDefault(); });
 window.addEventListener('keydown', e => { if (e.key === 'Backspace' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); goBack(); } });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') { const o = document.querySelector('.overlay'); if (o && !POLL) { o.remove(); sceneForRoute(); } } });
+// Echap ferme la fenetre ouverte, et seulement elle (sans ca, l'ecouteur « Echap = retour » de categories.js quittait aussi la page)
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { const o = document.querySelector('.overlay'); if (o && !POLL) { o.remove(); sceneForRoute(); e.stopImmediatePropagation(); } } });
 let BUILD_SEEN = null;
 setInterval(() => fetch('/api/ping').then(r => r.json()).then(p => { if (BUILD_SEEN && p.build && p.build !== BUILD_SEEN && !POLL) location.reload(); BUILD_SEEN = p.build || BUILD_SEEN; }).catch(() => {}), 20000);
 fetch('/api/ping').then(r => r.json()).then(p => { BUILD_SEEN = p.build; }).catch(() => {});

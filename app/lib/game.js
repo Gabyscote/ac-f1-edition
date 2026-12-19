@@ -20,6 +20,8 @@ function regQuery(key) {
 let _cmCache = null; // la recherche dans le registre lance des processus : on la memorise
 function findContentManager(cfg) {
   if (cfg && cfg.cmExe && U.exists(cfg.cmExe)) return cfg.cmExe;
+  // trouve une fois : garde tant que le fichier existe (chaque recherche lance trois « reg query » qui bloquent le moteur)
+  if (_cmCache && _cmCache.v && U.exists(_cmCache.v)) return _cmCache.v;
   if (_cmCache && Date.now() - _cmCache.t < 120000) return _cmCache.v;
   const v = findContentManager0(cfg);
   _cmCache = { t: Date.now(), v };
@@ -93,7 +95,8 @@ function isAcRunning() {
 }
 // version exacte, pour les rares cas ou il faut attendre la vraie reponse
 function isAcRunningAsync() { return new Promise(ok => { if (!IS_WIN) return ok(false); tasklistAc(v => { AC_RUN.v = v; AC_RUN.t = Date.now(); ok(v); }); }); }
-if (IS_WIN) setInterval(refreshAcRunning, 2000).unref();
+// en fond toutes les 5 s (lancer tasklist coute) ; une page qui suit une course demande deja une reponse fraiche (> 1,5 s)
+if (IS_WIN) setInterval(refreshAcRunning, 5000).unref();
 
 function raceOutFile(docsAc) { return path.join(docsAc, 'out', 'race_out.json'); }
 
