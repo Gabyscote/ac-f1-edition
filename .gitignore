@@ -3,3 +3,4 @@
 voix_bono/
 lua/Gaby_Strategie_IA/data/
 app/data/
+__pycache__/
