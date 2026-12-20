@@ -25,7 +25,7 @@ local okErs, Ers = pcall(require, 'ers')
 ErsOn = okErs and type(Ers) == 'table'
 local ersErrLogged = false
 
-local VERSION = '1.6'
+local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
 local DATA_DIR = APP_DIR .. '/data'
 local NUZZI_FIA_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Nuzzis_FIA_App'
@@ -51,17 +51,41 @@ ac.store('gabyStrat.present', settings.auto and 1 or 0)
 
 -- Reglages envoyes par le launcher AC F1 Edition (fichier f1e_ia.ini dans le dossier de l'app)
 local launcherCfg = nil
+-- le fichier reste sur le disque apres une partie du launcher : on ne l'applique que si la session en jeu est bien celle
+-- qu'il decrit (meme circuit, meme voiture, ecrit il y a moins de 12 h, pas une course en ligne). Sinon (partie entre potes,
+-- course lancee depuis Content Manager...), aucune regle ni fenetre de carriere.
+local function cfgMatchesSession(cfg)
+  if not cfg.TRACK or tostring(cfg.TRACK) == '' then return false end
+  local sim = ac.getSim()
+  if sim.isOnlineRace and tonumber(cfg.ONLINE or 0) ~= 1 then return false end
+  local okT, tid = pcall(ac.getTrackID)
+  if okT and tid and tostring(cfg.TRACK):lower() ~= tostring(tid):lower() then return false end
+  local okC, cid = pcall(ac.getCarID, 0)
+  if okC and cid and cfg.CAR and tostring(cfg.CAR) ~= '' and tostring(cfg.CAR):lower() ~= tostring(cid):lower() then return false end
+  local stamp = tonumber(cfg.STAMP)
+  local okN, now = pcall(os.time)
+  if stamp and okN and type(now) == 'number' and math.abs(now - stamp) > 12 * 3600 then return false end
+  return true
+end
+local function noLauncherSession()
+  Team.setMate(-1); Team.status = 0
+  if ParcOn then ParcF.enabled = false end
+  if ObjOn then Objs.launcher = false; Objs.career = false end
+end
 local function readLauncherConfig()
   launcherCfg = nil
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
-  if not f then return end
+  if not f then noLauncherSession(); return end
   local cfg = {}
   for line in f:lines() do
     local k, v = line:match('^%s*([%w_]+)%s*=%s*([^;]-)%s*$')
     if k then cfg[k:upper()] = tonumber(v) or v end
   end
   f:close()
+  if not cfgMatchesSession(cfg) then ac.log('[Strategie IA] f1e_ia.ini ignoré : pas la partie lancée par le launcher'); noLauncherSession(); return end
   launcherCfg = cfg
+  -- fenetre Objectifs : programme des essais pour toute partie du launcher, objectifs du week-end seulement en carriere
+  if ObjOn then Objs.launcher = true; Objs.career = tonumber(cfg.CAREER or 0) == 1; Objs.cat = tostring(cfg.CAT or '') end
   if MicOn then Mic.cfg = cfg end
   -- lance par AC F1 Edition : tout est automatique, reglages par defaut, rien a toucher
   settings.auto = true
@@ -1680,6 +1704,8 @@ function script.windowSetup(dt)
 end
 
 function script.windowTeam(dt)
+  -- pas de coequipier (partie sans carriere, endurance...) : la fenetre ne s'affiche pas du tout
+  if Team.mate == nil or Team.mate < 0 then return end
   Team.window(Stab)
 end
 

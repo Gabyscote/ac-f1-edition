@@ -84,4 +84,23 @@ function validOffer(det, s, b) {
   return { cls: b.cls, car: car.car, skin: skin.skin };
 }
 
-module.exports = { NEED, LADDER, START_REP, COUNTS, openClasses, review, nextRep, offers, validOffer, series };
+// Objectifs de la course affiches en jeu (fenetre Objectifs, dans la voie des stands) : place visee dans la classe,
+// selon la reputation. kind 'cls' : a = « cible:indices des voitures de la classe » (index CAR_n d'AC), mesure en direct par l'appli.
+function objectives(s, ri, roster) {
+  roster = roster || s.roster;
+  const rd = (s.calendar || [])[ri] || {};
+  const me = roster.find(e => e.isPlayer) || {};
+  const cls = me.cls;
+  const label = (ENDU.BY_ID[cls] || {}).label || cls;
+  const idx = roster.map((e, i) => (e.cls === cls && !e.isPlayer ? i : -1)).filter(i => i >= 0);
+  const rep = (s.pro && s.pro.rep) || 0;
+  const target = Math.max(1, Math.min(idx.length + 1, rep >= 70 ? 1 : rep >= 45 ? 3 : rep >= 25 ? 5 : 8));
+  let pos = '';
+  try { const st = ENDU.standings(s.calendar)[cls] || []; const i = st.findIndex(r => r.isPlayer); if (i >= 0) pos = 'Championnat : P' + (i + 1) + ' en ' + label; } catch (e) { /* */ }
+  const list = [{ kind: 'cls', text: target === 1 ? 'Objectif de l\'écurie : gagner en ' + label : 'Objectif de l\'écurie : top ' + target + ' en ' + label, a: target + ':' + idx.join(','), b: pos }];
+  const nextNeed = Object.entries(NEED).filter(([k, n]) => n > rep && LADDER[series(s)].includes(k)).sort((a, b) => a[1] - b[1])[0];
+  if (nextNeed) list.push({ kind: 'info', text: 'Réputation ' + rep + ' / 100', a: '', b: ENDU.BY_ID[nextNeed[0]].label + ' dès ' + nextNeed[1] });
+  return { title: (rd.name || '') + ' · saison ' + (((s.pro && s.pro.history) || []).length + 1), list };
+}
+
+module.exports = { objectives, NEED, LADDER, START_REP, COUNTS, openClasses, review, nextRep, offers, validOffer, series };

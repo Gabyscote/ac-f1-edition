@@ -168,7 +168,10 @@ module.exports = function enduranceMode(o) {
     try { Apps.ensureTrackPhysics(CFG.acRoot, rd.track, rd.layout); } catch (e) { /* */ }
     try { Apps.writeAiConfig(CFG.acRoot, { player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: false, mate: -1,
       baseMult: tm.timeMult, raceMult: tm.timeMult, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto',
-      enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, setup: false, parcFerme: false, sprint: false, trackKey: s.id + '_' + ri }); } catch (e) { /* */ }
+      enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, setup: false, parcFerme: false, sprint: false, trackKey: s.id + '_' + ri,
+      mode: s.type === 'career' ? 'career' : 'endurance', career: s.type === 'career', cat: s.category || 'endurance', track: rd.track, car: s.roster[0].car }); } catch (e) { /* */ }
+    // fenetre Objectifs : ceux de la carriere d'endurance, rien pour une course ou un championnat simple
+    try { const ob = s.type === 'career' ? EC.objectives(s, ri, roster) : { title: '', list: [] }; Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { /* */ }
     const rules = s.cfg.rules || {};
     const assists = Object.assign({}, st.assists || {}, rules.TYRE_BLANKETS != null ? { TYRE_BLANKETS: rules.TYRE_BLANKETS ? 1 : 0 } : {});
     try { if (Object.keys(assists).length) Apps.writeAssists(CFG.docsAc, assists); } catch (e) { /* */ }

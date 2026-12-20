@@ -695,10 +695,12 @@ function launchNext(save, opts) {
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto', enginePort: PORT, voiceVol: st.engineerVolume != null ? Math.max(0, Math.min(100, +st.engineerVolume || 0)) : 80, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
     gpLaps: (() => { try { return Modes.lapsFor(save.season.calendar[ev.roundIdx], st.distancePct || 100, false, save.season.level); } catch (e) { return 0; } })(),
+    mode: save.type, career: !!save.career, cat: CATS.ofLevel(save.season.level), track: ev.track, car: (ev.entries.find(e => e.isPlayer) || {}).model,
     sprint: ev.step === 'sprint', tyreRule: ev.f1eTyreRule, redFlag: false, setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
   try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }
   try { Apps.writeGrid(CFG.acRoot, ev.entries, save.season && save.season.year); } catch (e) { /* widgets facultatifs */ }
-  try { const ob = objectivesFor(save, ev); Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { console.error('Objectifs', e.message); }
+  // objectifs du week-end : seulement en carriere (en championnat, course rapide ou partie a deux sans carriere, la fenetre reste vide)
+  try { const ob = save.career ? objectivesFor(save, ev) : { title: '', list: [] }; Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { console.error('Objectifs', e.message); }
   // voix de l'ingenieur : noms des pilotes de cette course (en arriere-plan, pret en quelques secondes)
   const base = U.readIni(path.join(CFG.docsAc, 'cfg', 'race.ini')) || {};
   const round = save.season.calendar[ev.roundIdx];
@@ -782,6 +784,7 @@ function ttLaunch(b) {
     weather: b.weather || 'clear', weatherSeed: 'tt' + Date.now(), sessions: [{ type: 'H' }], ghost: b.ghost !== false,
     entries: [{ model: me.model, skin: me.skin, name: me.name, nat: me.nat, natName: me.natName }], penalties: true, trackState: 'optimum',
     geo: L.geo, base }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
+  try { Apps.clearLauncherState(CFG.acRoot); } catch (e) { /* */ }
   const iniFile = path.join(DATA, 'courses', 'tt_' + Date.now() + '.ini');
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   if (!info.simulated) { try { require('./lib/winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher
@@ -1988,9 +1991,9 @@ async function api(req, res, url) {
     if (p === '/api/missing') return send(res, 200, CAT.missing(S.content, CFG.acRoot));
     // ---- multijoueur
     if (p === '/api/mp/live') return send(res, 200, MP.liveStatus());
-    if (p === '/api/mp/live/start' && req.method === 'POST') return send(res, 200, await MP.liveStart(await readBody(req)));
+    if (p === '/api/mp/live/start' && req.method === 'POST') { try { Apps.clearLauncherState(CFG.acRoot); } catch (e) { /* */ } return send(res, 200, await MP.liveStart(await readBody(req))); }
     if (p === '/api/mp/live/stop' && req.method === 'POST') return send(res, 200, MP.liveStop());
-    if (p === '/api/mp/live/join' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, MP.liveJoin(b.code)); }
+    if (p === '/api/mp/live/join' && req.method === 'POST') { const b = await readBody(req); try { Apps.clearLauncherState(CFG.acRoot); } catch (e) { /* */ } return send(res, 200, MP.liveJoin(b.code)); }
     if (p === '/api/mp/duo') { const v = MP.duoView(); if (v && v.saveId) { try { const sv = store.load(v.saveId); v.me = mpSnapshot(sv); v.saveName = sv && sv.name; } catch (e) { /* partie supprimee */ } } return send(res, 200, { duo: v }); }
     if (p === '/api/mp/duo/host' && req.method === 'POST') {
       const b = await readBody(req);

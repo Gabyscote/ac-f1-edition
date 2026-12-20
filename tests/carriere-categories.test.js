@@ -112,3 +112,22 @@ test('carriere Endurance : debutant en LMP3, saison, offres, saison suivante', a
   const pad = await req('GET', '/api/v2/paddock?cat=f1');
   assert.strictEqual(pad.json.save, null);
 });
+
+test('applis en jeu : f1e_ia.ini decrit la session, objectifs d\'endurance par classe, nettoyage hors partie', () => {
+  const Apps = require(path.join(__dirname, '..', 'app', 'lib', 'apps'));
+  const ac = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-apps-'));
+  const dir = path.join(ac, 'apps', 'lua', 'Gaby_Strategie_IA');
+  fs.mkdirSync(dir, { recursive: true });
+  Apps.writeAiConfig(ac, { player: 'Gaby', mode: 'career', career: true, cat: 'endurance', track: 'spa', car: 'ligier_p320' });
+  const ini = fs.readFileSync(path.join(dir, 'f1e_ia.ini'), 'utf8');
+  for (const re of [/^MODE=career$/m, /^CAREER=1$/m, /^CAT=endurance$/m, /^TRACK=spa$/m, /^CAR=ligier_p320$/m, /^STAMP=\d+$/m, /^ONLINE=0$/m]) assert.match(ini, re);
+  Apps.writeObjectives(ac, 'x', [{ kind: 'cls', text: 't', a: '3:1,2', b: '' }]);
+  Apps.clearLauncherState(ac);
+  assert.ok(!fs.existsSync(path.join(dir, 'f1e_ia.ini')) && !fs.existsSync(path.join(dir, 'f1e_objectifs.ini')), 'plus rien de la carriere apres un multi');
+  const s = { pro: { rep: 10, history: [] }, category: 'endurance', calendar: [{ name: '6 Heures de Spa' }] };
+  const roster = [{ isPlayer: true, cls: 'LMP3' }, { cls: 'HYPERCAR' }, { cls: 'LMP3' }, { cls: 'LMP3' }, { cls: 'GT3' }];
+  const ob = EC.objectives(s, 0, roster);
+  assert.strictEqual(ob.list[0].kind, 'cls');
+  assert.strictEqual(ob.list[0].a, '3:2,3', 'cible bornee a la taille de la classe, index des autres LMP3');
+  fs.rmSync(ac, { recursive: true, force: true });
+});
