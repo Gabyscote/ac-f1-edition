@@ -977,7 +977,17 @@ function packLiveries(packId) {
   if (!pk.junior && (pk.cars || []).length === 1) for (const l of carLiveries(pk.cars[0])) out.push({ car: pk.cars[0], skin: l.skin, color: l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600' });
   return out;
 }
+// file des photos memorisee quelques secondes : elle couvre toutes les livrees installees (des milliers), et le lot la relit toutes les 2 s
+const RQ_MEMO = new Map();
 function renderQueue(scopePackId) {
+  const k = scopePackId || '';
+  const m = RQ_MEMO.get(k);
+  if (m && m.content === S.content && Date.now() - m.t < 15000) return m.v; // nouveau scan : on recompte tout de suite
+  const v = renderQueueNow(scopePackId);
+  RQ_MEMO.set(k, { t: Date.now(), v, content: S.content });
+  return v;
+}
+function renderQueueNow(scopePackId) {
   const AR = require('./lib/acrender');
   if (scopePackId) {
     const m = new Map();
@@ -1012,6 +1022,8 @@ function renderQueue(scopePackId) {
   for (const j of S.juniors) for (const v of (j.variants || [])) for (const l of (v.liveries || [])) add(v.car, l.skin, l.own ? '#f5c400' : (colorOf[v.car] || '#e10600')); // toutes les livrees installees (visibles dans le showroom)
   // endurance et GT : toutes les livrees des Hypercar, LMP et GT3 installees (memes photos que les monoplaces dans le showroom)
   { const SH = require('./lib/categories/showroom'); for (const k of SH.CAT_CLASSES.endurance) for (const l of SH.liveries(S.content, 'endu:' + k)) add(l.car, l.skin, l.color); }
+  // et enfin toutes les autres voitures installees (route, GT4, drift, mods...) avec toutes leurs livrees : couleur des bandes prise sur l'apercu
+  { const SH = require('./lib/categories/showroom'); for (const x of SH.allCars(S.content).sort((u, v) => String(u.car.name).localeCompare(String(v.car.name)))) for (const sk of x.skins) add(x.car.id, sk.id, null); }
   const cars = [];
   let total = 0, done = 0;
   for (const map of [first, later]) for (const [car, m] of map) {
@@ -1022,6 +1034,7 @@ function renderQueue(scopePackId) {
   return { cars, total, done };
 }
 const RENDER_BATCH = { active: false, lastEnd: 0, carsDone: 0, error: null };
+const AUTO_GREY = '#6b7280'; // voiture surtout blanche, noire ou grise : bandes gris moyen
 function renderBatchView(packId) {
   const q = renderQueue(packId || RENDER_BATCH.scope);
   const AR = require('./lib/acrender');
@@ -1038,7 +1051,7 @@ setInterval(() => {
     if (ended && RENDER_BATCH.active && process.platform === 'win32' && ended.items.some(it => { try { return JSON.parse(fs.readFileSync(path.join(it.dir, 'status.json'), 'utf8')).state === 'error'; } catch (e) { return false; } })) {
       for (const exe of ['Content Manager.exe', 'acs.exe']) require('child_process').execFile('taskkill', ['/F', '/IM', exe], { windowsHide: true }, () => {});
     }
-    if (ended) { RENDER_BATCH.lastEnd = Date.now(); AR.invalidateIndex(); shimmerRestore(); setTimeout(() => AR.makeThumbs(DATA, CFG.acRoot), 8000); }
+    if (ended) { RQ_MEMO.clear(); RENDER_BATCH.lastEnd = Date.now(); AR.invalidateIndex(); shimmerRestore(); setTimeout(() => AR.makeThumbs(DATA, CFG.acRoot), 8000); }
     if (!RENDER_BATCH.active || AR.busy() || Game.isAcRunning() || Date.now() - RENDER_BATCH.lastEnd < 6000) return;
     if (S.scanning || !S.content) return;
     const q = renderQueue(RENDER_BATCH.scope);
@@ -1047,12 +1060,28 @@ setInterval(() => {
     RENDER_BATCH.fails = RENDER_BATCH.fails || {};
     const next = q.cars.find(c => (RENDER_BATCH.fails[c.car] || 0) < 3);
     if (!next) { RENDER_BATCH.active = false; RENDER_BATCH.error = 'Certaines voitures n\'ont pas pu être rendues'; return; }
+    // voitures hors plateaux (pas de couleur d'ecurie) : couleur dominante de chaque apercu, calculee une fois avant la seance
+    RENDER_BATCH.autoCol = RENDER_BATCH.autoCol || {};
+    const need = next.items.filter(it => !it.color && !RENDER_BATCH.autoCol[next.car + '/' + it.skin]);
+    if (need.length) {
+      if (RENDER_BATCH.coloring) return;
+      RENDER_BATCH.coloring = true;
+      const files = need.map(it => ({ key: next.car + '/' + it.skin, file: path.join(CFG.acRoot, 'content', 'cars', next.car, 'skins', it.skin, 'preview.jpg') })).filter(f => U.exists(f.file));
+      require('./lib/livcolors').analyze(files, res => {
+        try { for (const it of need) { const d = res && res[next.car + '/' + it.skin]; RENDER_BATCH.autoCol[next.car + '/' + it.skin] = d && d.share >= 0.22 && /^#[0-9a-f]{6}$/i.test(d.hex) ? require('./lib/livcolors').boost(d.hex) : AUTO_GREY; } }
+        catch (e) { for (const it of need) RENDER_BATCH.autoCol[next.car + '/' + it.skin] = AUTO_GREY; }
+        RENDER_BATCH.coloring = false;
+      });
+      return;
+    }
     if (RENDER_BATCH.last === next.car && RENDER_BATCH.lastDone === q.done) RENDER_BATCH.fails[next.car] = (RENDER_BATCH.fails[next.car] || 0) + 1;
     RENDER_BATCH.last = next.car; RENDER_BATCH.lastDone = q.done;
     // une seance AC garde le modele de casque / pilote 3D du premier skin charge : on ne regroupe donc que les skins qui ont la meme config (ext_config.ini)
     const kOf = it => { try { return require('crypto').createHash('md5').update(fs.readFileSync(path.join(CFG.acRoot, 'content', 'cars', next.car, 'skins', it.skin, 'ext_config.ini'))).digest('hex'); } catch (e) { return '-'; } };
     const k0 = kOf(next.items[0]);
-    launchRender(next.car, next.items.filter(it => kOf(it) === k0).slice(0, 40));
+    const batch = next.items.filter(it => kOf(it) === k0).slice(0, 40);
+    for (const it of batch) if (!it.color) it.color = RENDER_BATCH.autoCol[next.car + '/' + it.skin] || AUTO_GREY;
+    launchRender(next.car, batch);
   } catch (e) { RENDER_BATCH.error = e.message; RENDER_BATCH.active = false; }
 }, 2000);
 
@@ -1551,7 +1580,7 @@ async function api(req, res, url) {
     if (p === '/api/acrender/batch') {
       if (req.method === 'POST') {
         const b = await readBody(req);
-        if (b.action === 'start') { if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer les rendus'); RENDER_BATCH.active = true; RENDER_BATCH.scope = b.packId || null; RENDER_BATCH.error = null; RENDER_BATCH.fails = {}; RENDER_BATCH.last = null; }
+        if (b.action === 'start') { if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer les rendus'); RQ_MEMO.clear(); RENDER_BATCH.active = true; RENDER_BATCH.scope = b.packId || null; RENDER_BATCH.error = null; RENDER_BATCH.fails = {}; RENDER_BATCH.last = null; }
         if (b.action === 'stop') RENDER_BATCH.active = false;
       }
       return send(res, 200, renderBatchView(url.searchParams.get('packId')));

@@ -96,6 +96,6 @@ function bandsFor(team, dom, hexMix, stdWhite) {
   return [main, thin, team[2]];
 }
 
-module.exports = { analyze, bandsFor, dist };
+module.exports = { analyze, bandsFor, dist, boost };
 
 // rev 2

@@ -143,7 +143,7 @@ function pageCat() {
   if ((m = hs.match(/^#\/(championnat|rapide)\/([a-z0-9]+)/))) return m[2];
   if (/^#\/gt(\/|$)/.test(hs)) return 'gt';
   if (/^#\/endurance(\/|$)/.test(hs)) return 'endurance';
-  if (hs.startsWith('#/showroom') && SHOW_CAT) return SHOW_CAT;
+  if (hs.startsWith('#/showroom') && SHOW_CAT && SHOW_CAT !== 'all') return SHOW_CAT;
   return homeCat();
 }
 
@@ -189,6 +189,7 @@ window.addEventListener('keydown', e => {
 // rubrique de la page : la categorie quand la page en depend, sinon le groupe du menu general (Jouer, Garage, Systeme)
 function pageContext() {
   const hs = location.hash || '#/';
+  if (hs.startsWith('#/showroom') && SHOW_CAT === 'all') return { label: 'Toutes les voitures', color: null };
   if (/^#\/(championnat\/|rapide\/|endurance|gt|showroom)/.test(hs)) { const c = catById(pageCat()); return { label: c.name, color: c.color }; }
   if (/^#\/partie\//.test(hs) && window.CUR && CUR.season) { const c = catById(LEVEL_CAT[CUR.season.level] || 'f1'); return { label: c.name, color: c.color }; }
   const seg = '#/' + (hs.slice(2).split('/')[0] || '');
@@ -258,14 +259,16 @@ function tabify(root, opts) {
 
 // ------------------------------------------------------------------ showroom par categorie
 const SHOW_PICK = {}; // categorie -> saison / classe choisie
+// onglet « Toutes » : chaque voiture installee (route, GT4, drift, mods...), rangee par marque, pour pouvoir toutes les photographier
+const SHOW_ALL = { id: 'all', name: 'Toutes les voitures', short: 'Toutes', color: '#9aa3b2', engine: 'all', available: true };
 renderShowroom = async function () {
   crumbs('Menu', 'Showroom');
   const list = await catList();
   const avail = list.filter(c => c.available !== false);
-  if (!SHOW_CAT || !list.some(c => c.id === SHOW_CAT)) SHOW_CAT = homeCat();
-  const c = catById(SHOW_CAT);
-  catTheme(c.color); setCatBg(c.id);
-  const tabs = h('div', { class: 'tabs srcats' }, (avail.some(x => x.id === c.id) ? avail : [c].concat(avail)).map(x => h('div', { class: 'tab' + (x.id === c.id ? ' on' : ''), style: { '--cc': x.color },
+  if (!SHOW_CAT || !(SHOW_CAT === SHOW_ALL.id || list.some(c => c.id === SHOW_CAT))) SHOW_CAT = homeCat();
+  const c = SHOW_CAT === SHOW_ALL.id ? SHOW_ALL : catById(SHOW_CAT);
+  catTheme(c.color); setCatBg(c === SHOW_ALL ? homeCat() : c.id);
+  const tabs = h('div', { class: 'tabs srcats' }, (avail.some(x => x.id === c.id) || c === SHOW_ALL ? avail : [c].concat(avail)).concat([SHOW_ALL]).map(x => h('div', { class: 'tab' + (x.id === c.id ? ' on' : ''), style: { '--cc': x.color },
     onclick: () => { if (x.id === SHOW_CAT) return; SHOW_CAT = x.id; FX.play('tab'); renderShowroom(); } }, h('i', { class: 'cdot', style: { background: x.color } }), TAB_NAME[x.short] || x.short)));
   const top = (...btns) => h('div', { class: 'row sr-top' }, h('h1', { class: 'grow' }, 'Showroom'), ...btns);
   if (c.available === false) {
@@ -299,7 +302,7 @@ renderShowroom = async function () {
     } }, 'Toutes les livrées (' + pack.liveries.length + ')'));
   };
   lvButton();
-  const seasonBtn = acrSeasonButton(() => sel, () => st.redraw());
+  const seasonBtn = acrSeasonButton(() => sel, () => st.redraw(), c.engine === 'legacy' ? 'la saison' : c === SHOW_ALL ? 'la marque' : 'la classe');
   // choix compact, sur une seule ligne : la saison (‹ 2026 ›), puis les voitures de cette saison en carrousel
   const pickBar = h('div', { class: 'srpick' });
   const years = Array.from(new Set(entries.map(e => e.year).filter(Boolean))).sort((a, b) => b - a);

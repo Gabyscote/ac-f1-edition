@@ -45,6 +45,14 @@ local function setStudio(car)
   for w = 0, 3 do local cp = car.wheels[w].contactPoint; if cp.y < ground then ground = cp.y end end
   if ground == math.huge then ground = car.position.y end
   S.groundY = ground
+  -- vehicule plus long qu'une F1 (empattement > 3,7 m : camion, limousine...) : camera reculee d'autant, pour qu'il tienne dans la photo
+  if not S.distFixed then
+    S.distFixed = true
+    pcall(function()
+      local wb = (car.wheels[0].contactPoint - car.wheels[2].contactPoint):length()
+      if wb > 3.7 and wb < 12 then job.dist = job.dist * wb / 3.7 end
+    end)
+  end
   if not job.studio or job.studio == '' then return end
   local node = track:createNode('F1E_Studio', true)
   node:loadKN5(job.studio)
