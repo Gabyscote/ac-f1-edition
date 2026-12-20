@@ -96,6 +96,14 @@ function analyze(stage, acRoot) {
     // Pure : dossier « racine d'AC » qui contient extension\weather\pure…
     const pureDir = pureIn(dir);
     if (pureDir) { items.push({ type: 'pure', id: 'pure', src: dir, version: manifestVersion(pureDir) }); return; }
+    // filtre livre avec ses scripts, shaders ou textures (C13…) : tout s'installe ensemble, le .ini seul ne marcherait pas
+    const ppRel = path.join('system', 'cfg', 'ppfilters');
+    const full = filterPack(path.join(dir, ppRel), exists(path.join(dir, 'extension')));
+    if (full) items.push(Object.assign(full, { src: dir, dest: '', tops: ['extension', 'system'] }));
+    else if (/^ppfilters$/i.test(path.basename(dir))) {
+      const alone = filterPack(dir, false);
+      if (alone) { items.push(Object.assign(alone, { src: dir, dest: ppRel })); return; }
+    }
     // filtres (ppfilters) : dossier ppfilters, ou .ini de filtre poses seuls
     if (/^ppfilters$/i.test(path.basename(dir)) || depth <= 2) {
       for (const e of ents) if (e.isFile() && /\.ini$/i.test(e.name) && (/^ppfilters$/i.test(path.basename(dir)) || isFilterIni(path.join(dir, e.name))))
@@ -104,6 +112,7 @@ function analyze(stage, acRoot) {
     }
     for (const e of ents) {
       if (!e.isDirectory() || e.isSymbolicLink()) continue;
+      if (full && /^(extension|system)$/i.test(e.name)) continue; // deja pris avec le filtre
       const p = path.join(dir, e.name);
       const parent = path.basename(dir).toLowerCase();
       if (isCar(p)) { items.push({ type: 'car', id: e.name, src: p }); continue; }
@@ -127,6 +136,11 @@ function analyze(stage, acRoot) {
     if (it.type === 'pure') {
       const s = dirSize(it.src);
       return { type: 'pure', id: 'pure', name: 'Pure' + (it.version ? ' ' + it.version : ''), version: it.version, installed: inst.version, src: it.src, mode: 'merge', exists: !!inst.version, size: s.bytes, files: s.n };
+    }
+    if (it.type === 'filter' && it.pack) {
+      const list = listRel(it.src).filter(rel => inTops(rel, it.tops));
+      return { type: 'filter', pack: true, id: it.id, name: (it.files.length > 1 ? 'Filtres ' : 'Filtre ') + it.files.map(f => f.replace(/\.ini$/i, '')).join(', ') + ' (avec ses scripts)', file: it.files[0], src: it.src, dest: it.dest, tops: it.tops, mode: 'merge',
+        exists: it.files.some(x => inst.filters.some(f => f.toLowerCase() === x.toLowerCase())), size: list.reduce((n, rel) => n + fs.statSync(path.join(it.src, rel)).size, 0), files: list.length };
     }
     if (it.type === 'filter') {
       return { type: 'filter', id: it.id, name: 'Filtre ' + it.id, file: it.file, src: it.src, mode: 'merge', exists: inst.filters.some(f => f.toLowerCase() === it.file.toLowerCase()), size: fs.statSync(it.src).size, files: 1 };
@@ -168,6 +182,14 @@ function manifestVersion(dir) {
   }
   return null;
 }
+// dossier ppfilters avec au moins un .ini et des sous-dossiers (scripts), ou des fichiers dans extension
+function filterPack(dir, ext) {
+  let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return null; }
+  const files = ents.filter(e => e.isFile() && /\.ini$/i.test(e.name)).map(e => e.name);
+  if (!files.length || !(ext || ents.some(e => e.isDirectory()))) return null;
+  return { type: 'filter', pack: true, id: files[0].replace(/\.ini$/i, ''), files };
+}
+const inTops = (rel, tops) => !tops || tops.includes(rel.split(/[\\/]/)[0].toLowerCase());
 // un .ini de filtre de post-traitement (sections typiques des ppfilters)
 function isFilterIni(file) {
   try { const t = fs.readFileSync(file, 'utf8').slice(0, 20000).toUpperCase(); return /\[(TONEMAPPING|COLOR)\]/.test(t) && /\[(DOF|GLARE|AUTO_EXPOSURE|CHROMATIC_ABERRATION|GODRAYS|HEAT_SHIMMER)\]/.test(t); } catch (e) { return false; }
@@ -205,7 +227,7 @@ function listRel(dir, base, acc) {
 }
 // ajoute les fichiers de src dans dest ; les fichiers remplaces sont copies d'abord dans backupDir
 function mergeInto(src, dest, backupDir, tops) {
-  const files = listRel(src).filter(rel => !tops || tops.includes(rel.split(/[\\/]/)[0].toLowerCase())), replaced = [];
+  const files = listRel(src).filter(rel => inTops(rel, tops)), replaced = [];
   for (const rel of files) {
     const to = path.join(dest, rel);
     if (exists(to)) { const b = path.join(backupDir, rel); fs.mkdirSync(path.dirname(b), { recursive: true }); fs.copyFileSync(to, b); replaced.push(rel); }
@@ -228,10 +250,11 @@ function install(an, acRoot, pick, source) {
     if (!want.has(it.type + ':' + it.id) || !safeId(it.id)) continue;
     if (it.mode === 'needsBase') continue;
     if (it.type === 'pure' || it.type === 'filter') {
-      const destRel = it.type === 'pure' ? '' : path.join('system', 'cfg', 'ppfilters');
+      const destRel = it.pack ? it.dest : it.type === 'pure' ? '' : path.join('system', 'cfg', 'ppfilters');
       const backup = path.join('_ac_paddock_sauvegardes', it.type === 'pure' ? 'pure' : 'filtres', it.id + '__' + stamp());
       let r;
       if (it.type === 'pure') r = mergeInto(it.src, acRoot, path.join(acRoot, backup), ['apps', 'extension', 'system']);
+      else if (it.pack) r = mergeInto(it.src, path.join(acRoot, destRel), path.join(acRoot, backup), it.tops);
       else { const tmp = path.join(path.dirname(it.src), '.__flt_' + it.file); fs.mkdirSync(tmp, { recursive: true }); fs.copyFileSync(it.src, path.join(tmp, it.file)); r = mergeInto(tmp, path.join(acRoot, destRel), path.join(acRoot, backup)); }
       done.push({ type: it.type, id: it.id, name: it.name, version: it.version || null, at: Date.now(), mode: 'merge', dest: destRel, files: r.files, backup: r.replaced.length ? backup : null, source: source || null });
       continue;

@@ -270,3 +270,33 @@ test('module : canaux, recherche publique et parcours complet d\'un lien', { ski
   srv.close();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+test('filtre avec ses scripts (C13…) : tout est installe, sauvegarde, puis retire', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-flt-'));
+  const ac = path.join(tmp, 'ac'), stage = path.join(tmp, 'x');
+  const put = (root, rel, txt) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, txt); };
+  const read = rel => fs.readFileSync(path.join(ac, rel), 'utf8');
+  const pp = 'system/cfg/ppfilters/';
+  put(ac, pp + 'C13AEGIS.ini', 'ancien'); put(ac, pp + 'purelcs_scripts/C13AEGIS.lua', 'ancien'); put(ac, pp + 'purelcs_scripts/pure.lua', 'pure');
+  put(stage, 'C13/' + pp + 'C13AEGIS.ini', 'neuf'); put(stage, 'C13/' + pp + 'purelcs_scripts/C13AEGIS.lua', 'neuf');
+  put(stage, 'C13/' + pp + 'purelcs_scripts/C13Spice/x.fx', 'neuf'); put(stage, 'C13/extension/textures/color_grading/c.cube', 'neuf'); put(stage, 'C13/LISEZMOI.txt', 'merci');
+  const an = IN.analyze(stage, ac);
+  assert.ok(an.ok, an.problems.join());
+  assert.deepStrictEqual(an.items.map(i => [i.type, i.id, i.exists, i.files]), [['filter', 'C13AEGIS', true, 4]]);
+  const [rec] = IN.install(an, ac, null, null);
+  assert.strictEqual(read(pp + 'purelcs_scripts/C13AEGIS.lua'), 'neuf');
+  assert.strictEqual(read(pp + 'purelcs_scripts/C13Spice/x.fx'), 'neuf');
+  assert.strictEqual(read('extension/textures/color_grading/c.cube'), 'neuf');
+  assert.ok(!fs.existsSync(path.join(ac, 'LISEZMOI.txt')));
+  IN.remove(JSON.parse(JSON.stringify(rec)), ac);
+  assert.strictEqual(read(pp + 'C13AEGIS.ini'), 'ancien');
+  assert.strictEqual(read(pp + 'purelcs_scripts/C13AEGIS.lua'), 'ancien');
+  assert.strictEqual(read(pp + 'purelcs_scripts/pure.lua'), 'pure');
+  assert.ok(!fs.existsSync(path.join(ac, 'extension/textures/color_grading/c.cube')));
+  // archive qui commence directement au dossier ppfilters
+  const s2 = path.join(tmp, 'y');
+  put(s2, 'ppfilters/N.ini', 'n'); put(s2, 'ppfilters/pure_scripts/N.lua', 'n');
+  IN.install(IN.analyze(s2, ac), ac, null, null);
+  assert.strictEqual(read(pp + 'pure_scripts/N.lua'), 'n');
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
