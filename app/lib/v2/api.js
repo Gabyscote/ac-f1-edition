@@ -247,7 +247,7 @@ module.exports = function v2(o) {
 
   // source Telegram de « Trouver » (lib/telegram)
   let _tg = null;
-  const TG = () => _tg || (_tg = require('../telegram')({ data: o.data, cfg: o.cfg, contentChanged: () => { if (o.contentChanged) o.contentChanged(true, true); } }));
+  const TG = () => _tg || (_tg = require('../telegram')({ data: o.data, cfg: o.cfg, content: () => S.content, contentChanged: () => { if (o.contentChanged) o.contentChanged(true, true); } }));
   if (!process.env.F1E_NO_LAUNCH) setTimeout(() => { try { TG().autoConnect(); } catch (e) { console.error('Telegram', e.message); } }, 8000).unref();
 
   async function handle(req, res, url) {

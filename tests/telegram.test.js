@@ -68,6 +68,16 @@ test('classement : la vraie voiture avant la skin, le payant et le circuit', () 
   assert.strictEqual(mf.links.length, 1);
 });
 
+test('tri strict : circuits, extensions, voitures, skins et le reste a part', () => {
+  const k = n => SR.score({ file: { name: n, size: 1e8 }, text: '', links: [] }, SR.queryInfo('')).kind;
+  const want = { 'Las Vegas F1 2026 Extension 4.0.zip': 'trackext', 'Mexico F1 2026 Extension 8.0 (ACU).zip': 'trackext', 'Nordschleife Tourist update 1.2.zip': 'trackext',
+    'Jeddah 2021 CHQ.zip': 'track', 'Spa 24h.zip': 'track', 'Red Bull Ring 2023.zip': 'track', 'Imola 2005.zip': 'track',
+    'TRP F1-2026-Season-Part-2 V3.0.zip': 'car', 'vrc_2005_renault_r25.7z': 'car', 'Red Bull RB21 2025.zip': 'car', 'mclaren_mp4_20.7z': 'car', 'formula_hybrid_2005.zip': 'car',
+    'skin_r25_alonso.zip': 'skin', 'random_pack_v2.zip': 'other' };
+  for (const [n, kind] of Object.entries(want)) assert.strictEqual(k(n), kind, n);
+  assert.deepStrictEqual(SR.baseOf('Abu Dhabi CHQ F1 2026 Extension 5.0'), { circuit: 'abu dhabi', maker: 'chq', query: 'abu dhabi chq' });
+});
+
 test('recherche publique : canaux prives signales, page relue sans resultat', async () => {
   const asked = [];
   const get = async u => { asked.push(u); return /q=F1%202005/.test(u) ? '<div class="tgme_channel_info"></div>' : PAGE; };
@@ -162,6 +172,7 @@ test('extension de circuit : par-dessus le circuit, sans l\'ecraser, et retrait 
   const an2 = IN.analyze(path.join(tmp, 'x'), path.join(tmp, 'vide'));
   assert.ok(!an2.ok);
   assert.match(an2.problems[0], /circuit de base/);
+  assert.ok(an2.waitBase, 'extension en attente de son circuit');
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -235,7 +246,12 @@ test('module : canaux, recherche publique et parcours complet d\'un lien', { ski
   const link = 'http://127.0.0.1:' + srv.address().port + '/car.zip';
   let changed = 0;
   const fakeWorker = { onEvent() {}, call: async () => { throw new Error('pas de compte'); }, findPython: async () => null, state: () => 'off', stop() {}, installTelethon: async () => ({}) };
-  const TG = require('../app/lib/telegram')({ data: path.join(tmp, 'data'), cfg: () => ({ acRoot: ac }), contentChanged: () => changed++, worker: fakeWorker, get: async () => PAGE });
+  const content = { tracks: { vegas_strip: { layouts: { f1_2025: { name: 'Las Vegas Strip Circuit' } } }, monza: { layouts: { gp: { name: 'Monza' } } } } };
+  const TG = require('../app/lib/telegram')({ data: path.join(tmp, 'data'), cfg: () => ({ acRoot: ac }), content: () => content, contentChanged: () => changed++, worker: fakeWorker, get: async () => PAGE });
+  const bi = TG.baseInfo('Las Vegas F1 2026 Extension 4.0');
+  assert.strictEqual(bi.base.circuit, 'las vegas');
+  assert.deepStrictEqual(bi.installed.map(t => t.id), ['vegas_strip']);
+  assert.deepStrictEqual(TG.baseInfo('Interlagos F1 2026 Extension 6.1').installed, []);
   const call = async (p, body, q) => {
     let out = null, code = 0;
     const res = { writeHead: c => { code = c; }, end: b => { out = JSON.parse(b); } };

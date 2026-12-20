@@ -28,8 +28,8 @@ module.exports = function worker(dir) {
       const next = () => {
         const it = list.shift();
         if (!it) return resolve(first ? Object.assign(first, { telethon: false }) : null);
-        cp.execFile(it[0], it[1].concat(['-c', 'import sys;print(sys.version_info[0]);import telethon']), { windowsHide: true, timeout: 20000 }, (e, out) => {
-          if (!e) { py = { cmd: it, telethon: true }; return resolve(py); }
+        cp.execFile(it[0], it[1].concat(['-c', 'import sys;print(sys.version_info[0]);import telethon\ntry:\n import cryptg;print("cryptg")\nexcept Exception: pass']), { windowsHide: true, timeout: 20000 }, (e, out) => {
+          if (!e) { py = { cmd: it, telethon: true, cryptg: /cryptg/.test(out || '') }; return resolve(py); }
           if (!first && /^3/.test(String(out || '').trim())) first = { cmd: it };
           next();
         });
@@ -38,18 +38,22 @@ module.exports = function worker(dir) {
     });
   }
   // installe Telethon (gratuit, pip) pour l'utilisateur courant
-  async function installTelethon() {
+  // installe Telethon et cryptg (gratuits, pip) pour l'utilisateur courant ; cryptg accelere les telechargements
+  async function installTelethon(canRestart) {
     const p = await findPython();
     if (!p) throw new Error('Python 3 introuvable : installe-le depuis python.org (gratuit), coche « Add to PATH », puis réessaie');
-    if (p.telethon) return { ok: true, already: true };
+    if (p.telethon && p.cryptg) return { ok: true, already: true };
+    const pkgs = p.telethon ? ['cryptg'] : ['telethon', 'cryptg'];
     await new Promise((resolve, reject) => {
-      const c = cp.spawn(p.cmd[0], p.cmd[1].concat(['-m', 'pip', 'install', '--user', '--disable-pip-version-check', 'telethon']), { windowsHide: true });
+      const c = cp.spawn(p.cmd[0], p.cmd[1].concat(['-m', 'pip', 'install', '--user', '--disable-pip-version-check'], pkgs), { windowsHide: true });
       let err = '';
       c.stdout.on('data', d => log(d)); c.stderr.on('data', d => { err += d; log(d); });
       c.on('error', reject);
-      c.on('exit', code => code === 0 ? resolve() : reject(new Error('Installation de Telethon ratée : ' + err.trim().split('\n').pop())));
+      c.on('exit', code => code === 0 ? resolve() : reject(new Error('Installation du module Telegram ratée : ' + err.trim().split('\n').pop())));
     });
     py = null;
+    // cryptg tout juste installe : le processus Telegram deja lance doit redemarrer pour l'utiliser
+    if (p.telethon && (!canRestart || canRestart())) stop();
     const again = await findPython();
     if (!again || !again.telethon) throw new Error('Telethon installé mais introuvable : relance le launcher');
     return { ok: true };

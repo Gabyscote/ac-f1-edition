@@ -120,3 +120,4 @@
 @media (max-width: 1400px) { .tggrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .tgpaid { background: #f5c400 !important; color: #000; }
 .tgnew { background: #7c5cff !important; color: #fff; }
+.tgfast { gap: 10px; padding: 6px 10px; border: 1px solid #2aabee; border-radius: 4px; align-items: center; }

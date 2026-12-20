@@ -6,9 +6,9 @@ let TG_POLL = null;
 const tgOpen = url => API.post('/open-url', { url }).catch(() => window.open(url));
 const tgSize = n => !n ? '' : n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(1) + ' Go' : n >= 1024 ** 2 ? Math.round(n / 1024 ** 2) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko';
 const tgDate = d => { if (!d) return ''; const x = new Date(d); return x.getDate() + ' ' + MONTHS[x.getMonth()] + ' ' + x.getFullYear(); };
-const TG_KIND = { car: 'Voiture', track: 'Circuit', trackext: 'Extension circuit', skin: 'Skin', pure: 'Pure', filter: 'Filtre' };
+const TG_KIND = { car: 'Voiture', track: 'Circuit', trackext: 'Extension circuit', skin: 'Skin', pure: 'Pure', filter: 'Filtre', other: 'Autre' };
 const tgItemLabel = i => i.type === 'car' ? 'Voiture · ' + i.name : i.type === 'track' ? 'Circuit · ' + i.name : i.name;
-const TG_STATE = { download: 'Téléchargement', verify: 'Vérification', ready: 'Prêt à installer', refused: 'Refusé', error: 'Erreur', done: 'Installé' };
+const TG_STATE = { waitbase: 'En attente du circuit de base', download: 'Téléchargement', verify: 'Vérification', ready: 'Prêt à installer', refused: 'Refusé', error: 'Erreur', done: 'Installé' };
 function tgPager(page, pages, set) {
   return h('div', { class: 'row pkpager' }, pages > 1 ? [h('button', { class: 'btn sm', disabled: page === 0, onclick: () => set(page - 1) }, '‹'), h('span', { class: 'muted' }, (page + 1) + ' / ' + pages), h('button', { class: 'btn sm', disabled: page >= pages - 1, onclick: () => set(page + 1) }, '›')] : null);
 }
@@ -41,7 +41,7 @@ async function renderTgFinder(srcSwitch) {
   function acctLine() { return st.account.authorized ? '✓ Compte Telegram connecté' + (st.account.me ? ' (' + st.account.me + ')' : '') : 'Sans compte : canaux publics et liens seulement'; }
   function tgCard(it) {
     const color = it.kind === 'track' ? '#3ddc84' : it.kind === 'trackext' ? '#00b8a9' : it.kind === 'pure' ? '#7c5cff' : it.kind === 'filter' ? '#ff9f1c' : it.kind === 'skin' ? '#8a8aa0' : '#e10600';
-    const dl = body => safe(async () => { setDl(await API.post('/v2/tg/download', Object.assign({ title: it.title, post: it.url }, body))); FX.play('select'); toast('Téléchargement lancé : ' + it.title, true); });
+    const dl = body => safe(async () => { setDl(await API.post('/v2/tg/download', Object.assign({ title: it.title, post: it.url }, body))); FX.play('select'); toast('Téléchargement lancé : ' + (body.title || it.title), true); });
     let act;
     if (it.paid) act = it.shop ? null : h('span', { class: 'muted small', title: 'Mod payant : à acheter chez son créateur' }, 'À acheter');
     else if (it.canTg && !it.needLogin) act = h('button', { class: 'btn sm pri', onclick: () => dl({ channel: it.channel, msg: it.id, name: it.file.name, size: it.file.size }) }, 'Télécharger');
@@ -56,6 +56,7 @@ async function renderTgFinder(srcSwitch) {
       h('div', { class: 'tgwhy' }, it.reasons.filter(r => r !== 'Payant').slice(0, 4).map(r => h('span', null, r)), it.also ? h('span', null, '+' + it.also + ' copie' + (it.also > 1 ? 's' : '')) : null),
       h('div', { class: 'fdb' }, h('span', { class: 'fdst' }, [tgDate(it.date), it.views ? (it.views >= 1000 ? Math.round(it.views / 100) / 10 + ' k' : it.views) + ' vues' : ''].filter(Boolean).join(' · ')), h('div', { class: 'grow' }),
         it.url ? h('button', { class: 'btn sm ghost', title: 'Voir le message dans Telegram', onclick: () => tgOpen(it.url) }, '↗') : null,
+        it.kind === 'trackext' ? h('button', { class: 'btn sm', title: 'Voir le circuit de base à installer avant cette extension', onclick: () => safe(() => tgExtModal(it, dl)) }, 'Circuit + ext.') : null,
         it.shop ? h('button', { class: 'btn sm', title: 'Boutique du créateur (' + it.shop.host + ')', onclick: () => tgOpen(it.shop.url) }, 'Boutique ↗') : null, act));
   }
   input.addEventListener('input', () => { TGF.q = input.value; TGF.page = 0; clearTimeout(T); T = setTimeout(() => safe(load), 600); });
@@ -113,6 +114,9 @@ async function tgSetupModal(onClose) {
     const step = (n, title, ...body) => h('div', { class: 'tgstep' }, h('div', { class: 'tgn' }, n), h('div', { class: 'grow' }, h('b', null, title), ...body));
     let body;
     if (a.authorized) body = [h('div', { class: 'tgok' }, '✓ Connecté' + (a.me ? ' : ' + a.me : '')), h('p', { class: 'muted small' }, 'Le launcher lit tes canaux (privés compris) et récupère les fichiers postés dedans. La session reste sur ce PC, dans le dossier de données du launcher.'),
+      !st.python.fast ? h('div', { class: 'tgstep' }, h('div', { class: 'tgn' }, '⚡'), h('div', { class: 'grow' }, h('b', null, 'Accélérer les téléchargements (gratuit)'),
+        h('p', { class: 'muted small' }, 'Installe cryptg, le module qui déchiffre les fichiers Telegram en natif : les téléchargements vont plusieurs fois plus vite.'),
+        h('button', { class: 'btn sm pri', onclick: e => { e.target.disabled = true; e.target.textContent = 'Installation…'; safe(() => act('/v2/tg/module', {}, 'Téléchargements accélérés')).finally(() => { e.target.disabled = false; }); } }, 'Accélérer'))) : h('p', { class: 'muted small' }, '⚡ Téléchargements accélérés (cryptg).'),
       h('button', { class: 'btn sm ghost', onclick: () => { if (confirm('Déconnecter le compte Telegram de ce launcher ?')) safe(() => act('/v2/tg/logout', {}, 'Compte déconnecté')); } }, 'Se déconnecter')];
     else if (!st.python.found) body = [step('1', 'Installer Python (gratuit)', h('p', { class: 'muted small' }, 'Télécharge Python 3 sur python.org, coche « Add python.exe to PATH » pendant l\'installation, puis reviens ici.'),
       h('button', { class: 'btn sm', onclick: () => tgOpen('https://www.python.org/downloads/') }, 'Ouvrir python.org ↗'), ' ', h('button', { class: 'btn sm ghost', onclick: () => safe(async () => { st = await API.get('/v2/tg/status'); draw(); }) }, 'C\'est fait'))];
@@ -164,8 +168,10 @@ async function tgJobsModal() {
     const parts = [head];
     if (j.state === 'download') parts.push(h('div', { class: 'tgbar2' }, h('i', { style: { width: (j.total ? pct : 8) + '%' } })));
     if (j.error) parts.push(h('div', { class: 'tgerr small' }, j.error));
+    if (j.state === 'waitbase') parts.push(h('div', { class: 'row' }, h('div', { class: 'grow muted small' }, 'Installe d\'abord le circuit de base, puis reviens ici.'),
+      h('button', { class: 'btn sm pri', onclick: () => safe(async () => { st = await API.post('/v2/tg/recheck', { job: j.id }); draw(); toast(st.jobs.find(x => x.id === j.id).state === 'ready' ? 'Circuit trouvé : l\'extension est prête à installer' : 'Circuit de base toujours absent'); }) }, 'Réessayer')));
     const an = j.analysis;
-    if (an && an.problems.length) parts.push(h('div', { class: 'tgerr small' }, an.problems.join(' · ')));
+    if (an && an.problems.length && j.state !== 'waitbase') parts.push(h('div', { class: 'tgerr small' }, an.problems.join(' · ')));
     if (j.state === 'ready' && an) {
       const sel = picks[j.id] = picks[j.id] || Object.fromEntries(an.items.map(i => [i.type + ':' + i.id, true]));
       for (const i of an.items) if (i.mode === 'needsBase') sel[i.type + ':' + i.id] = false;
@@ -207,8 +213,42 @@ async function tgJobsModal() {
   timer = setInterval(() => { if (tab === 'jobs' && st.jobs.some(j => j.state === 'download' || j.state === 'verify')) refresh().catch(() => {}); }, 1000);
   ov.append(h('div', { class: 'modal rmodal tgmodal', style: { '--cc': '#2aabee' } },
     h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'gm-k' }, 'Trouver › Telegram'), h('h2', null, 'Téléchargements')), tabs, h('button', { class: 'icob', title: 'Fermer', onclick: close }, icon('close', 18))),
+    st.account.authorized && !st.python.fast ? h('div', { class: 'row tgfast' }, h('div', { class: 'grow small' }, '⚡ Les fichiers Telegram peuvent aller plusieurs fois plus vite avec le module gratuit cryptg.'),
+      h('button', { class: 'btn sm pri', onclick: e => { e.target.disabled = true; e.target.textContent = 'Installation…'; safe(async () => { await API.post('/v2/tg/module', {}); toast('Téléchargements accélérés (pour les prochains)', true); e.target.closest('.tgfast').remove(); }).finally(() => { e.target.disabled = false; }); } }, 'Accélérer')) : null,
     h('p', { class: 'muted small' }, 'Chaque archive est ouverte et vérifiée avant toute installation : seules les voitures et les circuits reconnus sont proposés, et une archive qui contient des programmes est refusée.'),
     body));
   draw();
+  document.body.append(ov);
+}
+
+// ------------------------------------------------------------------ extension de circuit : le circuit de base d'abord
+async function tgExtModal(it, dl) {
+  const info = await API.get('/v2/tg/base?title=' + encodeURIComponent(it.title));
+  const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
+  const baseBox = h('div', { class: 'tgjoblist' });
+  const step = (n, title, ...body) => h('div', { class: 'tgstep' }, h('div', { class: 'tgn' }, n), h('div', { class: 'grow' }, h('b', null, title), ...body));
+  const name = info.base ? info.base.circuit.replace(/\b\w/g, c => c.toUpperCase()) + (info.base.maker ? ' (' + info.base.maker.toUpperCase() + ')' : '') : null;
+  if (!info.base) baseBox.append(h('p', { class: 'muted small' }, 'Le launcher ne reconnaît pas le circuit de cette extension dans son nom. Vérifie dans le message Telegram quel circuit il faut.'));
+  else if (info.installed.length) baseBox.append(h('div', { class: 'tgok' }, '✓ Déjà installé'), h('div', { class: 'tgitems' }, info.installed.slice(0, 4).map(t => h('div', { class: 'pkit ok' }, h('span', { class: 'st' }, '✓'),
+    h('div', { class: 'grow' }, h('b', null, t.name), h('div', { class: 'muted small' }, 'content\\tracks\\' + t.id + ' · ' + t.layouts + ' layout' + (t.layouts > 1 ? 's' : '')))))));
+  else {
+    baseBox.append(h('p', { class: 'muted small' }, 'Pas trouvé sur ton PC. Voici les circuits « ' + name + ' » de tes canaux :'), h('div', { class: 'empty' }, 'Recherche…'));
+    API.get('/v2/tg/search?q=' + encodeURIComponent(info.base.query) + '&kind=track&per=4').then(async r => {
+      if (!r.items.length && info.base.maker) r = await API.get('/v2/tg/search?q=' + encodeURIComponent(info.base.circuit) + '&kind=track&per=4');
+      baseBox.lastChild.replaceWith(r.items.length ? h('div', { class: 'tgitems' }, r.items.map(t => h('div', { class: 'pkit' }, h('div', { class: 'grow' }, h('b', { title: t.title }, t.title),
+        h('div', { class: 'muted small' }, [t.channelTitle, t.file && t.file.size ? tgSize(t.file.size) : '', tgDate(t.date)].filter(Boolean).join(' · '))),
+        t.paid ? h('span', { class: 'fdk tgpaid' }, 'Payant') : (t.canTg && !t.needLogin) || t.direct ? h('button', { class: 'btn sm pri', onclick: () => dl(t.direct && !(t.canTg && !t.needLogin) ? { link: t.direct.url, title: t.title } : { channel: t.channel, msg: t.id, name: t.file.name, size: t.file.size, title: t.title }) }, 'Télécharger')
+          : t.url ? h('button', { class: 'btn sm', onclick: () => tgOpen(t.url) }, '↗') : null))) : h('div', { class: 'empty' }, 'Aucun circuit « ' + name + ' » dans tes canaux : cherche-le sur Internet ou ajoute un canal de circuits.'));
+    }).catch(e => { baseBox.lastChild.replaceWith(h('div', { class: 'tgerr small' }, e.message)); });
+  }
+  const extDl = it.paid ? null : (it.canTg && !it.needLogin) ? { channel: it.channel, msg: it.id, name: it.file.name, size: it.file.size } : it.direct ? { link: it.direct.url } : null;
+  ov.append(h('div', { class: 'modal rmodal tgmodal', style: { '--cc': '#00b8a9' } },
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'gm-k' }, 'Extension de circuit'), h('h2', { title: it.title }, it.title)), h('button', { class: 'icob', title: 'Fermer', onclick: () => ov.remove() }, icon('close', 18))),
+    h('p', { class: 'muted small' }, 'Une extension (nouveau layout, mise à jour, config) s\'ajoute par-dessus son circuit, sans l\'écraser. Il faut donc d\'abord le circuit de base.'),
+    step('1', 'Le circuit de base' + (name ? ' : ' + name : ''), baseBox),
+    step('2', 'L\'extension', h('div', { class: 'pkit' }, h('div', { class: 'grow' }, h('b', null, it.title), h('div', { class: 'muted small' }, [it.channelTitle, it.file && it.file.size ? tgSize(it.file.size) : '', tgDate(it.date)].filter(Boolean).join(' · '))),
+      extDl ? h('button', { class: 'btn sm pri', onclick: () => dl(extDl) }, 'Télécharger') : it.needLogin ? h('span', { class: 'muted small' }, 'Connecte ton compte Telegram') : null),
+      h('p', { class: 'muted small' }, 'Si l\'extension arrive avant le circuit, elle attend dans « Téléchargements » : installe le circuit, puis « Réessayer ».')),
+    h('div', { class: 'row mt' }, h('div', { class: 'grow' }), h('button', { class: 'btn', onclick: () => ov.remove() }, 'Fermer'), h('button', { class: 'btn pri', onclick: () => { ov.remove(); safe(() => tgJobsModal()); } }, 'Voir les téléchargements'))));
   document.body.append(ov);
 }

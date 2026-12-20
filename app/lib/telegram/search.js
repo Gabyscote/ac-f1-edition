@@ -141,26 +141,50 @@ const CIRCUIT_NAMES = (() => {
   try { for (const [id, c] of Object.entries(require('../data/circuits').CIRCUITS)) { set.add(norm(id).replace(/_/g, ' ')); if (c.name) set.add(norm(c.name)); } } catch (e) { /* */ }
   return Array.from(set).filter(w => w.length > 2);
 })();
-const hasCircuit = t => CIRCUIT_NAMES.some(n => new RegExp('(^|[^a-z])' + n.replace(/ /g, '[ _-]?') + '([^a-z]|$)').test(t));
+// nom de circuit present dans le texte (le plus long d'abord : « red bull ring » avant « red bull »)
+const CIRCUIT_RES = CIRCUIT_NAMES.slice().sort((x, y) => y.length - x.length).map(n => [n, new RegExp('(^|[^a-z])' + n.replace(/ /g, '[ _-]?') + '([^a-z]|$)')]);
+function circuitIn(t) { for (const [n, re] of CIRCUIT_RES) if (re.test(t)) return n; return null; }
+const hasCircuit = t => circuitIn(t) != null;
 const EXT_STRONG = /\b(extension|extensions|layouts?|track ?config|vao)\b/;
+const EXT_SOFT = /\b(add ?-?on|addon|update|maj|mise a jour|patch|fix|hotfix|reverse|preview)\b/;
+const CAR_STRONG = /\b(cars?|voitures?|season|saison|grid|grille|car ?pack|physics|physique)\b/;
+const BRANDS = /\b(ferrari|mclaren|mercedes|williams|renault|alpine|aston ?martin|sauber|haas|toyota|porsche|bmw|audi|lotus|jordan|minardi|honda|cadillac|peugeot|lamborghini|bugatti|maserati|ligier|oreca|dallara|tatuus|brabham|tyrrell|benetton|arrows|super aguri|spyker|force india|racing point|alphatauri|toro rosso|ford|chevrolet|corvette|nissan|mazda|hyundai|acura|lexus|glickenhaus|vanwall|isotta|alfa romeo|bentley|red bull racing)\b/;
+const SERIES = /\b(f[1-4]|formula|formule|gt[34]|gte|lmp ?\d?|hypercar|lmh|lmdh|dtm|indy(car)?|wec|imsa)\b/;
+const SKIN = /\b(skins?|livery|liveries|livrees?|helmet|casque)\b/;
+// classement strict : un resultat n'est « circuit » ou « voiture » que si les indices sont nets, sinon « autre »
+function classify(head, full) {
+  const circ = circuitIn(head);
+  const rest = circ ? head.replace(CIRCUIT_RES.find(x => x[0] === circ)[1], ' ') : head;
+  let track = 0, car = 0;
+  if (TRACK_WORDS.test(head)) track += 3; else if (TRACK_WORDS.test(full)) track += 1;
+  if (circ) track += 3;
+  if (CAR_STRONG.test(rest)) car += 3;
+  if (BRANDS.test(rest)) car += 2;
+  // code de modele (r25, mp4 20, f2005, fw27, sf25…), pas « 24h » ni une annee
+  const model = rest.replace(/\b\d+h\b/g, ' ').match(/\b[a-z]{1,4} ?\d{2,4}[a-z]?\b/g) || [];
+  if (model.some(m => !/^[a-z]{1,4} ?(19|20)\d\d$/.test(m) && !/^v ?\d/.test(m))) car += 1;
+  if (SERIES.test(rest)) car += 1;
+  if (SKIN.test(head) && !/\b(cars?|voitures?|car ?pack)\b/.test(head)) return 'skin';
+  if (track >= 3 && track > car) return EXT_STRONG.test(head) || EXT_SOFT.test(head) ? 'trackext' : 'track';
+  if (EXT_STRONG.test(head) && circ && !CAR_STRONG.test(rest)) return 'trackext';
+  if (car >= 1) return 'car';
+  if (EXT_STRONG.test(head) && TRACK_WORDS.test(full)) return 'trackext';
+  return 'other';
+}
 function kindOf(text, fname) {
-  const t = norm(fname + ' ' + text);
-  const f = norm(fname).replace(/[_.+-]+/g, ' ');
+  const f = norm(fname).replace(/\.(zip|rar|7z|ini)$/, '').replace(/[_.+-]+/g, ' ');
   const head = f + ' ' + norm(text).split('\n')[0];
   if (FILTER_WORDS.test(f) || (FILTER_WORDS.test(head) && !/\bcars?\b|\btracks?\b/.test(head))) return 'filter';
   if (PURE_WORDS.test(head) && /weather|meteo|csp|planner|lighting|lumiere|\bv?\d+\.\d+|pure$|^pure /.test(head)) return 'pure';
-  // « <circuit> F1 2026 Extension 4.0 » : extension de circuit meme sans le mot « track »
-  if (EXT_STRONG.test(head) && !/\b(cars?|voitures?|skins?|livery|liveries|livrees?|season|saison)\b/.test(head) && (hasCircuit(head) || TRACK_WORDS.test(head))) return 'trackext';
-  const k = kindBase(t, fname);
-  // extension de circuit (layout en plus, mise a jour, config CSP…) : jamais melangee avec un circuit
-  if (k === 'track' && EXT_WORDS.test(norm(fname).replace(/[_.+-]+/g, ' ') + ' ' + norm(text).split('\n')[0])) return 'trackext';
-  return k;
+  return classify(head, norm(fname + ' ' + text));
 }
-function kindBase(t, fname) {
-  if (/\btracks?\b|\bcircuit|\bpiste|\blayout/.test(t) && !/\bcars?\b|\bvoiture/.test(norm(fname))) return 'track';
-  if (TRACK_WORDS.test(t) && !CAR_WORDS.test(t)) return 'track';
-  if (/\b(skin|skins|livery|liveries|livree)\b/.test(t)) return 'skin';
-  return 'car';
+// circuit de base d'une extension (« Abu Dhabi CHQ F1 2026 Extension 5.0 » -> abu dhabi, chq)
+function baseOf(title) {
+  const t = norm(title).replace(/[_.+-]+/g, ' ');
+  const circ = circuitIn(t);
+  if (!circ) return null;
+  const maker = (/\b(chq|acu|fn|rt|vrc|ks|lilski|f1r|ddm|legion|asr|rss)\b/.exec(t) || [])[1] || null;
+  return { circuit: circ, maker, query: circ + (maker ? ' ' + maker : '') };
 }
 // un mot de la recherche ; « f1 » trouve aussi « formula 1 », « formule 1 », « formula hybrid »…
 const SYN = { f1: 'f1|formula ?1|formule ?1|formula hybrid|formula rss|formula ultra|gp', f2: 'f2|formula ?2|formule ?2|gp2', f3: 'f3|formula ?3|formule ?3|gp3', f4: 'f4|formula ?4|formule ?4' };
@@ -211,6 +235,7 @@ function score(row, qi) {
   if (kind === 'skin' && !qi.wantSkin) s -= 2;
   if (qi.wantTrack && (kind === 'track' || kind === 'trackext')) s += 2;
   if (qi.wantTrack && kind === 'car') s -= 2;
+  if (kind === 'other') s -= 1;
   if (qi.wantExt && kind === 'trackext') s += 2;
   if ((kind === 'pure' || kind === 'filter') && (qi.wantPure || qi.wantFilter)) s += 3;
   if (kind === 'skin' || kind === 'filter' || kind === 'pure') { /* pas de penalite « pas une voiture » */ }
@@ -225,7 +250,7 @@ function rank(rows, q, o) {
   const seen = new Map();
   for (const r of rows) {
     const sc = score(r, qi);
-    if (o.kind && o.kind !== 'all' && sc.kind !== o.kind && !(o.kind === 'car' && sc.kind === 'skin') && !(o.kind === 'pure' && sc.kind === 'filter')) continue;
+    if (o.kind && o.kind !== 'all' && sc.kind !== o.kind && !(o.kind === 'pure' && sc.kind === 'filter')) continue;
     const key = r.file ? 'f:' + norm(r.file.name) + ':' + (r.file.size || 0) : sc.direct ? 'l:' + sc.direct.url : 'm:' + r.channel + '/' + r.id;
     const it = Object.assign({}, r, sc, { key: r.channel + '/' + r.id, title: titleOf(r), also: 0 });
     const prev = seen.get(key);
@@ -245,4 +270,4 @@ function titleOf(r) {
   return (first || 'Message ' + r.id).slice(0, 90);
 }
 
-module.exports = { verOf, parsePublic, searchPublic, publicName, rank, score, queryInfo, linkInfo, kindOf, fetchText, human, ARCHIVE };
+module.exports = { baseOf, circuitIn, classify, verOf, parsePublic, searchPublic, publicName, rank, score, queryInfo, linkInfo, kindOf, fetchText, human, ARCHIVE };
