@@ -100,7 +100,7 @@ body:not([data-page="home"]) .cats { display: none; }
 /* ---------- contenu ---------- */
 main { padding: 34px 56px 40px; }
 body[data-page="home"] main { padding: 0; overflow: hidden; }
-.footer-actions { margin: 30px -56px -40px; padding: 16px 56px; background: linear-gradient(0deg, rgba(6,7,10,.96) 65%, transparent); }
+.footer-actions { z-index: 3; margin: 30px -56px -40px; padding: 14px 56px; background: rgba(8,9,13,.94); border-top: 1px solid rgba(255,255,255,.07); }
 
 /* ---------- ecran principal d'une categorie ---------- */
 .hbg { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 70% 40%, color-mix(in srgb, var(--cat, #e10600) 22%, #101218), #06070a 70%); }

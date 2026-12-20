@@ -532,6 +532,7 @@ function fitUnpage(v) {
 function fitView(reset) {
   const v = $('#view'); if (!v || FIT_BUSY) return;
   FIT_BUSY = true;
+  footUnpin(v);
   try {
     // une liste dont le contenu a change (filtre, recherche) est remise a plat puis repaginee
     v.querySelectorAll('[data-paged="1"]').forEach(c => { if (fitItems(c).length !== c.fitN) reset = true; });
@@ -596,7 +597,23 @@ function fitView(reset) {
         main.style.zoom = nz.toFixed(3); main.dataset.fz = '1';
       }
     }
-  } finally { FIT_BUSY = false; }
+  } finally { footPin(v); FIT_BUSY = false; }
+}
+// barre des boutons du bas (« ◂ Menu », « ◂ Catégories »...) : toujours collee en bas de l'ecran,
+// a la meme place sur toutes les pages, meme quand la page est courte
+function footBar(v) { return Array.from(v.querySelectorAll('.footer-actions')).filter(x => !x.closest('.overlay') && x.offsetParent !== null).pop(); }
+function footUnpin(v) { v.querySelectorAll('.footer-actions[data-pin]').forEach(fa => { fa.style.marginTop = ''; delete fa.dataset.pin; }); }
+function footPin(v) {
+  footUnpin(v);
+  const fa = footBar(v); if (!fa) return;
+  const z = parseFloat(document.getElementById('app').style.zoom) || 1;
+  const gap = Math.floor((v.getBoundingClientRect().bottom - fa.getBoundingClientRect().bottom) / z);
+  if (gap <= 1) return;
+  const base = parseFloat(getComputedStyle(fa).marginTop) || 0;
+  fa.style.marginTop = base + gap + 'px';
+  fa.dataset.pin = '1';
+  // la barre est dans un bloc avec une marge en dessous : on ne la pousse pas au point de faire defiler
+  const o = fitOver(v); if (o > 0) fa.style.marginTop = Math.max(base, base + gap - o) + 'px';
 }
 // echelle de l'interface, comme dans un jeu : pense pour 1600 x 900 au minimum ; sur un ecran plus petit tout est reduit d'un bloc
 function fitScale() {
@@ -617,7 +634,7 @@ fitScale();
   setInterval(() => {
     const v = $('#view'); if (!v || FIT_BUSY || document.hidden) return;
     const k = location.hash + '|' + v.scrollHeight + 'x' + v.clientHeight;
-    if (k === lastFit || fitOver(v) <= 2) { lastFit = k; return; }
+    if (k === lastFit || fitOver(v) <= 2) { lastFit = k; footPin(v); return; }
     fitView();
     lastFit = location.hash + '|' + v.scrollHeight + 'x' + v.clientHeight;
   }, 600);
