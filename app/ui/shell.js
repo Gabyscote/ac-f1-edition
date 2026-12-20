@@ -409,11 +409,12 @@ renderSaves = async function () {
   renderCareer = async function () {
     if (renderCareer.fresh) { const r = orig.apply(this, arguments); return r; }
     await loadState();
-    const mine = STATE.saves.filter(x => x.type === 'career').sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    const cc = CAREER_CAT ? catById(CAREER_CAT) : null;
+    const mine = careerSavesOf(CAREER_CAT);
     if (!mine.length) return orig.apply(this, arguments);
-    crumbs('Menu', 'Carrière pilote');
-    const ladder = h('div', { class: 'ladder' }, LADDER.map(([id, l]) => h('span', { style: { '--lc': catColor(id) } }, l)));
-    view(h('h1', null, 'Carrière pilote'), h('div', { class: 'sub' }, 'Un seul pilote, plusieurs programmes : F4, F3, F2, F1, Hypercar… à la suite ou la même saison, selon les offres que tu reçois.'),
+    crumbs(...['Menu', cc && cc.name, 'Carrière pilote'].filter(Boolean));
+    const ladder = h('div', { class: 'ladder' }, careerLadder(cc || catById('f1')).map(x => h('span', { class: x.on ? 'on' : '', style: { '--lc': x.color } }, x.l)));
+    view(h('h1', null, 'Carrière pilote' + (cc ? ' · ' + cc.name : '')), h('div', { class: 'sub' }, cc ? MODES.career.d(cc) + ' Seules tes carrières de cette catégorie sont ici.' : 'Toutes tes carrières de monoplace.'),
       h('div', { class: 'cland' },
         h('div', { class: 'cl-main' }, saveTile(mine[0])),
         h('div', { class: 'cl-side' },

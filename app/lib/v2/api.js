@@ -278,12 +278,14 @@ module.exports = function v2(o) {
         const sub = m[2] || '';
         if (!sub) return send(res, 200, EM.view(s));
         if (sub === '/event') return send(res, 200, EM.status(s));
+        if (sub === '/career') return send(res, 200, EM.careerInfo(s));
         if (req.method !== 'POST') return fail(res, 'Action inconnue', 404);
         const b = await readBody(req);
         if (sub === '/launch') { const ev = EM.launch(s); return send(res, 200, { event: ev, save: EM.view(s) }); }
         if (sub === '/apply') return send(res, 200, EM.view(EM.apply(s, b.mode)));
         if (sub === '/simulate') return send(res, 200, EM.view(EM.simulate(s)));
         if (sub === '/cancel') return send(res, 200, EM.view(EM.cancel(s)));
+        if (sub === '/nextseason') return send(res, 200, EM.view(EM.nextSeason(s, b)));
         if (sub === '/delete') { EM.remove(s.id); return send(res, 200, { ok: true }); }
         return fail(res, 'Action inconnue', 404);
       }

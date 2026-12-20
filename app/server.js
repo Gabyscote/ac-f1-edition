@@ -484,10 +484,10 @@ function createSave(type, body) {
     Modes.applyMyTeam(save);
     save.name = save.name || (extra.name + ' — ' + save.season.label);
   } else if (type === 'career') {
-    const tpl = body.template ? Modes.careerTemplates(c).find(t => t.id === body.template) : null;
+    const tpl = body.template ? Modes.careerTemplates(c, body.cat).find(t => t.id === body.template) : null;
     const pathStages = body.stages || (tpl && tpl.stages);
     if (!pathStages || !pathStages.length) throw new Error('Parcours de carrière vide');
-    save.career = { path: pathStages, stageIdx: 0, rep: body.realistic === false ? 50 : 25, titles: 0, wins: 0, podiums: 0, poles: 0, offers: null, title: tpl ? tpl.title : 'Carrière personnalisée', format: [25, 50, 75, 100].includes(+body.format) ? +body.format : 100 };
+    save.career = { path: pathStages, stageIdx: 0, rep: body.realistic === false ? 50 : 25, titles: 0, wins: 0, podiums: 0, poles: 0, offers: null, title: tpl ? tpl.title : 'Carrière personnalisée', cat: CATS.get(body.cat) ? body.cat : CATS.ofLevel(pathStages[0].level), format: [25, 50, 75, 100].includes(+body.format) ? +body.format : 100 };
     const first = pathStages[0];
     let team = body.team;
     if (!team) {
@@ -562,6 +562,8 @@ function cardOf(save) {
     done: st.done, total: st.total, money: save.career ? save.career.money : null, stage: save.career ? (save.career.stageIdx + 1) + '/' + save.career.path.length : null,
     last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : null,
     level: save.season.level || 'F1', preview: playerPreview(save),
+    // categories ou la carriere apparait : celle ou elle a ete lancee (anciennes carrieres : la F1) et celle de la saison en cours
+    cats: save.career ? Array.from(new Set([save.career.cat || 'f1', CATS.ofLevel(save.season.level)])) : null,
     // manches passees : courues, mais aussi sautees ou sans circuit (une course interrompue puis passee compte)
     passed: save.season.calendar.filter(r => r.status === 'done' || r.status === 'skipped' || r.status === 'missing').length };
 }
@@ -1594,7 +1596,7 @@ async function api(req, res, url) {
       }
       return send(res, 200, Object.values(byCircuit).sort((a, b) => b.years.length - a.years.length));
     }
-    if (p === '/api/career/templates') return send(res, 200, Modes.careerTemplates(ctx()));
+    if (p === '/api/career/templates') return send(res, 200, Modes.careerTemplates(ctx(), url.searchParams.get('cat') || 'f1'));
     if (p === '/api/profile' && req.method === 'POST') {
       const b = await readBody(req);
       const prof = Object.assign(store.profile(), b);
