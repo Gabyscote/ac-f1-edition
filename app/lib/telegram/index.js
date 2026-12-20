@@ -25,6 +25,8 @@ module.exports = function telegram(o) {
   let account = { authorized: false, me: null, step: 'off', error: '' };
   const jobs = new Map();
   const cache = new Map();
+  // resultats reperes comme payants : pas de telechargement automatique (a acheter chez le createur)
+  const paidKeys = new Set();
 
   W.onEvent(ev => { if (ev.event === 'progress' && jobs.has(ev.job)) { const j = jobs.get(ev.job); j.done = ev.done; j.total = ev.total; } });
 
@@ -58,13 +60,21 @@ module.exports = function telegram(o) {
     const c = conf();
     const refs = c.channels.map(x => x.ref);
     if (!refs.length) return { q, total: 0, page: 0, pages: 1, items: [], errors: [], empty: 'channels' };
-    const key = q + '|' + refs.join(',') + '|' + account.authorized;
+    const key = q + '|' + (q.trim() ? '' : opt.kind) + '|' + refs.join(',') + '|' + account.authorized;
     let hit = cache.get(key);
     if (!hit || Date.now() - hit.at > 5 * 60000 || opt.refresh) {
-      let r;
-      if (account.authorized) r = await W.call('search', { channels: refs, q, limit: 40 }, 120000);
-      else r = await SR.searchPublic(refs, q, o.get);
-      hit = { at: Date.now(), rows: r.rows || [], errors: r.errors || [] };
+      // « Pure / filtres » sans texte : toutes les versions de Pure et tous les filtres des canaux
+      const qs = q.trim() ? [q] : opt.kind === 'pure' ? ['pure', 'ppfilter', 'filter', 'filtre'] : [q];
+      const rows = [], errors = [];
+      for (const one of qs) {
+        let r;
+        if (account.authorized) r = await W.call('search', { channels: refs, q: one, limit: 40 }, 120000);
+        else r = await SR.searchPublic(refs, one, o.get);
+        rows.push(...(r.rows || []));
+        for (const e of r.errors || []) if (!errors.some(x => x.channel === e.channel)) errors.push(e);
+      }
+      const seenRow = new Set();
+      hit = { at: Date.now(), rows: rows.filter(x => { const k = x.channel + '/' + x.id; if (seenRow.has(k)) return false; seenRow.add(k); return true; }), errors };
       cache.set(key, hit);
       if (cache.size > 20) cache.delete(cache.keys().next().value);
       // titres des canaux retenus pour les reglages
@@ -72,12 +82,16 @@ module.exports = function telegram(o) {
       for (const row of hit.rows) { const x = c.channels.find(y => y.ref === row.channel || SR.publicName(y.ref) === SR.publicName(row.channel)); if (x && !x.title && row.channelTitle) { x.title = row.channelTitle; ch = true; } }
       if (ch) saveConf(c);
     }
-    const r = SR.rank(hit.rows, q, opt);
+    const r = SR.rank(hit.rows, q.trim() || opt.kind !== 'pure' ? q : 'pure', opt);
+    const pi = acRoot() ? IN.pureInfo(acRoot()) : { version: null, filters: [] };
     for (const it of r.items) {
-      it.canTg = !!it.file && SR.ARCHIVE.test(it.file.name || '');
+      if (it.paid) { paidKeys.add(it.channel + '/' + it.id); if (it.direct) paidKeys.add(it.direct.url); }
+      if (it.kind === 'pure') { it.installedVersion = pi.version; it.newer = !!(it.version && pi.version && pi.version !== '?' && IN.cmpVer(it.version, pi.version) > 0); it.same = !!(it.version && pi.version && IN.cmpVer(it.version, pi.version) === 0); }
+      if (it.kind === 'filter' && it.file) { const base = it.file.name.replace(SR.ARCHIVE, '').replace(/\.ini$/i, '').toLowerCase(); it.haveFilter = pi.filters.some(f => f.replace(/\.ini$/i, '').toLowerCase() === base); }
+      it.canTg = !!it.file && (SR.ARCHIVE.test(it.file.name || '') || (it.kind === 'filter' && /\.ini$/i.test(it.file.name || '')));
       it.needLogin = it.canTg && !account.authorized;
     }
-    return Object.assign(r, { errors: hit.errors, account: account.authorized });
+    return Object.assign(r, { errors: hit.errors, account: account.authorized, pure: pi.version, filters: pi.filters.length });
   }
 
   // ------------------------------------------------------------ telechargements
@@ -86,6 +100,7 @@ module.exports = function telegram(o) {
       file: j.file && path.basename(j.file), analysis: j.analysis && Object.assign({}, j.analysis, { items: j.analysis.items.map(i => Object.assign({}, i, { src: undefined })) }), installed: j.installed }));
   }
   function startJob(b) {
+    if (paidKeys.has(b.link) || paidKeys.has(b.channel + '/' + b.msg)) throw new Error('Mod payant : achète-le sur la boutique de son créateur');
     const id = U.uid('dl');
     const j = { id, title: String(b.title || 'Téléchargement').slice(0, 120), state: 'download', done: 0, total: +(b.size || 0), created: Date.now(), source: null, abort: {} };
     jobs.set(id, j);
@@ -107,7 +122,8 @@ module.exports = function telegram(o) {
       if (j.state === 'cancel') return;
       j.state = 'verify';
       const stage = path.join(work, 'x');
-      await IN.extract(j.file, stage);
+      if (/\.ini$/i.test(j.file)) { fs.mkdirSync(path.join(stage, 'ppfilters'), { recursive: true }); fs.copyFileSync(j.file, path.join(stage, 'ppfilters', path.basename(j.file))); } // filtre poste seul
+      else await IN.extract(j.file, stage);
       j.stage = stage;
       j.analysis = IN.analyze(stage, acRoot());
       j.state = j.analysis.ok ? 'ready' : 'refused';

@@ -11,6 +11,8 @@
 //  Elles s'ajoutent PAR-DESSUS le circuit deja installe, fichier par fichier : seuls les fichiers remplaces
 //  sont sauvegardes, et « Retirer » enleve uniquement les fichiers de l'extension. Une extension dont le
 //  circuit de base n'est pas installe n'est pas proposee.
+//  Pure (meteo et lumiere de CSP) et les filtres (system\cfg\ppfilters\*.ini) : copies eux aussi par-dessus
+//  (dossiers apps, extension, system de l'archive), fichiers remplaces sauvegardes, retrait de leurs seuls fichiers.
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 
 const WIN = process.platform === 'win32';
@@ -91,8 +93,26 @@ function analyze(stage, acRoot) {
   const items = [], extras = [];
   const walk = (dir, depth) => {
     let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    // Pure : dossier « racine d'AC » qui contient extension\weather\pure…
+    const pureDir = pureIn(dir);
+    if (pureDir) { items.push({ type: 'pure', id: 'pure', src: dir, version: manifestVersion(pureDir) }); return; }
+    // filtre livre avec ses scripts, shaders ou textures (C13…) : tout s'installe ensemble, le .ini seul ne marcherait pas
+    const ppRel = path.join('system', 'cfg', 'ppfilters');
+    const full = filterPack(path.join(dir, ppRel), exists(path.join(dir, 'extension')));
+    if (full) items.push(Object.assign(full, { src: dir, dest: '', tops: ['extension', 'system'] }));
+    else if (/^ppfilters$/i.test(path.basename(dir))) {
+      const alone = filterPack(dir, false);
+      if (alone) { items.push(Object.assign(alone, { src: dir, dest: ppRel })); return; }
+    }
+    // filtres (ppfilters) : dossier ppfilters, ou .ini de filtre poses seuls
+    if (/^ppfilters$/i.test(path.basename(dir)) || depth <= 2) {
+      for (const e of ents) if (e.isFile() && /\.ini$/i.test(e.name) && (/^ppfilters$/i.test(path.basename(dir)) || isFilterIni(path.join(dir, e.name))))
+        items.push({ type: 'filter', id: e.name.replace(/\.ini$/i, ''), file: e.name, src: path.join(dir, e.name) });
+      if (/^ppfilters$/i.test(path.basename(dir))) return;
+    }
     for (const e of ents) {
       if (!e.isDirectory() || e.isSymbolicLink()) continue;
+      if (full && /^(extension|system)$/i.test(e.name)) continue; // deja pris avec le filtre
       const p = path.join(dir, e.name);
       const parent = path.basename(dir).toLowerCase();
       if (isCar(p)) { items.push({ type: 'car', id: e.name, src: p }); continue; }
@@ -111,7 +131,20 @@ function analyze(stage, acRoot) {
   };
   walk(stage, 0);
   const all = dirSize(stage);
+  const inst = acRoot ? pureInfo(acRoot) : { version: null, filters: [] };
   const out = items.filter(it => safeId(it.id)).map(it => {
+    if (it.type === 'pure') {
+      const s = dirSize(it.src);
+      return { type: 'pure', id: 'pure', name: 'Pure' + (it.version ? ' ' + it.version : ''), version: it.version, installed: inst.version, src: it.src, mode: 'merge', exists: !!inst.version, size: s.bytes, files: s.n };
+    }
+    if (it.type === 'filter' && it.pack) {
+      const list = listRel(it.src).filter(rel => inTops(rel, it.tops));
+      return { type: 'filter', pack: true, id: it.id, name: (it.files.length > 1 ? 'Filtres ' : 'Filtre ') + it.files.map(f => f.replace(/\.ini$/i, '')).join(', ') + ' (avec ses scripts)', file: it.files[0], src: it.src, dest: it.dest, tops: it.tops, mode: 'merge',
+        exists: it.files.some(x => inst.filters.some(f => f.toLowerCase() === x.toLowerCase())), size: list.reduce((n, rel) => n + fs.statSync(path.join(it.src, rel)).size, 0), files: list.length };
+    }
+    if (it.type === 'filter') {
+      return { type: 'filter', id: it.id, name: 'Filtre ' + it.id, file: it.file, src: it.src, mode: 'merge', exists: inst.filters.some(f => f.toLowerCase() === it.file.toLowerCase()), size: fs.statSync(it.src).size, files: 1 };
+    }
     if (it.type === 'cspcfg') {
       const base = !!acRoot && exists(path.join(acRoot, 'content', 'tracks', it.id));
       return { type: 'trackext', ext: 'csp', id: it.id, name: 'Config CSP de ' + it.id, base: it.id, src: it.src, file: it.file, mode: base ? 'merge' : 'needsBase',
@@ -133,9 +166,46 @@ function analyze(stage, acRoot) {
   });
   const problems = [];
   if (all.danger.length) problems.push('L\'archive contient des programmes (' + all.danger.slice(0, 4).join(', ') + (all.danger.length > 4 ? '…' : '') + ') : installation refusée par sécurité');
-  if (!out.length) problems.push('Aucune voiture ni aucun circuit reconnu dans l\'archive (skin seule, ou format inattendu)');
+  if (!out.length) problems.push('Aucune voiture, aucun circuit, ni Pure ou filtre reconnu dans l\'archive (skin seule, ou format inattendu)');
   else if (out.every(i => i.mode === 'needsBase')) problems.push('Extension de circuit : installe d\'abord le circuit de base (' + Array.from(new Set(out.map(i => i.base))).join(', ') + ')');
   return { items: out, extras, problems, ok: !problems.length, files: all.n, bytes: all.bytes };
+}
+
+// ---------------------------------------------------------------- Pure et filtres
+function pureIn(dir) {
+  const w = path.join(dir, 'extension', 'weather');
+  try { const d = fs.readdirSync(w).find(x => /pure/i.test(x) && fs.statSync(path.join(w, x)).isDirectory()); return d ? path.join(w, d) : null; } catch (e) { return null; }
+}
+function manifestVersion(dir) {
+  for (const f of ['manifest.ini', 'manifest.cfg']) {
+    try { const m = /^\s*VERSION\s*=\s*([^\r\n;]+)/mi.exec(fs.readFileSync(path.join(dir, f), 'utf8')); if (m) return m[1].trim().replace(/^v/i, ''); } catch (e) { /* */ }
+  }
+  return null;
+}
+// dossier ppfilters avec au moins un .ini et des sous-dossiers (scripts), ou des fichiers dans extension
+function filterPack(dir, ext) {
+  let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return null; }
+  const files = ents.filter(e => e.isFile() && /\.ini$/i.test(e.name)).map(e => e.name);
+  if (!files.length || !(ext || ents.some(e => e.isDirectory()))) return null;
+  return { type: 'filter', pack: true, id: files[0].replace(/\.ini$/i, ''), files };
+}
+const inTops = (rel, tops) => !tops || tops.includes(rel.split(/[\\/]/)[0].toLowerCase());
+// un .ini de filtre de post-traitement (sections typiques des ppfilters)
+function isFilterIni(file) {
+  try { const t = fs.readFileSync(file, 'utf8').slice(0, 20000).toUpperCase(); return /\[(TONEMAPPING|COLOR)\]/.test(t) && /\[(DOF|GLARE|AUTO_EXPOSURE|CHROMATIC_ABERRATION|GODRAYS|HEAT_SHIMMER)\]/.test(t); } catch (e) { return false; }
+}
+// Pure installe (version) et filtres presents
+function pureInfo(acRoot) {
+  const d = pureIn(acRoot);
+  let filters = [];
+  try { filters = fs.readdirSync(path.join(acRoot, 'system', 'cfg', 'ppfilters')).filter(f => /\.ini$/i.test(f)); } catch (e) { /* */ }
+  return { version: d ? (manifestVersion(d) || '?') : null, filters };
+}
+// compare deux versions « 2.3.1 » / « 2.4 » : >0 si a plus recente
+function cmpVer(a, b) {
+  const pa = String(a || '').split(/[^\d]+/).filter(Boolean).map(Number), pb = String(b || '').split(/[^\d]+/).filter(Boolean).map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
+  return 0;
 }
 
 // nom du circuit de base deja installe (ui/ui_track.json ou premier layout)
@@ -156,8 +226,8 @@ function listRel(dir, base, acc) {
   return acc;
 }
 // ajoute les fichiers de src dans dest ; les fichiers remplaces sont copies d'abord dans backupDir
-function mergeInto(src, dest, backupDir) {
-  const files = listRel(src), replaced = [];
+function mergeInto(src, dest, backupDir, tops) {
+  const files = listRel(src).filter(rel => inTops(rel, tops)), replaced = [];
   for (const rel of files) {
     const to = path.join(dest, rel);
     if (exists(to)) { const b = path.join(backupDir, rel); fs.mkdirSync(path.dirname(b), { recursive: true }); fs.copyFileSync(to, b); replaced.push(rel); }
@@ -179,6 +249,16 @@ function install(an, acRoot, pick, source) {
   for (const it of an.items) {
     if (!want.has(it.type + ':' + it.id) || !safeId(it.id)) continue;
     if (it.mode === 'needsBase') continue;
+    if (it.type === 'pure' || it.type === 'filter') {
+      const destRel = it.pack ? it.dest : it.type === 'pure' ? '' : path.join('system', 'cfg', 'ppfilters');
+      const backup = path.join('_ac_paddock_sauvegardes', it.type === 'pure' ? 'pure' : 'filtres', it.id + '__' + stamp());
+      let r;
+      if (it.type === 'pure') r = mergeInto(it.src, acRoot, path.join(acRoot, backup), ['apps', 'extension', 'system']);
+      else if (it.pack) r = mergeInto(it.src, path.join(acRoot, destRel), path.join(acRoot, backup), it.tops);
+      else { const tmp = path.join(path.dirname(it.src), '.__flt_' + it.file); fs.mkdirSync(tmp, { recursive: true }); fs.copyFileSync(it.src, path.join(tmp, it.file)); r = mergeInto(tmp, path.join(acRoot, destRel), path.join(acRoot, backup)); }
+      done.push({ type: it.type, id: it.id, name: it.name, version: it.version || null, at: Date.now(), mode: 'merge', dest: destRel, files: r.files, backup: r.replaced.length ? backup : null, source: source || null });
+      continue;
+    }
     if (it.type === 'trackext') {
       // par-dessus le circuit : rien n'est remplace sans sauvegarde, rien d'autre n'est touche
       const dest = it.ext === 'csp' ? path.join(acRoot, 'extension', 'config', 'tracks') : path.join(acRoot, 'content', 'tracks', it.id);
@@ -210,8 +290,10 @@ function remove(rec, acRoot) {
   const okBackup = b => b && /^_ac_paddock_sauvegardes[\\/]/.test(b) && !/\.\./.test(b) && exists(path.join(acRoot, b));
   if (rec.mode === 'merge') {
     // extension : on enleve seulement ses fichiers (deplaces), puis on remet ceux qu'elle avait remplaces
-    const dest = rec.ext === 'csp' ? path.join(acRoot, 'extension', 'config', 'tracks') : path.join(acRoot, 'content', 'tracks', rec.id);
-    const retired = path.join('content', '_ac_paddock_retirees', 'extensions', rec.id + '__' + stamp());
+    const DESTS = ['', path.join('system', 'cfg', 'ppfilters')];
+    if (rec.dest != null && !DESTS.includes(rec.dest)) throw new Error('Destination inconnue');
+    const dest = rec.dest != null ? path.join(acRoot, rec.dest) : rec.ext === 'csp' ? path.join(acRoot, 'extension', 'config', 'tracks') : path.join(acRoot, 'content', 'tracks', rec.id);
+    const retired = path.join('content', '_ac_paddock_retirees', rec.type === 'trackext' ? 'extensions' : rec.type === 'pure' ? 'pure' : 'filtres', rec.id + '__' + stamp());
     for (const rel of rec.files || []) {
       if (path.isAbsolute(rel) || /(^|[\\/])\.\.([\\/]|$)/.test(rel)) continue;
       const cur = path.join(dest, rel);
@@ -232,4 +314,4 @@ function remove(rec, acRoot) {
 }
 function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) { /* */ } }
 
-module.exports = { extract, analyze, install, remove, isCar, isTrack, find7z, rmrf, safeId, DANGER };
+module.exports = { extract, analyze, install, remove, isCar, isTrack, find7z, rmrf, safeId, DANGER, pureInfo, cmpVer };

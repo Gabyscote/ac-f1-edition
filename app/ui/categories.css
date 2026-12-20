@@ -119,3 +119,4 @@
 .tghist { grid-template-columns: 1fr 1fr; }
 @media (max-width: 1400px) { .tggrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .tgpaid { background: #f5c400 !important; color: #000; }
+.tgnew { background: #7c5cff !important; color: #fff; }

@@ -160,6 +160,48 @@ test('extension de circuit : par-dessus le circuit, sans l\'ecraser, et retrait 
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+test('Pure et filtres : reconnus, version comparee, copies par-dessus et retires', { skip: !hasZip() }, async () => {
+  const qi = SR.queryInfo('pure');
+  assert.strictEqual(SR.score({ file: { name: 'Pure_v2.4.1.zip', size: 2e7 }, text: 'Pure 2.4.1 weather', links: [] }, qi).kind, 'pure');
+  assert.strictEqual(SR.score({ file: { name: 'Pure_v2.4.1.zip', size: 2e7 }, text: '', links: [] }, qi).version, '2.4.1');
+  assert.strictEqual(SR.score({ file: { name: 'cinematic_ppfilter.ini', size: 4000 }, text: 'Mon filtre', links: [] }, qi).kind, 'filter');
+  assert.ok(IN.cmpVer('2.4.1', '2.4') > 0 && IN.cmpVer('2.3', '2.3.0') === 0);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-tg-'));
+  const ac = path.join(tmp, 'ac');
+  fs.mkdirSync(path.join(ac, 'extension', 'weather', 'pure'), { recursive: true });
+  fs.writeFileSync(path.join(ac, 'extension', 'weather', 'pure', 'manifest.ini'), '[ABOUT]\nVERSION=2.3\n');
+  fs.writeFileSync(path.join(ac, 'extension', 'weather', 'pure', 'weather.lua'), 'old');
+  fs.mkdirSync(path.join(ac, 'system', 'cfg', 'ppfilters'), { recursive: true });
+  fs.writeFileSync(path.join(ac, 'system', 'cfg', 'ppfilters', 'default.ini'), '[TONEMAPPING]');
+  assert.deepStrictEqual(IN.pureInfo(ac), { version: '2.3', filters: ['default.ini'] });
+  const zip = path.join(tmp, 'pure.zip');
+  makeZip(zip, { 'Pure 2.4/extension/weather/pure/manifest.ini': '[ABOUT]\nVERSION=2.4\n', 'Pure 2.4/extension/weather/pure/weather.lua': 'new',
+    'Pure 2.4/apps/lua/PureConfig/PureConfig.lua': 'app', 'Pure 2.4/system/cfg/ppfilters/pure.ini': '[TONEMAPPING]', 'Pure 2.4/LISEZMOI.txt': 'x' });
+  await IN.extract(zip, path.join(tmp, 'x'));
+  const an = IN.analyze(path.join(tmp, 'x'), ac);
+  assert.ok(an.ok, an.problems.join());
+  assert.deepStrictEqual(an.items.map(i => [i.type, i.version, i.installed]), [['pure', '2.4', '2.3']]);
+  const done = IN.install(an, ac, null, {});
+  assert.strictEqual(fs.readFileSync(path.join(ac, 'extension', 'weather', 'pure', 'weather.lua'), 'utf8'), 'new');
+  assert.ok(fs.existsSync(path.join(ac, 'apps', 'lua', 'PureConfig', 'PureConfig.lua')));
+  assert.ok(!fs.existsSync(path.join(ac, 'LISEZMOI.txt')), 'seuls apps, extension, system sont copies');
+  assert.strictEqual(IN.pureInfo(ac).version, '2.4');
+  IN.remove(done[0], ac);
+  assert.strictEqual(fs.readFileSync(path.join(ac, 'extension', 'weather', 'pure', 'weather.lua'), 'utf8'), 'old');
+  assert.strictEqual(IN.pureInfo(ac).version, '2.3');
+  assert.ok(!fs.existsSync(path.join(ac, 'apps', 'lua', 'PureConfig', 'PureConfig.lua')));
+  assert.ok(fs.existsSync(path.join(ac, 'system', 'cfg', 'ppfilters', 'default.ini')));
+  // filtres seuls dans une archive
+  const z2 = path.join(tmp, 'f.zip');
+  makeZip(z2, { 'Filtres/Cinematic.ini': '[TONEMAPPING]\n[DOF]\n', 'Filtres/LISEZMOI.ini': '[INFO]' });
+  await IN.extract(z2, path.join(tmp, 'y'));
+  const an2 = IN.analyze(path.join(tmp, 'y'), ac);
+  assert.deepStrictEqual(an2.items.map(i => i.type + ':' + i.id), ['filter:Cinematic']);
+  IN.install(an2, ac, null, {});
+  assert.ok(fs.existsSync(path.join(ac, 'system', 'cfg', 'ppfilters', 'Cinematic.ini')));
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
 test('archive avec un programme : refusee', { skip: !hasZip() }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-tg-'));
   const zip = path.join(tmp, 'p.zip');
@@ -203,6 +245,10 @@ test('module : canaux, recherche publique et parcours complet d\'un lien', { ski
   const s = (await call('/tg/search', null, '?q=renault%20r25&per=3')).out;
   assert.strictEqual(s.items[0].file.name, 'vrc_2005_renault_r25.7z');
   assert.ok(s.items[0].needLogin, 'fichier poste dans le canal : il faut le compte');
+  // mod payant : pas de telechargement automatique
+  const paidRes = (await call('/tg/search', null, '?q=early%20access&per=10')).out.items.find(x => x.paid);
+  assert.ok(paidRes);
+  assert.match((await call('/tg/download', { channel: paidRes.channel, msg: paidRes.id, link: 'https://www.patreon.com/x' })).out.error || '', /payant/i);
   // fichier du canal sans compte : refuse proprement
   await call('/tg/download', { channel: '@acmods', msg: 10, name: 'x.7z', title: 'R25' });
   await new Promise(r => setTimeout(r, 50));
@@ -222,5 +268,35 @@ test('module : canaux, recherche publique et parcours complet d\'un lien', { ski
   assert.ok(rm.history[0].removed);
   assert.ok(!fs.existsSync(path.join(ac, 'content', 'cars', 'abc_car')));
   srv.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('filtre avec ses scripts (C13…) : tout est installe, sauvegarde, puis retire', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-flt-'));
+  const ac = path.join(tmp, 'ac'), stage = path.join(tmp, 'x');
+  const put = (root, rel, txt) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, txt); };
+  const read = rel => fs.readFileSync(path.join(ac, rel), 'utf8');
+  const pp = 'system/cfg/ppfilters/';
+  put(ac, pp + 'C13AEGIS.ini', 'ancien'); put(ac, pp + 'purelcs_scripts/C13AEGIS.lua', 'ancien'); put(ac, pp + 'purelcs_scripts/pure.lua', 'pure');
+  put(stage, 'C13/' + pp + 'C13AEGIS.ini', 'neuf'); put(stage, 'C13/' + pp + 'purelcs_scripts/C13AEGIS.lua', 'neuf');
+  put(stage, 'C13/' + pp + 'purelcs_scripts/C13Spice/x.fx', 'neuf'); put(stage, 'C13/extension/textures/color_grading/c.cube', 'neuf'); put(stage, 'C13/LISEZMOI.txt', 'merci');
+  const an = IN.analyze(stage, ac);
+  assert.ok(an.ok, an.problems.join());
+  assert.deepStrictEqual(an.items.map(i => [i.type, i.id, i.exists, i.files]), [['filter', 'C13AEGIS', true, 4]]);
+  const [rec] = IN.install(an, ac, null, null);
+  assert.strictEqual(read(pp + 'purelcs_scripts/C13AEGIS.lua'), 'neuf');
+  assert.strictEqual(read(pp + 'purelcs_scripts/C13Spice/x.fx'), 'neuf');
+  assert.strictEqual(read('extension/textures/color_grading/c.cube'), 'neuf');
+  assert.ok(!fs.existsSync(path.join(ac, 'LISEZMOI.txt')));
+  IN.remove(JSON.parse(JSON.stringify(rec)), ac);
+  assert.strictEqual(read(pp + 'C13AEGIS.ini'), 'ancien');
+  assert.strictEqual(read(pp + 'purelcs_scripts/C13AEGIS.lua'), 'ancien');
+  assert.strictEqual(read(pp + 'purelcs_scripts/pure.lua'), 'pure');
+  assert.ok(!fs.existsSync(path.join(ac, 'extension/textures/color_grading/c.cube')));
+  // archive qui commence directement au dossier ppfilters
+  const s2 = path.join(tmp, 'y');
+  put(s2, 'ppfilters/N.ini', 'n'); put(s2, 'ppfilters/pure_scripts/N.lua', 'n');
+  IN.install(IN.analyze(s2, ac), ac, null, null);
+  assert.strictEqual(read(pp + 'pure_scripts/N.lua'), 'n');
   fs.rmSync(tmp, { recursive: true, force: true });
 });
