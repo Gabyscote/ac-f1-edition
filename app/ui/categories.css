@@ -121,3 +121,7 @@
 .tgpaid { background: #f5c400 !important; color: #000; }
 .tgnew { background: #7c5cff !important; color: #fff; }
 .tgfast { gap: 10px; padding: 6px 10px; border: 1px solid #2aabee; border-radius: 4px; align-items: center; }
+/* titre long + badge : le badge passe a la ligne au lieu de deborder de la carte */
+.pkt { flex-wrap: wrap; row-gap: 4px; }
+.pkt .nm { min-width: 0; }
+.pkb { flex-wrap: wrap; }

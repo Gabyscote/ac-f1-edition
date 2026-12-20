@@ -198,7 +198,7 @@ body.kbnav .mtile.gpf { outline: none !important; }
 .mtile.off > * { opacity: .42; }
 .mtile.off:hover { transform: none; background: linear-gradient(180deg, rgba(22,24,31,.7), rgba(12,13,18,.92)); color: inherit; box-shadow: none; }
 .mtile.off:hover .dd { color: var(--mut); } .mtile.off:hover .ic { color: rgba(255,255,255,.75); } .mtile.off:hover .bar { background: rgba(255,255,255,.08); height: 4px; }
-@media (max-width: 1500px) { .mtile .dd { -webkit-line-clamp: 2; } .mtile.big .tt { font-size: 24px; } .chome { column-gap: 32px; padding-left: 40px; padding-right: 40px; } .qlink { padding: 7px 9px; } }
+@media (max-width: 1500px) { .mtile .dd { -webkit-line-clamp: 2; } .mtile.big .tt { font-size: 24px; } .chome { column-gap: 32px; } .qlink { padding: 7px 9px; } }
 @media (max-width: 1180px) { .chome { grid-template-columns: minmax(0, 1fr); } .paddock { display: none; } .modes { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; height: auto; } .mtile { min-height: 150px; } body[data-page="home"] main { overflow: auto; } }
 @media (max-height: 860px) { .chome { padding-top: 40px; } .lead { font-size: 15px; margin-top: 10px; } .qlinks { margin-top: 12px; } .mtile .dd { -webkit-line-clamp: 2; } .paddock { padding-top: 40px; } .hcap { top: 96px; } }
 @media (max-height: 760px) { .lead { display: none; } .paddock .pcard:nth-child(2) { display: none; } .ctitle { font-size: 52px; margin-top: 6px; } .chome { padding-top: 30px; row-gap: 20px; } .paddock { padding-top: 34px; }
@@ -646,3 +646,25 @@ body.lite .panel { background: rgba(16,17,23,.92); }
 body.lite .top { background: rgba(6,7,10,.97); }
 body.lite[data-page="home"] .top { background: linear-gradient(180deg, rgba(6,7,10,.92), rgba(6,7,10,0)); }
 body.lite .overlay { background: rgba(3,4,6,.92); }
+
+/* ---------- marge de securite : rien ne touche les bords de l'ecran ----------
+   une seule marge (--safe) pour l'en-tete, le contenu, la barre du bas et les messages, comme la
+   « zone sure » d'un menu de jeu ; #app ne depasse jamais un ecran 21:9 (ultra-large : centre) */
+:root { --safe: 56px; --safe-top: 10px; --safe-bot: 8px; }
+@media (max-width: 1500px) { :root { --safe: 46px; } }
+html, body { overflow: hidden; }
+#app { max-width: calc(100vh / var(--z, 1) * 2.4); margin: 0 auto; grid-template-rows: calc(92px + var(--safe-top)) minmax(0, 1fr) calc(64px + var(--safe-bot)); }
+.top { padding: var(--safe-top) var(--safe) 0; }
+.help { padding: 0 var(--safe) var(--safe-bot); }
+main { padding-left: var(--safe); padding-right: var(--safe); }
+.footer-actions { margin-left: calc(-1 * var(--safe)); margin-right: calc(-1 * var(--safe)); padding-left: var(--safe); padding-right: var(--safe); }
+.ptabs { margin-left: calc(-1 * var(--safe)); margin-right: calc(-1 * var(--safe)); padding-left: var(--safe); padding-right: var(--safe); }
+.chome { padding-left: var(--safe); padding-right: var(--safe); }
+.hcap, #catbg .catbg-cr { right: var(--safe); }
+.top .logo, .top .me { flex-shrink: 0; }
+.top .crumbs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast { right: calc(var(--safe) * var(--z, 1)); bottom: calc(86px * var(--z, 1)); max-width: min(520px, calc(100vw - 2 * var(--safe) * var(--z, 1))); }
+.showroom { height: calc(100vh / var(--z, 1) - 174px - 56px); }
+.stage { height: calc(100vh / var(--z, 1) - 174px - 120px); }
+.pcard h3 { flex-wrap: wrap; row-gap: 4px; white-space: normal; }
+.pcard { min-width: 0; overflow-wrap: anywhere; }

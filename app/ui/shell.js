@@ -618,12 +618,16 @@ function footPin(v) {
   // la barre est dans un bloc avec une marge en dessous : on ne la pousse pas au point de faire defiler
   const o = fitOver(v); if (o > 0) fa.style.marginTop = Math.max(base, base + gap - o) + 'px';
 }
-// echelle de l'interface, comme dans un jeu : pense pour 1600 x 900 au minimum ; sur un ecran plus petit tout est reduit d'un bloc
+// echelle de l'interface, comme dans un jeu : pense pour 1600 x 900 au minimum ; sur un ecran plus petit tout est reduit d'un bloc,
+// et sur un grand ecran (1440p, 4K, ultra-large) tout est agrandi a partir de 1920 x 1080 pour ne pas finir en petit dans les coins
 function fitScale() {
-  const z = Math.max(0.6, Math.min(1, innerWidth / 1600, innerHeight / 900));
+  const W = innerWidth, H = innerHeight;
+  const up = Math.min(W / 1920, H / 1080);
+  const z = up > 1.04 ? Math.min(2.5, up) : Math.max(0.6, Math.min(1, W / 1600, H / 900));
   const app = document.getElementById('app'); if (!app) return;
-  app.style.zoom = z < 0.995 ? String(+z.toFixed(3)) : '';
-  document.documentElement.style.setProperty('--z', z < 0.995 ? z.toFixed(3) : '1');
+  const on = Math.abs(z - 1) > 0.005;
+  app.style.zoom = on ? String(+z.toFixed(3)) : '';
+  document.documentElement.style.setProperty('--z', on ? z.toFixed(3) : '1');
 }
 fitScale();
 (function () {
