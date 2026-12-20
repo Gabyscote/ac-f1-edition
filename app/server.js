@@ -982,9 +982,9 @@ const RQ_MEMO = new Map();
 function renderQueue(scopePackId) {
   const k = scopePackId || '';
   const m = RQ_MEMO.get(k);
-  if (m && Date.now() - m.t < 15000) return m.v;
+  if (m && m.content === S.content && Date.now() - m.t < 15000) return m.v; // nouveau scan : on recompte tout de suite
   const v = renderQueueNow(scopePackId);
-  RQ_MEMO.set(k, { t: Date.now(), v });
+  RQ_MEMO.set(k, { t: Date.now(), v, content: S.content });
   return v;
 }
 function renderQueueNow(scopePackId) {
