@@ -168,7 +168,8 @@ function analyze(stage, acRoot) {
   if (all.danger.length) problems.push('L\'archive contient des programmes (' + all.danger.slice(0, 4).join(', ') + (all.danger.length > 4 ? '…' : '') + ') : installation refusée par sécurité');
   if (!out.length) problems.push('Aucune voiture, aucun circuit, ni Pure ou filtre reconnu dans l\'archive (skin seule, ou format inattendu)');
   else if (out.every(i => i.mode === 'needsBase')) problems.push('Extension de circuit : installe d\'abord le circuit de base (' + Array.from(new Set(out.map(i => i.base))).join(', ') + ')');
-  return { items: out, extras, problems, ok: !problems.length, files: all.n, bytes: all.bytes };
+  const waitBase = !all.danger.length && out.length > 0 && out.every(i => i.mode === 'needsBase');
+  return { items: out, extras, problems, ok: !problems.length, waitBase, files: all.n, bytes: all.bytes };
 }
 
 // ---------------------------------------------------------------- Pure et filtres

@@ -13,6 +13,12 @@ except Exception as e:  # module absent : le launcher propose de l'installer
     print(json.dumps({"ready": False, "error": "telethon", "detail": str(e)}), flush=True)
     sys.exit(3)
 
+try:  # chiffrement en C : telechargements bien plus rapides (sinon Telethon chiffre en Python pur)
+    import cryptg  # noqa: F401
+    FAST = True
+except Exception:
+    FAST = False
+
 URL_RE = re.compile(r'https?://[^\s<>"\')\]]+', re.I)
 client = None
 code_hash = None
@@ -112,8 +118,10 @@ async def do_download(c):
         if done - last[0] > 512 * 1024 or done == total:
             last[0] = done
             out({"event": "progress", "job": job, "done": done, "total": total})
-    path = await client.download_media(m, file=c["out"], progress_callback=prog)
-    return {"path": path, "size": os.path.getsize(path) if path and os.path.exists(path) else 0}
+    # gros blocs (512 Ko, le maximum) : moins d'allers-retours avec les serveurs de Telegram
+    path = await client.download_file(m.document, file=c["out"], part_size_kb=512, file_size=m.document.size, progress_callback=prog)
+    path = c["out"] if not isinstance(path, str) else path
+    return {"path": path, "size": os.path.getsize(path) if path and os.path.exists(path) else 0, "fast": FAST}
 
 
 async def handle(c):
@@ -126,7 +134,7 @@ async def handle(c):
             await client.connect()
         ok = await client.is_user_authorized()
         me = await client.get_me() if ok else None
-        return {"authorized": ok, "me": (me.first_name or me.username or "") if me else None}
+        return {"authorized": ok, "me": (me.first_name or me.username or "") if me else None, "fast": FAST}
     if client is None:
         raise Exception("Pas encore connecte")
     if cmd == "send_code":

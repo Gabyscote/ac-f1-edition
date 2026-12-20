@@ -31,6 +31,14 @@ module.exports = function telegram(o) {
   W.onEvent(ev => { if (ev.event === 'progress' && jobs.has(ev.job)) { const j = jobs.get(ev.job); j.done = ev.done; j.total = ev.total; } });
 
   // ------------------------------------------------------------ compte
+  // appel au processus Telegram ; s'il a redemarre (module mis a jour…), on se reconnecte une fois
+  async function tgc(cmd, args, timeout) {
+    try { return await W.call(cmd, args, timeout); } catch (e) {
+      if (!/Pas encore connect/.test(e.message)) throw e;
+      await connect();
+      return W.call(cmd, args, timeout);
+    }
+  }
   async function connect() {
     const c = conf();
     if (!c.apiId || !c.apiHash) throw new Error('Renseigne d\'abord ton api_id et ton api_hash (my.telegram.org)');
@@ -49,7 +57,7 @@ module.exports = function telegram(o) {
     return {
       config: { apiId: c.apiId || '', hasHash: !!c.apiHash, phone: c.phone ? c.phone.replace(/\d(?=\d{2})/g, '•') : '', channels: c.channels },
       account: Object.assign({}, account, { worker: W.state() }),
-      python: { found: !!p, telethon: !!(p && p.telethon) },
+      python: { found: !!p, telethon: !!(p && p.telethon), fast: !!(p && p.cryptg) },
       sevenZip: !!IN.find7z(),
       jobs: jobsView(), history: hist().slice(-40).reverse(),
     };
@@ -68,7 +76,7 @@ module.exports = function telegram(o) {
       const rows = [], errors = [];
       for (const one of qs) {
         let r;
-        if (account.authorized) r = await W.call('search', { channels: refs, q: one, limit: 40 }, 120000);
+        if (account.authorized) r = await tgc('search', { channels: refs, q: one, limit: 40 }, 120000);
         else r = await SR.searchPublic(refs, one, o.get);
         rows.push(...(r.rows || []));
         for (const e of r.errors || []) if (!errors.some(x => x.channel === e.channel)) errors.push(e);
@@ -116,7 +124,7 @@ module.exports = function telegram(o) {
         const name = FE.safeName(b.name || ('telegram_' + b.msg + '.zip'));
         fs.mkdirSync(work, { recursive: true });
         j.source = { channel: b.channel, msg: +b.msg, post: b.post || null };
-        const r = await W.call('download', { channel: b.channel, msg: +b.msg, out: path.join(work, name), job: id }, 6 * 3600 * 1000);
+        const r = await tgc('download', { channel: b.channel, msg: +b.msg, out: path.join(work, name), job: id }, 6 * 3600 * 1000);
         j.file = r.path;
       }
       if (j.state === 'cancel') return;
@@ -126,10 +134,37 @@ module.exports = function telegram(o) {
       else await IN.extract(j.file, stage);
       j.stage = stage;
       j.analysis = IN.analyze(stage, acRoot());
-      j.state = j.analysis.ok ? 'ready' : 'refused';
+      // extension dont le circuit n'est pas encore installe : on attend, « Réessayer » apres avoir installe le circuit
+      j.state = j.analysis.ok ? 'ready' : j.analysis.waitBase ? 'waitbase' : 'refused';
     };
     run().catch(e => { if (j.state !== 'cancel') { j.state = 'error'; j.error = e.message; } IN.rmrf(path.join(work, 'x')); });
     return j;
+  }
+  function recheckJob(id) {
+    const j = jobs.get(id);
+    if (!j || !j.stage || (j.state !== 'waitbase' && j.state !== 'ready')) throw new Error('Rien à revérifier');
+    j.analysis = IN.analyze(j.stage, acRoot());
+    j.state = j.analysis.ok ? 'ready' : j.analysis.waitBase ? 'waitbase' : 'refused';
+    return j;
+  }
+  // circuit de base d'une extension : deja installe ? sinon quoi chercher
+  function baseInfo(title) {
+    const b = SR.baseOf(title);
+    if (!b) return { base: null, installed: [] };
+    const tracks = (o.content && o.content() && o.content().tracks) || {};
+    const C = (() => { try { return require('../data/circuits').CIRCUITS; } catch (e) { return {}; } })();
+    const n = s => U.stripAccents(String(s || '')).toLowerCase().replace(/[_.+-]+/g, ' ');
+    const ids = new Set();
+    for (const [key, c] of Object.entries(C)) if (n(key) === b.circuit || n(c.name) === b.circuit) for (const t of c.tracks || []) ids.add(t[0]);
+    const squash = s => n(s).replace(/\s+/g, '');
+    const installed = [];
+    for (const [id, t] of Object.entries(tracks)) {
+      const names = Object.values(t.layouts || {}).map(l => l.name);
+      if (ids.has(id) || squash(id).includes(squash(b.circuit)) || names.some(x => squash(x).includes(squash(b.circuit))))
+        installed.push({ id, name: names[0] || id, layouts: Object.keys(t.layouts || {}).length, maker: !!(b.maker && n(id).includes(b.maker)) });
+    }
+    installed.sort((x, y) => y.maker - x.maker);
+    return { base: b, installed: installed.slice(0, 6) };
   }
   function installJob(id, pick) {
     const j = jobs.get(id);
@@ -170,7 +205,8 @@ module.exports = function telegram(o) {
       if (p === '/tg/status') return send(res, 200, await status());
       if (p === '/tg/jobs') return send(res, 200, jobsView());
       if (p === '/tg/search') return send(res, 200, await search(url.searchParams.get('q') || '', { kind: url.searchParams.get('kind'), page: url.searchParams.get('page'), per: url.searchParams.get('per'), refresh: url.searchParams.get('refresh') === '1' }));
-      if (p === '/tg/dialogs') { if (!account.authorized) throw new Error('Connecte d\'abord ton compte'); return send(res, 200, await W.call('dialogs', {}, 60000)); }
+      if (p === '/tg/base') return send(res, 200, baseInfo(url.searchParams.get('title') || ''));
+      if (p === '/tg/dialogs') { if (!account.authorized) throw new Error('Connecte d\'abord ton compte'); return send(res, 200, await tgc('dialogs', {}, 60000)); }
       if (req.method !== 'POST') return fail(res, 'Action inconnue', 404);
       const b = await readBody(req);
       if (p === '/tg/config') {
@@ -191,25 +227,25 @@ module.exports = function telegram(o) {
         if (b.remove) c.channels = c.channels.filter(x => x.ref !== b.remove);
         saveConf(c); cache.clear(); return send(res, 200, await status());
       }
-      if (p === '/tg/module') { await W.installTelethon(); return send(res, 200, await status()); }
+      if (p === '/tg/module') { await W.installTelethon(() => !Array.from(jobs.values()).some(j => j.state === 'download' && j.source && j.source.channel)); return send(res, 200, await status()); }
       if (p === '/tg/login') {
         await connect();
         if (account.authorized) return send(res, 200, await status());
         const phone = String(b.phone || conf().phone || '').replace(/[\s.-]/g, '');
         if (!/^\+\d{8,15}$/.test(phone)) throw new Error('Numéro au format international, ex. +33612345678');
         const c = conf(); c.phone = phone; saveConf(c);
-        await W.call('send_code', { phone });
+        await tgc('send_code', { phone });
         account.step = 'code';
         return send(res, 200, await status());
       }
       if (p === '/tg/code') {
-        const r = await W.call('sign_in', b.password ? { password: String(b.password) } : { code: String(b.code || '') });
+        const r = await tgc('sign_in', b.password ? { password: String(b.password) } : { code: String(b.code || '') });
         account = Object.assign(account, { authorized: !!r.authorized, me: r.me || null, step: r.authorized ? 'on' : r.need_password ? 'password' : 'code' });
         cache.clear();
         return send(res, 200, await status());
       }
       if (p === '/tg/logout') {
-        try { await W.call('logout', {}); } catch (e) { /* deja deconnecte */ }
+        try { await tgc('logout', {}); } catch (e) { /* deja deconnecte */ }
         W.stop(); account = { authorized: false, me: null, step: 'off', error: '' };
         try { fs.unlinkSync(path.join(dir, 'session.session')); } catch (e) { /* */ }
         cache.clear(); return send(res, 200, await status());
@@ -220,6 +256,7 @@ module.exports = function telegram(o) {
         startJob(b); return send(res, 200, jobsView());
       }
       if (p === '/tg/install') { installJob(String(b.job || ''), Array.isArray(b.pick) ? b.pick.map(String) : null); return send(res, 200, await status()); }
+      if (p === '/tg/recheck') { recheckJob(String(b.job || '')); return send(res, 200, await status()); }
       if (p === '/tg/cancel') { cancelJob(String(b.job || '')); return send(res, 200, jobsView()); }
       if (p === '/tg/remove') { const r = removeInstalled(b); return send(res, 200, Object.assign(await status(), { result: r })); }
       return fail(res, 'Action inconnue', 404);
@@ -227,5 +264,5 @@ module.exports = function telegram(o) {
       return fail(res, e, 400);
     }
   }
-  return { handle, search, status, startJob, installJob, cancelJob, removeInstalled, autoConnect, jobs };
+  return { handle, search, status, startJob, installJob, baseInfo, recheckJob, cancelJob, removeInstalled, autoConnect, jobs };
 };
