@@ -2167,8 +2167,11 @@ function start() {
           let info = {}; try { info = JSON.parse(body); } catch (e) { /* ancien moteur */ }
           if (info.build === BUILD) { openWindow('http://127.0.0.1:' + PORT + '/'); setTimeout(() => process.exit(0), 500); return; }
           console.log('Ancienne version du moteur encore active : remplacement…');
-          const q = http.request({ host: '127.0.0.1', port: PORT, path: '/api/quit', method: 'POST' }, () => setTimeout(() => server.listen(PORT, '127.0.0.1'), 900));
-          q.on('error', () => setTimeout(() => server.listen(PORT, '127.0.0.1'), 900)); q.end('{}');
+          // une seule reprise du port : l'ancien moteur repond PUIS coupe la connexion, la reponse et l'erreur arrivent donc toutes les deux
+          let taken = false;
+          const take = () => { if (taken) return; taken = true; setTimeout(() => server.listen(PORT, '127.0.0.1'), 900); };
+          const q = http.request({ host: '127.0.0.1', port: PORT, path: '/api/quit', method: 'POST' }, r2 => { r2.resume(); take(); });
+          q.on('error', take); q.end('{}');
         });
       }).on('error', () => { console.error('Port ' + PORT + ' occupé.'); process.exit(1); });
     } else { console.error(e); process.exit(1); }
