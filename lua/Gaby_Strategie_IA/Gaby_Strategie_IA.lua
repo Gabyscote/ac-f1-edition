@@ -1416,7 +1416,6 @@ local function safeRun(name, fn, ...)
   if not ok and not errLogged[name] then errLogged[name] = true; ac.log('[F1E] erreur ' .. name .. ' : ' .. tostring(err)) end
   return ok
 end
-local idleStored = false
 function script.update(dt)
   local sim = ac.getSim()
   -- diagnostic freeze : trace les saccades (image longue) avec le temps passe dans l'app et le module le plus lent
@@ -1457,12 +1456,12 @@ function script.update(dt)
   -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
   -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, duels, ERS, meteo ni radio du launcher.
   if not launcherCfg then
-    if not idleStored then idleStored = true; ac.store('gabyStrat.present', 0); ac.store('gabyStrat.on', 0); pcall(ac.store, 'gabyStrat.drsLap', 0) end
+    if not errLogged.__idle then errLogged.__idle = true; ac.store('gabyStrat.present', 0); ac.store('gabyStrat.on', 0); pcall(ac.store, 'gabyStrat.drsLap', 0) end
     -- seule exception : l'ERS des IA, car le launcher a coupe celui de Nuzzis AI Battery Control (sinon batterie vide toute la course)
     if ErsOn and isRaceSession() then pcall(Ers.update, dt, sim, { laps = (currentSession() or {}).laps or 0, sc = -1, caution = false }) end
     return
   end
-  idleStored = false
+  errLogged.__idle = false -- (dans errLogged : script.update est pres de la limite de 60 variables externes de LuaJIT)
 
   if RemoteOn then pcall(Remote.update, dt) end
   pcall(puFailUpdate, dt, sim)
