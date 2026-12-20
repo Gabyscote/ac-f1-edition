@@ -55,10 +55,22 @@ function drawCats(cur) {
   nav.replaceChildren(
     h('button', { class: 'bump', title: 'Catégorie précédente (Q ou LB)', onclick: () => pick(T[(i + T.length - 1) % T.length].id) }, 'LB'),
     h('div', { class: 'catscroll' }, T.map(c => h('button', { class: 'cattop' + (c.id === cur ? ' on' : '') + (c.available === false ? ' off' : ''), style: { '--cc': c.color },
-      title: c.name + (c.available === false ? ' · contenu à installer' : ''), onclick: () => pick(c.id) }, h('i', { class: 'n' }), TAB_NAME[c.short] || c.short))),
+      title: c.name + (c.available === false ? ' · contenu à installer' : ''), onclick: () => pick(c.id) }, h('i', { class: 'n' }), h('span', { class: 'nl' }, TAB_NAME[c.short] || c.short), h('span', { class: 'ns' }, c.short)))),
     h('button', { class: 'bump', title: 'Catégorie suivante (E ou RB)', onclick: () => pick(T[(i + 1) % T.length].id) }, 'RB'));
+  fitCats(nav);
   const on = nav.querySelector('.cattop.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
+// toutes les categories doivent tenir dans la barre : on resserre par paliers (boutons du haut en icones,
+// onglets plus serres, puis noms courts) jusqu'a ce que rien ne soit cache
+const CAT_FIT = ['ct1', 'ct2', 'ct3'];
+function fitCats(nav) {
+  const sc = nav && nav.querySelector('.catscroll'); if (!sc) return;
+  const b = document.body;
+  b.classList.remove(...CAT_FIT);
+  for (const k of CAT_FIT) { if (sc.scrollWidth <= sc.clientWidth + 1) break; b.classList.add(k); }
+}
+if (document.fonts) document.fonts.ready.then(() => fitCats($('#cats')));
+window.addEventListener('resize', () => { clearTimeout(fitCats.t); fitCats.t = setTimeout(() => fitCats($('#cats')), 250); });
 function stepCat(d) {
   const T = tabCats();
   const i = T.findIndex(c => c.id === homeCat());
