@@ -1416,6 +1416,7 @@ local function safeRun(name, fn, ...)
   if not ok and not errLogged[name] then errLogged[name] = true; ac.log('[F1E] erreur ' .. name .. ' : ' .. tostring(err)) end
   return ok
 end
+local idleStored = false
 function script.update(dt)
   local sim = ac.getSim()
   -- diagnostic freeze : trace les saccades (image longue) avec le temps passe dans l'app et le module le plus lent
@@ -1452,6 +1453,16 @@ function script.update(dt)
     meteo = { loaded = false, active = false, phases = {}, laps = 0, said = {}, wc = nil, wcT = 0, changes = 0 }
     redReset()
   end
+
+  -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
+  -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, duels, ERS, meteo ni radio du launcher.
+  if not launcherCfg then
+    if not idleStored then idleStored = true; ac.store('gabyStrat.present', 0); ac.store('gabyStrat.on', 0); pcall(ac.store, 'gabyStrat.drsLap', 0) end
+    -- seule exception : l'ERS des IA, car le launcher a coupe celui de Nuzzis AI Battery Control (sinon batterie vide toute la course)
+    if ErsOn and isRaceSession() then pcall(Ers.update, dt, sim, { laps = (currentSession() or {}).laps or 0, sc = -1, caution = false }) end
+    return
+  end
+  idleStored = false
 
   if RemoteOn then pcall(Remote.update, dt) end
   pcall(puFailUpdate, dt, sim)
@@ -1663,6 +1674,7 @@ end
 
 -- widgets AC F1 Edition (fenetres sans cadre, a placer dans l'ecran)
 function script.windowBoard(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   local pen = 0
   local p = ac.load and ac.load('gabyStrat.pen')
   if type(p) == 'string' then pen = tonumber(p:match('|(%d+)') or '0') or 0 end
@@ -1672,15 +1684,18 @@ function script.windowBoard(dt)
   Hud.leaderboard(ac.getSim(), scCarCached, scActive and scKind or 0, pen, all)
 end
 function script.windowRadio(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   Radio.seen()
   Hud.radio(Radio.current, Radio.clock(), Radio.speaking(), MicOn and Mic.state or nil)
 end
 function script.windowStrat(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   local ss = currentSession()
   Hud.strategy(ac.getSim(), (launcherCfg and launcherCfg.LAPS and launcherCfg.LAPS > 0) and launcherCfg.LAPS or (ss and ss.laps) or 0)
 end
 
 function script.windowObjectifs(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   if ObjOn then
     if SetupOn then Objs.setup = Setup end
     local ok, e = pcall(Objs.draw)
@@ -1689,10 +1704,12 @@ function script.windowObjectifs(dt)
 end
 
 function script.windowPit(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   if PitOn then pcall(PitClock.draw) end
 end
 
 function script.windowMic(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   if MicOn then
     local ok, e = pcall(Mic.draw)
     if not ok then ui.textColored('Erreur : ' .. tostring(e), rgbm(1, 0.4, 0.4, 1)) end
@@ -1700,12 +1717,13 @@ function script.windowMic(dt)
 end
 
 function script.windowSetup(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   if SetupOn then pcall(Setup.draw) else ui.text('Module de réglages absent') end
 end
 
 function script.windowTeam(dt)
   -- pas de coequipier (partie sans carriere, endurance...) : la fenetre ne s'affiche pas du tout
-  if Team.mate == nil or Team.mate < 0 then return end
+  if not launcherCfg or Team.mate == nil or Team.mate < 0 then return end
   Team.window(Stab)
 end
 
@@ -1716,6 +1734,10 @@ if MicOn then Team.aiReply = Mic.mateReply end
 
 function script.windowMain(dt)
   ui.textColored('Stratégie IA ' .. VERSION, CYAN)
+  if not launcherCfg then
+    ui.textWrapped('Cette course n\'a pas été lancée par AC Paddock : l\'appli reste en veille (aucune règle, aucun widget, Nuzzis Pit App gère les arrêts des IA).')
+    return
+  end
   if launcherCfg then
     -- partie lancee par AC F1 Edition : affichage seul, aucune decision a prendre
     ui.textWrapped('Tout est automatique (AC F1 Edition) : chaque IA choisit ses pneus et ses arrêts, et les adapte en course (usure, voiture de sécurité). Rien à régler ici.')
