@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
 const U = require('./util');
+const Steam = require('./steam');
 
 const IS_WIN = process.platform === 'win32';
 
@@ -58,14 +59,17 @@ function launch(opts) {
     fs.writeFileSync(cfgIni, opts.iniText, 'utf8');
     const exe = path.join(opts.acRoot, 'acs.exe');
     if (!U.exists(exe)) throw new Error('acs.exe introuvable dans ' + opts.acRoot);
-    if (IS_WIN) cp.spawn(exe, [], { cwd: opts.acRoot, detached: true, stdio: 'ignore', windowsHide: false }).unref();
+    if (IS_WIN) Steam.launch(() => cp.spawn(exe, [], { cwd: opts.acRoot, detached: true, stdio: 'ignore', windowsHide: false }).unref());
     return { method: 'direct', started };
   }
   const uri = raceUri(opts.iniFile);
   const cm = findContentManager(opts);
   if (!IS_WIN) return { method: 'cm', started, uri, simulated: true };
-  if (cm) cp.spawn(cm, [uri], { detached: true, stdio: 'ignore' }).unref();
-  else cp.spawn('rundll32', ['url.dll,FileProtocolHandler', uri], { detached: true, stdio: 'ignore' }).unref();
+  // jamais avant que Steam soit pret, sinon le launcher officiel d'Assetto Corsa s'ouvre tout seul
+  Steam.launch(() => {
+    if (cm) cp.spawn(cm, [uri], { detached: true, stdio: 'ignore' }).unref();
+    else cp.spawn('rundll32', ['url.dll,FileProtocolHandler', uri], { detached: true, stdio: 'ignore' }).unref();
+  });
   return { method: 'cm', started, uri, cm: cm || 'protocole' };
 }
 

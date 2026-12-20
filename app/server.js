@@ -17,6 +17,7 @@ const T = require('./lib/data/teams');
 const D = require('./lib/data/drivers');
 const RI = require('./lib/raceini');
 const Game = require('./lib/game');
+const Steam = require('./lib/steam');
 const Liv = require('./lib/liveries');
 const Apps = require('./lib/apps');
 const Store = require('./lib/store');
@@ -1062,8 +1063,8 @@ function ttStatus() {
   const running = Game.isAcRunning();
   if (running && !ev.sawRunning) { ev.sawRunning = true; ttSave(d); }
   const out = Game.readResults(CFG.docsAc, ev.launchedAt, CFG.acRoot);
-  let status = running ? 'running' : out ? 'finished' : ev.sawRunning ? 'closed' : (Date.now() - ev.launchedAt > 240000 ? 'notStarted' : 'waiting');
-  const r = { status, event: ev, tt: true };
+  let status = running ? 'running' : out ? 'finished' : ev.sawRunning ? 'closed' : (Steam.failed() || Date.now() - ev.launchedAt > 240000 ? 'notStarted' : 'waiting');
+  const r = { status, event: ev, tt: true, note: Steam.message() };
   if (out && !running) {
     const laps = [];
     for (const sess of out.sessions || []) for (const l of sess.laps || []) if (l.car === 0 && l.time > 0) laps.push({ t: l.time, cut: l.cuts > 0, sectors: l.sectors || [] });
@@ -1129,8 +1130,8 @@ function eventStatus(save) {
   if (running) status = 'running';
   else if (out) status = 'finished';
   else if (ev.sawRunning) status = 'closed';
-  else if (elapsed > 240000) status = 'notStarted';
-  const r = { status, elapsed, event: ev };
+  else if (Steam.failed() || elapsed > 240000) status = 'notStarted';
+  const r = { status, elapsed, event: ev, note: Steam.message() };
   if (!out && !running && ev.step !== 'qualif') { const sn = raceSnapshot(ev); if (sn) r.resumeRace = { lap: sn.lap, names: sn.names }; }
   if (out && !running) {
     const parsed = Game.parseResults(out, ev.entries.length, penaltyOpts(ev));
@@ -1578,7 +1579,7 @@ async function api(req, res, url) {
       if (p === '/api/tt/car') { const d = ttData(); d.car = { packId: b.packId, team: b.team, seat: +b.seat || 0 }; ttSave(d); return send(res, 200, ttView(d)); }
       if (p === '/api/tt/launch') return send(res, 200, { event: ttLaunch(b) });
       if (p === '/api/tt/event/apply') return send(res, 200, ttApply(b.mode !== 'discard'));
-      if (p === '/api/tt/event/cancel') { const d = ttData(); d.pending = null; ttSave(d); return send(res, 200, ttView(d)); }
+      if (p === '/api/tt/event/cancel') { Steam.cancel(); const d = ttData(); d.pending = null; ttSave(d); return send(res, 200, ttView(d)); }
       if (p === '/api/tt/clear') { const d = ttData(); delete d.records[b.key]; ttSave(d); return send(res, 200, ttView(d)); }
     }
     if (p === '/api/missing-tracks') {
@@ -1843,7 +1844,7 @@ async function api(req, res, url) {
         store.save(save);
         return send(res, 200, saveView(save));
       }
-      if (sub === '/event/cancel') { try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
+      if (sub === '/event/cancel') { Steam.cancel(); try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
       if (sub === '/dev') { Modes.ensureCareerDev(save); const r = Modes.DEV.buy(save, b.area); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
       if (sub === '/rd') { const r = Modes.buyRd(save, b.item); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
       if (sub === '/apply') { const r = Modes.applyTo(ctx(), save, b.team); store.save(save); return send(res, 200, Object.assign(saveView(save), { application: r })); }
@@ -1974,6 +1975,7 @@ async function api(req, res, url) {
     }
     if (p === '/api/open-cm' && req.method === 'POST') {
       const cm = Game.findContentManager(CFG);
+      ensureSteam(); // une course lancee depuis Content Manager a aussi besoin de Steam
       if (cm && process.platform === 'win32') cp.spawn(cm, [], { detached: true, stdio: 'ignore' }).unref();
       return send(res, 200, { ok: !!cm });
     }
@@ -2072,22 +2074,7 @@ setInterval(() => {
 }, 60000).unref();
 
 // Steam ouvert automatiquement avec le launcher (sinon Assetto Corsa ne demarre pas) : en arriere-plan, reduit
-function ensureSteam() {
-  if (process.platform !== 'win32' || process.env.F1E_NO_STEAM) return;
-  cp.exec('tasklist /FI "IMAGENAME eq steam.exe" /NH', { windowsHide: true }, (e, out) => {
-    if (!e && /steam\.exe/i.test(out || '')) return;   // deja lance
-    cp.exec('reg query "HKCU\\Software\\Valve\\Steam" /v SteamExe', { windowsHide: true }, (e2, o2) => {
-      const m = /SteamExe\s+REG_SZ\s+(.+)/i.exec(o2 || '');
-      let exe = m ? m[1].trim().replace(/\//g, '\\') : '';
-      if (!exe || !U.exists(exe)) exe = [path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam', 'steam.exe'), path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Steam', 'steam.exe'), 'A:\\Steam\\steam.exe', 'A:\\SteamLibrary\\steam.exe'].find(x => U.exists(x)) || '';
-      try {
-        if (exe) cp.spawn(exe, ['-silent'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-        else cp.spawn('cmd', ['/c', 'start', '', 'steam://open/main'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-        console.log('Steam lancé automatiquement');
-      } catch (x) { /* */ }
-    });
-  });
-}
+function ensureSteam() { Steam.ensure(); }
 
 function slimProfile(dir) {
   // le profil de la fenetre grossit (mises a jour Edge, extensions, caches) et ralentit le demarrage : on met le superflu de cote

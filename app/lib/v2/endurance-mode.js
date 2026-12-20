@@ -2,6 +2,7 @@
 // Moteur du mode Endurance : course rapide et championnat multi-classes.
 // Parties gardees a part (data\endurance\*.json) : l'ancienne interface ne les voit pas et ne peut pas s'y tromper.
 const fs = require('fs');
+const Steam = require('../steam');
 const path = require('path');
 const U = require('../util');
 const ENDU = require('../categories/endurance');
@@ -201,8 +202,8 @@ module.exports = function enduranceMode(o) {
     if (running && !ev.sawRunning) { ev.sawRunning = true; save(s); }
     const CFG = o.cfg();
     const out = Game.readResults(CFG.docsAc, ev.launchedAt, CFG.acRoot);
-    let st = running ? 'running' : out ? 'finished' : ev.sawRunning ? 'closed' : (Date.now() - ev.launchedAt > 240000 ? 'notStarted' : 'waiting');
-    const r = { status: st, event: ev };
+    let st = running ? 'running' : out ? 'finished' : ev.sawRunning ? 'closed' : (Steam.failed() || Date.now() - ev.launchedAt > 240000 ? 'notStarted' : 'waiting');
+    const r = { status: st, event: ev, note: Steam.message() };
     if (out && !running) {
       const roster = rosterOf(s);
       const parsed = Game.parseResults(out, roster.length, {});
@@ -222,6 +223,7 @@ module.exports = function enduranceMode(o) {
   function apply(s, mode) {
     const ev = s.pending;
     if (!ev) throw new Error('Aucune course en attente');
+    Steam.cancel(); // plus rien a lancer pour cette manche
     const rd = s.calendar[ev.roundIdx];
     if (mode === 'simulate') return simulate(s);
     if (mode !== 'discard') {
@@ -259,7 +261,7 @@ module.exports = function enduranceMode(o) {
     return save(s);
   }
 
-  function cancel(s) { s.pending = null; return save(s); }
+  function cancel(s) { Steam.cancel(); s.pending = null; return save(s); }
 
   return { list, load, save, create, view, launch, status, apply, simulate, cancel, remove, careerInfo, nextSeason };
 };

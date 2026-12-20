@@ -2584,15 +2584,16 @@ function raceOverlay(id) {
       const me = (st.preview || []).find(r => r.isPlayer);
       FX.setScene(me && !me.dnf && me.pos <= 3 ? 'podium_premium' : 'podium');
     }
-    if (st.status === lastStatus && st.status !== 'finished') return;
-    lastStatus = st.status;
+    const seen = st.status + (st.note || ''); // le message « Steam démarre » change sans changer d'etat
+    if (seen === lastStatus && st.status !== 'finished') return;
+    lastStatus = seen;
     const ev = st.event;
     m.innerHTML = '';
     m.append(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'rnd red h' }, ev.title), h('h2', null, (ev.entries.find(e => e.isPlayer) || {}).teamName || '')),
       h('span', { class: 'muted small' }, ev.weatherLabel + ' · ' + ev.ambient + '°C air / ' + ev.road + '°C piste')));
     if (st.status === 'waiting' || st.status === 'running') {
       m.append(h('div', { class: 'lights ' + (st.status === 'running' ? 'go' : 'on') }, h('i'), h('i'), h('i'), h('i'), h('i')),
-        h('h2', null, st.status === 'running' ? 'En piste !' : 'Content Manager prépare la course…'),
+        h('h2', null, st.status === 'running' ? 'En piste !' : st.note || 'Content Manager prépare la course…'),
         h('div', { class: 'muted mt' }, st.status === 'running' ? 'Termine ta course dans Assetto Corsa. Les résultats arriveront ici automatiquement quand tu quitteras le jeu.' :
           'Si rien ne se passe, vérifie que Content Manager est ouvert (il reçoit la course via le lien acmanager://).'),
         h('div', { class: 'kv mt' }, h('b', null, 'Séances'), h('span', null, ev.sessions.map(x => x.type === 'P' ? 'Essais ' + x.minutes + ' min' : x.type === 'Q' ? (x.name === 'Sprint Qualifying' ? 'Qualif sprint ' : 'Qualifs ') + x.minutes + ' min' : (x.name === 'Sprint' ? 'Sprint ' : 'Course ') + x.laps + ' tours').join(' · ')),
@@ -2628,7 +2629,7 @@ function raceOverlay(id) {
       btns.append(h('button', { class: 'btn ghost', onclick: () => apply('simulate') }, 'Ignorer et simuler'));
       m.append(btns);
     } else if (st.status === 'closed' || st.status === 'notStarted') {
-      m.append(h('h2', { class: 'mt' }, st.status === 'closed' ? 'Le jeu est fermé mais aucun résultat n\'a été trouvé' : 'La course ne semble pas avoir démarré'),
+      m.append(h('h2', { class: 'mt' }, st.status === 'closed' ? 'Le jeu est fermé mais aucun résultat n\'a été trouvé' : st.note || 'La course ne semble pas avoir démarré'),
         h('div', { class: 'muted mt' }, 'Assetto Corsa écrit les résultats dans Documents\\Assetto Corsa\\out\\race_out.json à la fin de la séance. Si tu as quitté avant la course, tu peux relancer ou simuler.'),
         ...(st.resumeRace ? [h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + id + '/event/resume', { at: 'race' }); close(); HUB_TAB = 'next'; await loadState(); go('#/partie/' + id); toast('Prochain lancement : la course, dans l\'ordre du tour ' + st.resumeRace.lap, true); }) }, 'Reprendre la course dans l\'ordre (tour ' + st.resumeRace.lap + ')'),
           h('span', { class: 'muted small' }, ' ' + (st.resumeRace.names || []).join(', ') + '…'))] : []),
@@ -2732,15 +2733,16 @@ function ttOverlay() {
     let st; try { st = await API.get('/tt/event'); } catch (e) { return; }
     if (st.status === 'none') return close();
     FX.setRace(st.status === 'running');
-    if (st.status === last) return;
-    last = st.status;
+    const seen = st.status + (st.note || '');
+    if (seen === last) return;
+    last = seen;
     const ev = st.event;
     m.innerHTML = '';
     m.append(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'rnd red h' }, ev.title), h('h2', null, ev.team + ' ' + ev.year)), h('span', { class: 'muted small' }, ev.weatherLabel + ' · ' + ev.ambient + '°C air / ' + ev.road + '°C piste')));
     if (st.status === 'waiting' || st.status === 'running') {
       if (st.status === 'waiting') FX.setScene('loading');
       m.append(h('div', { class: 'lights ' + (st.status === 'running' ? 'go' : 'on') }, h('i'), h('i'), h('i'), h('i'), h('i')),
-        h('h2', null, st.status === 'running' ? 'En piste !' : 'Content Manager prépare la session…'),
+        h('h2', null, st.status === 'running' ? 'En piste !' : st.note || 'Content Manager prépare la session…'),
         h('div', { class: 'muted mt' }, 'Fais autant de tours que tu veux, puis quitte la session : tes temps arrivent ici.'),
         h('div', { class: 'row mt2' }, h('button', { class: 'btn', onclick: () => safe(async () => { await API.post('/tt/event/cancel'); close(); }) }, 'Annuler')));
     } else if (st.status === 'finished') {
@@ -2758,7 +2760,7 @@ function ttOverlay() {
           h('button', { class: 'btn ghost', onclick: () => apply('discard') }, 'Ne pas garder')));
     } else {
       FX.setScene('loading');
-      m.append(h('h2', { class: 'mt' }, 'Aucun tour trouvé'), h('div', { class: 'muted mt' }, 'Le jeu a été fermé sans tour chronométré.'),
+      m.append(h('h2', { class: 'mt' }, st.note || 'Aucun tour trouvé'), h('div', { class: 'muted mt' }, st.note ? '' : 'Le jeu a été fermé sans tour chronométré.'),
         h('div', { class: 'row mt2' }, TT_LAST ? h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/tt/event/cancel'); close(true); ttLaunch(TT_LAST); }) }, 'Relancer') : null,
           h('button', { class: 'btn ghost', onclick: () => safe(async () => { await API.post('/tt/event/cancel'); close(); }) }, 'Fermer')));
     }

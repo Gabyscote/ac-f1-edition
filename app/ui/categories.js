@@ -530,11 +530,12 @@ function enduOverlay(id) {
       const me = (st.preview || []).find(r => r.isPlayer);
       FX.setScene(me && !me.dnf && me.posClass <= 3 ? 'podium_premium' : 'podium');
     } else if (st.status !== 'finished' && st.status !== 'running') FX.setScene('loading');
-    if (st.status === last) return;
-    last = st.status;
+    const seen = st.status + (st.note || '');
+    if (seen === last) return;
+    last = seen;
     const ev = st.event;
     m.replaceChildren(...[
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'rnd red h' }, ev.title || ev.name || 'Endurance'), h('h2', null, ENDU_STATUS[st.status] || st.status)),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'rnd red h' }, ev.title || ev.name || 'Endurance'), h('h2', null, (st.status !== 'running' && st.note) || ENDU_STATUS[st.status] || st.status)),
         h('span', { class: 'muted small' }, [ev.weatherLabel, ev.realMinutes + ' min réelles', ev.hours + ' h simulées (temps x' + ev.timeMult + ')'].filter(Boolean).join(' · '))),
       st.status === 'waiting' || st.status === 'running' ? h('div', { class: 'lights' + (st.status === 'running' ? ' go' : ' on') }, h('i'), h('i'), h('i'), h('i'), h('i')) : null,
       st.preview ? h('div', { class: 'mt' }, enduTable(st.preview, true)) : null,
