@@ -1032,7 +1032,8 @@ function acRenderCanvas() {
 }
 
 // bouton « Rendre cette saison en 360° » : rend seulement les livrees de la saison affichee (environ 1 min par livree)
-function acrSeasonButton(getPackId, onProgress) {
+function acrSeasonButton(getPackId, onProgress, what) {
+  what = what || 'la saison';
   const btn = h('button', { class: 'btn sm pri' }, '360° …');
   let timer = null, lastDone = -1, lastPack = null;
   async function tick() {
@@ -1045,11 +1046,11 @@ function acrSeasonButton(getPackId, onProgress) {
       const left = b.total - b.done;
       const mine = b.active && b.scope === pid;
       btn.disabled = false;
-      if (mine) { btn.textContent = '● Photos de la saison : ' + b.done + ' / ' + b.total + ' — arrêter'; btn.onclick = () => safe(async () => { await API.post('/acrender/batch', { action: 'stop' }); tick(); }); }
-      else if (!left) { btn.textContent = 'Photos : saison prête'; btn.disabled = true; }
+      if (mine) { btn.textContent = '● Photos de ' + what + ' : ' + b.done + ' / ' + b.total + ' — arrêter'; btn.onclick = () => safe(async () => { await API.post('/acrender/batch', { action: 'stop' }); tick(); }); }
+      else if (!left) { btn.textContent = 'Photos : ' + what.replace(/^la /, '') + ' prête'; btn.disabled = true; }
       else if (b.active) { btn.textContent = 'Un autre rendu est en cours'; btn.disabled = true; }
       else {
-        btn.textContent = 'Photographier la saison (' + left + ' livrée' + (left > 1 ? 's' : '') + ', ~' + Math.max(1, b.estimateMin) + ' min)';
+        btn.textContent = 'Photographier ' + what + ' (' + left + ' livrée' + (left > 1 ? 's' : '') + ', ~' + Math.max(1, b.estimateMin) + ' min)';
         btn.onclick = () => safe(async () => { await API.post('/acrender/batch', { action: 'start', packId: pid }); toast('Photos lancées : Assetto Corsa va s\'ouvrir et se fermer tout seul, ne joue pas pendant ce temps.', true); tick(); });
       }
       if (b.done !== lastDone) { if (lastDone >= 0) { await refreshAcr(); if (onProgress) onProgress(); } lastDone = b.done; }
