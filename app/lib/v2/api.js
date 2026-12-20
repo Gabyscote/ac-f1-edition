@@ -16,6 +16,7 @@ module.exports = function v2(o) {
   // o = { S, store, cfg: () => CFG, data, port, version, weatherName: () => fn, contentChanged: () => void }
   const S = o.S, store = o.store;
   const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), port: o.port, weatherName: o.weatherName });
+  const CP = require('./course-perso')({ S, data: o.data, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName });
 
   const preview = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
   function categoryOfSave(sv) { return CATS.ofLevel(sv && sv.season && sv.season.level); }
@@ -264,6 +265,22 @@ module.exports = function v2(o) {
       if (p === '/packs' || p.startsWith('/packs/') || p === '/rules') { const r = await packsRoute(req, res, p, url); if (r !== null) return r; return fail(res, 'Action inconnue', 404); }
       if (p === '/paddock') return send(res, 200, paddock(url.searchParams.get('cat') || 'f1') || { save: null });
       if (p === '/stats') return send(res, 200, stats());
+      if (p.startsWith('/perso')) {
+        // course perso : n'importe quelle voiture, n'importe quel circuit, ses propres regles
+        if (p === '/perso') return send(res, 200, CP.view());
+        if (p === '/perso/catalog') return send(res, 200, CP.catalog());
+        if (p === '/perso/car') return send(res, 200, CP.liveries(url.searchParams.get('id') || ''));
+        if (p === '/perso/event') return send(res, 200, CP.status());
+        if (req.method === 'POST') {
+          const b = await readBody(req);
+          if (p === '/perso/launch') return send(res, 200, CP.launch(b));
+          if (p === '/perso/finish') return send(res, 200, CP.finish(b.keep !== false));
+          if (p === '/perso/cancel') return send(res, 200, CP.cancel());
+          if (p === '/perso/preset') return send(res, 200, CP.savePreset(b));
+          if (p === '/perso/preset/delete') return send(res, 200, CP.deletePreset(String(b.id || '')));
+        }
+        return fail(res, 'Action inconnue', 404);
+      }
       if ((m = p.match(/^\/career\/([^/]+)$/))) return send(res, 200, careerInfo(decodeURIComponent(m[1])));
       if ((m = p.match(/^\/career\/([^/]+)\/programme$/)) && req.method === 'POST') return send(res, 200, EM.view(signProgramme(decodeURIComponent(m[1]), await readBody(req))));
       if (p === '/library') return send(res, 200, library());

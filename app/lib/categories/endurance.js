@@ -193,4 +193,4 @@ function standings(calendar) {
   return res;
 }
 
-module.exports = { GT_CALENDAR, CLASSES, BY_ID, CALENDAR, POINTS, classOf, detect, summary, buildRoster, startingGrid, timing, classify, standings, pointsFor };
+module.exports = { GT_CALENDAR, CLASSES, BY_ID, CALENDAR, POINTS, classOf, detect, summary, buildRoster, startingGrid, timing, classify, standings, pointsFor, fictional, personLike, carText };
