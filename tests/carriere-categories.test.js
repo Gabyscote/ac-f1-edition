@@ -62,6 +62,7 @@ function req(method, p, body) {
 }
 const car = (id, name, cls, tags) => ({ id, name, cls, tags: tags || [], skins: ['a', 'b', 'c'].map((k, i) => ({ id: k, team: name + ' Team ' + i, number: String(10 + i) })) });
 const CARS = [car('porsche_963', 'Porsche 963', 'race', ['lmdh']), car('oreca_07', 'Oreca 07 Gibson', 'LMP2'), car('ligier_p320', 'Ligier JS P320', 'race', ['lmp3']), car('ferrari_296_gt3', 'Ferrari 296 GT3', 'GT3')];
+for (const k of CARS[2].skins) k.team = ''; // livrees sans nom d'ecurie (cas reel : Praga R1)
 test.before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-carr-'));
   const ac = path.join(tmp, 'ac');
@@ -105,6 +106,7 @@ test('carriere Endurance : debutant en LMP3, saison, offres, saison suivante', a
   assert.strictEqual(nx.json.year, c.json.year + 1);
   assert.strictEqual(nx.json.pro.history.length, 1);
   assert.strictEqual(nx.json.roster[0].car, t.car);
+  assert.strictEqual(nx.json.roster[0].team, t.team, 'ecurie de l\'offre gardee');
   assert.ok(nx.json.calendar.every(r => r.status === 'pending'));
   // la carriere d'endurance est rangee en Endurance, pas melangee avec la F1
   const list = await req('GET', '/api/v2/endurance/saves?cat=endurance');

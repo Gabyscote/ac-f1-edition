@@ -119,6 +119,8 @@ module.exports = function enduranceMode(o) {
     const gt = s.category === 'gt';
     const CAL = gt ? ENDU.GT_CALENDAR : ENDU.CALENDAR;
     s.roster = ENDU.buildRoster({ content, counts: s.pro.counts, player: pl, profile: o.profile(), seed: s.id + '_' + s.year, difficulty: s.cfg.difficulty, aggression: s.cfg.aggression });
+    // l'ecurie signee reste celle de l'offre, meme si la livree n'en donne pas le nom
+    const meNext = s.roster.find(e => e.isPlayer); if (meNext && offer.team) meNext.team = offer.team;
     const want = s.pro.events && s.pro.events.length ? s.pro.events : CAL.map(x => x.event);
     let calendar = CAL.filter(x => want.includes(x.event)).map(ev => resolveRound(content, ev, s.year, s.roster.length)).filter(r => r.track);
     if (!calendar.length) calendar = CAL.map(ev => resolveRound(content, ev, s.year, s.roster.length)).filter(r => r.track);
