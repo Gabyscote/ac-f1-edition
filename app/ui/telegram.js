@@ -6,8 +6,8 @@ let TG_POLL = null;
 const tgOpen = url => API.post('/open-url', { url }).catch(() => window.open(url));
 const tgSize = n => !n ? '' : n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(1) + ' Go' : n >= 1024 ** 2 ? Math.round(n / 1024 ** 2) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko';
 const tgDate = d => { if (!d) return ''; const x = new Date(d); return x.getDate() + ' ' + MONTHS[x.getMonth()] + ' ' + x.getFullYear(); };
-const TG_KIND = { car: 'Voiture', track: 'Circuit', trackext: 'Extension circuit', skin: 'Skin' };
-const tgItemLabel = i => i.type === 'car' ? 'Voiture · ' + i.name : i.type === 'trackext' ? i.name : 'Circuit · ' + i.name;
+const TG_KIND = { car: 'Voiture', track: 'Circuit', trackext: 'Extension circuit', skin: 'Skin', pure: 'Pure', filter: 'Filtre' };
+const tgItemLabel = i => i.type === 'car' ? 'Voiture · ' + i.name : i.type === 'track' ? 'Circuit · ' + i.name : i.name;
 const TG_STATE = { download: 'Téléchargement', verify: 'Vérification', ready: 'Prêt à installer', refused: 'Refusé', error: 'Erreur', done: 'Installé' };
 function tgPager(page, pages, set) {
   return h('div', { class: 'row pkpager' }, pages > 1 ? [h('button', { class: 'btn sm', disabled: page === 0, onclick: () => set(page - 1) }, '‹'), h('span', { class: 'muted' }, (page + 1) + ' / ' + pages), h('button', { class: 'btn sm', disabled: page >= pages - 1, onclick: () => set(page + 1) }, '›')] : null);
@@ -17,7 +17,7 @@ async function renderTgFinder(srcSwitch) {
   crumbs('Menu', 'Catégories', 'Trouver', 'Telegram');
   FX.setScene('showroom');
   const st = await API.get('/v2/tg/status');
-  const input = h('input', { type: 'search', class: 'fdq', placeholder: 'Ex. : F1 2005, Monza 1966, hypercar, Spa…', value: TGF.q });
+  const input = h('input', { type: 'search', class: 'fdq', placeholder: 'Ex. : F1 2005, Monza 1966, Spa, Pure, filtre…', value: TGF.q });
   const res = h('div', { class: 'fdres' });
   const info = h('div', { class: 'muted small tginfo' });
   const dlBtn = h('button', { class: 'btn sm', onclick: () => safe(() => tgJobsModal()) });
@@ -27,28 +27,30 @@ async function renderTgFinder(srcSwitch) {
   let T = null, seq = 0;
   async function load(refresh) {
     const my = ++seq;
-    if (!TGF.q.trim()) { res.replaceChildren(h('div', { class: 'empty' }, st.config.channels.length ? 'Tape ce que tu cherches : une voiture, une saison, un circuit.' : 'Ajoute d\'abord tes canaux Telegram dans « Canaux et compte ».')); info.replaceChildren(acctLine()); return; }
+    if (!TGF.q.trim() && TGF.kind !== 'pure') { res.replaceChildren(h('div', { class: 'empty' }, st.config.channels.length ? 'Tape ce que tu cherches : une voiture, une saison, un circuit.' : 'Ajoute d\'abord tes canaux Telegram dans « Canaux et compte ».')); info.replaceChildren(acctLine()); return; }
     res.replaceChildren(h('div', { class: 'empty' }, 'Recherche dans ' + st.config.channels.length + ' canal' + (st.config.channels.length > 1 ? 'aux' : '') + '…'));
     const per = window.innerHeight < 820 ? 6 : window.innerHeight >= 1000 ? 12 : 8;
     const r = await API.get('/v2/tg/search?q=' + encodeURIComponent(TGF.q) + '&kind=' + TGF.kind + '&page=' + TGF.page + '&per=' + per + (refresh ? '&refresh=1' : ''));
     if (my !== seq) return;
     if (r.empty === 'channels') { res.replaceChildren(h('div', { class: 'empty' }, 'Aucun canal : ajoute-les dans « Canaux et compte ».')); return; }
-    info.replaceChildren(acctLine(), ' · ', r.total + ' résultat' + (r.total > 1 ? 's' : '') + ', classés par pertinence',
+    info.replaceChildren(acctLine(), ' · ', TGF.kind === 'pure' ? (r.pure ? 'Pure ' + r.pure + ' installé' : 'Pure pas installé') + ' · ' + (r.filters || 0) + ' filtre' + (r.filters > 1 ? 's' : '') + ' · ' : null, r.total + ' résultat' + (r.total > 1 ? 's' : '') + ', classés par pertinence',
       r.errors.length ? h('span', { class: 'tgerr', title: r.errors.map(e => e.channel + ' : ' + e.error).join('\n') }, ' · ⚠ ' + r.errors.length + ' canal' + (r.errors.length > 1 ? 'aux' : '') + ' non lu' + (r.errors.length > 1 ? 's' : '')) : null);
     res.replaceChildren(r.items.length ? h('div', { class: 'fdgrid tggrid' }, r.items.map(tgCard)) : h('div', { class: 'empty' }, 'Rien trouvé pour « ' + TGF.q + ' » dans tes canaux.'),
       tgPager(r.page, r.pages, p => { TGF.page = p; safe(load); }));
   }
   function acctLine() { return st.account.authorized ? '✓ Compte Telegram connecté' + (st.account.me ? ' (' + st.account.me + ')' : '') : 'Sans compte : canaux publics et liens seulement'; }
   function tgCard(it) {
-    const color = it.kind === 'track' ? '#3ddc84' : it.kind === 'trackext' ? '#00b8a9' : it.kind === 'skin' ? '#8a8aa0' : '#e10600';
+    const color = it.kind === 'track' ? '#3ddc84' : it.kind === 'trackext' ? '#00b8a9' : it.kind === 'pure' ? '#7c5cff' : it.kind === 'filter' ? '#ff9f1c' : it.kind === 'skin' ? '#8a8aa0' : '#e10600';
     const dl = body => safe(async () => { setDl(await API.post('/v2/tg/download', Object.assign({ title: it.title, post: it.url }, body))); FX.play('select'); toast('Téléchargement lancé : ' + it.title, true); });
     let act;
-    if (it.canTg && !it.needLogin) act = h('button', { class: 'btn sm pri', onclick: () => dl({ channel: it.channel, msg: it.id, name: it.file.name, size: it.file.size }) }, 'Télécharger');
+    if (it.paid) act = it.shop ? null : h('span', { class: 'muted small', title: 'Mod payant : à acheter chez son créateur' }, 'À acheter');
+    else if (it.canTg && !it.needLogin) act = h('button', { class: 'btn sm pri', onclick: () => dl({ channel: it.channel, msg: it.id, name: it.file.name, size: it.file.size }) }, 'Télécharger');
     else if (it.direct) act = h('button', { class: 'btn sm pri', title: it.direct.url, onclick: () => dl({ link: it.direct.url }) }, 'Télécharger (' + it.direct.host + ')');
     else if (it.needLogin) act = h('button', { class: 'btn sm', title: 'Le fichier est posté dans le canal : il faut ton compte Telegram (gratuit) pour le récupérer', onclick: () => safe(() => tgSetupModal(() => renderFinder())) }, 'Connecter Telegram');
     else if (it.links.length && !it.shop) act = h('button', { class: 'btn sm', title: it.links[0].url, onclick: () => tgOpen(it.links[0].url) }, 'Ouvrir ' + it.links[0].host + ' ↗');
     return h('div', { class: 'fdcard tgcard', style: { '--cc': color } }, h('i', { class: 'band' }),
-      h('div', { class: 'fdtop' }, h('span', { class: 'fdk' }, TG_KIND[it.kind] || 'Mod'), it.paid ? h('span', { class: 'fdk tgpaid', title: 'Mod payant : achète-le chez son créateur' }, 'Payant') : null, h('span', { class: 'fdcat', title: it.channel }, it.channelTitle || it.channel), h('span', { class: 'fdreco tgscore', title: 'Score de pertinence' }, it.score.toFixed(1))),
+      h('div', { class: 'fdtop' }, h('span', { class: 'fdk' }, TG_KIND[it.kind] || 'Mod'), it.paid ? h('span', { class: 'fdk tgpaid', title: 'Mod payant : achète-le chez son créateur' }, 'Payant') : null,
+        it.newer ? h('span', { class: 'fdk tgnew', title: 'Tu as Pure ' + it.installedVersion }, 'Nouvelle version') : it.same || it.haveFilter ? h('span', { class: 'fdk' }, 'Déjà installé') : null, h('span', { class: 'fdcat', title: it.channel }, it.channelTitle || it.channel), h('span', { class: 'fdreco tgscore', title: 'Score de pertinence' }, it.score.toFixed(1))),
       h('div', { class: 'fdt', title: it.title }, it.title),
       h('div', { class: 'muted small fdsub', title: it.text || '' }, (it.text || '').replace(/\s+/g, ' ').slice(0, 140) || '—'),
       h('div', { class: 'tgwhy' }, it.reasons.filter(r => r !== 'Payant').slice(0, 4).map(r => h('span', null, r)), it.also ? h('span', null, '+' + it.also + ' copie' + (it.also > 1 ? 's' : '')) : null),
@@ -58,7 +60,7 @@ async function renderTgFinder(srcSwitch) {
   }
   input.addEventListener('input', () => { TGF.q = input.value; TGF.page = 0; clearTimeout(T); T = setTimeout(() => safe(load), 600); });
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(T); safe(load); } });
-  const kinds = seg([['all', 'Tout'], ['car', 'Voitures'], ['track', 'Circuits'], ['trackext', 'Extensions']], TGF.kind, v => { TGF.kind = v; TGF.page = 0; safe(load); });
+  const kinds = seg([['all', 'Tout'], ['car', 'Voitures'], ['track', 'Circuits'], ['trackext', 'Extensions'], ['pure', 'Pure / filtres']], TGF.kind, v => { TGF.kind = v; TGF.page = 0; safe(load); });
   view(h('h1', null, 'Trouver'),
     h('div', { class: 'sub' }, 'Cherche dans tes canaux Telegram. Le launcher classe les messages (nom du fichier, année, studio, vues…), télécharge ce que tu choisis, vérifie l\'archive, puis l\'installe dans Assetto Corsa seulement quand tu valides.'),
     h('div', { class: 'row fdbar' }, srcSwitch, input, kinds),
@@ -167,8 +169,8 @@ async function tgJobsModal() {
     if (j.state === 'ready' && an) {
       const sel = picks[j.id] = picks[j.id] || Object.fromEntries(an.items.map(i => [i.type + ':' + i.id, true]));
       for (const i of an.items) if (i.mode === 'needsBase') sel[i.type + ':' + i.id] = false;
-      const where = i => i.ext === 'csp' ? 'extension\\config\\tracks\\' + i.file : 'content\\' + (i.type === 'car' ? 'cars' : 'tracks') + '\\' + i.id;
-      const note = i => i.mode === 'needsBase' ? 'circuit de base « ' + i.base + ' » pas installé : installe-le d\'abord' : i.mode === 'merge' ? 'ajoutée par-dessus le circuit, les fichiers remplacés sont sauvegardés' : i.exists ? 'déjà là : sauvegardée avant remplacement' : '';
+      const where = i => i.type === 'pure' ? 'apps, extension, system' : i.type === 'filter' ? 'system\\cfg\\ppfilters\\' + i.file : i.ext === 'csp' ? 'extension\\config\\tracks\\' + i.file : 'content\\' + (i.type === 'car' ? 'cars' : 'tracks') + '\\' + i.id;
+      const note = i => i.type === 'pure' ? (i.installed ? 'tu as la ' + i.installed + ', copiée par-dessus (fichiers remplacés sauvegardés)' : 'nouvelle installation') : i.type === 'filter' ? (i.exists ? 'déjà là : sauvegardé avant remplacement' : '') : i.mode === 'needsBase' ? 'circuit de base « ' + i.base + ' » pas installé : installe-le d\'abord' : i.mode === 'merge' ? 'ajoutée par-dessus le circuit, les fichiers remplacés sont sauvegardés' : i.exists ? 'déjà là : sauvegardée avant remplacement' : '';
       parts.push(h('div', { class: 'tgitems' }, an.items.slice(0, 6).map(i => h('label', { class: 'pkit' + (i.mode === 'needsBase' ? ' off' : i.exists ? ' part' : ''), title: note(i) }, h('input', { type: 'checkbox', disabled: i.mode === 'needsBase', checked: sel[i.type + ':' + i.id], onchange: e => { sel[i.type + ':' + i.id] = e.target.checked; } }),
         h('div', { class: 'grow' }, h('b', null, tgItemLabel(i)), h('div', { class: 'muted small' }, where(i) + ' · ' + tgSize(i.size) + (note(i) ? ' · ' + note(i) : ''))))),
         an.items.length > 6 ? h('div', { class: 'muted small' }, '+ ' + (an.items.length - 6) + ' autres (installés aussi)') : null),

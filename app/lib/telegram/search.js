@@ -120,12 +120,23 @@ function queryInfo(q) {
   const nq = norm(q);
   const years = (nq.match(/\b(19|20)\d\d\b/g) || []).map(Number);
   const words = nq.replace(/\b(19|20)\d\d\b/g, ' ').split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w) && (w.length > 1 || /\d/.test(w)));
-  return { nq, years, words, wantTrack: TRACK_WORDS.test(nq), wantExt: EXT_WORDS.test(nq), wantSkin: /\b(skin|skins|livery|liveries|livree|livrees)\b/.test(nq) };
+  return { nq, years, words, wantTrack: TRACK_WORDS.test(nq), wantExt: EXT_WORDS.test(nq), wantPure: PURE_WORDS.test(nq), wantFilter: FILTER_WORDS.test(nq), wantSkin: /\b(skin|skins|livery|liveries|livree|livrees)\b/.test(nq) };
 }
 // devine si un resultat est une voiture ou un circuit
 const EXT_WORDS = /\b(layouts?|extension|extensions|add ?-?on|addon|update|maj|mise a jour|patch|fix|hotfix|config|csp|vao|lights?|track ?config|reverse)\b/;
+// Pure (meteo/lumiere CSP de Peter Boese) et filtres de post-traitement (ppfilters)
+const FILTER_WORDS = /\b(pp ?filters?|ppfilter|filtres?|filters?|preset ?pp|post ?process(ing)?)\b/;
+const PURE_WORDS = /(^|[^a-z])pure([^a-z]|$)/;
+function verOf(fname, text) {
+  const m = /(?:^|[^a-z0-9])v?(\d+(?:\.\d+){1,3})(?![\d.])/.exec(norm(fname).replace(/\.(zip|rar|7z|ini)$/, '').replace(/[_+-]+/g, ' ')) || /pure\s*v?(\d+(?:\.\d+){1,3})/.exec(norm(text));
+  return m ? m[1] : null;
+}
 function kindOf(text, fname) {
   const t = norm(fname + ' ' + text);
+  const f = norm(fname).replace(/[_.+-]+/g, ' ');
+  const head = f + ' ' + norm(text).split('\n')[0];
+  if (FILTER_WORDS.test(f) || (FILTER_WORDS.test(head) && !/\bcars?\b|\btracks?\b/.test(head))) return 'filter';
+  if (PURE_WORDS.test(head) && /weather|meteo|csp|planner|lighting|lumiere|\bv?\d+\.\d+|pure$|^pure /.test(head)) return 'pure';
   const k = kindBase(t, fname);
   // extension de circuit (layout en plus, mise a jour, config CSP…) : jamais melangee avec un circuit
   if (k === 'track' && EXT_WORDS.test(norm(fname).replace(/[_.+-]+/g, ' ') + ' ' + norm(text).split('\n')[0])) return 'trackext';
@@ -169,7 +180,7 @@ function score(row, qi) {
   if (row.file && ARCHIVE.test(row.file.name)) {
     s += 5; reasons.push('Archive ' + row.file.name.split('.').pop().toLowerCase() + (row.file.size ? ' · ' + human(row.file.size) : ''));
     if (row.file.size && row.file.size < 800 * 1024) { s -= 3; reasons.push('Très petit'); }
-  } else if (row.file) { s -= 4; }
+  } else if (row.file) { if (/\.ini$/i.test(row.file.name || '')) reasons.push('Fichier .ini'); else s -= 4; }
   else if (direct) { s += 3; reasons.push(direct.host); }
   else if (links.length) { s += 0.5; reasons.push(links[0].host); }
   else s -= 8; // rien a telecharger
@@ -187,7 +198,9 @@ function score(row, qi) {
   if (qi.wantTrack && (kind === 'track' || kind === 'trackext')) s += 2;
   if (qi.wantTrack && kind === 'car') s -= 2;
   if (qi.wantExt && kind === 'trackext') s += 2;
-  return { score: Math.round(s * 10) / 10, reasons, kind, links, direct: direct || null, studio: st.name, paid, shop: shop || null };
+  if ((kind === 'pure' || kind === 'filter') && (qi.wantPure || qi.wantFilter)) s += 3;
+  if (kind === 'skin' || kind === 'filter' || kind === 'pure') { /* pas de penalite « pas une voiture » */ }
+  return { score: Math.round(s * 10) / 10, reasons, kind, links, direct: direct || null, studio: st.name, paid, shop: shop || null, version: kind === 'pure' || kind === 'filter' ? verOf(row.file ? row.file.name : '', row.text) : null };
 }
 function human(n) { return n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(1) + ' Go' : n >= 1024 ** 2 ? Math.round(n / 1024 ** 2) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko'; }
 
@@ -198,7 +211,7 @@ function rank(rows, q, o) {
   const seen = new Map();
   for (const r of rows) {
     const sc = score(r, qi);
-    if (o.kind && o.kind !== 'all' && sc.kind !== o.kind && !(o.kind === 'car' && sc.kind === 'skin')) continue;
+    if (o.kind && o.kind !== 'all' && sc.kind !== o.kind && !(o.kind === 'car' && sc.kind === 'skin') && !(o.kind === 'pure' && sc.kind === 'filter')) continue;
     const key = r.file ? 'f:' + norm(r.file.name) + ':' + (r.file.size || 0) : sc.direct ? 'l:' + sc.direct.url : 'm:' + r.channel + '/' + r.id;
     const it = Object.assign({}, r, sc, { key: r.channel + '/' + r.id, title: titleOf(r), also: 0 });
     const prev = seen.get(key);
@@ -212,10 +225,10 @@ function rank(rows, q, o) {
   return { q, total: list.length, page, pages, items: list.slice(page * per, page * per + per) };
 }
 function titleOf(r) {
-  if (r.file && r.file.name) return r.file.name.replace(ARCHIVE, '').replace(/[_.]+/g, ' ').trim().split(/\s+/)
-    .map(w => /\d/.test(w) && w.length <= 6 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  if (r.file && r.file.name) return r.file.name.replace(ARCHIVE, '').replace(/_+|(?<!\d)\.|\.(?!\d)/g, ' ').trim().split(/\s+/)
+    .map(w => /\d/.test(w) && w.length <= 6 && !/^v?\d+(\.\d+)+$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   const first = String(r.text || '').split('\n').map(x => x.trim()).find(x => x && !/^https?:/.test(x));
   return (first || 'Message ' + r.id).slice(0, 90);
 }
 
-module.exports = { parsePublic, searchPublic, publicName, rank, score, queryInfo, linkInfo, kindOf, fetchText, human, ARCHIVE };
+module.exports = { verOf, parsePublic, searchPublic, publicName, rank, score, queryInfo, linkInfo, kindOf, fetchText, human, ARCHIVE };
