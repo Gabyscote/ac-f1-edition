@@ -245,9 +245,15 @@ module.exports = function v2(o) {
     return null;
   }
 
+  // source Telegram de « Trouver » (lib/telegram)
+  let _tg = null;
+  const TG = () => _tg || (_tg = require('../telegram')({ data: o.data, cfg: o.cfg, content: () => S.content, contentChanged: () => { if (o.contentChanged) o.contentChanged(true, true); } }));
+  if (!process.env.F1E_NO_LAUNCH) setTimeout(() => { try { TG().autoConnect(); } catch (e) { console.error('Telegram', e.message); } }, 8000).unref();
+
   async function handle(req, res, url) {
     const p = url.pathname.slice('/api/v2'.length);
     let m;
+    if (p.startsWith('/tg/')) return TG().handle(req, res, p, url);
     try {
       if (p === '/home') {
         const prof = store.profile();
@@ -288,5 +294,5 @@ module.exports = function v2(o) {
     }
   }
 
-  return { handle, stats, library, enduranceContent, EM };
+  return { handle, stats, library, enduranceContent, EM, TG };
 };
