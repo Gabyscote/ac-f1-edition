@@ -57,6 +57,11 @@ test('classement : la vraie voiture avant la skin, le payant et le circuit', () 
   const ext = [{ channel: '@a', id: 1, text: 'Monza 1966 extra layouts', file: { name: 'monza66_layouts_addon.zip', size: 5e7 }, links: [] }, { channel: '@a', id: 2, text: 'Monza 1966 track', file: { name: 'monza66.zip', size: 9e8 }, links: [] }];
   assert.deepStrictEqual(SR.rank(ext, 'monza', { kind: 'track' }).items.map(x => x.id), [2]);
   assert.deepStrictEqual(SR.rank(ext, 'monza', { kind: 'trackext' }).items.map(x => x.id), [1]);
+  // extensions des circuits F1 2026 (sans le mot « track ») : jamais dans les voitures
+  const f26 = ['Las Vegas F1 2026 Extension 4.0.zip', 'Abu Dhabi CHQ F1 2026 Extension 5.0 [chq Abu Dhabi].zip', 'Interlagos F1 2026 Extension 6.1.zip', 'Losail F1 2026 Extension 4.0 PREVIEW 1.zip', 'Mexico F1 2026 Extension 8.0 (ACU).zip', 'TRP F1-2026-Season-Part-2 V3.0.zip']
+    .map((n, i) => ({ channel: '@a', id: i + 1, text: '', file: { name: n, size: 8e7 }, links: [] }));
+  assert.deepStrictEqual(SR.rank(f26, 'F1 2026', { kind: 'car' }).items.map(x => x.id), [6]);
+  assert.strictEqual(SR.rank(f26, 'F1 2026', { kind: 'trackext' }).total, 5);
   // le lien MediaFire est telechargeable directement, pas le lien vers un autre canal
   const mf = r.items.find(x => x.id === 11);
   assert.strictEqual(mf.direct.host, 'MediaFire');

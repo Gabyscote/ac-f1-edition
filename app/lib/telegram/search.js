@@ -131,12 +131,26 @@ function verOf(fname, text) {
   const m = /(?:^|[^a-z0-9])v?(\d+(?:\.\d+){1,3})(?![\d.])/.exec(norm(fname).replace(/\.(zip|rar|7z|ini)$/, '').replace(/[_+-]+/g, ' ')) || /pure\s*v?(\d+(?:\.\d+){1,3})/.exec(norm(text));
   return m ? m[1] : null;
 }
+// noms de circuits (calendrier du launcher + circuits courants) : « Las Vegas F1 2026 Extension 4.0 » est un circuit
+const CIRCUIT_NAMES = (() => {
+  const set = new Set(['monza', 'spa', 'francorchamps', 'silverstone', 'interlagos', 'las vegas', 'vegas', 'losail', 'lusail', 'qatar', 'abu dhabi', 'yas marina', 'mexico', 'hermanos rodriguez',
+    'suzuka', 'imola', 'monaco', 'baku', 'jeddah', 'bahrain', 'sakhir', 'melbourne', 'albert park', 'shanghai', 'miami', 'zandvoort', 'hungaroring', 'red bull ring', 'spielberg', 'barcelona',
+    'catalunya', 'montreal', 'gilles villeneuve', 'singapore', 'marina bay', 'austin', 'cota', 'americas', 'le mans', 'sarthe', 'nurburgring', 'nordschleife', 'daytona', 'sebring', 'fuji',
+    'portimao', 'algarve', 'mugello', 'paul ricard', 'castellet', 'hockenheim', 'sepang', 'istanbul', 'sochi', 'kyalami', 'madrid', 'madring', 'valencia', 'brands hatch', 'laguna seca',
+    'watkins glen', 'bathurst', 'mount panorama', 'estoril', 'jerez', 'magny cours', 'donington', 'road america', 'road atlanta', 'indianapolis', 'long beach', 'adelaide', 'buenos aires', 'mosport']);
+  try { for (const [id, c] of Object.entries(require('../data/circuits').CIRCUITS)) { set.add(norm(id).replace(/_/g, ' ')); if (c.name) set.add(norm(c.name)); } } catch (e) { /* */ }
+  return Array.from(set).filter(w => w.length > 2);
+})();
+const hasCircuit = t => CIRCUIT_NAMES.some(n => new RegExp('(^|[^a-z])' + n.replace(/ /g, '[ _-]?') + '([^a-z]|$)').test(t));
+const EXT_STRONG = /\b(extension|extensions|layouts?|track ?config|vao)\b/;
 function kindOf(text, fname) {
   const t = norm(fname + ' ' + text);
   const f = norm(fname).replace(/[_.+-]+/g, ' ');
   const head = f + ' ' + norm(text).split('\n')[0];
   if (FILTER_WORDS.test(f) || (FILTER_WORDS.test(head) && !/\bcars?\b|\btracks?\b/.test(head))) return 'filter';
   if (PURE_WORDS.test(head) && /weather|meteo|csp|planner|lighting|lumiere|\bv?\d+\.\d+|pure$|^pure /.test(head)) return 'pure';
+  // « <circuit> F1 2026 Extension 4.0 » : extension de circuit meme sans le mot « track »
+  if (EXT_STRONG.test(head) && !/\b(cars?|voitures?|skins?|livery|liveries|livrees?|season|saison)\b/.test(head) && (hasCircuit(head) || TRACK_WORDS.test(head))) return 'trackext';
   const k = kindBase(t, fname);
   // extension de circuit (layout en plus, mise a jour, config CSP…) : jamais melangee avec un circuit
   if (k === 'track' && EXT_WORDS.test(norm(fname).replace(/[_.+-]+/g, ' ') + ' ' + norm(text).split('\n')[0])) return 'trackext';
