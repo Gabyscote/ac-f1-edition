@@ -12,6 +12,7 @@ const RI = require('../raceini');
 const Game = require('../game');
 const Liv = require('../liveries');
 const Apps = require('../apps');
+const Volant = require('../volant');
 const CATS = require('../categories');
 const { S, store, CFG, ctx, PORT, APP, DATA } = require('./etat');
 const { playerFirstName } = require('./ingenieur');
@@ -146,6 +147,7 @@ function launchNext(save, opts) {
     geo: trackLay && trackLay.geo, base,
   }, { weatherName: weatherNameMapper(), weatherController: wPlan ? 'f1e_meteo' : CFG.weatherController });
   const iniFile = path.join(DATA, 'courses', ev.id + '.ini');
+  Volant.debut({ car: (ev.entries.find(e => e.isPlayer) || {}).model, cat: CATS.ofLevel(save.season.level) }); // retour de force de la categorie
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher
   try { const as = assistsOf(); if (Object.keys(as).length) Apps.enforceAssists(CFG.docsAc, as); } catch (e) { /* ignore */ }
