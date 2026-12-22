@@ -284,8 +284,8 @@ module.exports = function v2(o) {
       if ((m = p.match(/^\/career\/([^/]+)$/))) return send(res, 200, careerInfo(decodeURIComponent(m[1])));
       if ((m = p.match(/^\/career\/([^/]+)\/programme$/)) && req.method === 'POST') return send(res, 200, EM.view(signProgramme(decodeURIComponent(m[1]), await readBody(req))));
       if (p === '/library') return send(res, 200, library());
-      if (p === '/showroom/packs') return send(res, 200, SHOW.packs(S.content, url.searchParams.get('cat') || 'endurance'));
-      if (p === '/showroom/pack') { const pk = SHOW.pack(S.content, url.searchParams.get('id') || ''); return pk ? send(res, 200, pk) : fail(res, 'Classe introuvable', 404); }
+      if (p === '/showroom') return S.content ? send(res, 200, SHOW.garage(S)) : fail(res, 'Contenu pas encore chargé');
+      if (p === '/showroom/car') { const f = SHOW.fiche(S, o.cfg().acRoot, url.searchParams.get('id') || ''); return f ? send(res, 200, f) : fail(res, 'Voiture introuvable', 404); }
       if (p === '/endurance/content') return send(res, 200, enduranceContent());
       if (p === '/endurance/saves') { const c = url.searchParams.get('cat'); return send(res, 200, EM.list().filter(x => !c || x.category === c)); }
       if (p === '/endurance/new' && req.method === 'POST') { const s = EM.create(await readBody(req)); return send(res, 200, EM.view(s)); }

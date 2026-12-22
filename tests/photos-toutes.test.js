@@ -25,7 +25,7 @@ function car(id, ui, skins) {
 test.before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-photos-'));
   for (const d of ['ac/content/tracks', 'docs/cfg', 'data']) fs.mkdirSync(path.join(tmp, d), { recursive: true });
-  car('ks_mazda_mx5_nd', { name: 'Mazda MX-5 ND', brand: 'Mazda', class: 'street', year: 2015 }, ['red', 'white', 'zz_f1e_photo_red']);
+  car('ks_mazda_mx5_nd', { name: 'Mazda MX-5 ND', brand: 'Mazda', class: 'street', year: 2015, specs: { bhp: '160bhp', torque: '--', weight: '1,058kg' } }, ['red', 'white', 'zz_f1e_photo_red']);
   car('drift_bmw_e36', { name: 'BMW E36 Drift', brand: 'BMW', class: 'race', year: 1996 }, ['blue']);
   car('mystery_car', { name: 'Mystery' }, ['a', 'b']);
   srv = cp.spawn(process.execPath, [path.join(__dirname, '..', 'app', 'server.js')], { stdio: 'ignore',
@@ -43,15 +43,41 @@ test('la file des photos compte toutes les voitures et toutes leurs livrees (sau
   assert.strictEqual(b.carsLeft, 3);
 });
 
-test('showroom : onglet « Toutes les voitures » range les voitures par marque', async () => {
-  const packs = JSON.parse((await get('/api/v2/showroom/packs?cat=all')).body);
-  assert.deepStrictEqual(packs.map(p => p.label), ['BMW', 'Mazda', 'Autres']);
-  const mz = packs.find(p => p.label === 'Mazda');
+test('showroom : toutes les voitures en une liste, marques regroupees, outils et livrees generees exclus', async () => {
+  const g = JSON.parse((await get('/api/v2/showroom')).body);
+  assert.deepStrictEqual(g.cars.map(c => c.id).sort(), ['drift_bmw_e36', 'ks_mazda_mx5_nd', 'mystery_car']);
+  const mz = g.cars.find(c => c.id === 'ks_mazda_mx5_nd');
   assert.strictEqual(mz.liveries, 2);
-  const pk = JSON.parse((await get('/api/v2/showroom/pack?id=' + encodeURIComponent(mz.id))).body);
-  assert.strictEqual(pk.teams.length, 1);
-  assert.deepStrictEqual(pk.teams[0].drivers.map(d => d.skin).sort(), ['red', 'white']);
-  // bouton « Photographier la marque »
-  const b = JSON.parse((await get('/api/acrender/batch?packId=' + encodeURIComponent(mz.id))).body);
-  assert.strictEqual(b.total, 2);
+  assert.strictEqual(mz.fam, 'road');
+  assert.strictEqual(g.cars.find(c => c.id === 'mystery_car').brand, 'Autres');
+  assert.strictEqual(g.families.reduce((n, f) => n + f.cars, 0), 3);
+});
+
+test('showroom : page d\'une voiture, caracteristiques et livrees', async () => {
+  const f = JSON.parse((await get('/api/v2/showroom/car?id=ks_mazda_mx5_nd')).body);
+  assert.deepStrictEqual(f.liveries.map(l => l.skin).sort(), ['red', 'white']);
+  assert.deepStrictEqual(f.specs, [['Puissance', 160, 'ch'], ['Poids', 1058, 'kg']]);
+  assert.strictEqual((await get('/api/v2/showroom/car?id=inconnue')).code, 404);
+  assert.strictEqual((await get('/api/v2/showroom/car?id=__proto__')).code, 404);
+});
+
+test('photos : une voiture ou la selection du showroom seulement', async () => {
+  const total = async id => JSON.parse((await get('/api/acrender/batch?packId=' + encodeURIComponent(id))).body).total;
+  assert.strictEqual(await total('car:ks_mazda_mx5_nd'), 2);
+  assert.strictEqual(await total('sel:brand=BMW'), 1);
+  assert.strictEqual(await total('sel:q=mazda+mx'), 2);
+  assert.strictEqual(await total('sel:fam=road&year=1996'), 0);
+});
+
+test('showroom : F1 d\'une saison appelees par leur ecurie, visionneuses de casque exclues', () => {
+  const SHOW = require('../app/lib/categories/showroom');
+  const skin = id => ({ id, priority: null });
+  const cars = { gp_a: { id: 'gp_a', name: 'Grand Prix 2026 SF-26', brand: 'Grand Prix 2026', cls: 'race', tags: [], year: 2026, skins: { L: skin('L'), H: skin('H') } },
+    viewer: { id: 'viewer', name: '1 ACSPRH Helmet Viewer Arai', brand: 'Arai', cls: '', tags: [], year: 2023, skins: { d: skin('d') } } };
+  const S = { content: { cars }, juniors: [], playerSkins: [], packs: [{ id: 'p', kind: 'multi', year: 2026, cars: ['gp_a'], teams: [{ name: 'Ferrari', color: '#dc0000', rank: 1, drivers: [{ name: 'Leclerc', number: 16, car: 'gp_a', skin: 'L' }] }] }] };
+  const g = SHOW.garage(S);
+  assert.deepStrictEqual(g.cars.map(c => [c.id, c.team, c.brand, c.fam, c.rank]), [['gp_a', 'Ferrari', 'Ferrari', 'f1', 1]]);
+  assert.deepStrictEqual(SHOW.selection(S, 'sel:fam=f1&year=2026'), ['gp_a']);
+  assert.strictEqual(SHOW.selection(S, 'series:F2:x'), null);
+  assert.strictEqual(SHOW.fiche(S, '/absent', 'gp_a').liveries[0].driver, 'Leclerc');
 });

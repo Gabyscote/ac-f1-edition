@@ -2,8 +2,7 @@
 //  - fond anime de la categorie (ui/bg.js) derriere chaque page, plus discret hors de l'accueil ;
 //  - menu general (bouton MENU en haut, touche Start / M) : reglages, diagnostic, showroom... accessibles partout ;
 //  - en-tete des pages (categorie + rubrique au-dessus du titre) ;
-//  - pages longues rangees en onglets (reglages) ;
-//  - showroom qui suit la categorie choisie (monoplaces, endurance, GT).
+//  - pages longues rangees en onglets (reglages).
 
 Object.assign(ICONS, {
   home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/>',
@@ -136,14 +135,12 @@ const outlineUrl = (track, layout) => '/img/track/' + encodeURIComponent(track) 
   };
 })();
 // categorie de la page affichee
-let SHOW_CAT = null;
 function pageCat() {
   const hs = location.hash || '#/';
   let m;
   if ((m = hs.match(/^#\/(championnat|rapide)\/([a-z0-9]+)/))) return m[2];
   if (/^#\/gt(\/|$)/.test(hs)) return 'gt';
   if (/^#\/endurance(\/|$)/.test(hs)) return 'endurance';
-  if (hs.startsWith('#/showroom') && SHOW_CAT && SHOW_CAT !== 'all') return SHOW_CAT;
   return homeCat();
 }
 
@@ -189,8 +186,8 @@ window.addEventListener('keydown', e => {
 // rubrique de la page : la categorie quand la page en depend, sinon le groupe du menu general (Jouer, Garage, Systeme)
 function pageContext() {
   const hs = location.hash || '#/';
-  if (hs.startsWith('#/showroom') && SHOW_CAT === 'all') return { label: 'Toutes les voitures', color: null };
-  if (/^#\/(championnat\/|rapide\/|endurance|gt|showroom)/.test(hs)) { const c = catById(pageCat()); return { label: c.name, color: c.color }; }
+  if (hs.startsWith('#/showroom/') && SG && SG.last) { const c = SG.data.cars.find(x => x.id === SG.last) || {}; return { label: c.team ? 'Formule 1' : c.brand && c.brand !== 'Autres' ? c.brand : 'Showroom', color: null }; }
+  if (/^#\/(championnat\/|rapide\/|endurance|gt)/.test(hs)) { const c = catById(pageCat()); return { label: c.name, color: c.color }; }
   if (/^#\/partie\//.test(hs) && window.CUR && CUR.season) { const c = catById(LEVEL_CAT[CUR.season.level] || 'f1'); return { label: c.name, color: c.color }; }
   const seg = '#/' + (hs.slice(2).split('/')[0] || '');
   for (const [sec, items] of GMENU) if (items.some(i => i[2] === seg)) return { label: sec, color: null };
@@ -256,96 +253,6 @@ function tabify(root, opts) {
   const orig = renderSettings;
   renderSettings = function () { const r = orig.apply(this, arguments); $('#view').append(...fondsSettings()); tabify($('#view'), { key: 'reglages', keep: ['Enregistrer'] }); return r; };
 })();
-
-// ------------------------------------------------------------------ showroom par categorie
-const SHOW_PICK = {}; // categorie -> saison / classe choisie
-// onglet « Toutes » : chaque voiture installee (route, GT4, drift, mods...), rangee par marque, pour pouvoir toutes les photographier
-const SHOW_ALL = { id: 'all', name: 'Toutes les voitures', short: 'Toutes', color: '#9aa3b2', engine: 'all', available: true };
-renderShowroom = async function () {
-  crumbs('Menu', 'Showroom');
-  const list = await catList();
-  const avail = list.filter(c => c.available !== false);
-  if (!SHOW_CAT || !(SHOW_CAT === SHOW_ALL.id || list.some(c => c.id === SHOW_CAT))) SHOW_CAT = homeCat();
-  const c = SHOW_CAT === SHOW_ALL.id ? SHOW_ALL : catById(SHOW_CAT);
-  catTheme(c.color); setCatBg(c === SHOW_ALL ? homeCat() : c.id);
-  const tabs = h('div', { class: 'tabs srcats' }, (avail.some(x => x.id === c.id) || c === SHOW_ALL ? avail : [c].concat(avail)).concat([SHOW_ALL]).map(x => h('div', { class: 'tab' + (x.id === c.id ? ' on' : ''), style: { '--cc': x.color },
-    onclick: () => { if (x.id === SHOW_CAT) return; SHOW_CAT = x.id; FX.play('tab'); renderShowroom(); } }, h('i', { class: 'cdot', style: { background: x.color } }), TAB_NAME[x.short] || x.short)));
-  const top = (...btns) => h('div', { class: 'row sr-top' }, h('h1', { class: 'grow' }, 'Showroom'), ...btns);
-  if (c.available === false) {
-    view(h('div', { class: 'sr-page' }, top(), tabs, h('div', { class: 'empty' }, 'Aucune voiture de ' + c.name + ' n\'est installée.', h('div', { class: 'mt' }, h('button', { class: 'btn pri', onclick: () => go('#/contenu') }, 'Voir le contenu à installer ▸')))));
-    return;
-  }
-  // choix de la saison (monoplaces) ou de la classe (endurance, GT)
-  let entries = [];
-  if (c.engine === 'legacy') {
-    const cats = seasonCatalog({ only: c.level === 'F1' ? 'F1' : c.level });
-    const C = cats.find(x => x.key === (c.level === 'F1' ? 'F1' : c.level)) || (c.level === 'F1' ? cats[0] : null);
-    entries = C ? C.entries.slice().sort((a, b) => (b.year || 0) - (a.year || 0)) : [];
-  } else entries = (await API.get('/v2/showroom/packs?cat=' + c.id)).map(p => ({ id: p.id, label: p.label, sub: p.cars + ' voiture' + (p.cars > 1 ? 's' : '') + ' · ' + p.liveries + ' livrées', color: p.color }));
-  if (!entries.length) { view(h('div', { class: 'sr-page' }, top(), tabs, h('div', { class: 'empty' }, 'Aucune voiture de ' + c.name + ' trouvée.'))); return; }
-  let sel = SHOW_PICK[c.id] && entries.some(e => e.id === SHOW_PICK[c.id]) ? SHOW_PICK[c.id] : entries[0].id;
-  const load = id => c.engine === 'legacy' ? API.get('/pack/' + encodeURIComponent(id)) : API.get('/v2/showroom/pack?id=' + encodeURIComponent(id));
-  let pack = await load(sel);
-  const st = teamStage(pack, { tag: c.name, present: true, pickLabel: c.engine === 'legacy' ? 'Voir les pilotes ▸' : 'Voir les livrées ▸', pickTitle: c.engine === 'legacy' ? null : 'Choisis une livrée' });
-  const lvBox = h('span');
-  const lvButton = () => {
-    lvBox.innerHTML = '';
-    if (!(pack.liveries || []).length) return;
-    const colorOf = skin => { for (const t of pack.teams) if (t.drivers.some(d => d.skin === skin)) return t.color; return null; };
-    lvBox.append(h('button', { class: 'btn sm', onclick: () => {
-      const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
-      ov.append(h('div', { class: 'modal', style: { width: 'min(1100px, 94vw)', maxHeight: '88vh', overflow: 'auto' } },
-        h('div', { class: 'row' }, h('h2', { class: 'grow' }, pack.carName || pack.title), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Fermer ✕')),
-        liveryGrid(pack, null, l => { ov.remove(); st.showLivery(Object.assign({ car: pack.car, color: l.own ? '#f5c400' : colorOf(l.skin) || '#e10600' }, l)); },
-          { title: 'Toutes les livrées de cette voiture', desc: 'Clique sur une livrée pour l\'afficher dans le showroom.' })));
-      document.body.append(ov);
-    } }, 'Toutes les livrées (' + pack.liveries.length + ')'));
-  };
-  lvButton();
-  const seasonBtn = acrSeasonButton(() => sel, () => st.redraw(), c.engine === 'legacy' ? 'la saison' : c === SHOW_ALL ? 'la marque' : 'la classe');
-  // choix compact, sur une seule ligne : la saison (‹ 2026 ›), puis les voitures de cette saison en carrousel
-  const pickBar = h('div', { class: 'srpick' });
-  const years = Array.from(new Set(entries.map(e => e.year).filter(Boolean))).sort((a, b) => b - a);
-  let year = (entries.find(e => e.id === sel) || {}).year || years[0];
-  const choose = e => safe(async () => { if (e.id === sel) return; FX.play('select'); sel = e.id; SHOW_PICK[c.id] = sel; drawPick(); pack = await load(sel); st.setPack(pack); lvButton(); seasonBtn.refresh(); });
-  const row = h('div', { class: 'sp-row' });
-  const slide = d => { row.scrollBy({ left: d * row.clientWidth * 0.8, behavior: 'smooth' }); FX.play('tab'); };
-  const arrows = () => { const more = row.scrollWidth > row.clientWidth + 4; pickBar.querySelectorAll('.sp-arr').forEach(a => { a.hidden = !more; }); };
-  row.addEventListener('wheel', e => { if (row.scrollWidth <= row.clientWidth + 4) return; e.preventDefault(); row.scrollBy({ left: e.deltaY + e.deltaX, behavior: 'auto' }); }, { passive: false });
-  const setYear = (y, snd) => { year = y; if (snd) FX.play('tab'); const list = entries.filter(e => e.year === year); drawPick(); if (list.length && !list.some(e => e.id === sel)) choose(list[0]); };
-  // toutes les saisons d'un coup : grille des annees sous le selecteur
-  const yearMenu = () => {
-    const old = document.querySelector('.sp-menu'); if (old) { old.remove(); return; }
-    const anchor = pickBar.querySelector('.sp-year'); const r = anchor.getBoundingClientRect();
-    const z = parseFloat(document.getElementById('app').style.zoom) || 1;
-    const menu = h('div', { class: 'sp-menu', style: { left: (r.left / z) + 'px', top: (r.bottom / z + 6) + 'px', gridTemplateColumns: 'repeat(' + Math.min(6, years.length) + ', 110px)' } },
-      years.map(y => h('button', { class: 'sp-m' + (y === year ? ' on' : ''), onclick: () => { menu.remove(); if (y !== year) setYear(y, true); } }, h('b', null, y), h('small', null, entries.filter(e => e.year === y).length + ' voiture(s)'))));
-    $('#app').append(menu); FX.play('tab');
-    // Echap (ou B a la manette) ferme la grille sans quitter le showroom
-    const esc = ev => { if (!document.body.contains(menu)) { window.removeEventListener('keydown', esc, true); return; } if (ev.key === 'Escape' || ev.key === 'Backspace') { ev.preventDefault(); ev.stopImmediatePropagation(); menu.remove(); window.removeEventListener('keydown', esc, true); } };
-    window.addEventListener('keydown', esc, true);
-    setTimeout(() => document.addEventListener('click', function off(ev) { if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('click', off); } }), 0);
-  };
-  const drawPick = () => {
-    const list = years.length ? entries.filter(e => e.year === year) : entries;
-    const yi = years.indexOf(year);
-    row.replaceChildren(...list.map(e => h('button', { class: 'sp-c' + (e.id === sel ? ' on' : ''), style: e.color ? { '--tc': e.color } : null, title: e.label, onclick: () => choose(e) },
-      h('b', null, e.label), h('small', null, e.sub))));
-    pickBar.replaceChildren(...[
-      years.length ? h('div', { class: 'sp-year' },
-        h('button', { class: 'sp-yb', title: 'Saison suivante', disabled: yi <= 0, onclick: () => setYear(years[yi - 1], true) }, '‹'),
-        h('button', { class: 'sp-y', title: 'Choisir une saison', onclick: e => { e.stopPropagation(); yearMenu(); } }, h('small', null, 'Saison ▾'), h('b', null, year)),
-        h('button', { class: 'sp-yb', title: 'Saison précédente', disabled: yi >= years.length - 1, onclick: () => setYear(years[yi + 1], true) }, '›')) : null,
-      h('button', { class: 'sp-arr', onclick: () => slide(-1) }, '‹'), row, h('button', { class: 'sp-arr', onclick: () => slide(1) }, '›')].filter(Boolean));
-    requestAnimationFrame(() => { arrows(); const on = row.querySelector('.on'); if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 8); });
-  };
-  drawPick();
-  view(h('div', { class: 'sr-page' }, top(lvBox,
-      h('button', { class: 'btn sm', onclick: () => { const x = st.current(); if (x && x.d) acRenderView(x.d.car, x.d.skin, (x.t.fullName || x.t.name) + ' · ' + x.d.name, x.t.color, () => st.redraw()); } }, 'Photo de cette livrée'),
-      seasonBtn, acrBatchButton(() => st.redraw())),
-    tabs, pickBar, st));
-  SHOW_PICK[c.id] = sel;
-};
 
 // ------------------------------------------------------------------ tuiles de partie (carriere, championnat, endurance...)
 const SAVE_TYPES = { quick: 'Course rapide', championship: 'Championnat', career: 'Carrière', myteam: 'Mon écurie' };
@@ -434,7 +341,7 @@ renderSaves = async function () {
 //  2) les listes trop longues (tuiles, cartes, lignes de tableau) passent en pages « ‹ 1 / 3 › »
 //     (molette sur la liste, Page prec. / Page suiv., ou les fleches du bandeau).
 let FIT_BUSY = false;
-const FIT_SKIP = '.ptabs, .tabs, .srcats, .pkchips, .st-strip, .st-nav, .row, .chips, select, .modes, .hh-stats, .pager, svg';
+const FIT_SKIP = '.ptabs, .tabs, .pkchips, .st-strip, .st-nav, .row, .chips, select, .modes, .hh-stats, .pager, svg';
 function fitOver(v) { return v.scrollHeight - v.clientHeight; }
 function fitItems(c) { return c.tagName === 'TABLE' ? Array.from((c.tBodies[0] || c).rows).filter(r => !r.querySelector('th')) : Array.from(c.children).filter(x => !x.classList.contains('pager')); }
 function fitPick(v, force) {

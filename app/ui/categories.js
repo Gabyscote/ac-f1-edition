@@ -991,6 +991,7 @@ function catRoute(hsh) {
   // championnat / course rapide lances depuis l'ecran d'une categorie : le championnat est impose
   if ((m = hsh.match(/^#\/(championnat|rapide)\/(\w+)$/)) && CAT_LEVEL[m[2]]) return () => { PRESET_LEVEL = CAT_LEVEL[m[2]]; catTheme(catColor(m[2])); return m[1] === 'rapide' ? renderQuick() : renderChampionship(); };
   if (hsh === '#/course-perso') return renderPerso;
+  if ((m = hsh.match(/^#\/showroom\/([^/]+)$/))) return () => renderShowroomCar(decodeURIComponent(m[1]));
   if (hsh === '#/categories') return renderPacks;
   if (hsh === '#/trouver' || hsh.startsWith('#/trouver?')) return () => renderFinder(decodeURIComponent((hsh.split('?q=')[1] || '')));
   if (hsh === '#/bibliotheque') return renderLibrary;

@@ -94,7 +94,7 @@ function navEnsure() {
   if (NAVF && document.contains(NAVF) && navScope().contains(NAVF) && NAVF.offsetParent !== null) return true;
   const items = navItems();
   const inView = items.filter(el => el.closest('#view, .overlay'));
-  const pref = inView.find(el => el.matches('.overlay .btn.pri')) || inView.find(el => el.matches('.contcard, .mtile')) || inView.find(el => el.matches('.mi, .card.sel, .card, .tab.on')) || inView[0] || items[0];
+  const pref = inView.find(el => el.matches('.overlay .btn.pri')) || inView.find(el => el.matches('.contcard, .mtile, .sg-card.last, .sg-liv.on')) || inView.find(el => el.matches('.sg-card')) || inView.find(el => el.matches('.mi, .card.sel, .card, .tab.on')) || inView[0] || items[0];
   navSet(pref || null, true);
   return false;
 }
@@ -770,40 +770,8 @@ function helmetTile(family, src, label, selected, onclick, mineFlag) {
   return el;
 }
 
-// Showroom : toutes les voitures et livrees d'une saison
-let SHOW_SEL = null;
-async function renderShowroom() {
-  crumbs('Menu', 'Showroom');
-  const packs = STATE.packs.slice().sort((a, b) => b.year - a.year);
-  if (!packs.length) { view(h('h1', null, 'Showroom'), h('div', { class: 'empty' }, 'Aucune saison détectée.')); return; }
-  const S0 = SHOW_SEL || { packId: packs[0].id };
-  let pack = await API.get('/pack/' + encodeURIComponent(S0.packId));
-  const st = teamStage(pack, { tag: 'Showroom virtuel', present: true });
-  // autres championnats : toutes les livrees installees de la voiture, pas seulement celles du plateau
-  const lvBox = h('span');
-  const lvButton = () => {
-    lvBox.innerHTML = '';
-    if (!(pack.liveries || []).length) return;
-    const colorOf = skin => { for (const t of pack.teams) if (t.drivers.some(d => d.skin === skin)) return t.color; return null; };
-    lvBox.append(h('button', { class: 'btn sm', onclick: () => {
-      const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
-      ov.append(h('div', { class: 'modal', style: { width: 'min(1100px, 94vw)', maxHeight: '88vh', overflow: 'auto' } },
-        h('div', { class: 'row' }, h('h2', { class: 'grow' }, pack.carName || pack.title), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Fermer ✕')),
-        liveryGrid(pack, null, l => { ov.remove(); st.showLivery(Object.assign({ car: pack.car, color: l.own ? '#f5c400' : colorOf(l.skin) || '#e10600' }, l)); },
-          { title: 'Toutes les livrées de cette voiture', desc: 'Clique sur une livrée pour l\'afficher dans le showroom.' })));
-      document.body.append(ov);
-    } }, '🎨 Toutes les livrées (' + pack.liveries.length + ')'));
-  };
-  lvButton();
-  const seasonBtn = acrSeasonButton(() => S0.packId, () => st.redraw());
-  // tout tient dans l'ecran (navigation au volant, sans faire defiler) : les actions sont dans la ligne du titre
-  view(h('div', { class: 'sr-page' }, h('div', { class: 'row sr-top' }, h('h1', { class: 'grow' }, 'Showroom'), lvBox,
-      h('button', { class: 'btn sm', onclick: () => { const c = st.current(); if (c && c.d) acRenderView(c.d.car, c.d.skin, (c.t.fullName || c.t.name) + ' · ' + c.d.name, c.t.color, () => st.redraw()); } }, 'Photo de cette livrée'),
-      seasonBtn, acrBatchButton(() => st.redraw())),
-    compactPicker(S0.packId, async v => { S0.packId = v; SHOW_SEL = S0; pack = await API.get('/pack/' + encodeURIComponent(v)); st.setPack(pack); lvButton(); seasonBtn.refresh(); }),
-    st));
-  SHOW_SEL = S0;
-}
+// Showroom : ui/garage.js
+let renderShowroom = null;
 // Analyse des IA : ce que les IA ont fait pendant tes courses et les reglages conseilles
 async function renderAiAnalysis() {
   crumbs('Menu', 'Analyse IA');
