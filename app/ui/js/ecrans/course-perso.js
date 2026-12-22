@@ -310,6 +310,7 @@ function cpOverlay() {
         h('span', { class: 'muted small' }, [ev.carName, ev.entries.length + ' voiture' + (ev.entries.length > 1 ? 's' : ''), ev.weatherLabel, ev.ambient != null ? ev.ambient + ' °C' : ''].filter(Boolean).join(' · '))),
       st.status === 'waiting' || st.status === 'running' ? h('div', { class: 'lights' + (st.status === 'running' ? ' go' : ' on') }, h('i'), h('i'), h('i'), h('i'), h('i')) : null,
       res ? h('div', { class: 'mt' }, h('h3', null, kindTxt.toUpperCase()), cpTable(res)) : null,
+      st.status === 'finished' ? lostTimeCard(ev.launchedAt) : null,
       h('div', { class: 'row mt sticky-act' },
         st.status === 'finished' ? h('button', { class: 'btn pri big', onclick: () => act('finish') }, 'Terminer ▸') : null,
         st.status !== 'running' ? h('button', { class: 'btn', onclick: () => act('finish', true) }, 'Relancer la même course') : null,

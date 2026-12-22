@@ -103,6 +103,7 @@ function ttOverlay() {
           h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Meilleur tour'), h('div', { class: 'v ' + (r.newRecord ? 'purple' : '') }, fmtT(r.best))),
           h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Record précédent'), h('div', { class: 'v' }, fmtT(r.record)), r.best && r.record ? h('div', { class: 'sub2' }, (r.best <= r.record ? '−' : '+') + (Math.abs(r.best - r.record) / 1000).toFixed(3) + ' s') : null),
           h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Tours'), h('div', { class: 'v' }, r.laps.length), h('div', { class: 'sub2' }, r.laps.filter(l => l.cut).length + ' non valide(s)')))),
+        lostTimeCard(ev.launchedAt),
         h('table', { class: 'tb mt' }, h('tr', null, h('th', null, 'Tour'), h('th', null, 'Temps'), h('th', null, 'Écart au meilleur'), h('th', null, '')),
           r.laps.map((l, i) => h('tr', { class: l.t === r.best && !l.cut ? 'me' : '' }, h('td', { class: 'pos' }, i + 1), h('td', null, fmtT(l.t)), h('td', { class: 'muted' }, r.best ? '+' + ((l.t - r.best) / 1000).toFixed(3) : ''), h('td', { class: l.cut ? 'red small' : 'muted small' }, l.cut ? 'piste coupée' : '')))),
         h('div', { class: 'row mt2 sticky-act' }, h('button', { class: 'btn pri big', disabled: r.best == null, onclick: () => apply('keep') }, 'Enregistrer mon temps ▸'),

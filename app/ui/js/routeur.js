@@ -42,6 +42,7 @@ const ROUTES = [
   [/^#\/pilote$/, () => renderProfile()],
   [/^#\/bibliotheque$/, () => renderLibrary()],
   [/^#\/stats$/, () => renderStats()],
+  [/^#\/temps-perdu(?:\/(\w+))?$/, m => renderLostTime(m[1])],
   // contenu et reglages
   [/^#\/categories$/, () => renderPacks()],
   [/^#\/trouver(?:\?(?:q=(.*))?)?$/, m => renderFinder(decodeURIComponent(m[1] || ''))],

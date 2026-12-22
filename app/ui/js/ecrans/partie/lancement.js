@@ -115,7 +115,7 @@ function raceOverlay(id) {
     } else if (st.status === 'finished' && st.resume) {
       // week-end quitte avant la course : on reprend la ou tu t'es arrete
       if (st.qualiPreview) m.append(h('h3', { class: 'mt' }, 'Tes qualifications'), h('div', { class: 'small muted mt' }, st.qualiPreview.slice(0, 12).map(q => 'P' + q.pos + ' ' + q.name + ' ' + q.best).join(' · ')));
-      m.append(h('h2', { class: 'mt' }, st.resume.at === 'race' ? 'Qualifications terminées' : 'Essais libres terminés'),
+      m.append(lostTimeCard(ev.launchedAt), h('h2', { class: 'mt' }, st.resume.at === 'race' ? 'Qualifications terminées' : 'Essais libres terminés'),
         h('div', { class: 'muted mt' }, st.resume.at === 'race' ? 'Tu as quitté avant la course. La grille de tes qualifications est gardée : le prochain lancement sera la course seule.' : 'Tu as quitté après les essais. Le prochain lancement commencera directement aux qualifications.'));
       const resume = at => safe(async () => { await API.post('/save/' + id + '/event/resume', { at }); close(); HUB_TAB = 'next'; await loadState(); go('#/partie/' + id); toast(at === 'race' ? 'Prochain lancement : la course' : 'Prochain lancement : les qualifications', true); });
       m.append(h('div', { class: 'row mt2 sticky-act' },
@@ -126,6 +126,7 @@ function raceOverlay(id) {
     } else if (st.status === 'finished') {
       if (st.qualiPreview) m.append(h('h3', { class: 'mt' }, 'Qualifications'), h('div', { class: 'qgrid mt' }, st.qualiPreview.slice(0, 10).map(q => h('div', { class: 'qcell' + (q.isPlayer ? ' me' : '') }, h('b', null, 'P' + q.pos), h('span', null, q.name), h('i', null, q.best || '—')))));
       if (st.report && st.report.me) m.append(reportView(st.report, true));
+      m.append(lostTimeCard(ev.launchedAt));
       m.append(h('h3', { class: 'mt' }, ev.step === 'qualif' ? 'Grille de départ de la course (pénalités moteur / boîte appliquées)' : st.completed ? 'Arrivée' : 'Course interrompue (' + (st.parsed.race ? st.parsed.race.leaderLaps + '/' + st.parsed.race.raceLaps + ' tours' : '') + ')'),
         h('table', { class: 'tb mt' }, h('tr', null, h('th', null, 'Pos'), h('th', null, 'Pilote'), h('th', null, 'Écurie'), h('th', null, ev.step === 'qualif' ? 'Qualif' : 'Tours'), h('th', null, ev.step === 'qualif' ? 'Pénalité' : 'Écart'), h('th', null, 'Meilleur tour')),
           (st.preview || []).map(r => h('tr', { class: r.isPlayer ? 'me' : '' }, h('td', { class: 'pos' }, r.dnf ? 'AB' : r.pos), h('td', null, r.name), h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: r.color } }), r.team)), h('td', null, r.laps), h('td', { class: 'muted' }, r.gap), h('td', { class: 'muted' }, r.best)))));
