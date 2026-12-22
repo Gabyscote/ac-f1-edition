@@ -42,7 +42,7 @@ function raceSnapshot(ev) {
 function eventStatus(save) {
   const ev = save.pending;
   if (!ev) return { status: 'none' };
-  const running = Game.isAcRunning();
+  const running = Game.isRaceRunning();
   if (running && !ev.sawRunning) { ev.sawRunning = true; store.save(save); }
   const out = Game.readResults(CFG.docsAc, ev.launchedAt, CFG.acRoot);
   const elapsed = Date.now() - ev.launchedAt;

@@ -9,6 +9,9 @@ const { playerPreview } = require('./parties');
 // fonds des ecrans de categorie (videos et photos, lib/core/fonds.js)
 const FONDS = require('../core/fonds')(path.join(APP, 'ui'), DATA);
 
+// moments forts des courses et replays gardes (lib/moments.js)
+const MOMENTS = require('../moments')(() => CFG.acRoot, () => CFG.docsAc, DATA);
+
 setTimeout(() => FONDS.ensureDirs(), 5000);
 let _v2 = null;
 const V2 = () => _v2 || (_v2 = require('../v2/api')({ S, store, cfg: () => CFG, data: DATA, port: PORT, version: VERSION, weatherName: weatherNameMapper, playerPreview,
@@ -18,4 +21,4 @@ const V2 = () => _v2 || (_v2 = require('../v2/api')({ S, store, cfg: () => CFG, 
 const IMG = require('../core/images')({ cfg: () => CFG, data: DATA, store, S });
 const { serveImg } = IMG;
 
-Object.assign(module.exports, { FONDS, V2, serveImg });
+Object.assign(module.exports, { FONDS, MOMENTS, V2, serveImg });

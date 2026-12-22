@@ -120,6 +120,8 @@ local function placeOf(sim, s)
   return sec, turn, name, where
 end
 
+D.placeOf = placeOf
+
 local function gapM(a, b, L) local d = math.abs(a - b) % 1; return math.min(d, 1 - d) * L end
 
 -- ---------- voitures arretees ----------
