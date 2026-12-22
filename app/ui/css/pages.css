@@ -211,4 +211,5 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 #view .tb.gfx { table-layout: fixed; }
 #view .tb.gfx td, #view .tb.gfx th { padding-top: 6px; padding-bottom: 6px; }
 /* Volant et cameras : explication sous le nom de chaque vue */
+.ppane .form > label.f > .camn { grid-column: 1 !important; grid-row: 1; } /* passe devant la regle generale de theme.css */
 .camd { display: block; margin-top: 3px; font: 400 12px/1.3 var(--body, inherit); letter-spacing: 0; text-transform: none; color: var(--mut); }

@@ -76,7 +76,7 @@ async function renderVolant() {
       v.casque && !K.neck ? 'Neck FX est coupé dans tes réglages CSP : le casque risque de ne pas s\'afficher.' : '',
       v.gouttes && (K.gouttes == null || +K.gouttes >= 0.6) ? 'Tes gouttes sont déjà réglées aussi fort : rien ne changera.' : ''].filter(Boolean).join(' ');
     cams.replaceChildren(h('div', { class: 'form' },
-      CAM_OPTIONS.map(([k, t, d]) => h('label', { class: 'f' }, h('span', null, t, h('small', { class: 'camd' }, d)), seg([[false, 'Non'], [true, 'Oui']], !!v[k], on => saveCam([c.id], Object.assign({}, v, { [k]: on }))))),
+      CAM_OPTIONS.map(([k, t, d]) => h('label', { class: 'f' }, h('span', { class: 'camn' }, t, h('small', { class: 'camd' }, d)), seg([[false, 'Non'], [true, 'Oui']], !!v[k], on => saveCam([c.id], Object.assign({}, v, { [k]: on }))))),
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: () => saveCam(D.categories.map(x => x.id), v, 'Mêmes caméras dans toutes les catégories') }, 'Copier dans toutes les catégories'),
         h('button', { class: 'btn', disabled: !K.installe && !Object.keys(K.profils).length, onclick: () => { if (confirm('Arrêter l\'essai des caméras ?\n\nTous les choix de caméras sont effacés et leurs fichiers sont retirés du jeu. Ton volant n\'est pas touché.')) safe(async () => { D.cameras = await API.post('/cameras/retirer'); toast('Caméras retirées, tout est comme avant', true); drawChips(); drawCams(); }); } }, 'Arrêter l\'essai'))),
