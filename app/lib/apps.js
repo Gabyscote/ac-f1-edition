@@ -3,16 +3,17 @@
 const fs = require('fs');
 const path = require('path');
 const U = require('./util');
+const P = require('./partage'); // chaque fichier corrige garde sa version d'origine pour les courses lancees hors du launcher
 
 function patchVar(file, re, value) {
   if (!U.exists(file)) return { ok: false, reason: 'absent' };
-  const txt = fs.readFileSync(file, 'utf8');
+  const txt = P.lire(file);
   if (!re.test(txt)) return { ok: false, reason: 'variable introuvable' };
   const out = txt.replace(re, (m, a, b) => a + value);
   if (out === txt) return { ok: true, changed: false };
   const bak = file + '.bak_f1e';
   if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
-  fs.writeFileSync(file, out, 'utf8');
+  P.ecrire(file, out);
   return { ok: true, changed: true };
 }
 
@@ -25,7 +26,6 @@ function applyF1Rules(acRoot, rules) {
   try { res.dcFix = patchFiaDirection(acRoot); } catch (e) { res.dcFix = { ok: false, reason: e.message }; }
   try { res.drsFix = patchDrsApp(acRoot); } catch (e) { res.drsFix = { ok: false, reason: e.message }; }
   try { res.cmrt = patchCmrt(acRoot); } catch (e) { res.cmrt = { ok: false, reason: e.message }; }
-  try { res.nuzziMenus = hideNuzziSettings(acRoot); } catch (e) { res.nuzziMenus = { ok: false, reason: e.message }; }
   try { res.ers = patchBatteryApp(acRoot); } catch (e) { res.ers = { ok: false, reason: e.message }; }
   if (rules.drsLap != null) {
     res.drs = patchVar(path.join(lua, 'Nuzzis_FIA_DRS_App', 'Nuzzis_FIA_DRS_App.lua'), /(local\s+lapDrsBecomesEnabledOn\s*=\s*)(\d+)/, String(Math.max(1, Math.round(rules.drsLap))));
@@ -46,15 +46,15 @@ function patchBatteryApp(acRoot) {
   const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_AI_Battery_Control_App', 'Nuzzis_AI_Battery_Control_App.lua');
   const own = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'ers.lua');
   if (!U.exists(file)) return { ok: false, reason: 'absent' };
-  let t = fs.readFileSync(file, 'utf8');
+  let t = P.lire(file);
   if (/F1E : ERS des IA/.test(t)) return { ok: true, changed: false };
   if (!U.exists(own)) return { ok: false, reason: 'ers.lua absent' };
   const re = /^([ \t]*)ManageAllAiErs\(dt\)[ \t]*(\r?)$/m;
   if (!re.test(t)) return { ok: false, reason: 'bloc introuvable' };
   const bak = file + '.bak_f1e';
-  if (!U.exists(bak)) fs.copyFileSync(file, bak);
+  if (!U.exists(bak)) fs.writeFileSync(bak, t, 'utf8');
   t = t.replace(re, '$1-- F1E : ERS des IA gere par Gaby_Strategie_IA (ers.lua)$2\n$1-- ManageAllAiErs(dt)$2');
-  fs.writeFileSync(file, t, 'utf8');
+  P.ecrire(file, t);
   return { ok: true, changed: true };
 }
 
@@ -67,14 +67,14 @@ function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
   if (!U.exists(file)) return 'absent';
   const bak = file + '.bak_f1e';
-  let cur = fs.readFileSync(file, 'utf8');
+  let cur = P.lire(file);
   if (cur.includes(CMRT_VER)) return 'ok';
-  if (!U.exists(bak)) fs.writeFileSync(bak, cur, 'utf8');
+  if (!U.exists(bak) || !P.MARQUES.test(cur)) fs.writeFileSync(bak, cur, 'utf8'); // sans marque : HUD neuf ou mis a jour par le joueur
   const orig = fs.readFileSync(bak, 'utf8');
   const nl = orig.includes('\r\n') ? '\r\n' : '\n';
   const out = transform(orig, nl);
   if (!out) return 'introuvable';
-  fs.writeFileSync(file, out, 'utf8');
+  P.ecrire(file, out);
   return 'modifié';
 }
 function patchCmrt(acRoot) {
@@ -130,11 +130,11 @@ function patchCmrt(acRoot) {
   try {
     const ff = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'flags', 'first.lua');
     if (U.exists(ff)) {
-      const tx = fs.readFileSync(ff, 'utf8');
+      const tx = P.lire(ff);
       const anchor = 'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\')';
       if (!tx.includes('gabyStrat.red') && tx.includes(anchor)) {
         const nl2 = tx.includes('\r\n') ? '\r\n' : '\n';
-        fs.writeFileSync(ff, tx.replace(anchor, 'elseif (ac.load and tonumber(ac.load(\'gabyStrat.red\') or 0) or 0) > 0 then -- F1E_RED' + nl2 + '        desired_primary = FLAG_RED' + nl2 + '    ' + anchor), 'utf8');
+        P.ecrire(ff, tx.replace(anchor, 'elseif (ac.load and tonumber(ac.load(\'gabyStrat.red\') or 0) or 0) > 0 then -- F1E_RED' + nl2 + '        desired_primary = FLAG_RED' + nl2 + '    ' + anchor));
         r.red = 'modifié';
       } else r.red = tx.includes('gabyStrat.red') ? 'ok' : 'introuvable';
     }
@@ -159,11 +159,6 @@ function patchCmrt(acRoot) {
   r.common = cmrtFile(acRoot, 'common/settings.lua', (t, nl) => rep(t, /(    APPNAMES\.draggy,\r?\n)/, (m, a) => a + '    APPNAMES.penalty, -- ' + CMRT_VER + nl +  '    APPNAMES.f1menu,' + nl));
   // 6b) mode placement : quand la fenetre « CMRT Settings » est ouverte, les widgets caches (penalites, radio) s'affichent pour etre deplaces
   r.settings = cmrtFile(acRoot, 'settings/first.lua', (t, nl) => rep(t, /(\r?\nfunction mod\.main\(\)\r?\n)/, (m, a) => a + '    F1E_SETTINGS_SEEN = Time -- ' + CMRT_VER + ' : mode placement des widgets AC F1 Edition' + nl));
-  // 7) Dragy (entrainement aux departs) retire de la barre d'applis (dans les 3 versions du manifeste)
-  const noDragy = (t, nl) => rep(t, /\[WINDOW_\.\.\.\]\r?\nNAME = CMRT Dragy\r?\n(?:[A-Z_]+ = [^\r\n]*\r?\n)+/, '; ' + CMRT_VER + ' : CMRT Dragy retire par AC F1 Edition (original : .bak_f1e)' + nl);
-  r.manifest = cmrtFile(acRoot, 'manifest.ini', noDragy);
-  r.autoResize = cmrtFile(acRoot, 'auto_resize.ini', noDragy);
-  r.manualResize = cmrtFile(acRoot, 'manual_resize.ini', noDragy);
   // 8) radio de l'ingenieur dans le HUD CMRT (fenetre « CMRT Radio », style CMRT)
   r.radio = cmrtRadio(acRoot);
   return r;
@@ -175,7 +170,7 @@ function patchCmrtDirection(acRoot) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'leaderboard', 'first.lua');
   try {
     if (!U.exists(file)) return 'absent';
-    const tx = fs.readFileSync(file, 'utf8');
+    const tx = P.lire(file);
     if (tx.includes('F1E_DC')) return 'ok';
     const nl = tx.includes('\r\n') ? '\r\n' : '\n';
     const re = /( *)flag_text = f1eSc == 2 and 'VIRTUAL SAFETY CAR' or 'SAFETY CAR'; (flag_background = colors\.YELLOW; flagtext_color = colors\.BLACK)\r?\n/;
@@ -185,7 +180,7 @@ function patchCmrtDirection(acRoot) {
       sp + "flag_text = f1eSc == 2 and (type(dc) == 'string' and dc ~= '' and dc or 'VIRTUAL SAFETY CAR') or 'SAFETY CAR'; " + col,
       sp.slice(4) + "elseif ac.load and type(ac.load('gabyStrat.dcText')) == 'string' and ac.load('gabyStrat.dcText') ~= '' and flagtype ~= ac.FlagType.Finished and flagtype ~= ac.FlagType.FasterCar then",
       sp + "flag_text = ac.load('gabyStrat.dcText'); " + col, ''].join(nl));
-    fs.writeFileSync(file, out, 'utf8');
+    P.ecrire(file, out);
     return 'modifié';
   } catch (e) { return 'erreur ' + e.message; }
 }
@@ -249,12 +244,12 @@ function cmrtRadio(acRoot) {
     }
     return extra ? t.replace(m[0], () => m[0] + extra) : t;
   };
-  res.windows = ['manifest.ini', 'auto_resize.ini', 'manual_resize.ini'].map(f => {
+  res.windows = CMRT_INI.map(f => {
     const file = path.join(base, f);
     if (!U.exists(file)) return 'absent';
+    P.iniRestaurer(file);
     const cur = fs.readFileSync(file, 'utf8');
-    const nl = cur.includes('\r\n') ? '\r\n' : '\n';
-    const out = addWins(cur, nl);
+    const out = addWins(dragyDeRetour(file, cur), cur.includes('\r\n') ? '\r\n' : '\n');
     if (!out) return 'introuvable';
     if (out === cur) return 'ok';
     fs.writeFileSync(file, out, 'utf8');
@@ -265,97 +260,81 @@ function cmrtRadio(acRoot) {
 function rep2(txt, re, by) { return re.test(txt) ? txt.replace(re, by) : null; }
 
 
-// Apps Nuzzi : leur petit menu d'options avant la session (fenetres « settings ») est retire : tout est regle automatiquement par le launcher.
-// Sauvegarde .bak_f1e_menu a cote de chaque manifeste ; supprimer le fichier .bak et remettre l'original pour les retrouver.
+// ---- Manifestes regles seulement pendant une partie du launcher (remis comme avant a la fermeture du jeu)
+const CMRT_INI = ['manifest.ini', 'auto_resize.ini', 'manual_resize.ini'];
+const DRAGY = /\[WINDOW_\.\.\.\]\r?\nNAME = CMRT Dragy\r?\n(?:[A-Z_]+ = [^\r\n]*\r?\n)+/;
+// les anciennes versions retiraient Dragy pour de bon : on le remet depuis la sauvegarde
+function dragyDeRetour(file, txt) {
+  const trace = /; F1E_CMRT_V\d+ : CMRT Dragy retire[^\r\n]*\r?\n/, bak = file + '.bak_f1e';
+  const m = trace.test(txt) && U.exists(bak) && fs.readFileSync(bak, 'utf8').match(DRAGY);
+  return m ? txt.replace(trace, () => m[0]) : txt;
+}
+// Apps Nuzzi : leur petit menu d'options avant la session (fenetres « settings ») est retire : tout est regle par le launcher.
 const NUZZI_MENUS = ['Nuzzis_Pit_App', 'Nuzzis_Rolling_Start_App', 'Nuzzis_Mechanical_Failure_App', 'Nuzzis_FIA_App'];
-function hideNuzziSettings(acRoot) {
+const sansMenu = t => t.replace(/(\r?\n)\[WINDOW_\.\.\.\]\r?\nID\s*=\s*(settings_setup|settings)\r?\n(?:(?!\[)[^\r\n]*(?:\r?\n|$))*/g, '$1');
+function menuNuzziDeRetour(file) { // idem : les anciennes versions le retiraient pour de bon
+  const bak = file + '.bak_f1e_menu';
+  if (!U.exists(file) || !U.exists(bak)) return;
+  const orig = fs.readFileSync(bak, 'utf8');
+  if (fs.readFileSync(file, 'utf8') === sansMenu(orig)) fs.writeFileSync(file, orig, 'utf8');
+  fs.unlinkSync(bak);
+}
+const nuzziInis = acRoot => NUZZI_MENUS.map(a => path.join(acRoot, 'apps', 'lua', a, 'manifest.ini'));
+const cmrtInis = acRoot => CMRT_INI.map(f => path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', f));
+const essai = (quoi, f) => { try { return f(); } catch (e) { console.error(quoi, e.message); return 'erreur ' + e.message; } };
+
+// Fichiers Lua corriges par le launcher : version corrigee dans une partie AC Paddock, version d'origine partout ailleurs
+const PARTAGES = ['Nuzzis_FIA_App/Nuzzis_FIA_App.lua', 'Nuzzis_FIA_DRS_App/Nuzzis_FIA_DRS_App.lua', 'Nuzzis_AI_Battery_Control_App/Nuzzis_AI_Battery_Control_App.lua']
+  .concat(['CMRT-Complete-HUD.lua', 'pit/first.lua', 'common/audio_queue.lua', 'common/settings.lua', 'leaderboard/first.lua', 'flags/first.lua', 'drs/first.lua', 'penalty/first.lua', 'settings/first.lua'].map(f => 'CMRT-Complete-HUD/' + f));
+function separerApps(acRoot) {
   const res = {};
-  for (const app of NUZZI_MENUS) {
-    const file = path.join(acRoot, 'apps', 'lua', app, 'manifest.ini');
-    if (!U.exists(file)) { res[app] = 'absent'; continue; }
-    const txt = fs.readFileSync(file, 'utf8');
-    const re = /(\r?\n)\[WINDOW_\.\.\.\]\r?\nID\s*=\s*(settings_setup|settings)\r?\n(?:(?!\[)[^\r\n]*(?:\r?\n|$))*/g;
-    if (!re.test(txt)) { res[app] = 'ok'; continue; }
-    re.lastIndex = 0;
-    const bak = file + '.bak_f1e_menu';
-    if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
-    fs.writeFileSync(file, txt.replace(re, '$1'), 'utf8');
-    res[app] = 'menu retiré';
+  for (const rel of PARTAGES) {
+    const file = path.join(acRoot, 'apps', 'lua', ...rel.split('/'));
+    // la fenetre « CMRT Menu F1 » reste declaree dans le HUD : vide hors du launcher
+    const o = rel.endsWith('/CMRT-Complete-HUD.lua') ? { origine: F1E_WINDOWS.map(W => ['Main', 'Show', 'Hide'].map(x => 'function ' + W.fn + x + '() end').join(' ')) } : null;
+    res[rel] = essai(rel, () => P.separer(file, o));
   }
   return res;
 }
 
-// CMRT HUD : sa « pénalité » d'entrée des stands (drapeau + son « penalty ») compare la vitesse AVANT la ligne d'entrée
-// à la limite des stands : elle se déclenche presque à chaque arrêt sans raison. On la coupe (les vraies pénalités d'AC restent affichées).
-function patchCmrtPit(acRoot) {
-  const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'pit', 'first.lua');
-  if (!U.exists(file)) return { ok: false, reason: 'absent' };
-  let txt = fs.readFileSync(file, 'utf8');
-  if (txt.includes('F1E_NOFAKEPEN')) return { ok: true, changed: false };
-  const re = /local fake_penalty_active = are_tyres_worn_for_pit_widget\(\)[^\r\n]*/;
-  if (!re.test(txt)) return { ok: false, reason: 'ligne introuvable' };
-  const bak = file + '.bak_f1e';
-  if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
-  txt = txt.replace(re, 'local fake_penalty_active = false -- F1E_NOFAKEPEN : fausse penalite d\'entree des stands coupee par AC F1 Edition');
-  fs.writeFileSync(file, txt, 'utf8');
-  return { ok: true, changed: true };
+// Debut d'une partie du launcher ; o : { track, car, online }
+let suivi = null;
+function debutPartie(acRoot, o) {
+  separerApps(acRoot);
+  if (!essai('Partie', () => P.ouvrir(acRoot, o))) return;
+  for (const f of nuzziInis(acRoot)) essai('Menu Nuzzi', () => { menuNuzziDeRetour(f); P.iniPartie(f, sansMenu); });
+  for (const f of cmrtInis(acRoot)) essai('Fenetres CMRT', () => P.iniPartie(f, t => t.replace(DRAGY, '')));
+  suivre(acRoot);
 }
-
-// CMRT HUD : ses annonces vocales (drapeaux, spotter, depart, arrivee, en anglais) passent a l'ingenieur F1 Edition,
-// qui les dit en francais avec la meme voix. Le HUD garde tout son affichage. Si l'ingenieur n'a pas de voix, le CMRT parle comme avant.
-function patchCmrtVoice(acRoot) {
-  const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'common', 'audio_queue.lua');
-  if (!U.exists(file)) return { ok: false, reason: 'absent' };
-  let txt = fs.readFileSync(file, 'utf8');
-  if (txt.includes('F1E_VOICE')) return { ok: true, changed: false };
-  const re = /(function audio_queue\.enqueue\(name, volume, priority\)\r?\n)/;
-  if (!re.test(txt)) return { ok: false, reason: 'fonction introuvable' };
-  const bak = file + '.bak_f1e';
-  if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
-  const nl = txt.includes('\r\n') ? '\r\n' : '\n';
-  txt = txt.replace(re, '$1' + [
-    '    -- F1E_VOICE : l\'ingenieur AC F1 Edition dit cette annonce en francais (sinon, son anglais habituel)',
-    '    if true then -- F1E : voix CMRT (Bono) coupee',
-    '        audio_queue._f1e = (audio_queue._f1e or 0) + 1',
-    '        audio_queue._f1eLog = audio_queue._f1eLog or {}',
-    '        table.insert(audio_queue._f1eLog, audio_queue._f1e .. \':\' .. tostring(name))',
-    '        if #audio_queue._f1eLog > 6 then table.remove(audio_queue._f1eLog, 1) end',
-    '        ac.store(\'gabyStrat.cmrt\', table.concat(audio_queue._f1eLog, \';\'))',
-    '        return',
-    '    end', ''].join(nl));
-  fs.writeFileSync(file, txt, 'utf8');
-  return { ok: true, changed: true };
+// le jeu ferme = partie finie : une course lancee ensuite depuis Content Manager ne doit plus rien trouver du launcher
+function suivre(acRoot) {
+  if (suivi) clearInterval(suivi);
+  const Game = require('./game');
+  let vu = 0;
+  suivi = setInterval(() => {
+    if (Game.isAcRunning()) vu++;
+    else if (vu >= 4) finPartie(acRoot); // 4 releves de suite : pas la fin de la course d'avant
+    else vu = 0;
+  }, 5000);
+  suivi.unref();
 }
-
-// CMRT HUD (classement) : bandeau bleu « DÉPASSEMENT · P5 » / « POSITION PERDUE · P6 » pendant 3 s quand ta position change
-function patchCmrtLeaderboard(acRoot) {
-  const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'leaderboard', 'first.lua');
-  if (!U.exists(file)) return { ok: false, reason: 'absent' };
-  let txt = fs.readFileSync(file, 'utf8');
-  if (txt.includes('F1E_OVERTAKE')) return { ok: true, changed: false };
-  const re = /(\r?\n)(    if flag_text == '' then\r?\n        show_banner = false)/;
-  if (!re.test(txt)) return { ok: false, reason: 'bloc introuvable' };
-  const bak = file + '.bak_f1e';
-  if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
-  const nl = txt.includes('\r\n') ? '\r\n' : '\n';
-  const add = [
-    '    -- F1E_OVERTAKE : ta position change (depassement fait ou subi) -> bandeau bleu pendant 3 s (ajoute par AC F1 Edition)',
-    '    do',
-    '        local me = ac.getCar(0)',
-    '        if me and sim_info.isSessionStarted and me.racePosition and me.racePosition > 0 then',
-    '            if F1E_lastPos and me.racePosition ~= F1E_lastPos and not me.isInPitlane and sim_info.raceSessionType == ac.SessionType.Race then',
-    '                F1E_ovUntil = Time + 3',
-    '                F1E_ovText = (me.racePosition < F1E_lastPos and \'DÉPASSEMENT · P\' or \'POSITION PERDUE · P\') .. me.racePosition',
-    '            end',
-    '            F1E_lastPos = me.racePosition',
-    '        end',
-    '        if F1E_ovUntil and Time < F1E_ovUntil and (flagtype == ac.FlagType.None or flagtype == ac.FlagType.Start) then',
-    '            flag_text = F1E_ovText; flag_background = colors.BLUE; flagtext_color = colors.WHITE',
-    '        end',
-    '    end', ''].join(nl);
-  txt = txt.replace(re, '$1' + add + '$2');
-  fs.writeFileSync(file, txt, 'utf8');
-  return { ok: true, changed: true };
+function finPartie(acRoot) {
+  if (suivi) { clearInterval(suivi); suivi = null; }
+  clearLauncherState(acRoot);
+  for (const f of nuzziInis(acRoot).concat(cmrtInis(acRoot))) essai('Manifeste', () => P.iniRestaurer(f));
+}
+// Au demarrage du launcher : range une partie finie sans lui, et separe les fichiers corriges par une ancienne version.
+// Jeu encore ouvert : on ne touche a rien, on attend seulement qu'il se ferme.
+function demarrage(acRoot) {
+  if (require('./game').isAcRunning()) return suivre(acRoot);
+  finPartie(acRoot);
+  for (const f of nuzziInis(acRoot)) essai('Menu Nuzzi', () => menuNuzziDeRetour(f));
+  for (const f of cmrtInis(acRoot)) essai('Fenetres CMRT', () => {
+    if (!U.exists(f)) return;
+    const t = fs.readFileSync(f, 'utf8'), x = dragyDeRetour(f, t);
+    if (x !== t) fs.writeFileSync(f, x, 'utf8');
+  });
+  return separerApps(acRoot);
 }
 
 // Correctif DRS (app Nuzzi) : en course, le DRS restait ouvert depuis les qualifs jusqu'au tour d'activation, et le sprint
@@ -363,7 +342,7 @@ function patchCmrtLeaderboard(acRoot) {
 function patchDrsApp(acRoot) {
   const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_DRS_App', 'Nuzzis_FIA_DRS_App.lua');
   if (!U.exists(file)) return { ok: false, reason: 'absent' };
-  let txt = fs.readFileSync(file, 'utf8');
+  let txt = P.lire(file);
   if (txt.includes('F1E_FIX')) { const r = drsFix2(file, txt); const r3 = drsFix3(file); return { ok: r.ok && r3.ok, changed: !!(r.changed || r3.changed), reason: r.reason || r3.reason }; }
   const crlf = txt.includes('\r\n');
   let t = txt.replace(/\r\n/g, '\n');
@@ -379,19 +358,19 @@ function patchDrsApp(acRoot) {
   t += '\n\n-- F1E_FIX\nfunction IsRaceSession()\n  local ok, s = pcall(ac.getSession, ac.getSim().currentSessionIndex)\n  if ok and s ~= nil and s.type == ac.SessionType.Race then return true end\n  local n = ac.getSessionName(ac.getSim().currentSessionIndex)\n  return n == "Quick Race" or n == "Race" or n == "Sprint"\nend\n\nfunction F1ESafetyActive()\n  local f = io.open(ac.getFolder(ac.FolderID.ACAppsLua) .. "/Nuzzis_FIA_App/ExternalCommunications.txt", "r")\n  if f == nil then return false end\n  local x = f:read("*a") or ""\n  f:close()\n  return x:find("SC ACTIVE", 1, true) ~= nil or x:find("SC ENDING", 1, true) ~= nil or x:find("VSC", 1, true) ~= nil\nend\n';
   const bak = file + '.bak_f1e';
   if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
-  fs.writeFileSync(file, crlf ? t.replace(/\n/g, '\r\n') : t, 'utf8');
-  const r2 = drsFix2(file, fs.readFileSync(file, 'utf8'));
+  P.ecrire(file, crlf ? t.replace(/\n/g, '\r\n') : t);
+  const r2 = drsFix2(file, P.lire(file));
   const r3 = drsFix3(file);
   return { ok: r2.ok && r3.ok, changed: true, reason: r2.reason || r3.reason };
 }
 // DRS (3e passe) : ferme aussi quand la VSC vient de la direction de course du launcher (sprint, endurance, course perso)
 function drsFix3(file) {
-  const txt = fs.readFileSync(file, 'utf8');
+  const txt = P.lire(file);
   if (txt.includes('F1E_FIX3')) return { ok: true, changed: false };
   const head = 'function F1ESafetyActive()';
   if (!txt.includes(head)) return { ok: false, reason: 'structure inconnue (safety)' };
   const nl = txt.includes('\r\n') ? '\r\n' : '\n';
-  fs.writeFileSync(file, txt.replace(head, () => head + nl + '  if ac.load and (tonumber(ac.load("gabyStrat.dcVsc") or 0) or 0) > 0 then return true end -- F1E_FIX3'), 'utf8');
+  P.ecrire(file, txt.replace(head, () => head + nl + '  if ac.load and (tonumber(ac.load("gabyStrat.dcVsc") or 0) or 0) > 0 then return true end -- F1E_FIX3'));
   return { ok: true, changed: true };
 }
 
@@ -437,7 +416,7 @@ function CheckIndividualDriversAreInRangeOfAnotherDriver()
   end
 end
 `;
-  fs.writeFileSync(file, crlf ? t.replace(/\n/g, '\r\n') : t, 'utf8');
+  P.ecrire(file, crlf ? t.replace(/\n/g, '\r\n') : t);
   return { ok: true, changed: true };
 }
 
@@ -448,7 +427,7 @@ end
 function patchFiaRed(acRoot) {
   const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_App', 'Nuzzis_FIA_App.lua');
   if (!U.exists(file)) return { ok: false, reason: 'absent' };
-  const txt = fs.readFileSync(file, 'utf8');
+  const txt = P.lire(file);
   if (txt.includes('F1E_RED')) return { ok: true, changed: false };
   const nl = txt.includes('\r\n') ? '\r\n' : '\n';
   const head = 'function ManageTriggeringVscAndSafetyCars(dt)';
@@ -465,7 +444,7 @@ function patchFiaRed(acRoot) {
     '      end',
     '    end',
     '  end'].join(nl);
-  fs.writeFileSync(file, txt.replace(head, add), 'utf8');
+  P.ecrire(file, txt.replace(head, add));
   return { ok: true, changed: true };
 }
 
@@ -475,7 +454,7 @@ function patchFiaRed(acRoot) {
 function patchFiaDirection(acRoot) {
   const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_App', 'Nuzzis_FIA_App.lua');
   if (!U.exists(file)) return { ok: false, reason: 'absent' };
-  const txt = fs.readFileSync(file, 'utf8');
+  const txt = P.lire(file);
   if (txt.includes('F1E_DC')) return { ok: true, changed: false };
   const nl = txt.includes('\r\n') ? '\r\n' : '\n';
   const head = 'function ManageTriggeringVscAndSafetyCars(dt)';
@@ -503,14 +482,14 @@ function patchFiaDirection(acRoot) {
     '  end'].join(nl);
   const bak = file + '.bak_f1e';
   if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
-  fs.writeFileSync(file, txt.replace(head, () => add), 'utf8');
+  P.ecrire(file, txt.replace(head, () => add));
   return { ok: true, changed: true };
 }
 
 function patchFiaApp(acRoot) {
   const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_App', 'Nuzzis_FIA_App.lua');
   if (!U.exists(file)) return { ok: false, reason: 'absent' };
-  const txt = fs.readFileSync(file, 'utf8');
+  const txt = P.lire(file);
   if (txt.includes('F1E_SC')) return { ok: true, changed: false };
   const crlf = txt.includes('\r\n');
   let t = txt.replace(/\r\n/g, '\n');
@@ -539,7 +518,7 @@ end
 `;
   const bak = file + '.bak_f1e_sc';
   if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
-  fs.writeFileSync(file, crlf ? t.replace(/\n/g, '\r\n') : t, 'utf8');
+  P.ecrire(file, crlf ? t.replace(/\n/g, '\r\n') : t);
   return { ok: true, changed: true };
 }
 
@@ -568,6 +547,7 @@ function writeAiConfig(acRoot, o) {
     'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
   fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
   try { fs.unlinkSync(path.join(dir, 'f1e_race.json')); } catch (e) { /* absent */ }
+  debutPartie(acRoot, o);
   return true;
 }
 
@@ -599,9 +579,11 @@ function writeWeatherPlan(acRoot, plan, key) {
 
 // Session qui ne vient pas d'une partie du launcher (multijoueur en ligne, contre-la-montre) : plus aucun reglage de carriere
 // ne doit trainer pour les applis en jeu (objectifs, panne decidee, parc ferme, coequipier...)
-function clearLauncherState(acRoot) {
+// o : partie du launcher quand meme (contre-la-montre, multi) : le HUD et les applis gardent leur version corrigee
+function clearLauncherState(acRoot, o) {
   const dir = path.join(acRoot || '', 'apps', 'lua', 'Gaby_Strategie_IA');
-  for (const f of ['f1e_ia.ini', 'f1e_objectifs.ini']) { try { fs.unlinkSync(path.join(dir, f)); } catch (e) { /* absent */ } }
+  for (const f of ['f1e_ia.ini', 'f1e_objectifs.ini', 'f1e_partie.ini']) { try { fs.unlinkSync(path.join(dir, f)); } catch (e) { /* absent */ } }
+  if (o) debutPartie(acRoot, o);
 }
 
 function writeObjectives(acRoot, title, list) {
@@ -757,4 +739,4 @@ function enforceAssists(docsAc, values, ms) {
   ENFORCE = { t };
 }
 
-module.exports = { clearLauncherState, ensureWeatherController, writeWeatherPlan, writeObjectives, downforceOf, hideNuzziSettings, writeGrid, patchCmrt, patchCmrtPit, patchCmrtVoice, patchCmrtLeaderboard, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };
+module.exports = { clearLauncherState, ensureWeatherController, writeWeatherPlan, writeObjectives, downforceOf, debutPartie, demarrage, writeGrid, patchCmrt, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };

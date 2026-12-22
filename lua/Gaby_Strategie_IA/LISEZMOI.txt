@@ -36,7 +36,17 @@ Direction de course (direction.lua)
   la piste 12 s, deux voitures 9 s, trois voitures 6 s. Une VSC pour 25 tours
   environ (3 au plus), jamais dans la premiere minute ni au dernier tour.
 - Les IA coincees repartent des stands (20 s en course, 25 s en essais).
+- Drapeau bleu en course, sprint et endurance compris : une voiture te prend un
+  tour, ou une classe plus rapide arrive (une fois son rythme connu, apres un
+  tour). Les IA doublees levent un peu le pied.
 - Les seuils sont en haut du fichier.
+
+Courses lancees hors d'AC Paddock (Content Manager)
+---------------------------------------------------
+- Cette appli reste en veille, et les applis corrigees par le launcher (Nuzzis
+  FIA, DRS, batterie, HUD CMRT) chargent leur version d'origine : chaque
+  fichier contient les deux. Le launcher signale ses parties dans
+  f1e_partie.ini, efface quand le jeu se ferme.
 
 IA plus stables (version 1.2 : anti-glisse)
 -------------------------------------------

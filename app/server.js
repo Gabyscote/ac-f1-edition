@@ -791,7 +791,7 @@ function ttLaunch(b) {
     weather: b.weather || 'clear', weatherSeed: 'tt' + Date.now(), sessions: [{ type: 'H' }], ghost: b.ghost !== false,
     entries: [{ model: me.model, skin: me.skin, name: me.name, nat: me.nat, natName: me.natName }], penalties: true, trackState: 'optimum',
     geo: L.geo, base }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
-  try { Apps.clearLauncherState(CFG.acRoot); } catch (e) { /* */ }
+  try { Apps.clearLauncherState(CFG.acRoot, { track: b.track, car: me.model }); } catch (e) { /* */ }
   const iniFile = path.join(DATA, 'courses', 'tt_' + Date.now() + '.ini');
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   if (!info.simulated) { try { require('./lib/winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher
@@ -958,6 +958,7 @@ function launchRender(carId, items, fast, calib, bench) {
     sessions: [{ type: 'P', minutes: 60, name: 'Practice' }], entries: [{ model: carId, skin: items[0].renderSkin || items[0].skin, name: 'Rendu 360', nat: '', natName: '' }],
     penalties: false, trackState: 'optimum', geo: L && L.geo, base }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
   const st = store.settings();
+  try { Apps.clearLauncherState(CFG.acRoot, { track, car: carId }); } catch (e) { /* */ } // pas de menu Nuzzi sur les photos
   Game.launch({ iniText: built.text, iniFile: path.join(DATA, 'courses', 'rendu_' + Date.now() + '.ini'), acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   return { started: true, n: items.length };
 }
@@ -2031,9 +2032,9 @@ async function api(req, res, url) {
     if (p === '/api/missing') return send(res, 200, CAT.missing(S.content, CFG.acRoot));
     // ---- multijoueur
     if (p === '/api/mp/live') return send(res, 200, MP.liveStatus());
-    if (p === '/api/mp/live/start' && req.method === 'POST') { try { Apps.clearLauncherState(CFG.acRoot); } catch (e) { /* */ } return send(res, 200, await MP.liveStart(await readBody(req))); }
+    if (p === '/api/mp/live/start' && req.method === 'POST') { try { Apps.clearLauncherState(CFG.acRoot, { online: true }); } catch (e) { /* */ } return send(res, 200, await MP.liveStart(await readBody(req))); }
     if (p === '/api/mp/live/stop' && req.method === 'POST') return send(res, 200, MP.liveStop());
-    if (p === '/api/mp/live/join' && req.method === 'POST') { const b = await readBody(req); try { Apps.clearLauncherState(CFG.acRoot); } catch (e) { /* */ } return send(res, 200, MP.liveJoin(b.code)); }
+    if (p === '/api/mp/live/join' && req.method === 'POST') { const b = await readBody(req); try { Apps.clearLauncherState(CFG.acRoot, { online: true }); } catch (e) { /* */ } return send(res, 200, MP.liveJoin(b.code)); }
     if (p === '/api/mp/duo') { const v = MP.duoView(); if (v && v.saveId) { try { const sv = store.load(v.saveId); v.me = mpSnapshot(sv); v.saveName = sv && sv.name; } catch (e) { /* partie supprimee */ } } return send(res, 200, { duo: v }); }
     if (p === '/api/mp/duo/host' && req.method === 'POST') {
       const b = await readBody(req);
@@ -2194,6 +2195,7 @@ function start() {
     console.log('Dossier AC : ' + CFG.acRoot);
     console.log('Documents AC : ' + CFG.docsAc);
     ensureSteam();
+    try { Apps.demarrage(CFG.acRoot); } catch (e) { console.error('Séparation des applis', e.message); }
     try { MP.resume(); } catch (e) { /* */ }
     try { setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
     // phrases de l'ingenieur pas encore enregistrees : preparees a l'avance, hors course

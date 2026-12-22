@@ -9,21 +9,21 @@ ac = {
   getCar = function(i) return cars[i] end, getSession = function() return session end, getDriverName = function(i) return 'P' .. i end,
   getTrackSectorName = function(s) for _, n in ipairs(names) do if s >= n[1] and s <= n[2] then return n[3] end end return '' end,
   isLuaAppRunning = function() return true end, setMessage = noop, onSessionStart = noop,
-  FlagType = { None = 0, Start = 1, Caution = 2 }, SpawnSet = { Pits = 'PIT' },
+  FlagType = { None = 0, Start = 1, Caution = 2, FasterCar = 12 }, SpawnSet = { Pits = 'PIT' },
 }
 physics = {
   overrideRacingFlag = function(f) calls.flag = f end,
-  setAITopSpeed = function(i, v) calls.top[i] = v end, setAIThrottleLimit = noop, setAICaution = noop,
+  setAITopSpeed = function(i, v) calls.top[i] = v end, setAIThrottleLimit = function(i, v) calls.gas[i] = v end, setAICaution = noop,
   forceUserThrottleFor = function() calls.cut = true end,
   teleportCarTo = function(i) calls.tp[#calls.tp + 1] = i; cars[i].isInPit = true; cars[i].speedKmh = 0 end,
 }
-store, calls = {}, { top = {}, tp = {} }
+store, calls = {}, { top = {}, tp = {}, gas = {} }
 local D = require('direction')
 
 local function world(n, laps)
-  store, calls = {}, { top = {}, tp = {} }
+  store, calls = {}, { top = {}, tp = {}, gas = {} }
   cars = {}
-  for i = 0, n - 1 do cars[i] = { speedKmh = 250, splinePosition = (0.5 - i * 0.01) % 1, wheelsOutside = 0, isInPit = false, isInPitlane = false, isRaceFinished = false, isAIControlled = i > 0, isActive = true } end
+  for i = 0, n - 1 do cars[i] = { speedKmh = 250, splinePosition = (0.5 - i * 0.01) % 1, wheelsOutside = 0, isInPit = false, isInPitlane = false, isRaceFinished = false, isAIControlled = i > 0, isActive = true, lapCount = 5, bestLapTimeMs = 0 } end
   session = { laps = laps or 50, isTimedRace = false, durationMinutes = 0 }
   names = { { 0.68, 0.72, 'Turn 10 - Epingle' } }
   sim = { carsCount = n, trackLengthM = 4361, isSessionStarted = true, leaderLapCount = 5, sessionTimeLeft = 1e7, currentSessionIndex = 0 }
@@ -111,6 +111,33 @@ test('endurance : full course yellow a 80 km/h, descente progressive', function(
 end)
 test('partie hors AC Paddock : rien', function()
   world(10); start(nil); run(60, true); crash(3, 0.7, 0); run(30, true); assert(store['gabyStrat.dc'] == 0 and log.yellow == 0)
+end)
+-- place la voiture i a s, au tour lap
+local function put(i, lap, s) cars[i].lapCount, cars[i].splinePosition = lap, s end
+test('drapeau bleu : un tour de retard, toi et les IA, puis fin', function()
+  world(4); start(F1); run(60, true); assert(not D.track.blue and next(calls.gas) == nil, 'peloton groupe dans le meme tour')
+  put(0, 5, 0.5); put(1, 6, 0.49); put(2, 5, 0.2); put(3, 6, 0.19); run(1, true)
+  assert(D.track.blue.car == 1 and D.track.blue.name == 'P1' and calls.flag == ac.FlagType.FasterCar)
+  assert(calls.gas[2] == 0.75 and not calls.gas[1] and not calls.gas[3])
+  put(1, 6, 0.51); put(3, 6, 0.21); run(1, true)
+  assert(not D.track.blue and calls.flag == ac.FlagType.None and calls.gas[2] == 1)
+end)
+test('drapeau bleu autour de la ligne, pas au premier tour', function()
+  world(4); start(F1); run(60, true); put(0, 5, 0.005); put(1, 5, 0.995); put(2, 5, 0.3); put(3, 4, 0.4); run(1, true); assert(D.track.blue.car == 1)
+  put(0, 0, 0.005); put(1, 0, 0.995); run(1, true); assert(not D.track.blue)
+end)
+test('drapeau bleu : le jaune passe avant, et rien sous VSC ni quand Nuzzi tourne', function()
+  world(5); start(F1); run(60, true); put(0, 5, 0.5); put(1, 6, 0.49); put(2, 5, 0.1); put(4, 5, 0.3); crash(3, 0.7, 0); run(5, true)
+  assert(D.track.blue and calls.flag == ac.FlagType.Caution); run(9, true); assert(D.track.mode == 'vsc' and not D.track.blue)
+  world(4); start(F1); local k = 0
+  run(60, true, function() k = k + 1; store['gabyStrat.dcAck'] = k; put(0, 5, 0.5); put(1, 6, 0.49) end); assert(not D.track.blue)
+end)
+test('endurance : bleu pour la classe plus rapide seulement', function()
+  world(4); start({ VSC = 1, CAT = 'endurance', CLS = 'BAAB' })
+  put(0, 5, 0.5); put(1, 5, 0.49); put(2, 5, 0.2); put(3, 6, 0.19); run(60, true); assert(not D.track.blue, 'rythme inconnu')
+  for i, t in pairs({ [0] = 115000, 100000, 101000, 116000 }) do cars[i].bestLapTimeMs = t end
+  run(1, true); assert(D.track.blue.car == 1 and not calls.gas[2], 'une GT ne fait pas lever une Hypercar')
+  put(3, 5, 0.21); put(2, 5, 0.2); run(1, true); assert(calls.gas[3] == 0.9)
 end)
 test('noms de virages', function()
   local function t(x) local a, b = D.parseTurn(x); return tostring(a) .. '|' .. tostring(b) end
