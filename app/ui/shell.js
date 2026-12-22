@@ -140,7 +140,7 @@ let SHOW_CAT = null;
 function pageCat() {
   const hs = location.hash || '#/';
   let m;
-  if ((m = hs.match(/^#\/(championnat|rapide)\/([a-z0-9]+)/))) return m[2];
+  if ((m = hs.match(/^#\/(championnat|rapide|carriere)\/([a-z0-9]+)/))) return m[2];
   if (/^#\/gt(\/|$)/.test(hs)) return 'gt';
   if (/^#\/endurance(\/|$)/.test(hs)) return 'endurance';
   if (hs.startsWith('#/showroom') && SHOW_CAT && SHOW_CAT !== 'all') return SHOW_CAT;
@@ -190,18 +190,25 @@ window.addEventListener('keydown', e => {
 function pageContext() {
   const hs = location.hash || '#/';
   if (hs.startsWith('#/showroom') && SHOW_CAT === 'all') return { label: 'Toutes les voitures', color: null };
-  if (/^#\/(championnat\/|rapide\/|endurance|gt|showroom)/.test(hs)) { const c = catById(pageCat()); return { label: c.name, color: c.color }; }
+  if (/^#\/(championnat\/|rapide\/|carriere\/|endurance|gt|showroom)/.test(hs)) { const c = catById(pageCat()); return { label: c.name, color: c.color }; }
   if (/^#\/partie\//.test(hs) && window.CUR && CUR.season) { const c = catById(LEVEL_CAT[CUR.season.level] || 'f1'); return { label: c.name, color: c.color }; }
   const seg = '#/' + (hs.slice(2).split('/')[0] || '');
   for (const [sec, items] of GMENU) if (items.some(i => i[2] === seg)) return { label: sec, color: null };
   if (/^#\/(carriere|ecurie|championnat|rapide)/.test(hs)) return { label: 'Jouer', color: null };
   return { label: 'Menu', color: null };
 }
+// « ◂ Menu » en bas de toutes les pages : celles qui n'ont pas leur propre barre de boutons en recoivent une
+function autoFoot(v) {
+  const own = v.querySelector('.footer-actions:not(.autofoot)'), auto = v.querySelector(':scope > .autofoot');
+  if (own || !v.querySelector('h1')) { if (auto) auto.remove(); return; }
+  if (!auto) v.append(h('div', { class: 'footer-actions autofoot' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')));
+}
 function decoratePage() {
   const sub = document.body.dataset.page === 'sub';
   setCatBg(pageCat());
   if (!sub) return;
   const v = $('#view');
+  autoFoot(v);
   const h1 = v.querySelector('h1');
   if (!h1 || h1.dataset.dec) return;
   h1.dataset.dec = '1';
@@ -220,6 +227,32 @@ function decoratePage() {
   new MutationObserver(() => { if (pend) return; pend = requestAnimationFrame(() => { pend = null; try { decoratePage(); } catch (e) { /* */ } }); }).observe($('#view'), { childList: true, subtree: true });
 })();
 window.addEventListener('hashchange', () => setTimeout(() => setCatBg(pageCat()), 0));
+
+// ------------------------------------------------------------------ page sur un seul ecran
+// titre (et outils a droite), onglets, contenu qui prend toute la place libre, boutons du bas.
+// o : { title, sub, tools, tabs: [[id, texte]], st (garde l'onglet dans st.tab), actions: () => boutons de droite, redraw } ; content : noeud, liste ou fonction(onglet)
+function fullPage(o, content) {
+  const st = o.st || {};
+  const body = h('div', { class: 'fp-body' }), foot = h('div', { class: 'footer-actions' });
+  const tabs = o.tabs ? h('div', { class: 'tabs' }) : null;
+  const draw = () => {
+    if (tabs) tabs.replaceChildren(...o.tabs.map(([id, t]) => h('div', { class: 'tab' + (st.tab === id ? ' on' : ''), tabindex: 0, onclick: () => { if (st.tab === id) return; st.tab = id; FX.play('tab'); if (o.redraw) o.redraw(); else draw(); } }, t)));
+    const c = typeof content === 'function' ? content(st.tab) : content;
+    body.replaceChildren(...[].concat(c).filter(Boolean));
+    foot.replaceChildren(h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu'), ...(o.actions ? o.actions() : []));
+  };
+  draw();
+  view(h('div', { class: 'fp' }, h('div', { class: 'fp-head' }, h('div', { class: 'grow' }, h('h1', null, o.title), o.sub ? h('div', { class: 'sub' }, o.sub) : null), o.tools ? h('div', { class: 'fp-tools' }, o.tools) : null), tabs, body, foot));
+  return body;
+}
+// rien a montrer : une phrase, et le bouton qui fait avancer
+function emptyBox(title, text, btn, href) {
+  return h('div', { class: 'empty' }, h('b', null, title), h('p', null, text), btn ? h('button', { class: 'btn pri', onclick: () => go(href) }, btn + ' ▸') : null);
+}
+// relit le contenu du jeu (nouveaux mods), puis redessine la page
+function rescan(after) {
+  return safe(async () => { toast('Analyse du contenu…', true); await API.post('/rescan'); await loadState(); toast('Analyse terminée', true); after(); });
+}
 
 // ------------------------------------------------------------------ pages longues en onglets
 // Range les sections (chaque h2 et ce qui suit) dans des onglets ; LB / RB passent d'un onglet a l'autre.
@@ -248,7 +281,7 @@ function tabify(root, opts) {
     if (typeof fitView === 'function') setTimeout(() => fitView(), 30);
   }
   bar.append(...secs.map((s, i) => h('div', { class: 'tab', onclick: () => show(i, true) }, s.title)));
-  const tail = keep.length ? h('div', { class: 'footer-actions ptail' }, keep) : null;
+  const tail = keep.length ? h('div', { class: 'footer-actions ptail' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu'), keep) : null;
   root.replaceChildren(...head, bar, h('div', { class: 'pwrap' }, panes), ...(tail ? [tail] : []));
   show(on);
 }
@@ -356,7 +389,9 @@ function saveTile(s, opts) {
   const cat = catById(endu ? s.category : (LEVEL_CAT[c.level] || 'f1'));
   const href = endu ? '#/endurance/' + encodeURIComponent(s.id) : '#/partie/' + s.id;
   const passed = c.passed != null ? c.passed : c.done;
-  const pct = c.total ? Math.round(100 * (passed || 0) / c.total) : null;
+  const race = s.type === 'quick'; // course unique : ni championnat, ni manches
+  const over = race && (endu ? !!s.done : !!c.total && passed >= c.total);
+  const pct = !race && c.total ? Math.round(100 * (passed || 0) / c.total) : null;
   const img = s.preview || c.preview;
   const del = opts.onDelete ? h('button', { class: 'stl-del', title: 'Supprimer cette partie', onclick: e => { e.stopPropagation(); opts.onDelete(s); } }, icon('close', 14)) : null;
   return h('div', { class: 'stile', style: { '--tc': c.color || cat.color }, tabindex: 0, onclick: () => { FX.play('select'); go(href); } },
@@ -364,14 +399,15 @@ function saveTile(s, opts) {
     h('div', { class: 'stl-body' },
       h('div', { class: 'stl-k' }, h('span', { class: 'stl-cat', style: { background: cat.color } }, cat.short === 'Classiques' ? 'Classique' : cat.short), (endu ? (s.type === 'quick' ? 'Course' : 'Championnat') : SAVE_TYPES[s.type] || s.type) + (s.career ? ' · programme de carrière' : '')),
       h('div', { class: 'stl-t' }, endu ? s.name : (c.team || s.name)),
-      h('div', { class: 'stl-s' }, endu ? (s.summary || '') : (c.season || s.summary || '')),
-      endu ? null : h('div', { class: 'stl-stats' },
-        h('div', null, h('b', null, c.pos ? 'P' + c.pos : '—'), h('small', null, 'Classement')),
+      h('div', { class: 'stl-s' }, endu ? (s.summary || '') : [c.season || s.summary || '', race && s.name.replace(/^Course rapide — /, '')].filter(Boolean).join(' · ')),
+      endu || race ? null : h('div', { class: 'stl-stats' },
+        h('div', null, h('b', null, c.pos ? 'P' + c.pos : '—'), h('small', null, 'Place')),
         h('div', null, h('b', null, c.points != null ? c.points : '—'), h('small', null, 'Points')),
-        c.money != null ? h('div', null, h('b', null, c.money + ' M€'), h('small', null, 'Budget')) : null,
+        c.money != null ? h('div', null, h('b', null, String(Math.round(c.money * 10) / 10).replace('.', ',') + ' M€'), h('small', null, 'Budget')) : null,
         c.rep != null ? h('div', null, h('b', null, c.rep), h('small', null, 'Réputation')) : null),
+      race ? h('div', { class: 'stl-one' }, over ? (c.last && c.last.pos ? (c.last.dnf ? 'Abandon' : 'Arrivée P' + c.last.pos) : 'Course terminée') : 'À courir') : null,
       pct != null ? h('div', { class: 'stl-bar' }, h('i', { style: { width: pct + '%' } }), h('span', null, passed + ' / ' + c.total + ' manches passées' + (c.stage ? ' · saison ' + c.stage : ''))) : null,
-      h('div', { class: 'stl-f' }, h('span', null, new Date(s.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' · ' + new Date(s.updated).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })), h('span', { class: 'stl-go' }, 'Continuer ▸'))),
+      h('div', { class: 'stl-f' }, h('span', null, new Date(s.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' · ' + new Date(s.updated).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })), h('span', { class: 'stl-go' }, over ? 'Résultat ▸' : race ? 'Courir ▸' : 'Continuer ▸'))),
     del);
 }
 
@@ -506,7 +542,7 @@ function fitGroups(par, avail) {
   let blocks = kids.filter(k => k.matches('.panel, .split') || k.tagName === 'H2' || (inPanel && (k.tagName === 'H3' || (k.firstElementChild && k.firstElementChild.tagName === 'H3'))));
   // un grand bloc avant le premier encadre (resume de fin de saison...) : son propre onglet
   const fb = kids.findIndex(k => blocks.includes(k));
-  if (fb > 0) { const big = kids.slice(0, fb).find(k => k.offsetHeight > 180); if (big) { big.dataset.fgTitle = big.querySelector('h2, h3, .se-title') ? big.querySelector('h2, h3, .se-title').textContent.trim() : 'Résumé'; blocks = [big].concat(blocks); } }
+  if (fb > 0) { const big = kids.slice(0, fb).find(k => k.offsetHeight > 180); if (big) { big.dataset.fgTitle = big.dataset.fgTitle || (big.querySelector('h2, h3, .se-title') ? big.querySelector('h2, h3, .se-title').textContent.trim() : 'Résumé'); blocks = [big].concat(blocks); } }
   if (blocks.length < 2) return [];
   const titleOf = k => {
     if (k.dataset.fgTitle) return k.dataset.fgTitle;

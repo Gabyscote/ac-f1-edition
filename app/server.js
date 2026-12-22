@@ -353,13 +353,13 @@ function gridSizeOf(save) {
 function saveView(save) {
   const dv = Modes.ensureCareerDev(save);
   const card = cardOf(save);
-  if (dv || JSON.stringify(card) !== JSON.stringify(save.card || null)) { save.card = card; store.save(save); }
+  if (dv || JSON.stringify(card) !== JSON.stringify(save.card || null)) { save.card = card; store.save(save, true); } // ouvrir une partie ne la rend pas « la plus recente »
   const out = JSON.parse(JSON.stringify(save));
   if (save.career && !save.career.contract && save.season && save.season.cfg && (!save.season.level || save.season.level === 'F1')) {
     save.career.contract = { team: save.season.cfg.player.team, teamName: save.season.cfg.player.team, years: 1, left: 0, since: save.season.year };
     try { const pk = Modes.getPack(ctx(), save.season); const t = pk && pk.teams.find(x => x.id === save.season.cfg.player.team); if (t) save.career.contract.teamName = t.name; } catch (e) { /* */ }
     out.career = JSON.parse(JSON.stringify(save.career));
-    store.save(save);
+    store.save(save, true);
   }
   if (save.career) out.dev = Modes.DEV.view(save);
   if (save.career && save.season) {
@@ -549,17 +549,20 @@ function penaltyOpts(ev) {
 }
 
 // Fiche resume d'une partie (ecran "Continuer")
+const CARD_V = 2; // a augmenter quand le contenu de la carte change : les parties existantes sont refaites
 function cardOf(save) {
   if (!save.season) return null;
   const st = Modes.standings(save.season);
   const me = st.drivers.findIndex(d => d.id === 'player');
   let team = st.teams.find(t => t.id === save.season.cfg.player.team);
+  // ecurie creee par le joueur (livree perso, Mon ecurie) : elle est dans la partie, pas dans le pack
+  if (!team) team = (save.season.cfg.extraTeams || []).find(t => t.id === save.season.cfg.player.team);
   if (!team) { try { const pk = Modes.getPack(ctx(), save.season); team = (pk && pk.teams.find(t => t.id === save.season.cfg.player.team)) || {}; } catch (e) { team = {}; } }
   const done = save.season.calendar.filter(r => r.status === 'done');
   const last = done[done.length - 1];
   const lastRes = last && last.results && last.results.gp;
   const lastPos = lastRes ? lastRes.order.findIndex(o => o.id === 'player') : -1;
-  return { season: save.season.label, year: save.season.year, team: team.name || save.season.cfg.player.team, color: team.color, pos: me >= 0 ? me + 1 : null, points: me >= 0 ? st.drivers[me].points : 0,
+  return { v: CARD_V, season: save.season.label, year: save.season.year, team: team.name || save.season.cfg.player.team, color: team.color, pos: me >= 0 ? me + 1 : null, points: me >= 0 ? st.drivers[me].points : 0,
     done: st.done, total: st.total, money: save.career ? save.career.money : null, stage: save.career ? (save.career.stageIdx + 1) + '/' + save.career.path.length : null,
     last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : null,
     level: save.season.level || 'F1', preview: playerPreview(save),
@@ -576,15 +579,17 @@ function playerPreview(save) {
     const pk = Modes.getPack(ctx(), save.season);
     const t = pk && pk.teams.find(x => x.id === pl.team);
     const d = t && (t.drivers[pl.seat || 0] || t.drivers[0]);
+    const own = !t && (save.season.cfg.extraTeams || []).find(x => x.id === pl.team);
+    if (own && own.car && own.baseSkin) return '/img/car/' + encodeURIComponent(own.car) + '/' + encodeURIComponent(own.baseSkin) + '/preview.jpg';
     return d ? '/img/car/' + encodeURIComponent(d.car) + '/' + encodeURIComponent(d.skin) + '/preview.jpg' : null;
   } catch (e) { return null; }
 }
-// cartes des parties : celles d'avant la photo de la voiture sont refaites une fois (contenu analyse)
+// cartes des parties : celles d'une ancienne version sont refaites une fois (contenu analyse)
 function savesWithCards() {
   const list = store.listSaves();
   if (!S.content) return list;
   for (const x of list) {
-    if (!x.card || (x.card.level && x.card.passed != null)) continue;
+    if (!x.card || x.card.v === CARD_V) continue;
     try { const sv = store.load(x.id); if (sv && sv.season) { sv.card = cardOf(sv); store.save(sv, true); x.card = sv.card; } } catch (e) { /* partie illisible : carte gardee */ }
   }
   return list;

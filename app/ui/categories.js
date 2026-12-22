@@ -194,6 +194,7 @@ async function renderCatHome(id) {
     if ((location.hash || '#/') !== '#/' || homeCat() !== id) return;
     cont.replaceChildren(continueCard(c, p));
     pad.replaceChildren(...paddockCards(c, p));
+    fitPaddock();
     // fond : le trace de la prochaine course
     const n = p && p.save && p.next;
     if (typeof setCatBg === 'function') {
@@ -255,7 +256,7 @@ function continueCard(c, p) {
   }
   const n = p.next;
   const kind = s.engine === 'legacy' ? ({ career: 'CARRIÈRE', championship: 'CHAMPIONNAT', myteam: 'MON ÉCURIE', quick: 'COURSE RAPIDE' }[s.type] || 'PARTIE') : ({ quick: 'COURSE', career: 'CARRIÈRE' }[s.type] || 'CHAMPIONNAT');
-  const line = [s.team ? (s.engine === 'legacy' ? c.short + ' avec ' + s.team : s.team) + (p.me ? ' (P' + p.me.pos + ')' : '') : s.summary]
+  const line = [s.team ? (s.engine === 'legacy' ? c.short + ' avec ' + s.team : s.team) + (p.me && s.type !== 'quick' ? ' (P' + p.me.pos + ')' : '') : s.summary]
     .concat((s.programmes || []).map(x => x.label + (x.team ? ' avec ' + x.team : '') + (x.pos ? ' (P' + x.pos + ')' : ''))).filter(Boolean).join(' · ');
   return h('div', { class: 'contcard', onclick: () => { FX.play('select'); go(s.href); } },
     h('div', null,
@@ -274,23 +275,33 @@ function missingCard(c) {
     h('div', { class: 'go' }, h('span', { class: 'btnA' }, 'A'), 'VOIR'));
 }
 
+// classement de l'accueil : seulement les lignes qui tiennent, la tienne toujours visible
+function fitPaddock() {
+  const pad = document.querySelector('.paddock'); if (!pad) return;
+  const rows = Array.from(pad.querySelectorAll('.st tr')); rows.forEach(r => { r.hidden = false; });
+  const free = rows.filter(r => !r.classList.contains('mine'));
+  while (free.length && pad.scrollHeight > pad.clientHeight + 1) free.pop().hidden = true;
+}
+window.addEventListener('resize', () => setTimeout(fitPaddock, 60));
+
 const trackOutline = (track, layout) => track ? h('img', { class: 'outline', src: '/img/track/' + encodeURIComponent(track) + '/' + encodeURIComponent(layout || '-') + '/outline.png', onerror: 'this.remove()' }) : null;
 function paddockCards(c, p) {
   if (!p || !p.save) return [libraryCard(c), h('div', { class: 'pcard tip' }, h('h3', null, 'PADDOCK'), h('p', null, 'Lance une carrière ou un championnat : la prochaine course et le classement s\'afficheront ici.'))];
   const out = [];
   const n = p.next;
   if (n) out.push(h('div', { class: 'pcard' },
-    h('h3', null, 'PROCHAINE COURSE', h('em', null, n.round ? 'MANCHE ' + n.round + (n.total ? ' / ' + n.total : '') : '')),
+    h('h3', null, 'PROCHAINE COURSE', h('em', null, n.round && p.save.type !== 'quick' ? 'MANCHE ' + n.round + (n.total ? ' / ' + n.total : '') : '')),
     h('div', { class: 'gp' }, h('div', null, h('div', { class: 'n' }, flag(n.flag), n.name), h('div', { class: 'm' }, [n.trackName, n.date ? fmtDate(n.date) : ''].filter(Boolean).join(' · '))), trackOutline(n.track, n.layout)),
     h('div', { class: 'chips' }, n.sprint ? h('span', { class: 'chip2' }, 'Week-end sprint') : null, n.hours ? h('span', { class: 'chip2' }, n.hours + ' h') : null,
       p.save.cls ? h('span', { class: 'chip2', style: { '--lc': (ECLS[p.save.cls] || {}).color } }, (ECLS[p.save.cls] || {}).label) : null,
       p.pending ? h('span', { class: 'chip2 warn' }, 'En attente de résultats') : null)));
   else out.push(h('div', { class: 'pcard' }, h('h3', null, 'SAISON TERMINÉE'), h('div', { class: 'gp' }, h('div', null, h('div', { class: 'n' }, p.save.name), h('div', { class: 'm' }, p.save.summary || '')))));
-  if (p.standings && p.standings.length) {
+  if (p.save.type === 'quick') out.push(libraryCard(c)); // course unique : pas de championnat a montrer
+  else if (p.standings && p.standings.length) {
     const rows = p.standings.slice();
     if (p.me && p.me.pos > rows.length) rows.push({ pos: p.me.pos, name: STATE.profile.name, points: p.me.points, isPlayer: true, color: c.color });
     out.push(h('div', { class: 'pcard' },
-      h('h3', null, p.save.engine === 'legacy' ? 'CHAMPIONNAT PILOTES' : 'CLASSEMENT ' + ((ECLS[p.save.cls] || {}).label || '').toUpperCase(), h('em', null, p.done != null ? 'APRÈS ' + p.done + ' MANCHE' + (p.done > 1 ? 'S' : '') : '')),
+      h('h3', null, p.save.engine === 'legacy' ? 'CHAMPIONNAT PILOTES' : 'CLASSEMENT ' + ((ECLS[p.save.cls] || {}).label || '').toUpperCase(), h('em', null, p.done != null ? p.done + ' MANCHE' + (p.done > 1 ? 'S' : '') : '')),
       h('table', { class: 'st' }, rows.map(r => h('tr', { class: r.isPlayer ? 'mine' : '' },
         h('td', { class: 'p' }, String(r.pos)), h('td', { class: 'c' }, h('i', { style: { background: r.color || '#666' } })),
         h('td', null, r.isPlayer ? h('b', null, r.name) : r.name, r.team ? h('small', null, r.team) : null), h('td', { class: 'pt' }, String(r.points)))))));
@@ -391,7 +402,7 @@ async function renderEnduNew(type, series) {
   let withCars = career ? beginnerCls() : allCars;
   const RU = await API.get('/v2/rules?cat=' + (gt ? 'gt' : 'endurance')).catch(() => null);
   if (!withCars.length) {
-    view(h('h1', null, champ ? 'Championnat du monde' : 'Course d\'endurance'),
+    view(h('h1', null, gt ? 'GT' : champ ? 'Championnat du monde' : 'Course d\'endurance'),
       h('div', { class: 'empty mt' }, h('h2', null, gt ? 'Aucune GT3 installée' : 'Aucune voiture d\'endurance installée'), h('div', { class: 'mt' }, 'Installe des Hypercar, LMP2, LMP3 ou GT3 dans Assetto Corsa (dossier content\\cars). Le launcher les range tout seul par classe d\'après leur nom, leur classe et leurs tags, puis clique « Ré-analyser » dans Réglages.')),
       h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')));
     return;
@@ -445,12 +456,11 @@ async function renderEnduNew(type, series) {
 
     if (W.step === 1) {
       const total = () => Object.values(W.counts).reduce((a, b) => a + b, 0) + 1;
-      const tot = h('b', null, String(total()));
-      body.append(h('div', { class: 'panel mb' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Plateau : '), tot, ' voitures avec toi'),
-        h('span', { class: 'muted small' }, 'Les places au départ sont limitées par le nombre de stands du circuit.'))),
-      h('div', { class: 'col' }, CLS.map(c => h('div', { class: 'panel row clsrow', style: { '--c': c.color } },
-        h('span', { class: 'cbar' }), h('div', { class: 'grow' }, h('div', { class: 'h', style: { fontSize: '20px' } }, c.label), h('div', { class: 'muted small' }, c.cars.length ? c.cars.length + ' modèle(s) installé(s) · ' + (c.desc || '') : 'Aucune voiture installée dans cette classe')),
-        c.cars.length ? h('label', { class: 'f', style: { minWidth: '300px' } }, 'Voitures IA', slider(0, 20, W.counts[c.id], v => { W.counts[c.id] = v; tot.textContent = String(total()); })) : h('span', { class: 'muted' }, '—')))));
+      const tot = h('b', { class: 'cls-n' }, String(total()));
+      body.append(h('div', { class: 'clslist' }, h('div', { class: 'row' }, tot, h('div', { class: 'grow' }, h('b', null, 'voitures au départ, toi compris'), h('div', { class: 'muted small' }, 'Le nombre de stands du circuit limite le plateau.'))),
+        CLS.map(c => h('div', { class: 'row clsrow', style: { '--c': c.color } }, h('span', { class: 'cbar' }),
+          h('div', { class: 'grow' }, h('div', { class: 'h', style: { fontSize: '20px' } }, c.label), h('div', { class: 'muted small' }, c.cars.length ? c.cars.length + (c.cars.length > 1 ? ' modèles installés' : ' modèle installé') + (c.desc ? ' · ' + c.desc : '') : 'Aucune voiture installée dans cette classe')),
+          c.cars.length ? h('label', { class: 'f' }, 'Voitures IA', slider(0, 20, W.counts[c.id], v => { W.counts[c.id] = v; tot.textContent = String(total()); })) : null))));
     }
 
     if (W.step === 2) {
@@ -731,36 +741,50 @@ async function renderEnduSaves(cat) {
 }
 
 // ------------------------------------------------------------------ bibliotheque et statistiques
+const LIB = { tab: 'cars', cat: null, q: '', page: 0, tf: 'all', tq: '', tpage: 0 };
 async function renderLibrary() {
   crumbs('Menu', 'Bibliothèque');
   FX.setScene('showroom');
   const lib = await API.get('/v2/library');
   const G = (lib.groups || []).filter(g => (lib.cars[g.id] || []).length);
-  let tab = (G.find(g => g.id === homeCat()) || G[0] || {}).id, q = '';
-  const grid = h('div');
-  const tabs = h('div', { class: 'tabs' });
-  function draw() {
-    tabs.replaceChildren(...G.map(g => h('div', { class: 'tab' + (g.id === tab ? ' on' : ''), style: { '--scene': g.color }, onclick: () => { tab = g.id; FX.play('tab'); draw(); } }, h('span', { class: 'cdot', style: { background: g.color } }), g.name + ' · ' + lib.cars[g.id].length)));
-    const n = q.toLowerCase();
-    const list = (lib.cars[tab] || []).filter(c => !n || (c.name + ' ' + c.car + ' ' + (c.brand || '')).toLowerCase().includes(n));
-    grid.replaceChildren(list.length ? h('div', { class: 'cards' }, list.slice(0, 300).map(c => h('div', { class: 'card' },
-      c.enduClass ? h('div', { class: 'stripe', style: { background: ECLS[c.enduClass].color } }) : null,
-      h('img', { class: 'pv', src: c.preview || '', loading: 'lazy', onerror: 'this.style.visibility="hidden"' }),
-      h('div', { class: 'ti' }, c.name), h('div', { class: 'muted small' }, [c.year, c.enduClass && ECLS[c.enduClass].label, c.liveries + ' livrée' + (c.liveries > 1 ? 's' : '')].filter(Boolean).join(' · ')))))
-      : h('div', { class: 'empty' }, n ? 'Aucune voiture ne correspond à « ' + q + ' ».' : 'Aucune voiture dans cette catégorie.'));
-  }
+  if (!G.some(g => g.id === LIB.cat)) LIB.cat = (G.find(g => g.id === homeCat()) || G[0] || {}).id;
+  const tracks = lib.tracks.flatMap(t => t.layouts.map(L => Object.assign({ track: t.id }, L))).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const slot = h('div', { class: 'fp-slot' });
+  const drawCars = () => {
+    const n = cpNorm(LIB.q), color = (G.find(g => g.id === LIB.cat) || {}).color;
+    // une recherche porte sur toutes les voitures, sinon on montre la categorie choisie
+    const list = n ? G.flatMap(g => lib.cars[g.id]).filter(c => cpNorm(c.name + ' ' + c.car + ' ' + (c.brand || '')).includes(n)) : (lib.cars[LIB.cat] || []);
+    slot.replaceChildren(cpChips(G.map(g => [g.id, g.name, g.color, lib.cars[g.id].length]), n ? null : LIB.cat, id => { LIB.cat = id; LIB.q = ''; LIB.page = 0; draw(); }),
+      cpPaged(list, c => h('div', { class: 'cp-card', tabindex: 0, onclick: () => libCar(c) }, h('div', { class: 'cp-img', style: { backgroundImage: 'url("' + (c.preview || '') + '")' } }), h('div', { class: 'cp-ti', title: c.name }, c.name),
+        h('div', { class: 'muted small' }, [c.year, c.enduClass && ECLS[c.enduClass].label, c.liveries + ' livrée' + (c.liveries > 1 ? 's' : '')].filter(Boolean).join(' · ')), h('span', { class: 'cp-bar', style: { background: c.enduClass ? ECLS[c.enduClass].color : n ? '' : color } })),
+      { st: LIB, key: 'page', w: 240, h: 190, count: x => x + ' voiture' + (x > 1 ? 's' : ''), empty: 'Aucune voiture ne correspond à ta recherche.' }));
+  };
+  const drawTracks = () => {
+    const n = cpNorm(LIB.tq);
+    const list = tracks.filter(t => (LIB.tf === 'all' || (LIB.tf === 'ai') === t.ai) && (!n || cpNorm(t.name + ' ' + t.track + ' ' + (t.country || '')).includes(n)));
+    slot.replaceChildren(cpChips([['all', 'Tous', null, tracks.length], ['ai', 'Avec IA', null, tracks.filter(t => t.ai).length], ['noai', 'Sans IA', null, tracks.filter(t => !t.ai).length]], LIB.tf, id => { LIB.tf = id; LIB.tpage = 0; draw(); }),
+      cpPaged(list, t => h('div', { class: 'cp-card', tabindex: 0, title: t.name, onclick: () => libTrack(t) }, h('div', { class: 'cp-img trk', style: { backgroundImage: 'url("' + cpOutline(t) + '")' } }), h('div', { class: 'cp-ti' }, t.name),
+        h('div', { class: 'muted small' }, [t.country, cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ')), t.ai ? null : h('span', { class: 'cp-badge' }, 'SANS IA')),
+      { st: LIB, key: 'tpage', w: 220, h: 170, count: x => x + ' tracé' + (x > 1 ? 's' : ''), empty: 'Aucun circuit ne correspond à ta recherche.' }));
+  };
+  const draw = () => fullPage({ title: 'Bibliothèque', sub: 'Tout ce qui est installé dans Assetto Corsa. Choisis une voiture ou un circuit pour lancer une course avec.', st: LIB,
+    tabs: [['cars', 'Voitures · ' + lib.counts.cars], ['tracks', 'Circuits · ' + lib.counts.tracks]],
+    tools: LIB.tab === 'cars' ? cpSearch(LIB.q, 'Chercher parmi toutes les voitures…', v => { LIB.q = v; LIB.page = 0; drawCars(); }) : cpSearch(LIB.tq, 'Chercher un circuit…', v => { LIB.tq = v; LIB.tpage = 0; drawTracks(); }), redraw: () => draw() },
+  tab => { (tab === 'tracks' ? drawTracks : drawCars)(); return slot; });
   draw();
-  view(h('div', { class: 'row' }, h('h1', { class: 'grow' }, 'Bibliothèque'),
-    h('input', { type: 'text', placeholder: 'Chercher une voiture…', style: { width: '300px' }, oninput: e => { q = e.target.value; draw(); } })),
-  h('div', { class: 'sub' }, lib.counts.cars + ' voitures et ' + lib.counts.tracks + ' circuits installés, rangés par catégorie.'),
-  tabs, grid,
-  h('h2', { class: 'mt2 mb' }, 'Circuits'),
-  h('table', { class: 'tb' }, h('tr', null, h('th', null, 'Circuit'), h('th', null, 'Longueur'), h('th', null, 'Stands'), h('th', null, 'IA')),
-    lib.tracks.flatMap(t => t.layouts.map(L => h('tr', null, h('td', null, h('b', null, L.name)), h('td', null, L.km ? L.km + ' km' : ''), h('td', null, String(L.pitboxes || '')),
-      h('td', null, L.ai ? h('span', { class: 'badge ok' }, 'Oui') : h('span', { class: 'badge warn' }, 'Non')))))),
-  h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')));
   hintsUi();
 }
+// fiche d'une voiture ou d'un circuit : l'essentiel, et la course perso deja reglee dessus
+function libSheet(img, cls, title, rows, pre) {
+  FX.play('select');
+  const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
+  ov.append(h('div', { class: 'modal lb-m' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, title), h('button', { class: 'icob', title: 'Fermer', onclick: () => ov.remove() }, icon('close', 18))),
+    h('div', { class: 'lb-img ' + cls, style: { backgroundImage: 'url("' + img + '")' } }), h('div', { class: 'kv mt' }, rows.filter(r => r[1]).flatMap(([k, v]) => [h('b', null, k), h('span', null, v)])),
+    h('div', { class: 'row mt2' }, h('button', { class: 'btn', onclick: () => ov.remove() }, 'Fermer'), h('div', { class: 'grow' }), h('button', { class: 'btn pri', onclick: () => { ov.remove(); persoWith(pre); } }, 'Course perso avec ' + (pre.car ? 'cette voiture' : 'ce circuit') + ' ▸'))));
+  document.body.append(ov);
+}
+function libCar(c) { libSheet(c.preview || '', '', c.name, [['Marque', c.brand], ['Année', c.year], ['Classe', c.enduClass && ECLS[c.enduClass].label], ['Livrées', String(c.liveries)], ['Dossier', c.car]], { car: c.car }); }
+function libTrack(t) { libSheet(cpOutline(t), 'trk', t.name, [['Pays', t.country], ['Longueur', cpLen(t)], ['Stands', t.pitboxes && String(t.pitboxes)], ['Adversaires IA', t.ai ? 'Oui' : 'Non, ce tracé n\'a pas de trajectoire pour les IA'], ['Dossier', t.track + (t.layout ? ' / ' + t.layout : '')]], { track: t.track, layout: t.layout }); }
 
 async function renderStats() {
   crumbs('Menu', 'Statistiques');
@@ -775,7 +799,7 @@ async function renderStats() {
       h('table', { class: 'tb mt2' }, h('tr', null, h('th', null, 'Catégorie'), ...['Courses', 'Victoires', 'Podiums', 'Poles', 'Abandons', 'Meilleur', '% podiums'].map(x => h('th', null, x))),
         cats.map(c => { const r = st[c.id]; return h('tr', null, h('td', null, h('span', { class: 'cdot', style: { background: c.color } }), h('b', null, c.name)), h('td', null, String(r.races)), h('td', null, String(r.wins)), h('td', null, String(r.podiums)), h('td', null, String(r.poles)), h('td', null, String(r.dnf)),
           h('td', { class: 'pos' }, r.best ? 'P' + r.best : '—'), h('td', null, r.races ? Math.round(100 * r.podiums / r.races) + ' %' : '—')); }))]
-      : h('div', { class: 'empty mt' }, 'Tes statistiques apparaîtront après ta première course.'),
+      : emptyBox('Pas encore de statistiques', 'Victoires, podiums et poles apparaîtront ici après ta première course.', 'Lancer une course', '#/course-perso'),
     h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')));
 }
 

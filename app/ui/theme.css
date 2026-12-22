@@ -70,7 +70,8 @@ body:not([data-page="home"]) .cats { display: none; }
 .bump:hover { background: #fff; color: var(--ink); border-color: #fff; }
 .icob { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.03); color: rgba(255,255,255,.82); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .icob:hover { background: #fff; color: var(--ink); border-color: #fff; }
-#cmchip { padding: 0; border: 0; background: none; font-size: 0; gap: 0; width: 18px; justify-content: center; cursor: help; }
+#cmchip { cursor: pointer; }
+#cmchip[hidden] { display: none; }
 #cmchip .dot { width: 9px; height: 9px; }
 #profilechip { flex: none; display: flex; align-items: center; gap: 12px; cursor: pointer; padding: 4px 4px 4px 10px; }
 #profilechip .num { font: 700 30px/1 var(--cond); font-style: italic; color: var(--red); min-width: 34px; text-align: right; }
@@ -366,12 +367,13 @@ body[data-page="sub"] #catbg::after { content: ''; position: absolute; inset: 0;
 .gm-i { width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 14px; background: transparent; border: 0; color: #e8eaee; cursor: pointer; text-align: left;
   font: 700 14px/1.1 var(--cond); letter-spacing: .06em; text-transform: uppercase; border-left: 3px solid transparent; transition: background .12s, color .12s, padding .15s; }
 .gm-i .svgi { color: rgba(255,255,255,.55); }
-.gm-i span { flex: 1; }
+.gm-i > span:not(.svgi) { flex: 1; }
 .gm-i .ar { font-style: normal; opacity: 0; transition: opacity .15s, transform .15s; transform: translateX(-6px); }
 .gm-i:hover, .gm-i:focus-visible, body.kbnav .gm-i.gpf { background: #fff; color: var(--ink); padding-left: 20px; outline: none; }
 .gm-i:hover .svgi, .gm-i:focus-visible .svgi, body.kbnav .gm-i.gpf .svgi { color: var(--red); }
 .gm-i:hover .ar, .gm-i:focus-visible .ar { opacity: 1; transform: none; }
-.gm-i.on { border-left-color: var(--red); background: rgba(255,255,255,.05); }
+.gm-i.on { border-left-color: var(--red); }
+.gm-i.on:not(:hover):not(:focus-visible):not(.gpf) { background: rgba(255,255,255,.05); }
 .gm-foot { margin-top: auto; color: var(--mut); font-size: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 
 /* en-tete des pages : categorie et rubrique au-dessus du titre */

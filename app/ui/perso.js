@@ -30,9 +30,18 @@ async function renderPerso() {
   if (CP.cfg.car && !cat.cars.some(c => c.id === CP.cfg.car)) { CP.cfg.car = null; CP.cfg.skin = null; }
   if (CP.cfg.track && !cat.tracks.some(t => t.track === CP.cfg.track && t.layout === (CP.cfg.layout || ''))) { CP.cfg.track = null; CP.cfg.layout = ''; }
   if (!CP.group) CP.group = (cat.cars.find(c => c.id === CP.cfg.car) || {}).group || '';
+  // arrivee depuis la bibliotheque avec une voiture ou un circuit deja choisi
+  if (CP_PRE) {
+    const car = CP_PRE.car && cat.cars.find(c => c.id === CP_PRE.car);
+    if (car) { CP.cfg.car = car.id; CP.cfg.skin = car.skin; CP.group = car.group; CP.liv = null; CP.pick = 'liv'; CP.step = 0; }
+    if (CP_PRE.track) { CP.cfg.track = CP_PRE.track; CP.cfg.layout = CP_PRE.layout || ''; CP.step = CP.cfg.car ? 2 : 0; if (+CP.cfg.grid.opponents > cpMaxOpp()) CP.cfg.grid.opponents = cpMaxOpp(); }
+    CP_PRE = null;
+  }
   cpDraw();
   if (v.pending) cpOverlay();
 }
+let CP_PRE = null;
+function persoWith(o) { CP_PRE = o; go('#/course-perso'); }
 
 function cpCar() { return CP.cfg.car ? CP.cat.cars.find(c => c.id === CP.cfg.car) : null; }
 function cpTrack() { return CP.cfg.track ? CP.cat.tracks.find(t => t.track === CP.cfg.track && t.layout === (CP.cfg.layout || '')) : null; }
@@ -50,7 +59,8 @@ function cpPaged(items, card, o) {
   const box = h('div', { class: 'cp-grid ' + (o.cls || ''), 'data-paged': 'skip' });
   const pager = h('div', { class: 'pager cp-pager' });
   const wrap = h('div', { class: 'cp-list' }, box, pager);
-  const page = () => CP[o.key] || 0;
+  const ST = o.st || CP; // ou garder le numero de page (l'ecran appelant, ou la course perso)
+  const page = () => ST[o.key] || 0;
   function fill() {
     if (!wrap.isConnected) return;
     const z = parseFloat(document.getElementById('app').style.zoom) || 1;
@@ -59,12 +69,12 @@ function cpPaged(items, card, o) {
     const rows = Math.max(1, Math.floor((H + 12) / ((o.h || 190) + 12)));
     const per = cols * rows; void z;
     const pages = Math.max(1, Math.ceil(items.length / per));
-    if (page() >= pages) CP[o.key] = pages - 1;
+    if (page() >= pages) ST[o.key] = pages - 1;
     box.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
     box.style.gridTemplateRows = o.cls === 'rows' ? 'repeat(' + rows + ', ' + (o.h || 40) + 'px)' : 'repeat(' + rows + ', minmax(0, 1fr))';
     box.replaceChildren(...items.slice(page() * per, (page() + 1) * per).map(card));
     if (!items.length) box.replaceChildren(h('div', { class: 'muted cp-empty' }, o.empty || 'Rien ne correspond à ta recherche.'));
-    const step = d => { if (pages < 2) return; CP[o.key] = (page() + d + pages) % pages; FX.play('tab'); fill(); box.classList.remove('pg-anim'); void box.offsetWidth; box.classList.add('pg-anim'); };
+    const step = d => { if (pages < 2) return; ST[o.key] = (page() + d + pages) % pages; FX.play('tab'); fill(); box.classList.remove('pg-anim'); void box.offsetWidth; box.classList.add('pg-anim'); };
     wrap.cpGo = step;
     pager.replaceChildren(h('button', { class: 'pg-b', disabled: pages < 2, onclick: () => step(-1) }, '‹'), h('span', { class: 'pg-t' }, (page() + 1) + ' / ' + pages + (o.count ? ' · ' + o.count(items.length) : '')), h('button', { class: 'pg-b', disabled: pages < 2, onclick: () => step(1) }, '›'));
   }
@@ -76,7 +86,7 @@ function cpPaged(items, card, o) {
 }
 window.addEventListener('resize', () => { document.querySelectorAll('.cp-list').forEach(w => w.cpFill && w.cpFill()); });
 window.addEventListener('keydown', e => {
-  if ((e.key !== 'PageDown' && e.key !== 'PageUp') || !location.hash.startsWith('#/course-perso')) return;
+  if ((e.key !== 'PageDown' && e.key !== 'PageUp') || document.querySelector('.overlay')) return;
   const w = document.querySelector('.cp-list'); if (!w || !w.cpGo) return;
   e.preventDefault(); e.stopImmediatePropagation(); w.cpGo(e.key === 'PageDown' ? 1 : -1);
 }, true);
@@ -128,8 +138,8 @@ function cpRecap(el) {
     h('div', { class: 'cp-rc-car', onclick: () => cpGo(0) },
       car ? h('div', { class: 'cp-rc-img', style: { backgroundImage: 'url("' + cpCarImg(car.id, c.skin || car.skin) + '")' } }) : h('div', { class: 'cp-rc-img none' }, 'Choisis ta voiture'),
       h('div', { class: 'cp-rc-k' }, 'TA VOITURE'), h('div', { class: 'cp-rc-v' }, car ? car.name : '—')),
-    h('div', { class: 'cp-rc-row', onclick: () => cpGo(1) },
-      t ? h('img', { class: 'cp-rc-out', src: cpOutline(t), onerror: 'this.style.visibility="hidden"' }) : h('div', { class: 'cp-rc-out' }),
+    h('div', { class: 'cp-rc-row' + (t ? '' : ' none'), onclick: () => cpGo(1) },
+      t ? h('img', { class: 'cp-rc-out', src: cpOutline(t), onerror: 'this.style.visibility="hidden"' }) : null,
       h('div', null, h('div', { class: 'cp-rc-k' }, 'CIRCUIT'), h('div', { class: 'cp-rc-v' }, t ? t.name : '—'), h('div', { class: 'muted small' }, t ? [cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ') : 'Choisis un circuit'))),
     h('div', { class: 'cp-rc-line', onclick: () => cpGo(2) }, h('span', { class: 'cp-rc-k' }, 'PLATEAU'), h('b', null, n + ' voiture' + (n > 1 ? 's' : '')), h('span', { class: 'muted' }, (CP_MODES.find(m => m[0] === g.mode) || [])[1] || '')),
     h('div', { class: 'cp-rc-line', onclick: () => cpGo(3) }, h('span', { class: 'cp-rc-k' }, 'FORMAT'), h('span', null, fmt)),
@@ -180,7 +190,7 @@ function cpStepLivery(body) {
     cpPaged(L.liveries, l => h('div', { class: 'cp-card liv' + (L.car === CP.cfg.car && l.skin === CP.cfg.skin ? ' sel' : ''), tabindex: 0, onclick: () => cpPickLivery(l.skin) },
       h('div', { class: 'cp-img', style: { backgroundImage: 'url("' + l.preview + '")' } }),
       h('div', { class: 'cp-ti' }, l.number ? h('b', { class: 'cp-num' }, '#' + l.number) : null, l.driver || l.team || l.name || l.skin),
-      h('div', { class: 'muted small' }, [l.driver ? l.team : '', l.name && l.name !== l.driver ? l.name : ''].filter(Boolean).join(' · ') || l.skin)),
+      h('div', { class: 'muted small' }, [l.driver && !String(l.name || '').includes(l.team) ? l.team : '', l.name && l.name !== l.driver ? l.name : ''].filter(Boolean).join(' · ') || l.skin)),
     { key: 'livPage', w: 230, h: 150, count: n => n + ' livrée' + (n > 1 ? 's' : '') }));
 }
 
