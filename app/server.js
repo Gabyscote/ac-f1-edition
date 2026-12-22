@@ -696,6 +696,7 @@ function launchNext(save, opts) {
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto', enginePort: PORT, voiceVol: st.engineerVolume != null ? Math.max(0, Math.min(100, +st.engineerVolume || 0)) : 80, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
     gpLaps: (() => { try { return Modes.lapsFor(save.season.calendar[ev.roundIdx], st.distancePct || 100, false, save.season.level); } catch (e) { return 0; } })(),
+    pts: (() => { try { return save.season.year && CATS.ofLevel(save.season.level) === 'f1' ? RU.racePoints(save.season.year).length : ((SER.get(save.season.level) || {}).points || []).length; } catch (e) { return 0; } })(),
     mode: save.type, career: !!save.career, cat: CATS.ofLevel(save.season.level), track: ev.track, car: (ev.entries.find(e => e.isPlayer) || {}).model,
     sprint: ev.step === 'sprint', tyreRule: ev.f1eTyreRule, redFlag: false, setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
   try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }
@@ -2061,6 +2062,7 @@ async function api(req, res, url) {
     }
     // micro de l'ingenieur (Whisper) : start / stop -> texte
     if (p === '/api/say' && req.method === 'POST') { const b = await readBody(req); const v = await ENG.say(String(b.text || '').slice(0, 400), !!b.mate); engLog('voix simple ' + (v ? 'ok' : 'echec')); return send(res, 200, v || { error: 'voix indisponible' }); }
+    if (p === '/api/voix/preparer' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, ENG.words(b.texts)); }
     if (p === '/api/mic/start' && req.method === 'POST') { const r = Object.assign(await MICSTT.start(), MICSTT.state()); engLog('micro start ' + JSON.stringify(r)); return send(res, 200, r); }
     if (p === '/api/mic/stop' && req.method === 'POST') { const b = await readBody(req); const r = await MICSTT.stop(b.prompt); engLog('micro stop ' + JSON.stringify(r)); return send(res, 200, r); }
     if (p === '/api/mic/state') { return send(res, 200, MICSTT.state()); }
@@ -2186,6 +2188,16 @@ function start() {
     ensureSteam();
     try { MP.resume(); } catch (e) { /* */ }
     try { setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
+    // phrases de l'ingenieur pas encore enregistrees : preparees a l'avance, hors course
+    setTimeout(() => {
+      try {
+        if (process.platform !== 'win32' || Game.isAcRunning() || (store.settings() || {}).engineerVoice === false) return;
+        const V = require('./lib/voice');
+        const idx = fs.readFileSync(path.join(V.voiceDir(CFG.acRoot), 'index.ini'), 'utf8');
+        const known = new Set((idx.match(/\|.*$/gm) || []).map(l => l.slice(1).trim()));
+        ENG.words(Object.values(V.loadPhrases(CFG.acRoot)).filter(t => !known.has(t)).concat(Array.from({ length: 60 }, (_, i) => String(i + 1)), '80'));
+      } catch (e) { /* appli absente */ }
+    }, 90000);
     try { setTimeout(() => MICSTT.init(), 8000); } catch (e) { /* */ }
     if (!process.env.F1E_NOWINDOW) openWindow(url);
     try { fs.writeFileSync(path.join(DATA, 'engine.json'), JSON.stringify({ pid: process.pid, build: BUILD, started: new Date().toISOString() })); } catch (e) { /* ignore */ }

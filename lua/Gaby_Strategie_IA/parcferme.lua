@@ -17,7 +17,7 @@ local function spinners()
   return out
 end
 local function say(txt)
-  if PF.radio and PF.radio.post then pcall(PF.radio.post, 'INGÉNIEUR', txt) else pcall(ac.setMessage, 'Parc fermé', txt) end
+  if PF.radio and PF.radio.tell then pcall(PF.radio.tell, 2, txt) else pcall(ac.setMessage, 'Parc fermé', txt) end
 end
 local lastSaved = nil
 local function save()

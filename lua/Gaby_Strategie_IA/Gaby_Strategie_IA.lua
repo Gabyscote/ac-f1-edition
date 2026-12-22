@@ -98,6 +98,7 @@ local function readLauncherConfig()
   if cfg.DUEL then settings.duel = cfg.DUEL ~= 0 end
   if cfg.CALM_AGGRESSION then Stab.config.calmAggression = math.max(0.05, math.min(1, cfg.CALM_AGGRESSION)) end
   -- radio de l'ingenieur et coequipier (lance par le launcher)
+  Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
   if cfg.VOICE then Radio.voice = cfg.VOICE ~= 0 end
   if cfg.VOICE_VOL then Radio.volume = math.max(0, math.min(1, cfg.VOICE_VOL / 100)) end
@@ -241,11 +242,11 @@ local function puFailUpdate(dt, sim)
   if not car or laps <= 0 or car.isInPit and car.lapCount == 0 then return end
   local prog = (car.lapCount + (car.splinePosition or 0)) / laps
   local kind = tostring(c.PUKIND or 'eng')
-  local NOMS = { gb = 'boite de vitesses', eng = 'moteur', tc = 'turbo', mh = 'MGU-H', mk = 'MGU-K', es = 'batterie', ce = 'electronique de controle' }
+  local NOMS = { gb = 'boîte de vitesses', eng = 'moteur', tc = 'turbo', mh = 'MGU-H', mk = 'MGU-K', es = 'batterie', ce = 'électronique de contrôle' }
   local nom = NOMS[kind] or 'moteur'
   if not puWarned and prog >= frac - 0.06 then
     puWarned = true
-    pcall(ac.setMessage, 'Ingenieur', 'Attention : le ' .. nom .. ' montre des signes de fatigue.')
+    Radio.tell(3, 'Attention, signes de fatigue : ' .. nom .. '. Ménage la voiture.', 'pu_warn', 999)
   end
   if prog >= frac then
     puFailDone = true
@@ -253,6 +254,7 @@ local function puFailUpdate(dt, sim)
     pcall(physics.setEngineStallEnabled, 0, true)
     pcall(physics.setEngineRPM, 0, 0)
     pcall(ac.setMessage, 'PANNE', 'Panne de ' .. nom .. ' : abandon.')
+    Radio.tell(4, 'Panne : ' .. nom .. '. C\'est fini pour nous, gare-toi à l\'abri.', 'pu_fail', 999)
     ac.log('[F1E] panne ' .. nom .. ' a ' .. string.format('%.2f', prog))
   end
 end
@@ -1324,7 +1326,7 @@ local function meteoUpdate(dt, sim)
     meteo.said.start = true
     local rainLater = false
     for _, ph in ipairs(meteo.phases) do if ph.at > 0 and ph.wet > 0 then rainLater = true end end
-    Radio.post('INGÉNIEUR', rainLater and 'Radar : risque d\'averse pendant la course. On surveille, je te préviens.' or 'Radar : la pluie devrait s\'arrêter pendant la course. La piste va sécher.')
+    Radio.push(3, { { f = rainLater and 'radar_rain' or 'radar_dry' } }, 'radar', 60)
     return
   end
   local prevWet = meteo.phases[1].wet
@@ -1333,10 +1335,10 @@ local function meteoUpdate(dt, sim)
       local lapsTo = (ph.at - prog) * laps
       if ph.wet > prevWet and lapsTo <= 2.2 and lapsTo > 0 then
         meteo.said[k] = true
-        Radio.post('INGÉNIEUR', lapsTo < 1.2 and 'La pluie arrive dans moins d\'un tour. Sois prêt à rentrer.' or 'La pluie arrive dans environ deux tours.')
+        Radio.push(3, { { f = lapsTo < 1.2 and 'radar_1lap' or 'radar_2laps' } }, 'radar_pluie', 60)
       elseif ph.wet < prevWet and lapsTo <= 1.5 and lapsTo > 0 then
         meteo.said[k] = true
-        Radio.post('INGÉNIEUR', 'La pluie s\'arrête. La piste va sécher, surveille le moment de passer aux slicks.')
+        Radio.push(3, { { f = 'radar_stop' } }, 'radar_sec', 60)
       end
     end
     prevWet = ph.wet

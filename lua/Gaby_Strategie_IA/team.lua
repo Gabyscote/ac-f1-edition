@@ -60,7 +60,7 @@ function T.update(dt, sim, Stab, scActive)
     if d > 0 and d < 0.02 then T.stuck = (T.stuck or 0) + dt else T.stuck = 0 end
     if (T.stuck or 0) > 15 then
       T.stuck = 0
-      if T.radio and T.radio.post then T.radio.post('INGÉNIEUR', 'Tu es le pilote n°1 : on demande à ' .. mateName() .. ' de te laisser passer.') end
+      if T.radio and T.radio.tell then T.radio.tell(2, 'Tu es le pilote n°1 : on demande à ' .. mateName() .. ' de te laisser passer.') end
       T.give('swap', Stab)
     end
   end

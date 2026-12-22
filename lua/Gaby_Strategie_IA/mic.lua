@@ -5,6 +5,7 @@ local M = {}
 -- prenom du pilote (PLAYER dans f1e_ia.ini, ecrit par le launcher)
 local function pname() local n = M.cfg and M.cfg.PLAYER; return (type(n) == 'string' and n ~= '') and n or 'Gabriel' end
 
+local okIng, Ing = pcall(require, 'ingenieur')
 M.radio = nil            -- module radio
 M.continuous = true      -- reste a l'ecoute tant que la fenetre est ouverte
 M.state = 'idle'         -- idle | listening | thinking
@@ -84,6 +85,11 @@ end
 local function rankOf(i)
   local c = ac.getCar(i)
   if not c then return 0 end
+  -- course multi-classes : place dans ta classe (les voitures des autres classes gardent leur place au general)
+  if okIng and M.radio and M.radio.lastCtx then
+    local okS, l = pcall(Ing.standings, isRace())
+    if okS and l then for _, e in ipairs(l) do if e.i == i then return e.pos end end end
+  end
   if isRace() and (c.racePosition or 0) > 0 then return c.racePosition end
   -- essais / qualifs : classement au meilleur tour
   local list = {}
@@ -113,16 +119,7 @@ end
 local function textOnly(plain)
   M.answer = plain
   local R = M.radio
-  if R and R.post then pcall(R.post, 'INGÉNIEUR', plain) end
-  -- reponse simple : dite quand meme a voix haute (voix de l'ingenieur, via le launcher)
-  if web and web.post and JSON and R and R.playFile then
-    local port = math.floor(tonumber(M.cfg and M.cfg.ENG_PORT) or 8726)
-    local okB, body = pcall(JSON.stringify, { text = plain })
-    if okB then pcall(web.post, 'http://127.0.0.1:' .. port .. '/api/say', { ['Content-Type'] = 'application/json' }, body, function(err, resp)
-      local okP, j = pcall(JSON.parse, resp and resp.body or '')
-      if not err and okP and type(j) == 'table' and j.wav then pcall(R.playFile, j.wav, j.dur) else diag('voix simple : echec ' .. tostring(err)) end
-    end) end
-  end
+  if R and R.ask then R.ask({ { x = plain } }, plain) end   -- dite par la voix de l'ingenieur, via le launcher
 end
 
 local function whereIs(d)
@@ -223,6 +220,13 @@ local function factsText(text)
     add('Météo : ' .. ((rain > 0.05) and 'il pleut' or (wet > 0.15 and 'piste humide' or 'sec')) .. (sim.ambientTemperature and string.format(', air %.0f °C, piste %.0f °C', sim.ambientTemperature, sim.roadTemperature or 0) or ''))
   end)
   if me.isInPitlane then add(pname() .. ' est aux stands') end
+  if okIng then
+    pcall(function() add('État de la piste : ' .. Ing.trackText()) end)
+    pcall(function() add('DRS : ' .. (Ing.drs() and 'autorisé' or 'pas disponible, n\'en parle pas')) end)
+  end
+  if M.cfg then
+    add('Catégorie : ' .. tostring(M.cfg.CAT or '?') .. ' ; ravitaillement en course : ' .. (tonumber(M.cfg.REFUEL) == 1 and 'autorisé' or 'interdit'))
+  end
   local dd = findDriver(text or '')
   if dd and dd.i ~= 0 then
     local c = ac.getCar(dd.i)
@@ -289,7 +293,7 @@ function M.mateReply(order, mateName, label, fallback)
   return askAI(q, fallback, { who = tostring(mateName):upper(), voice = 'mate' })
 end
 
-local cm = { t = 0, cool = 0, n = 0, prev = {}, sess = -1, sessClock = 0, briefed = -1 }
+local cm = { t = 0, sess = -1, sessClock = 0, briefed = -1 }
 local function aiOn() local c = M.cfg; return c and tonumber(c.ENG_AI) and tonumber(c.ENG_AI) > 0 end
 local function commentUpdate(dt)
   if not aiOn() or aiBusy or aiFails >= 3 then return end
@@ -302,7 +306,7 @@ local function commentUpdate(dt)
   if not me or me.isRaceFinished then return end
   local R = M.radio
   local now = os.clock()
-  if sim.currentSessionIndex ~= cm.sess then cm.sess = sim.currentSessionIndex; cm.sessClock = now; cm.n = 0; cm.cool = now + 120; cm.prev = {} end
+  if sim.currentSessionIndex ~= cm.sess then cm.sess = sim.currentSessionIndex; cm.sessClock = now end
   if R and R.speaking and R.speaking() then return end
   -- briefing d'avant-course : une seule fois, sur la grille
   if cm.briefed ~= cm.sess and me.lapCount == 0 and (me.speedKmh or 0) < 10 and now - cm.sessClock > 10 then
@@ -311,30 +315,7 @@ local function commentUpdate(dt)
     askAI(q, function() end)
     return
   end
-  local p = rankOf(0)
-  local ev = nil
-  for _, d in ipairs(drivers()) do
-    if d.i ~= 0 then
-      local c = ac.getCar(d.i)
-      if c then
-        local pos = rankOf(d.i)
-        local near = math.abs(pos - p) <= 3
-        local pv = cm.prev[d.i]
-        if pv and near and me.lapCount >= 1 and not me.isInPitlane then
-          if c.isRetired and not pv.ret then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ' (P' .. pos .. ') vient d\'abandonner. Dis à ' .. pname() .. ' ce que ça change pour lui, en une phrase.') end
-          if c.isInPitlane and not pv.pit and pos < p and not c.isRetired then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ', juste devant à P' .. pos .. ', rentre aux stands. Dis à ' .. pname() .. ' ce que ça peut changer pour sa stratégie, en une phrase.') end
-          if c.isInPitlane and not pv.pit and pos > p and pos - p <= 2 and not c.isRetired then ev = ev or ('[ÉVÉNEMENT] ' .. d.last .. ', juste derrière à P' .. pos .. ', rentre aux stands : attention à l\'undercut. Une phrase à ' .. pname() .. '.') end
-        end
-        cm.prev[d.i] = { ret = c.isRetired, pit = c.isInPitlane }
-      end
-    end
-  end
-  -- au plus un message de ce genre toutes les ~4 minutes, 6 par course : l'ingenieur ne bavarde pas
-  if ev and now > cm.cool and cm.n < 6 then
-    cm.cool = now + 200 + math.random() * 80
-    cm.n = cm.n + 1
-    askAI(ev, function() end)
-  end
+  -- arrets et abandons des voisins : annonces par ingenieur.lua, a partir de faits verifies
 end
 
 -- ordres au coequipier a la voix : « laisse-moi passer », « garde ta position », « attaque »...
@@ -408,13 +389,17 @@ function M.askRules(text)
     local ok, ses = pcall(ac.getSession, ac.getSim().currentSessionIndex)
     local me = ac.getCar(0)
     if ok and ses and ses.laps and ses.laps > 0 and me then return textOnly('Encore ' .. math.max(0, ses.laps - me.lapCount) .. ' tours.') end
-    return textOnly('Séance au temps, pas au nombre de tours.')
+    local tl = 0
+    pcall(function() tl = ac.getSim().sessionTimeLeft or 0 end)
+    if tl > 60000 then return textOnly('Il reste ' .. math.floor(tl / 60000) .. ' minutes.') end
+    return textOnly('Il reste moins d\'une minute.')
   end
   if has(t, ' plan', ' strategie') then
     local me = ac.getCar(0)
     local st = M.stops or 0
     return textOnly('Plan : ' .. st .. ' arrêt' .. (st > 1 and 's' or '') .. ' fait' .. (st > 1 and 's' or '') .. ' pour l\'instant. Demande « pneus » pour l\'usure et « essence » pour le carburant.')
   end
+  if has(t, ' drapeau', ' safety', ' vsc', ' jaune', ' accident', ' crash', ' piste libre') then if R then R.request('flags', R.lastCtx) end; return end
   if has(t, ' coequipier') and not has(t, ' ecart') then if R then R.request('mate', R.lastCtx) end; return end
   if d then return whereIs(d) end
   if has(t, ' radio check', ' check radio') then if R then R.request('check', R.lastCtx) end; return end
@@ -607,7 +592,7 @@ function M.draw()
   if M.heard ~= '' then ui.textWrapped('Toi : ' .. M.heard) end
   if M.answer ~= '' then ui.textWrapped('Ingénieur : ' .. M.answer) end
   ui.separator()
-  ui.textWrapped('Exemples : « Où est Hamilton ? » · « Écarts » · « Pneus » · « Essence » · « Mon coéquipier » · « Qui est devant ? » · « Météo » · « Répète » · « Laisse-moi passer » (ordre au coéquipier) · « Rythme de Leclerc » · « Combien de tours ? » · « Le plan ».')
+  ui.textWrapped('Exemples : « Où est Hamilton ? » · « Écarts » · « Pneus » · « Essence » · « Mon coéquipier » · « Qui est devant ? » · « Météo » · « Répète » · « Laisse-moi passer » (ordre au coéquipier) · « Rythme de Leclerc » · « Combien de tours ? » · « Le plan » · « Drapeau ? ».')
   ui.text('Bouton pour parler à Bono :')
   if btn and btn.control then pcall(function() btn:control(vec2(240, 26), nil, 'Cliquer ici puis appuyer sur un bouton') end) end
   ui.textWrapped('Aussi dans Options > Commandes, tout en bas : « Parler a Bono ».')
