@@ -9,7 +9,7 @@ const CLASSES = [
     re: /\blmh\b|\blmdh\b|\bgtp\b|\blmp1\b|\b963\b|499 ?p|gr010|ts0[45]0|\b919\b|\br18\b|v-?series\.?r|9x8|m hybrid|valkyrie.*lm|scg ?007|glickenhaus|vanwall|alpine a42\d|sc63|arx-?06|isotta|tipo 6/ },
   { id: 'LMP2', label: 'LMP2', color: '#0072ce', kmh: 192, desc: 'Prototypes clients (Oreca 07 et voisines)',
     re: /\blmp2\b|oreca ?07|js ?p217|dallara ?p217|riley ?mk ?30|\bp217\b/ },
-  { id: 'LMP3', label: 'LMP3', color: '#8e44ad', kmh: 175, desc: 'Prototypes d\'entree (Ligier JS P320, Duqueine D08, Ginetta G61…)',
+  { id: 'LMP3', label: 'LMP3', color: '#8e44ad', kmh: 175, desc: 'Prototypes d\'entrée (Ligier JS P320, Duqueine D08, Ginetta G61…)',
     re: /\blmp3\b|js ?p3(20)?\b|duqueine|ginetta ?g61|norma ?m30|adess/ },
   { id: 'GT3', label: 'GT3', color: '#f39200', kmh: 165, desc: 'GT de course (LMGT3, GT3, anciennes GTE)',
     re: /\blmgt3\b|\bgt3\b|\bgte\b|gt3 ?r\b|\bgt-?am\b|\bgt-?pro\b/ },

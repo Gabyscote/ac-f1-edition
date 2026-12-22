@@ -19,7 +19,7 @@ module.exports = function v2(o) {
   // o = { S, store, cfg: () => CFG, data, port, version, weatherName: () => fn, contentChanged: () => void }
   const S = o.S, store = o.store;
   const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), port: o.port, weatherName: o.weatherName });
-  const CP = require('./course-perso')({ S, data: o.data, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName });
+  const CP = require('./course-perso')({ S, data: o.data, port: o.port, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName });
 
   const preview = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
   function categoryOfSave(sv) { return CATS.ofLevel(sv && sv.season && sv.season.level); }
@@ -97,14 +97,15 @@ module.exports = function v2(o) {
     };
   }
 
-  // Paddock d'une categorie : la partie la plus recente, sa prochaine manche et le haut du classement
+  // Paddock d'une categorie : la partie la plus recente a continuer, sa prochaine manche et le haut du classement
+  // (une course rapide deja courue n'a plus rien a continuer : on propose la partie d'avant)
   function paddock(cat) {
     const C = CATS.get(cat);
     if (!C) return null;
     if (C.engine !== 'legacy') {
-      const x = EM.list().find(v => v.category === cat);
-      if (!x) return { save: null };
-      const s = EM.view(EM.load(x.id));
+      let s = null;
+      for (const x of EM.list()) { if (x.category !== cat) continue; const v = EM.view(EM.load(x.id)); if (v.type === 'quick' && !v.next) continue; s = v; break; }
+      if (!s) return { save: null };
       const me = s.roster.find(e => e.isPlayer) || {};
       const st = (s.standings[me.cls] || []).slice(0, 5).map((r, i) => ({ pos: i + 1, name: r.name, team: r.car, color: (ENDU.BY_ID[me.cls] || {}).color, points: r.points, isPlayer: !!r.isPlayer }));
       const mine = (s.standings[me.cls] || []).findIndex(r => r.isPlayer);
@@ -113,7 +114,7 @@ module.exports = function v2(o) {
         standings: st, me: mine >= 0 ? { pos: mine + 1, points: s.standings[me.cls][mine].points, label: (ENDU.BY_ID[me.cls] || {}).label } : null, pending: !!s.pending };
     }
     let best = null;
-    for (const x of store.listSaves()) { let sv; try { sv = store.load(x.id); } catch (e) { continue; } if (!sv || !sv.season || categoryOfSave(sv) !== cat) continue; if (!best || (x.updated || 0) > (best.x.updated || 0)) best = { x, sv }; }
+    for (const x of store.listSaves()) { let sv; try { sv = store.load(x.id); } catch (e) { continue; } if (!sv || !sv.season || categoryOfSave(sv) !== cat) continue; if (sv.type === 'quick' && !sv.season.calendar.some(r => r.status !== 'done' && r.status !== 'skipped')) continue; if (!best || (x.updated || 0) > (best.x.updated || 0)) best = { x, sv }; }
     if (!best) return { save: null };
     const sv = best.sv, Modes = require('../modes');
     const st = Modes.standings(sv.season);
@@ -318,8 +319,8 @@ module.exports = function v2(o) {
       if ((m = p.match(/^\/career\/([^/]+)$/))) return send(res, 200, careerInfo(decodeURIComponent(m[1])));
       if ((m = p.match(/^\/career\/([^/]+)\/programme$/)) && req.method === 'POST') return send(res, 200, EM.view(signProgramme(decodeURIComponent(m[1]), await readBody(req))));
       if (p === '/library') return send(res, 200, library());
-      if (p === '/showroom/packs') return send(res, 200, SHOW.packs(S.content, url.searchParams.get('cat') || 'endurance'));
-      if (p === '/showroom/pack') { const pk = SHOW.pack(S.content, url.searchParams.get('id') || ''); return pk ? send(res, 200, pk) : fail(res, 'Classe introuvable', 404); }
+      if (p === '/showroom') return S.content ? send(res, 200, SHOW.garage(S)) : fail(res, 'Contenu pas encore chargé');
+      if (p === '/showroom/car') { const f = SHOW.fiche(S, o.cfg().acRoot, url.searchParams.get('id') || ''); return f ? send(res, 200, f) : fail(res, 'Voiture introuvable', 404); }
       if (p === '/endurance/content') return send(res, 200, enduranceContent());
       if (p === '/endurance/saves') { const c = url.searchParams.get('cat'); return send(res, 200, EM.list().filter(x => !c || x.category === c)); }
       if (p === '/endurance/new' && req.method === 'POST') { const s = EM.create(await readBody(req)); return send(res, 200, EM.view(s)); }

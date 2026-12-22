@@ -4,11 +4,11 @@ local R = {}
 
 local PH = {}
 pcall(function() PH = require('phrases') end)
+local okIng, Ing = pcall(require, 'ingenieur')   -- decide quoi dire et quand ; ce fichier-ci s'occupe de la voix et de la file d'attente
 
 local queue = {}          -- messages en attente { prio, segs, key, t }
 local lastShown = -999    -- temps du dernier message affiche
 local said = {}           -- cle -> temps (anti-repetition)
-local st = nil            -- etat de la course
 local clock = 0
 local GAP_MIN = 10        -- secondes minimum entre deux messages ordinaires
 R.level = 2               -- 0 coupe, 1 important seulement, 2 tout
@@ -44,7 +44,7 @@ local function loadVoice()
   local f = io.open(APP_DIR .. '/voice/index.ini', 'r')
   if not f then return end
   for line in f:lines() do
-    local k, d, t = line:match('^([%w_]+)=([%d%.]+)|(.*)$')
+    local k, d, t = line:gsub('%s+$', ''):match('^([%w_]+)=([%d%.]+)|(.*)$')   -- le fichier peut avoir des fins de ligne Windows
     if k and k ~= 'VERSION' then voiceIdx[k] = { d = tonumber(d), t = t } end
   end
   f:close()
@@ -64,23 +64,95 @@ end
 local function lastName(i) local n = ac.getDriverName(i) or ('#' .. i); return n:match('(%S+)$') or n end
 local function nameClip(i) local n = ac.getDriverName(i) or ''; return 'n_' .. slug(n:match('(%S+)$') or n) end
 
--- un message = suite de morceaux : { f = famille } (phrase avec variantes), { p = position }, { n = voiture }, { g = ecart }, { x = texte libre }
--- -> texte affiche + liste de fichiers voix (nil si une voix manque)
+-- mots enregistres par le launcher (phrases recentes, virages, pilotes, nombres) : texte -> { wav, dur }
+local words = {}
+local fileDur = {}
+local function wordClip(t)
+  local w = t and words[t]
+  if not w then return nil end
+  local k = '@' .. w.wav
+  fileDur[k] = (tonumber(w.dur) or 1) + 0.03
+  return k
+end
+
+-- un message = suite de morceaux : { f = famille } (phrase avec variantes), { any = { cles } } (une de ces phrases), { p = position },
+-- { n = voiture }, { g = ecart }, { num = nombre }, { w = nom de virage } (affiche ; dit seulement si le launcher l'a enregistre), { x = texte libre }
+-- -> texte affiche + liste de fichiers voix (nil si une voix manque : la phrase entiere est alors demandee au launcher)
 local function build(segs)
   if not voiceIdx then loadVoice() end
   local txt, clips, ok = {}, {}, true
   for _, s in ipairs(segs) do
     local t, c
-    if s.f then c = pick(s.f); t = c and (PH[c] or (voiceIdx[c] and voiceIdx[c].t)) or s.f
-    elseif s.p then t = 'P' .. s.p; c = 'p' .. s.p
-    elseif s.n then t = lastName(s.n); c = nameClip(s.n)
-    elseif s.g then t = fmtGap(s.g) .. ' s'; c = gapClip(s.g)
-    elseif s.x then t = s.x end
+    if s.f or s.any then
+      local k = s.any and s.any[math.random(#s.any)] or pick(s.f)
+      t = k and (PH[k] or (voiceIdx[k] and voiceIdx[k].t)) or s.f
+      -- la voix enregistree doit dire exactement le texte affiche
+      c = (k and voiceIdx[k] and voiceIdx[k].t == t) and k or wordClip(t)
+      if not c then ok = false end
+    elseif s.p then t = 'P' .. s.p; c = voiceIdx['p' .. s.p] and ('p' .. s.p) or wordClip(t); if not c then ok = false end
+    elseif s.n then t = lastName(s.n); c = voiceIdx[nameClip(s.n)] and nameClip(s.n) or wordClip(t); if not c then ok = false end
+    elseif s.g then t = fmtGap(s.g) .. ' s'; c = voiceIdx[gapClip(s.g)] and gapClip(s.g); if not c then ok = false end
+    elseif s.num then t = tostring(s.num); c = wordClip(t); if not c then ok = false end
+    elseif s.w then t = s.w; c = wordClip(t)
+    elseif s.x then t = s.x; if t:find('%w') then ok = false end end
     if t and t ~= '' then txt[#txt + 1] = t end
-    if c then if voiceIdx[c] then clips[#clips + 1] = c else ok = false end end
+    if c then clips[#clips + 1] = c end
   end
-  local text = table.concat(txt, ' '):gsub(' ([,%.!?:])', '%1'):gsub('%s+', ' ')
+  local text = table.concat(txt, ' '):gsub(' ([,%.])', '%1'):gsub('%s+', ' '):gsub(',%.', '.'):gsub(',,', ','):gsub('([%.!?])%.', '%1')
   return text, (ok and #clips > 0) and clips or nil
+end
+R.build = build
+
+-- texte ecrit -> texte a prononcer (temps au tour, unites, positions)
+function R.spoken(t)
+  t = tostring(t or '')
+  t = t:gsub('(%d+):(%d%d),(%d)%d%d', function(m, s, d) return m .. ' minute ' .. tonumber(s) .. ' et ' .. d .. ' dixièmes' end)
+  t = t:gsub('(%d) s([%s%.,%)])', '%1 secondes%2'):gsub('(%d) s$', '%1 secondes'):gsub('P(%d+)', 'P %1'):gsub(' · ', ', ')
+  return t
+end
+
+local function http(route, payload, cb)
+  if not (web and web.post and JSON) then return false end
+  local okB, body = pcall(JSON.stringify, payload)
+  if not okB then return false end
+  local url = 'http://127.0.0.1:' .. tostring(math.floor(tonumber(R.cfg and R.cfg.ENG_PORT) or 8726)) .. route
+  return (pcall(web.post, url, { ['Content-Type'] = 'application/json' }, body, function(err, resp)
+    local j
+    if not err and resp and resp.body then local okP, v = pcall(JSON.parse, resp.body); if okP and type(v) == 'table' then j = v end end
+    cb(j)
+  end))
+end
+
+-- au debut de la seance : le launcher enregistre d'avance tout ce qui manque (il garde les fichiers pour les fois suivantes)
+local prep = { t = 5, tries = 0, busy = false, list = nil }
+local function prepList()
+  local seen, out = {}, {}
+  local function add(t) if t and t ~= '' and not seen[t] and not words[t] then seen[t] = true; out[#out + 1] = t end end
+  local keys = {}
+  for k in pairs(PH) do keys[#keys + 1] = k end
+  table.sort(keys)
+  for _, k in ipairs(keys) do if not (voiceIdx[k] and voiceIdx[k].t == PH[k]) then add(PH[k]) end end
+  for n = 1, 60 do add(tostring(n)) end
+  add('80')
+  for i = 0, ac.getSim().carsCount - 1 do
+    if ac.getDriverName(i) and not voiceIdx[nameClip(i)] then add(lastName(i)) end
+  end
+  if okIng then for _, n in ipairs(Ing.cornerNames()) do add(n) end end
+  return out
+end
+local function prepUpdate(dt)
+  if not R.voice or R.level == 0 or prep.busy or prep.tries >= 20 then return end
+  prep.t = prep.t - dt
+  if prep.t > 0 then return end
+  if not voiceIdx then loadVoice() end
+  local list = prepList()
+  if #list == 0 then prep.tries = 99; return end
+  prep.busy = true; prep.tries = prep.tries + 1; prep.t = 15
+  local sent = http('/api/voix/preparer', { texts = list }, function(j)
+    prep.busy = false
+    if j and type(j.ready) == 'table' then for _, w in ipairs(j.ready) do if w.text and w.wav then words[w.text] = { wav = w.wav, dur = w.dur } end end end
+  end)
+  if not sent then prep.busy = false; prep.tries = 99 end
 end
 
 -- ---------- lecture : bip d'ouverture, morceaux, bip de fermeture ----------
@@ -93,7 +165,6 @@ local function startClip(k)
   return nil
 end
 local function stopAudio(a) if a then pcall(function() a:stop() end); pcall(function() a:dispose() end) end end
-local fileDur = {}
 local function clipDur(k)
   if fileDur[k] then return fileDur[k] end
   if k == 'radio_in' then return 0.62 end
@@ -174,32 +245,88 @@ function R.seen() R.widgetSeen = clock end
 function R.speaking() return playing ~= nil end
 function R.reloadVoice() voiceIdx = nil end
 
--- prio : 0 info, 1 normal, 2 utile, 3 important, 4 urgent ; key : anti-repetition (cooldown en s)
-local function push(prio, segs, key, cooldown)
-  if not R.enabled or R.level == 0 then return end
-  if R.level == 1 and prio < 2 then return end
+-- prio : 0 info, 1 normal, 2 utile, 3 important, 4 urgent, 5 reponse au pilote ; key : anti-repetition (cooldown en s)
+-- segs : morceaux, texte, ou fonction qui les fabrique au moment de parler (chiffres toujours a jour ; nil = plus rien a dire)
+-- opt : { ttl = duree de vie (s), ok = fonction « est-ce encore vrai ? », who = qui parle, topic = sujet (voir R.drop) }
+local TTL = { [0] = 12, [1] = 15, [2] = 20, [3] = 20, [4] = 12, [5] = 30 }
+local function push(prio, segs, key, cooldown, opt)
+  if not R.enabled then return end
+  if prio < 5 and (R.level == 0 or (R.level == 1 and prio < 2)) then return end
   if type(segs) == 'string' then segs = { { x = segs } } end
   if key and said[key] and clock - said[key] < (cooldown or 60) then return end
-  if key then said[key] = clock end
   for _, q in ipairs(queue) do if key and q.key == key then return end end
-  queue[#queue + 1] = { prio = prio, segs = segs, key = key, t = clock }
+  if key then said[key] = clock end
+  opt = opt or {}
+  queue[#queue + 1] = { prio = prio, segs = segs, key = key, t = clock, ttl = opt.ttl or TTL[prio] or 20, ok = opt.ok, who = opt.who, topic = opt.topic }
   table.sort(queue, function(a, b) return a.prio > b.prio or (a.prio == b.prio and a.t < b.t) end)
-  while #queue > 4 do table.remove(queue) end
+  while #queue > 6 do table.remove(queue) end
 end
 R.push = push
+-- message ecrit par un autre module (essais, parc ferme, meteo...) : meme file d'attente, meme voix
+function R.tell(prio, text, key, cooldown, opt)
+  if R.level == 0 then R.post((opt and opt.who) or 'INGÉNIEUR', text); return end   -- radio coupee : ces consignes restent affichees, sans voix
+  opt = opt or {}; opt.ttl = opt.ttl or 45
+  push(prio, text, key, cooldown, opt)
+end
+-- la situation a change : on jette ce qui attendait (priorite <= maxPrio, ou un sujet precis)
+function R.drop(maxPrio, topic)
+  for k = #queue, 1, -1 do
+    local q = queue[k]
+    if (topic and q.topic == topic) or (not topic and q.prio <= maxPrio) then table.remove(queue, k) end
+  end
+end
+
+-- moment calme : on ne parle pas en plein freinage ou en plein virage pour une simple information
+local function calm()
+  local me = ac.getCar(0)
+  if not me then return true end
+  local ok, busy = pcall(function() return (me.brake or 0) > 0.15 or math.abs(me.acceleration.x) > 0.9 end)
+  return not (ok and busy)
+end
+
+local asking = nil        -- phrase demandee au launcher : { t }
+local function sayLive(text, q)
+  if not R.voice then return end
+  local a = { t = clock }
+  asking = a
+  local sent = http('/api/say', { text = R.spoken(text) }, function(j)
+    if asking ~= a then return end
+    asking = nil
+    -- trop tard, ou plus vrai : le texte est deja a l'ecran, on se tait
+    if j and j.wav and clock - a.t < 9 and not playing and (not q.ok or q.ok()) then R.playFile(j.wav, j.dur); if playing then playing.prio = q.prio end end
+  end)
+  if not sent then asking = nil end
+end
 
 local function show()
-  if #queue == 0 then return end
+  if asking and clock - asking.t > 9 then asking = nil end
+  local k = 1
+  while queue[k] do
+    local q = queue[k]
+    if clock - q.t > q.ttl or (q.ok and not q.ok()) then table.remove(queue, k); if q.key and said[q.key] == q.t then said[q.key] = nil end
+    else k = k + 1 end
+  end
   local q = queue[1]
-  if clock - q.t > 20 and q.prio < 3 then table.remove(queue, 1); return end  -- plus d'actualite
-  if clock - lastShown < (q.prio >= 3 and 3 or GAP_MIN) then return end
-  if playing and q.prio < 4 then return end -- on ne coupe pas l'ingenieur, sauf urgence
+  if not q then return end
+  if clock - lastShown < (q.prio >= 5 and 0 or q.prio == 4 and 1 or q.prio == 3 and 3 or GAP_MIN) then return end
+  -- on ne coupe pas l'ingenieur, sauf urgence ; une urgence ne coupe pas une autre urgence
+  if playing and (q.prio < 4 or (playing.prio or 0) >= 4) then return end
+  if asking and q.prio < 4 then return end
+  if q.prio <= 2 and clock - q.t < math.min(10, q.ttl - 2) and not calm() then return end
   table.remove(queue, 1)
+  local segs = q.segs
+  if type(segs) == 'function' then local ok, v = pcall(segs); segs = ok and v or nil end
+  if not segs then return end
   lastShown = clock
-  local text, clips = build(q.segs)
-  R.lastText = text
-  R.post('INGÉNIEUR', text)
-  play(clips)
+  local text, clips = build(segs)
+  R.lastText = text; R.lastSegs = segs
+  R.post(q.who or 'INGÉNIEUR', text)
+  asking = nil
+  if clips then play(clips); if playing then playing.prio = q.prio end
+  else
+    if playing then stopAudio(playing.audio); playing = nil end
+    sayLive(text, q)
+  end
   ac.log('[F1E radio] ' .. text)
 end
 
@@ -236,49 +363,17 @@ local function gapBetween(ahead, behind)
 end
 R.gapBetween = gapBetween
 
--- classement (ordre officiel d'AC) ; les voitures aux stands / arretees ne comptent pas comme « juste devant / derriere »
-local function onTrack(c)
-  if not c then return false end
-  if c.isInPitlane or c.isInPit then return false end
-  local ret = false
-  pcall(function() ret = c.isRetired == true end)
-  return not ret
-end
-local function standings(sim)
-  local list = {}
-  for i = 0, sim.carsCount - 1 do
-    local c = ac.getCar(i)
-    if c and c.isConnected ~= false and (c.racePosition or 0) > 0 then list[#list + 1] = { i = i, c = c, pos = c.racePosition } end
-  end
-  table.sort(list, function(a, b) return a.pos < b.pos end)
-  return list
-end
-local function neighbours(list, idx, scIdx)
-  local a, b
-  for k = idx - 1, 1, -1 do local e = list[k]; if e.i ~= scIdx and onTrack(e.c) then a = e; break end end
-  for k = idx + 1, #list do local e = list[k]; if e.i ~= scIdx and onTrack(e.c) then b = e; break end end
-  return a, b
-end
-
-local function gapsMsg(list, idx, pos, scIdx)
-  local a, b = neighbours(list, idx, scIdx)
-  local segs = { { p = pos }, { x = '.' } }
-  local any = false
-  if a then local g = gapBetween(a.i, 0); if g then segs[#segs + 1] = { n = a.i }; segs[#segs + 1] = { f = 'ahead' }; segs[#segs + 1] = { g = g }; any = true end end
-  if b then local g = gapBetween(0, b.i); if g then if any then segs[#segs + 1] = { x = ',' } end; segs[#segs + 1] = { n = b.i }; segs[#segs + 1] = { f = 'behind' }; segs[#segs + 1] = { g = g }; any = true end end
-  segs[#segs + 1] = { x = '.' }
-  return any and segs or nil
-end
-
 -- ---------- annonces du HUD CMRT (drapeaux, spotter, depart, arrivee) dites par l'ingenieur ----------
 local CMRT = {
   CMRT_EXT_yellow_flag = { 'flag_yellow', 3 }, CMRT_EXT_green_flag = { 'flag_green', 2 },
-  CMRT_EXT_green_flag_clear = { 'flag_clear', 2 }, CMRT_EXT_blue_flag = { 'flag_blue', 3 },
-  CMRT_EXT_blue_flag_warn = { 'flag_blue', 3 }, CMRT_EXT_red_flag = { 'flag_red', 4 },
+  CMRT_EXT_green_flag_clear = { 'flag_clear', 2 }, CMRT_EXT_blue_flag = { 'flag_blue_1', 3 },
+  CMRT_EXT_blue_flag_warn = { 'flag_blue_1', 3 }, CMRT_EXT_red_flag = { 'flag_red', 4 },
   CMRT_EXT_black_flag = { 'flag_black', 4 }, CMRT_EXT_penalty_flag = { 'flag_pen', 3 },
   CMRT_EXT_white_flag = { 'flag_white', 3 }, CMRT_EXT_white_flag_last = { 'lastlap', 3, 'lastlap' },
   CMRT_EXT_race_start = { 'start', 4, 'start' },
 }
+-- drapeaux que l'ingenieur annonce lui-meme, avec l'endroit et le bon regime (VSC, safety car...) : le HUD ne les double pas
+local OWN = { CMRT_EXT_yellow_flag = true, CMRT_EXT_green_flag = true, CMRT_EXT_green_flag_clear = true, CMRT_EXT_red_flag = true, CMRT_EXT_white_flag = true }
 local SPOT = { left = 'sp_left', right = 'sp_right', middle = 'sp_both', triple = 'sp_three', clear = 'sp_clear', still = 'sp_still', hold = 'sp_hold' }
 local cmrtSeen = nil
 local function spotKey(name)
@@ -300,7 +395,9 @@ local function cmrtPoll()
     if n > cmrtSeen then
       cmrtSeen = n
       local m = CMRT[name]
-      if m then push(m[2], { { f = m[1] } }, m[3] or ('cmrt_' .. m[1]), m[3] and 999 or 8)
+      if m then
+        local mute = (OWN[name] and okIng and Ing.managed()) or (name == 'CMRT_EXT_penalty_flag' and okIng and Ing.recentPenalty())
+        if not mute then push(m[2], { m[1] == 'flag_blue_1' and { any = { m[1] } } or { f = m[1] } }, m[3] or ('cmrt_' .. m[1]), m[3] and 999 or (m[1] == 'flag_blue_1' and 20 or 8)) end
       elseif not name:find('win') and not name:find('podium') and not name:find('finish') then
         local sk = spotKey(name)
         if sk and not playing then local _, c = build({ { f = sk } }); if c and R.voice then playing = { clips = c, i = 0, t = 0 }; voiceUpdate(0) end end -- spotter : tout de suite, sans bip
@@ -311,67 +408,30 @@ end
 
 function R.reset()
   R.release()
-  queue = {}; said = {}; st = nil; lastShown = -999; timing = {}
+  queue = {}; said = {}; lastShown = -999; timing = {}; asking = nil
+  prep = { t = 5, tries = 0, busy = false }
+  if okIng then Ing.reset() end
   if playing then stopAudio(playing.audio); playing = nil end
   voiceIdx = nil
 end
 
--- reponse a une question posee a l'ingenieur : segments avec voix si possible, sinon texte seul
+-- reponse a une question posee a l'ingenieur : passe devant tout le reste
 function R.ask(segs, plain)
-  local lvl = R.level
-  R.level = 2
   local _, clips = build(segs)
-  if clips and R.voice then
-    push(5, segs, nil)
-  else
-    R.post('INGÉNIEUR', plain or (build(segs)))
-  end
-  R.level = lvl
-  lastShown = -999
+  push(5, clips and segs or (plain or segs), nil)
 end
 
 -- ---------- demandes du menu au volant ----------
 function R.request(what, ctx)
-  local sim = ac.getSim()
-  local me = ac.getCar(0)
   if what == 'repeat' then
-    if R.lastText then R.post('INGÉNIEUR', R.lastText) end
+    if R.lastSegs then push(5, R.lastSegs, nil) end
     return
   end
-  local segs
-  if what == 'gaps' then
-    local list = standings(sim)
-    local idx
-    for k, e in ipairs(list) do if e.i == 0 then idx = k end end
-    if idx then segs = gapsMsg(list, idx, list[idx].pos, ctx and ctx.scCar) end
-  elseif what == 'tyres' then
-    local w = 0
-    for k = 0, 3 do w = w + (me.wheels[k].tyreWear or 0) end
-    w = w / 4
-    local used = (st and st.wearInv) and (1 - w) or w
-    segs = { { f = used > 0.65 and 'tyres_bad' or used > 0.35 and 'tyres_mid' or 'tyres_ok' } }
-  elseif what == 'fuel' then
-    local total = ctx and ctx.laps or 0
-    local low = total > 0 and me.fuelPerLap and me.fuelPerLap > 0 and me.fuel < me.fuelPerLap * (total - me.lapCount - 0.5)
-    segs = { { f = low and 'fuel_low' or 'fuel_ok' } }
-  elseif what == 'mate' then
-    if ctx and ctx.mate and ctx.mate >= 0 then
-      local m = ac.getCar(ctx.mate)
-      segs = { { f = 'mate_is' }, { p = m and m.racePosition or 0 } }
-    else segs = { { f = 'no_mate' } } end
-  elseif what == 'box' then segs = { { f = 'box_now' } }
-  elseif what == 'weather' then segs = { { f = (sim.rainWetness or 0) > 0.05 and 'weather_wet' or 'weather_dry' } }
-  elseif what == 'check' then segs = { { f = 'radio_check' } } end
-  if segs then
-    local lvl = R.level
-    R.level = 2
-    push(5, segs, nil)
-    R.level = lvl
-    lastShown = -999
-  end
+  local segs = okIng and Ing.answer(what, ctx or R.lastCtx)
+  if segs then push(5, segs, nil) end
 end
 
--- ctx : { isRace, scActive, scCar, mate, laps (total), penalties }
+-- ctx : { isRace, scActive, scCar, mate, laps (total), track (etat de la piste, voir ingenieur.lua) }
 function R.update(dt, sim, ctx)
   clock = clock + dt
   R.lastCtx = ctx
@@ -386,156 +446,13 @@ function R.update(dt, sim, ctx)
     if not voiceIdx then loadVoice() end
     pcall(ac.store, 'gabyStrat.voice', (R.voice and R.enabled and R.level > 0 and voiceIdx and voiceIdx.sp_left_1) and 1 or 0)
   end
+  pcall(prepUpdate, dt)
+  if okIng then
+    local ok, err = pcall(Ing.update, dt, sim, ctx, R)
+    if not ok and not R.ingErr then R.ingErr = true; ac.log('[F1E radio] erreur ingenieur : ' .. tostring(err)) end
+  elseif not R.ingErr then R.ingErr = true; ac.log('[F1E radio] ingenieur absent : ' .. tostring(Ing)) end
   cmrtPoll()
   show()
-  local me = ac.getCar(0)
-  if not me or not sim.isSessionStarted then return end
-
-  -- essais / qualifs : annonce de seance, position provisoire a chaque tour
-  if not ctx.isRace then
-    local sidx = sim.currentSessionIndex
-    if not st or st.sess ~= sidx or st.race then
-      st = { sess = sidx, race = false, lap = me.lapCount, best = nil }
-      local s = ac.getSession(sidx)
-      local quali = s and s.type == ac.SessionType.Qualify
-      push(1, { { f = quali and 'quali' or 'practice' } }, 'sess_' .. sidx, 999)
-    end
-    if me.lapCount > st.lap then
-      st.lap = me.lapCount
-      local lt = me.previousLapTimeMs or 0
-      local valid = true
-      pcall(function() valid = me.isLastLapValid ~= false end)
-      if valid and lt > 0 and (not st.best or lt < st.best) then
-        st.best = lt
-        local s = ac.getSession(sidx)
-        if s and s.type == ac.SessionType.Qualify and (me.racePosition or 0) > 0 then push(2, { { f = 'qpos' }, { p = me.racePosition } }, 'qpos', 20)
-        else push(1, { { f = 'pb' } }, 'pb', 30) end
-      end
-    end
-    return
-  end
-
-  if not st or not st.race then
-    st = { race = true, lap = me.lapCount, pos = nil, sc = false, wet = sim.rainWetness or 0, best = nil, warnWear = 0, fuelWarn = false,
-      finished = false, gapA = {}, gapB = {}, out = {}, mateOut = false, inPit = false, lastPosMsg = -999 }
-  end
-  local list = standings(sim)
-  local idx
-  for k, e in ipairs(list) do if e.i == 0 then idx = k end end
-  if not idx then return end
-  local pos = list[idx].pos
-  local total = ctx.laps or 0
-  if st.pos == nil then st.pos = pos; st.annPos = pos end
-
-  -- Safety car
-  if ctx.scActive and not st.sc then push(4, { { f = 'sc_on' } }, 'sc_on', 30)
-  elseif not ctx.scActive and st.sc then push(4, { { f = 'sc_off' } }, 'sc_off', 30) end
-  st.sc = ctx.scActive
-
-  -- meteo
-  local wet = sim.rainWetness or 0
-  if wet > st.wet + 0.15 then push(3, { { f = wet > 0.4 and 'rain_heavy' or 'rain_light' } }, 'rain_up', 90); st.wet = wet
-  elseif wet < st.wet - 0.15 then push(3, { { f = 'rain_dry' } }, 'rain_down', 90); st.wet = wet end
-
-  -- stands
-  if me.isInPitlane and not st.inPit then st.inPit = true; push(2, { { f = 'pit_in' } }, 'pit_in', 30)
-  elseif not me.isInPitlane and st.inPit then st.inPit = false; st.warnWear = 0; push(2, { { f = 'pit_out' } }, 'pit_out', 30) end
-
-  -- changements de position : annonce seulement si la nouvelle position tient 8 s (pas de message pour un echange immediat),
-  -- et au plus un message de position toutes les 25 s
-  if pos ~= st.pos then st.pos = pos; st.posT = 0 else st.posT = (st.posT or 0) + dt end
-  if pos ~= st.annPos and (st.posT or 0) >= 8 and not ctx.scActive and not me.isInPitlane and clock - st.lastPosMsg > 25 and me.lapCount >= 1 then
-    if pos < st.annPos then push(2, { { f = 'pos_up' }, { f = 'you_are' }, { p = pos }, { x = '.' } }, 'pos', 20)
-    else push(1, { { f = 'pos_dn' }, { f = 'you_are' }, { p = pos }, { x = '.' } }, 'pos', 20) end
-    st.annPos = pos; st.lastPosMsg = clock
-  elseif me.isInPitlane or ctx.scActive then st.annPos = pos end
-
-  -- abandons : rival juste devant, coequipier
-  for _, e in ipairs(list) do
-    local ret = false
-    pcall(function() ret = e.c.isRetired == true end)
-    if ret and not st.out[e.i] then
-      st.out[e.i] = true
-      if e.i == ctx.mate and not st.mateOut then st.mateOut = true; push(2, { { f = 'mate_out' } }, 'mate_out', 999)
-      elseif e.pos == pos - 1 or (e.pos < pos and e.pos >= pos - 2) then push(1, { { n = e.i }, { f = 'out_ahead' } }, 'out_' .. e.i, 999) end
-    end
-  end
-
-  -- a chaque tour boucle
-  if me.lapCount > st.lap then
-    st.lap = me.lapCount
-    local lap = me.lapCount
-    local left = total > 0 and (total - lap) or nil
-    local a, b = neighbours(list, idx, ctx.scCar)
-    local ga = a and gapBetween(a.i, 0) or nil
-    local gb = b and gapBetween(0, b.i) or nil
-    -- meilleur tour personnel / meilleur tour en course
-    local lt = me.previousLapTimeMs or 0
-    if lt > 0 and lap > 1 then
-      local fastest = true
-      for _, e in ipairs(list) do if e.i ~= 0 and (e.c.bestLapTimeMs or 0) > 0 and e.c.bestLapTimeMs < lt then fastest = false end end
-      if (not st.best or lt < st.best) then
-        if st.best then
-          if fastest and lap > 2 then push(2, { { f = 'fastest' } }, 'fastest', 90) else push(1, { { f = 'pb' } }, 'pb', 120) end
-        end
-        st.best = lt
-      end
-    end
-    if lap == 1 then push(1, { { f = 'lap1' }, { f = 'you_are' }, { p = pos }, { x = '.' } }, 'lap1', 999)
-    elseif left == 1 then push(3, { { f = 'lastlap' } }, 'lastlap', 999)
-    elseif left == 5 and total >= 10 then push(2, { { f = 'five_left' } }, 'five', 999)
-    elseif left and total >= 8 and left == math.floor(total / 2) then push(1, { { f = 'half' }, { f = 'you_are' }, { p = pos }, { x = '.' } }, 'half', 999)
-    else
-      -- duel devant : DRS / on revient ; derriere : pression / on creuse ; sinon point des ecarts tous les 3 tours
-      local said1 = false
-      if a and ga then
-        local prev = st.gapA[a.i]
-        if ga < 1.0 then push(2, { { f = 'drs_on' }, { n = a.i }, { x = '.' } }, 'drs_' .. a.i, 120); said1 = true
-        elseif prev and ga < 3 and prev - ga > 0.4 then push(1, { { f = 'closing' }, { n = a.i }, { x = ':' }, { g = ga }, { x = '.' } }, 'close_' .. a.i, 90); said1 = true end
-        st.gapA = { [a.i] = ga }
-      end
-      if b and gb and not said1 then
-        local prev = st.gapB[b.i]
-        if gb < 1.0 then push(2, { { n = b.i }, { f = 'pressure' } }, 'press_' .. b.i, 90); said1 = true
-        elseif prev and prev < 3 and gb - prev > 0.6 then push(1, { { f = 'pulling' }, { n = b.i }, { x = ':' }, { g = gb }, { x = '.' } }, 'pull_' .. b.i, 120); said1 = true end
-        st.gapB = { [b.i] = gb }
-      end
-      if not said1 and lap % 3 == 0 and left and left > 1 then
-        local segs = gapsMsg(list, idx, pos, ctx.scCar)
-        if segs then push(0, segs, 'gaps', 60) end
-      end
-    end
-    -- coequipier
-    if ctx.mate and ctx.mate >= 0 and lap % 6 == 3 and not st.mateOut then
-      local m = ac.getCar(ctx.mate)
-      if m and (m.racePosition or 0) > 0 then push(0, { { f = 'mate_is' }, { p = m.racePosition }, { x = '.' } }, 'mate', 120) end
-    end
-  end
-
-  -- pneus : usure moyenne
-  local w = 0
-  for k = 0, 3 do w = w + (me.wheels[k].tyreWear or 0) end
-  w = w / 4
-  if st.wearInv == nil then st.wearInv = w > 0.5 end
-  local used = st.wearInv and (1 - w) or w
-  if used > 0.55 and st.warnWear < 1 then st.warnWear = 1; push(2, { { f = 'wear1' } }, 'wear1', 600)
-  elseif used > 0.72 and st.warnWear < 2 then st.warnWear = 2; push(3, { { f = 'wear2' } }, 'wear2', 600) end
-
-  -- essence
-  if total > 0 and me.fuel and me.fuelPerLap and me.fuelPerLap > 0 and not st.fuelWarn then
-    local left = total - me.lapCount
-    if me.fuel < me.fuelPerLap * (left - 0.5) and left > 1 then st.fuelWarn = true; push(3, { { f = 'fuel' } }, 'fuel', 999) end
-  end
-
-  -- arrivee
-  if me.isRaceFinished and not st.finished then
-    st.finished = true
-    if pos == 1 then push(4, { { f = 'win' } }, 'end', 999)
-    elseif pos <= 3 then push(4, { { p = pos }, { x = '!' }, { f = 'podium' } }, 'end', 999)
-    elseif pos <= 10 then push(4, { { p = pos }, { x = '.' }, { f = 'points' } }, 'end', 999)
-    else push(4, { { p = pos }, { x = '.' }, { f = 'finish' } }, 'end', 999) end
-    if R.onFinish then pcall(R.onFinish, pos) end
-  end
 end
 
 return R
