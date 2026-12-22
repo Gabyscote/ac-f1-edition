@@ -78,7 +78,7 @@ async function renderQuick() {
         ev && ev.sprint && W.pack.year >= 2021 ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: W.sprint, onchange: e => { W.sprint = e.target.checked; } }), 'Week-end sprint') : null,
         h('label', { class: 'f' }, 'Heure du départ', selectEl([['', 'Heure réelle']].concat(Array.from({ length: 17 }, (_, i) => [i + 8, (i + 8) + ' h'])), W.hour, v => { W.hour = v; })),
         h('label', { class: 'f' }, 'Météo', selectEl(WEATHER, W.weather, v => { W.weather = v; })))),
-      h('h2', { class: 'mt2 mb' }, 'Réglages'), rulesNote(W.rules), raceSettingsForm(W.st, { noWeather: true, redraw: draw }));
+      rulesNote(W.rules), sections('new-rapide', raceSections(W.st, { noWeather: true, redraw: draw })));
     }
     const actions = h('div', { class: 'footer-actions' },
       (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),
@@ -119,14 +119,13 @@ async function renderChampionship() {
     }
     if (W.step === 3) {
       const ru = W.pack.rules;
-      body.append(h('div', { class: 'panel mb' }, h('h3', null, 'Règlement ' + (ru.series ? ru.series : W.pack.year)), h('div', { class: 'kv mt' },
+      body.append(rulesNote(W.rules) || '', sections('new-championnat', [['Règlement', h('div', { class: 'panel' }, h('h3', null, 'Règlement ' + (ru.series ? ru.series : W.pack.year)), h('div', { class: 'kv mt' },
         h('b', null, 'Points'), h('span', null, ru.points.join('-') + (ru.series && ru.points.length >= 10 ? '…' : '') + (ru.pole ? ' + ' + ru.pole + ' pt' + (ru.pole > 1 ? 's' : '') + ' pole' : '') + (ru.fastestLap ? ' + ' + (ru.fastestLapPts || 1) + ' pt meilleur tour' : '') + (ru.doubleFinale ? ' · points doubles à la finale' : '')),
         ru.sprint ? h('b', null, 'Sprint') : null, ru.sprint ? h('span', null, ru.sprintPoints.join('-')) : null,
         h('b', null, 'DRS'), h('span', null, ru.drs.label), h('b', null, 'Voiture de sécurité virtuelle'), h('span', null, ru.vsc ? 'Oui' : ru.series ? 'Non' : 'Non (pas encore inventée)'),
         h('b', null, 'Pneus'), h('span', null, ru.tyres + (ru.refuel ? ' · ravitaillement autorisé à l\'époque (ici : plein au départ, comme depuis 2010)' : '')),
         ru.engines ? h('b', null, 'Moteurs') : null, ru.engines ? h('span', null, ru.engines) : null)),
-        rulesNote(W.rules), raceSettingsForm(W.st),
-        W.pack.series ? null : h('label', { class: 'check mt' }, h('input', { type: 'checkbox', checked: W.allTeams, onchange: e => { W.allTeams = e.target.checked; } }), 'Inclure les écuries hors saison (ex. Cadillac en 2025)'));
+        W.pack.series ? null : h('label', { class: 'check mt' }, h('input', { type: 'checkbox', checked: W.allTeams, onchange: e => { W.allTeams = e.target.checked; } }), 'Inclure les écuries hors saison (ex. Cadillac en 2025)')], ...raceSections(W.st)]));
     }
     body.append(h('div', { class: 'footer-actions' },
       (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),

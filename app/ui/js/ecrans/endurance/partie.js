@@ -39,7 +39,7 @@ async function renderEnduHub(id, tab) {
         h('div', { class: 'col' },
           h('button', { class: 'btn pri big', onclick: () => enduLaunch(s.id) }, 'Lancer la course ▸'),
           s.type !== 'quick' ? h('button', { class: 'btn', onclick: () => { if (confirm('Simuler cette manche sans la jouer ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/v2/endurance/save/' + sid + '/simulate', {}); renderEnduHub(s.id, 'res'); }); } }, 'Simuler la manche') : null,
-          myStanding(s, meCls), s.life ? enduBriefing(s) : null, s.life ? enduFeed(s.life.feed.slice(0, 2)) : null)));
+          myStanding(s, meCls), s.life ? sections('endu-course', [['Briefing', enduBriefing(s)], ['Paddock', enduFeed(s.life.feed.slice(0, 2))]]) : null)));
     } else {
       if (s.type === 'career') body.append(enduCareerEnd(s));
       else body.append(h('div', { class: 'panel row' }, h('div', { class: 'grow' }, h('h2', null, s.type === 'quick' ? 'Course terminée' : 'Championnat terminé'), myStanding(s, meCls)),
@@ -50,10 +50,10 @@ async function renderEnduHub(id, tab) {
   if (cur === 'palmares') body.append(enduPalmares(s));
   if (cur === 'std') {
     const ids = s.classes.map(c => c.id).filter(k => (s.standings[k] || []).length);
-    body.append(ids.length ? h('div', { class: 'col' }, ids.map(k => h('div', { class: 'panel' }, h('div', { class: 'row mb' }, clsBadge(k)),
+    body.append(ids.length ? sections('endu-classement', ids.map(k => [ECLS[k].label, h('div', { class: 'panel' },
       h('table', { class: 'tb' }, h('tr', null, h('th', null, 'Pos'), h('th', null, 'Pilote'), h('th', null, 'Voiture'), h('th', null, 'Victoires'), h('th', null, 'Podiums'), h('th', { style: { textAlign: 'right' } }, 'Points')),
         s.standings[k].map((r, i) => h('tr', { class: r.isPlayer ? 'me' : '' }, h('td', { class: 'pos' }, String(i + 1)), h('td', null, h('b', null, r.name)), h('td', { class: 'muted' }, r.car || ''),
-          h('td', null, String(r.wins)), h('td', null, String(r.podiums)), h('td', { class: 'pts' }, String(r.points))))))))
+          h('td', null, String(r.wins)), h('td', null, String(r.podiums)), h('td', { class: 'pts' }, String(r.points))))))]))
       : h('div', { class: 'empty' }, 'Le classement apparaîtra après la première manche.'));
   }
   if (cur === 'cal') {
@@ -66,7 +66,7 @@ async function renderEnduHub(id, tab) {
   }
   if (cur === 'res') {
     const done = s.calendar.filter(r => r.status === 'done').reverse();
-    body.append(done.length ? h('div', { class: 'col' }, done.map(r => h('div', { class: 'panel' }, h('h2', { class: 'mb' }, r.name), enduTable(r.results.race || []))))
+    body.append(done.length ? sections('endu-resultats', done.map(r => [r.name, h('div', { class: 'panel' }, enduTable(r.results.race || []))]))
       : h('div', { class: 'empty' }, 'Aucun résultat pour l\'instant.'));
   }
   body.append(h('div', { class: 'footer-actions' },

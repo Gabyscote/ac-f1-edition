@@ -1,13 +1,13 @@
 'use strict';
-// Rien ne defile : chaque ecran tient dans la fenetre (pages, sous-onglets, echelle, barre du bas collee).
+// Rien ne defile : chaque ecran tient dans la fenetre (listes en pages, echelle, barre du bas collee).
 
 // ------------------------------------------------------------------ rien ne defile : tout tient sur un ecran
 // Regle de gaby : aucun ecran ne doit defiler. Apres chaque affichage, si la page depasse :
 //  1) la scene du showroom se resserre a la hauteur libre ;
 //  2) les listes trop longues (tuiles, cartes, lignes de tableau) passent en pages « ‹ 1 / 3 › »
 //     (molette sur la liste, Page prec. / Page suiv., ou les fleches du bandeau).
-let FIT_BUSY = false;
-const FIT_SKIP = '.ptabs, .tabs, .pkchips, .st-strip, .st-nav, .row, .chips, select, .modes, .hh-stats, .pager, svg';
+let FIT_BUSY = false, FIT_OBS = null;
+const FIT_SKIP = '[data-nopage], .tabs, .hubsubs, .pkchips, .st-strip, .st-nav, .row, .chips, select, .modes, .hh-stats, .pager, svg';
 function fitOver(v) { return v.scrollHeight - v.clientHeight; }
 function fitItems(c) { return c.tagName === 'TABLE' ? Array.from((c.tBodies[0] || c).rows).filter(r => !r.querySelector('th')) : Array.from(c.children).filter(x => !x.classList.contains('pager')); }
 function fitPick(v, force) {
@@ -54,50 +54,22 @@ function fitPaginate(v, c, force) {
   const top0 = items[0].offsetTop, cols = Math.max(1, items.slice(0, per).filter(x => x.offsetTop === top0).length);
   if (per > cols) per = Math.floor(per / cols) * cols;
   const pages = Math.ceil(items.length / per);
-  let pg = 0;
+  // un nouveau passage garde la page ouverte, tant que la liste n'a pas change
+  let pg = c.fitN === items.length ? Math.min(c.fitPg || 0, pages - 1) : 0;
   function show(i, anim) {
-    pg = (i + pages) % pages;
+    pg = c.fitPg = (i + pages) % pages;
     items.forEach((x, k) => { x.hidden = k < pg * per || k >= (pg + 1) * per; });
     pager.querySelector('.pg-t').textContent = (pg + 1) + ' / ' + pages;
     if (anim) { c.classList.remove('pg-anim'); void c.offsetWidth; c.classList.add('pg-anim'); }
+    FIT_OBS.takeRecords();
   }
   function go(d) { if (pages < 2) return; FX.play('tab'); show(pg + d, true); }
   c.fitGo = go; c.fitN = items.length;
   c.querySelectorAll('[data-paged]').forEach(x => { delete x.dataset.paged; });
   if (pages < 2) { pager.remove(); items.forEach(x => { x.hidden = false; }); return; }
   let wt = 0;
-  c.addEventListener('wheel', e => { if (Math.abs(e.deltaY) < 4) return; e.preventDefault(); const now = Date.now(); if (now - wt < 260) return; wt = now; go(e.deltaY > 0 ? 1 : -1); }, { passive: false });
-  show(0);
-}
-const FIT_SUB = {};
-// decoupe un conteneur en parties : chaque encadre (.panel, .split) ou chaque titre h2 et ce qui le suit
-function fitGroups(par, avail) {
-  let kids = Array.from(par.children).filter(k => !k.classList.contains('pager') && !k.hidden && k.offsetParent !== null && k.offsetHeight > 0);
-  // deux encadres cote a cote trop hauts : un onglet chacun
-  if (avail) kids = kids.flatMap(k => k.classList.contains('split') && k.offsetHeight > avail ? Array.from(k.children).filter(x => x.classList.contains('panel')) : [k]);
-  const inPanel = par.classList.contains('panel');
-  let blocks = kids.filter(k => k.matches('.panel, .split') || k.tagName === 'H2' || (inPanel && (k.tagName === 'H3' || (k.firstElementChild && k.firstElementChild.tagName === 'H3'))));
-  // un grand bloc avant le premier encadre (resume de fin de saison...) : son propre onglet
-  const fb = kids.findIndex(k => blocks.includes(k));
-  if (fb > 0) { const big = kids.slice(0, fb).find(k => k.offsetHeight > 180); if (big) { big.dataset.fgTitle = big.dataset.fgTitle || (big.querySelector('h2, h3, .se-title') ? big.querySelector('h2, h3, .se-title').textContent.trim() : 'Résumé'); blocks = [big].concat(blocks); } }
-  if (blocks.length < 2) return [];
-  const titleOf = k => {
-    if (k.dataset.fgTitle) return k.dataset.fgTitle;
-    if (k.tagName === 'H2' || k.tagName === 'H3') return k.textContent.trim();
-    if (k.classList.contains('split')) return Array.from(k.children).map(c => { const t = c.querySelector('h2, h3'); return t ? t.textContent.trim() : ''; }).filter(Boolean).slice(0, 2).join(' · ');
-    const t = k.querySelector('h2, h3'); return t ? t.textContent.trim() : '';
-  };
-  const groups = []; let cur = null;
-  const last = kids[kids.length - 1];
-  kids.forEach(k => {
-    // la derniere rangee de boutons (Enregistrer...) reste toujours visible
-    if (k === last && !blocks.includes(k) && k.querySelector('button') && groups.length) return;
-    if (blocks.includes(k) && !(!/^H[23]$/.test(k.tagName) && cur && cur.h2 && !cur.block && cur.nodes.reduce((a, n) => a + n.offsetHeight, 0) < 200)) { cur = { title: titleOf(k), nodes: [k], h2: /^H[23]$/.test(k.tagName), block: !/^H[23]$/.test(k.tagName) }; groups.push(cur); }
-    else if (cur && cur.block && k.offsetHeight > 180 && !blocks.includes(k)) { cur = { title: k.matches('.form') ? 'Réglages' : 'Suite', nodes: [k], block: true }; groups.push(cur); }
-    else if (cur) { cur.nodes.push(k); if (blocks.includes(k)) cur.block = true; }
-  });
-  groups.forEach((g, i) => { if (!g.title) g.title = i ? 'Plus' : 'Général'; if (g.title.length > 34) g.title = g.title.slice(0, 32) + '…'; });
-  return groups.length >= 2 ? groups : [];
+  c.onwheel = e => { if (!c.fitGo) return; if (Math.abs(e.deltaY) < 4) return; e.preventDefault(); const now = Date.now(); if (now - wt < 260) return; wt = now; c.fitGo(e.deltaY > 0 ? 1 : -1); };
+  show(pg);
 }
 function fitUnpage(v) {
   v.querySelectorAll('[data-paged]').forEach(c => { if (c.dataset.paged === '1') fitItems(c).forEach(x => { x.hidden = false; }); delete c.dataset.paged; c.fitGo = null; });
@@ -105,54 +77,18 @@ function fitUnpage(v) {
   v.querySelectorAll('.stage, .sr.garage').forEach(st => { st.style.height = ''; st.style.minHeight = ''; });
   v.classList.remove('tight');
 }
-function fitView(reset) {
+// repart toujours de la mise en page naturelle : meme contenu, meme resultat, quel que soit l'ordre de chargement
+function fitView() {
   const v = $('#view'); if (!v || FIT_BUSY) return;
   FIT_BUSY = true;
   footUnpin(v);
   try {
-    // une liste dont le contenu a change (filtre, recherche) est remise a plat puis repaginee
-    v.querySelectorAll('[data-paged="1"]').forEach(c => { if (fitItems(c).length !== c.fitN) reset = true; });
     v.querySelectorAll('[data-fz]').forEach(x => { x.style.zoom = ''; delete x.dataset.fz; });
-    if (reset) fitUnpage(v);
-    // la scene et le mode serre se recalculent a chaque fois depuis leur taille normale (une etape intermediaire ne les fige pas)
-    else { v.querySelectorAll('.stage, .sr.garage').forEach(st => { st.style.height = ''; st.style.minHeight = ''; }); if (!v.querySelector('[data-paged="1"]')) v.classList.remove('tight'); }
+    fitUnpage(v);
+    // les pages a onglets ou a etapes sont toujours serrees : le titre et les onglets ne bougent pas d'un onglet a l'autre
+    if (v.querySelector('.tabs, .steps')) v.classList.add('tight');
     if (fitOver(v) <= 2) return;
-    // une liste ecartee trop tot (contenu pas fini de charger) est reexaminee a chaque passage
-    v.querySelectorAll('[data-paged="skip"]').forEach(c => { delete c.dataset.paged; });
-    // page en plusieurs parties (titres de section) : une partie par onglet, comme un menu de jeu
-    if (!v.querySelector('.ptabs')) {
-      const root = Array.from(v.children).find(x => x.querySelectorAll(':scope > h2').length >= 2) || (v.querySelectorAll(':scope > h2').length >= 2 ? v : null);
-      if (root) {
-        // ce qui precede le premier titre (encadres, tableaux) devient le premier onglet « General »
-        const kids = Array.from(root.children), f = kids.findIndex(k => k.tagName === 'H2');
-        const big = kids.slice(0, f).find(k => !k.matches('h1, .sub, .row, .peyebrow, .ptitle, .steps'));
-        if (big) big.before(h('h2', null, 'Général'));
-        tabify(root, { key: (location.hash || '#/').slice(2) || 'page' });
-      }
-    }
-    if (fitOver(v) <= 2) return;
-    if (fitOver(v) > 2) v.classList.add('tight');
-    // plusieurs encadres les uns sous les autres (multijoueur, onglets d'une partie...) : un sous-onglet par encadre
-    for (const par of v.querySelectorAll('*')) {
-      if (fitOver(v) <= 2) break;
-      if (par.dataset.ptab || par.offsetParent === null) continue;
-      let depth = 0; for (let a = par.parentElement; a && a !== v; a = a.parentElement) if (a.dataset && a.dataset.ptab) depth++;
-      if (depth >= 2) continue;
-      const groups = fitGroups(par, v.clientHeight - (par.getBoundingClientRect().top - v.getBoundingClientRect().top) / (parseFloat(document.getElementById('app').style.zoom) || 1) - 60);
-      if (groups.length < 2) continue;
-      par.dataset.ptab = '1';
-      const bar = h('div', { class: 'tabs ptabs subtabs' });
-      const key = (location.hash || '') + '|' + groups.map(g => g.title).join('|');
-      const show = (i, snd) => { FIT_SUB[key] = i; groups.forEach((g, k) => g.nodes.forEach(n => { n.hidden = k !== i; })); Array.from(bar.children).forEach((t, k) => t.classList.toggle('on', k === i)); if (snd) { FX.play('tab'); setTimeout(() => fitView(true), 30); } };
-      bar.append(...groups.map((g, i) => h('div', { class: 'tab', onclick: () => show(i, true) }, g.title)));
-      let anchor = groups[0].nodes[0]; while (anchor.parentElement && anchor.parentElement !== par) anchor = anchor.parentElement;
-      anchor.before(bar);
-      show(Math.min(groups.length - 1, FIT_SUB[key] || 0));
-    }
-    if (fitOver(v) <= 2) return;
-    // il ne manque presque rien : on resserre les marges et le titre
-    if (fitOver(v) < 180) v.classList.add('tight');
-    if (fitOver(v) <= 2) return;
+    v.classList.add('tight');
     for (const st of v.querySelectorAll('.stage, .sr.garage')) {
       const o = fitOver(v); if (o <= 2) break;
       st.style.minHeight = '0'; st.style.height = Math.max(200, st.offsetHeight - o - 2) + 'px';
@@ -173,7 +109,7 @@ function fitView(reset) {
         main.style.zoom = nz.toFixed(3); main.dataset.fz = '1';
       }
     }
-  } finally { footPin(v); FIT_BUSY = false; }
+  } finally { footPin(v); FIT_OBS.takeRecords(); FIT_BUSY = false; }
 }
 // barre des boutons du bas (« ◂ Accueil », « ◂ Catégories »...) : toujours collee en bas de l'ecran,
 // a la meme place sur toutes les pages, meme quand la page est courte
@@ -205,9 +141,11 @@ function fitScale() {
 fitScale();
 (function () {
   let t = null;
-  const later = (reset, ms) => { clearTimeout(t); t = setTimeout(() => fitView(reset), ms == null ? 120 : ms); };
-  new MutationObserver(() => { if (!FIT_BUSY) later(false); }).observe($('#view'), { childList: true, subtree: true });
-  window.addEventListener('resize', () => { fitScale(); later(true, 200); });
+  const later = ms => { clearTimeout(t); t = setTimeout(fitView, ms); };
+  FIT_OBS = new MutationObserver(() => later(120));
+  FIT_OBS.observe($('#view'), { childList: true, subtree: true });
+  window.addEventListener('resize', () => { fitScale(); later(200); });
+  document.fonts.ready.then(() => later(0));
   // filet : une image ou une scene 3D qui finit de charger change la hauteur sans toucher au DOM
   // (seulement si la hauteur a change depuis le dernier essai : une page qui ne peut pas tenir n'est pas recalculee en boucle)
   let lastFit = '';

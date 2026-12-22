@@ -194,3 +194,16 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 .gm-i:hover small, .gm-i:focus-visible small, body.kbnav .gm-i.gpf small { color: #4a4f5c; }
 .gm-foot { margin: 0; }
 .hubsubs { margin: 0 0 14px; }
+
+/* volets d'une page (sections) : reglages en deux colonnes, cases a cocher en dessous */
+.ppane .form > .fchecks { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px 24px; padding: 16px 20px; }
+.ppane { max-width: none; }
+.ppane .tiles, .ppane > .panel:first-child { margin-top: 0; }
+.ppane .season-end { display: grid; grid-template-columns: 1.2fr 1fr; gap: 0 28px; align-items: end; }
+.ppane .season-end .se-title { grid-column: 1 / -1; }
+.ppane .season-end .podium { margin: 18px 0 0; max-width: none; }
+.ppane .season-end .tiles { grid-template-columns: repeat(3, 1fr); margin: 18px 0 0; }
+.ppane .season-end .pod.p1 { min-height: 190px; } .ppane .season-end .pod.p2 { min-height: 155px; } .ppane .season-end .pod.p3 { min-height: 130px; }
+.tiles.five { grid-template-columns: repeat(5, 1fr); }
+.prows { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
+.prows .plabel { width: 190px; }

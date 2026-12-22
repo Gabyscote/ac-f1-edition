@@ -122,9 +122,9 @@ function enduCareerEnd(s) {
     box.replaceChildren(
       h('div', { class: 'tiles' }, tile(r.champion ? 'Champion ' + c.year : 'Saison ' + c.year + ' · ' + ((ECLS[r.cls] || {}).label || ''), 'P' + r.pos + ' / ' + r.of, r.points + ' pts · ' + wins),
         tile('Réputation', c.rep + ' → ' + c.repAfter, c.repAfter >= c.rep ? 'en hausse' : 'en baisse'), tile('Saison prochaine', String(c.year + 1), c.dropped ? 'ton écurie ne prolonge pas' : 'choisis ton écurie ci-dessous')),
-      h('div', { class: 'offers mt', 'data-paged': 'skip', style: { gridTemplateColumns: 'repeat(' + Math.max(1, c.offers.length) + ', minmax(0, 1fr))' } }, c.offers.map(o => h('div', { class: 'offer' + (o.open ? '' : ' locked'), style: { '--lc': o.color } },
+      h('div', { class: 'offers mt', 'data-nopage': '', style: { gridTemplateColumns: 'repeat(' + Math.max(1, c.offers.length) + ', minmax(0, 1fr))' } }, c.offers.map(o => h('div', { class: 'offer' + (o.open ? '' : ' locked'), style: { '--lc': o.color } },
         h('div', { class: 'row' }, h('span', { class: 'ecls', style: { '--c': o.color } }, o.label), h('span', { class: 'muted small' }, o.open ? o.teams.length + ' offre' + (o.teams.length > 1 ? 's' : '') : 'fermée')),
-        o.open ? h('div', { class: 'col', 'data-paged': 'skip', style: { gap: '6px', marginTop: '10px' } }, o.teams.slice(0, 4).map(t => h('button', { class: 'oteam', onclick: () => sign(o, t) },
+        o.open ? h('div', { class: 'col', 'data-nopage': '', style: { gap: '6px', marginTop: '10px' } }, o.teams.slice(0, 4).map(t => h('button', { class: 'oteam', onclick: () => sign(o, t) },
           h('img', { src: pv(t), alt: '', onerror: 'this.style.visibility="hidden"' }), h('span', null, h('b', null, t.team + (t.current ? ' (ton écurie)' : '')), h('small', null, t.carName + (t.number ? ' · #' + t.number : ''))), h('em', null, t.current ? 'Prolonger ▸' : 'Signer ▸'))))
           : h('div', { class: 'muted small mt' }, 'Il faut ' + o.need + ' de réputation (tu auras ' + c.repAfter + ').')))));
   });

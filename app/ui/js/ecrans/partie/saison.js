@@ -53,15 +53,16 @@ function hubSeasonEnd(s, body) {
       h('button', { class: 'btn pri', onclick: () => go('#/rapide') }, 'Nouvelle course ▸')));
     return;
   }
+  const S = [], final = [];
   // podium du championnat + bilan (ecran de fin de saison)
   if (s.standings && s.standings.drivers.length >= 3) {
     const D = s.standings.drivers, Tm = s.standings.teams;
     const step = (d, k) => h('div', { class: 'pod p' + k, style: { '--tc': d.color } }, h('div', { class: 'pn' }, k), h('b', null, d.name), h('small', null, d.teamName + ' · ' + d.points + ' pts'), d.id === 'player' ? h('span', { class: 'badge red' }, 'TOI') : null);
     const earned = (s.career && s.career.ledger || []).filter(l => l.season === s.season.year && l.amount > 0).reduce((a, l) => a + l.amount, 0);
-    body.append(h('div', { class: 'season-end' },
+    final.push(h('div', { class: 'season-end' },
       h('div', { class: 'se-title' }, s.season.level && s.season.level !== 'F1' ? (seriesTitle(s.season.level) + ' ' + s.season.year) : 'Championnat du monde ' + s.season.year),
       h('div', { class: 'podium' }, step(D[1], 2), step(D[0], 1), step(D[2], 3)),
-      h('div', { class: 'tiles mt2' },
+      h('div', { class: 'tiles', 'data-nopage': '' },
         h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Ton classement'), h('div', { class: 'v' }, 'P' + (hist.pos || '?')), h('div', { class: 'sub2' }, (hist.points || 0) + ' points')),
         h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Victoires · podiums'), h('div', { class: 'v' }, (hist.wins || 0) + ' · ' + (hist.podiums || 0)), h('div', { class: 'sub2' }, (hist.poles || 0) + ' pole(s)')),
         hist.prize ? h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Primes de fin de saison'), h('div', { class: 'v okc' }, '+' + hist.prize.total + ' M€'), h('div', { class: 'sub2' }, 'Pilotes P' + hist.prize.pos + ' : ' + hist.prize.driver + ' M€' + (hist.prize.teamPos ? ' · Constructeurs P' + hist.prize.teamPos + ' : ' + hist.prize.team + ' M€' : ''))) : null,
@@ -69,27 +70,27 @@ function hubSeasonEnd(s, body) {
         s.career ? h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Gains de la saison'), h('div', { class: 'v' }, Math.round(earned * 10) / 10 + ' M€'), h('div', { class: 'sub2' }, 'Total : ' + s.career.money + ' M€')) : null,
         s.career ? h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Réputation'), h('div', { class: 'v' }, s.career.rep + '/100')) : null,
         Tm[0] ? h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Constructeurs'), h('div', { class: 'v' }, Tm[0].name), h('div', { class: 'sub2' }, Tm.slice(1, 3).map((t, i) => (i + 2) + '. ' + t.name).join(' · '))) : null)));
-  }
-  body.append(h('div', { class: 'panel' }, h('h2', null, 'Saison terminée'),
+  } else final.push(h('div', { class: 'panel' }, h('h2', null, 'Saison terminée'),
     h('div', { class: 'gp h', style: { fontSize: '40px', fontStyle: 'italic', margin: '10px 0' } }, hist.champion ? '🏆 Champion du monde !' : 'P' + hist.pos + ' au championnat'),
     h('div', { class: 'kv' }, h('b', null, 'Champion'), h('span', null, hist.championName), h('b', null, 'Constructeurs'), h('span', null, hist.teamChampion),
       h('b', null, 'Tes points'), h('span', null, hist.points), h('b', null, 'Victoires / podiums / poles'), h('span', null, hist.wins + ' / ' + hist.podiums + ' / ' + hist.poles))));
+  S.push(['Podium', final]);
   if (s.career) {
     const c = s.career;
-    if (c.finished) body.append(h('div', { class: 'panel mt' }, h('h2', null, 'Fin de carrière'), h('div', { class: 'muted' }, c.titles + ' titre(s), ' + c.wins + ' victoire(s), ' + c.podiums + ' podium(s). Pour continuer, choisis une nouvelle saison ci-dessous.')), nextSeasonChooser(s));
+    if (c.finished) S.push(['Saison suivante', h('div', { class: 'panel' }, h('h2', null, 'Fin de carrière'), h('div', { class: 'muted' }, c.titles + ' titre(s), ' + c.wins + ' victoire(s), ' + c.podiums + ' podium(s). Pour continuer, choisis une nouvelle saison ci-dessous.')), nextSeasonChooser(s)]);
     else {
       const next = c.path[c.stageIdx + 1];
       const lastH = (s.history || [])[(s.history || []).length - 1] || {};
-      if (lastH.sacked) body.append(h('div', { class: 'panel mt' }, h('h3', { class: 'red' }, 'Contrat non renouvelé'), h('div', { class: 'muted mt' }, 'Objectif raté et confiance au plus bas (' + lastH.trust + '/100) : ton écurie ne te garde pas. Trouve un baquet ailleurs.')));
-      body.append(nextSeasonChooser(s), h('h2', { class: 'mt2' }, 'Offres pour la saison suivante'), h('div', { class: 'muted mb' }, stageLabel(next) + ' · réputation ' + c.rep + '/100'),
+      const sacked = lastH.sacked && h('div', { class: 'panel mb' }, h('h3', { class: 'red' }, 'Contrat non renouvelé'), h('div', { class: 'muted mt' }, 'Objectif raté et confiance au plus bas (' + lastH.trust + '/100) : ton écurie ne te garde pas. Trouve un baquet ailleurs.'));
+      S.push(['Saison suivante', nextSeasonChooser(s)], ['Offres', sacked, h('div', { class: 'muted mb' }, stageLabel(next) + ' · réputation ' + c.rep + '/100'),
         h('div', { class: 'cards' }, (c.offers || []).map(o => h('div', { class: 'card', style: { paddingLeft: '18px' } }, h('div', { class: 'stripe', style: { background: o.color } }),
           h('div', { class: 'row' }, h('div', { class: 'ti grow' }, o.name), o.stay ? h('span', { class: 'badge ok' }, 'Ton écurie') : null), h('div', { class: 'muted small' }, 'Pilotes : ' + o.drivers.join(', ')),
           o.salary != null ? h('div', { class: 'kv mt' }, h('b', null, 'Salaire'), h('span', null, o.salary + ' M€ / course'), h('b', null, 'Objectif'), h('span', null, o.objective), o.years ? h('b', null, 'Contrat') : null, o.years ? h('span', null, o.running ? 'en cours (' + o.years + ' saison' + (o.years > 1 ? 's' : '') + ' restante' + (o.years > 1 ? 's' : '') + ')' : o.years + ' saison' + (o.years > 1 ? 's' : '')) : null) : null,
-          h('div', { class: 'row mt' }, o.drivers.map((dn, i) => h('button', { class: 'btn sm', onclick: () => safe(async () => { const sel = await nextStageRounds(s, next, o.name); if (sel === false) return; await API.post('/save/' + s.id + '/next-stage', { team: o.team, seat: i, rounds: sel ? sel.rounds : null, format: sel ? sel.format : null }); renderHub(s.id, 'next'); }) }, 'Signer (place de ' + dn.split(' ').pop() + ')')))))));
+          h('div', { class: 'row mt' }, o.drivers.map((dn, i) => h('button', { class: 'btn sm', onclick: () => safe(async () => { const sel = await nextStageRounds(s, next, o.name); if (sel === false) return; await API.post('/save/' + s.id + '/next-stage', { team: o.team, seat: i, rounds: sel ? sel.rounds : null, format: sel ? sel.format : null }); renderHub(s.id, 'next'); }) }, 'Signer (place de ' + dn.split(' ').pop() + ')'))))))]);
       // candidatures spontanees aupres des autres ecuries
       if (next.level === 'F1') {
-        const box = h('div', { class: 'panel mt' }, h('h3', null, 'Postuler ailleurs'), h('div', { class: 'muted small' }, 'Tu peux tenter ta chance auprès d\'une autre écurie (une seule candidature par écurie). Elles regardent ta réputation, tes résultats et leurs places libres.'));
-        body.append(box);
+        const box = h('div', { class: 'panel' }, h('h3', null, 'Postuler ailleurs'), h('div', { class: 'muted small' }, 'Tu peux tenter ta chance auprès d\'une autre écurie (une seule candidature par écurie). Elles regardent ta réputation, tes résultats et leurs places libres.'));
+        S.push(['Postuler', box]);
         API.get('/pack/' + encodeURIComponent(next.packId)).then(pk => {
           const apps = c.applications || {};
           const list = h('div', { class: 'cards mt' });
@@ -105,8 +106,9 @@ function hubSeasonEnd(s, body) {
       }
     }
   } else {
-    body.append(h('div', { class: 'row mt' }, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + s.id + '/next-season'); renderHub(s.id, 'next'); }) }, 'Saison suivante (même plateau) ▸')));
+    final.push(h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + s.id + '/next-season'); renderHub(s.id, 'next'); }) }, 'Saison suivante (même plateau) ▸')));
   }
+  body.append(sections('fin-de-saison', S));
 }
 
 function hubCalendar(s, body) {
@@ -214,7 +216,11 @@ let ARCH_SEL = null;
 
 async function hubArchives(s, body) {
   const hist = s.history || [];
-  if (!s.career) body.append(statsPanel(s));
+  if (!s.career) { // en carriere, les statistiques sont dans l'onglet Carriere
+    const seasons = h('div');
+    body.append(sections('partie-archives', [['Saisons', seasons], ...statsSections(s)]));
+    body = seasons;
+  }
   const list = (s.archives || []).slice().reverse();
   if (ARCH_SEL == null || !list.includes(ARCH_SEL)) ARCH_SEL = list[0];
   const box = h('div', { class: 'mt' });

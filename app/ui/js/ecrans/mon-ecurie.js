@@ -37,7 +37,7 @@ async function renderMyTeam() {
           W.free.map(d => h('tr', { class: W.mate === d.id ? 'me' : '' }, h('td', null, flag(d.nat), d.name), h('td', { class: 'muted' }, d.team), h('td', null, d.rating ? Math.round(d.rating) : '—'),
             h('td', null, h('button', { class: 'btn sm' + (W.mate === d.id ? ' pri' : ''), onclick: () => { W.mate = d.id; draw(); } }, 'Recruter'))))));
     }
-    if (W.step === 4) body.append(raceSettingsForm(W.st), h('h2', { class: 'mt2' }, 'Aides et dégâts de cette carrière'), h('div', { class: 'muted small mb' }, 'Gardés avec la carrière : tu peux avoir des dégâts différents d\'une carrière à l\'autre. Modifiables plus tard dans l\'onglet Réglages de la carrière.'), assistsPanel(W.st));
+    if (W.step === 4) body.append(sections('new-ecurie', [...raceSections(W.st), ['Aides et dégâts', h('div', { class: 'muted small mb' }, 'Gardés avec la carrière : tu peux avoir des dégâts différents d\'une carrière à l\'autre. Modifiables plus tard dans l\'onglet Réglages de la carrière.'), assistsPanel(W.st)]]));
     body.append(h('div', { class: 'footer-actions' },
       (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),
       W.step > 0 && W.step < 4 ? h('button', { class: 'btn pri', disabled: (W.step === 2 && !W.livery) || (W.step === 3 && !W.mate), onclick: () => { W.step++; draw(); } }, 'Suivant ▸') : null,

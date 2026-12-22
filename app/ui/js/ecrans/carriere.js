@@ -86,7 +86,7 @@ async function renderNewCareer() {
         teamPicker(W.firstPack, W, (t, s) => { W.team = t.id; W.seat = s; W.step = 4; draw(); }));
     }
     if (W.step === 4 && W.stages && W.rulesFor !== W.stages[0].level) { W.rulesFor = W.stages[0].level; W.st = Object.assign({}, STATE.settings); W.rules = await catRulesInto(W.st, LEVEL_CAT[W.stages[0].level] || 'f1'); }
-    if (W.step === 4) body.append(rulesNote(W.rules, true), raceSettingsForm(W.st), h('h2', { class: 'mt2' }, 'Aides et dégâts de cette carrière'), h('div', { class: 'muted small mb' }, 'Gardés avec la carrière : tu peux avoir des dégâts différents d\'une carrière à l\'autre. Modifiables plus tard dans l\'onglet Réglages de la carrière.'), assistsPanel(W.st));
+    if (W.step === 4) body.append(rulesNote(W.rules, true), sections('new-carriere', [...raceSections(W.st), ['Aides et dégâts', h('div', { class: 'muted small mb' }, 'Gardés avec la carrière : tu peux avoir des dégâts différents d\'une carrière à l\'autre. Modifiables plus tard dans l\'onglet Réglages de la carrière.'), assistsPanel(W.st)]]));
     body.append(h('div', { class: 'footer-actions' },
       (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),
       W.step < 3 ? h('button', { class: 'btn pri', disabled: (W.step === 1 && !W.stages) || (W.step === 2 && W.target && W.rounds && W.rounds.length !== W.target), onclick: () => { if (W.step === 1) { W.firstPack = null; W.rounds = null; } W.step++; draw(); } }, 'Suivant ▸') : null,
@@ -102,7 +102,7 @@ async function renderNewCareer() {
 // ------------------------------------------------------------------ carriere multi-categories : programmes en parallele
 // panneau ajoute a l'onglet Carriere d'une partie : agenda commun, programmes signes, offres selon la reputation
 function careerProgrammes(s) {
-  const box = h('div', { class: 'panel mt progs' }, h('h3', null, 'Programmes en parallèle'), h('div', { class: 'muted small mt' }, 'Chargement…'));
+  const box = h('div', { class: 'panel progs' }, h('h3', null, 'Programmes en parallèle'), h('div', { class: 'muted small mt' }, 'Chargement…'));
   safe(async () => {
     const info = await API.get('/v2/career/' + encodeURIComponent(s.id));
     const kids = [h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Programmes en parallèle'), h('span', { class: 'muted small' }, 'Réputation ' + info.rep + ' / 100'))];

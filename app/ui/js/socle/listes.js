@@ -9,7 +9,7 @@ const cpNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 function cpPaged(items, card, o) {
   o = o || {};
   const st = o.state || CP;
-  const box = h('div', { class: 'cp-grid ' + (o.cls || ''), 'data-paged': 'skip' });
+  const box = h('div', { class: 'cp-grid ' + (o.cls || ''), 'data-nopage': '' });
   const pager = h('div', { class: 'pager cp-pager' });
   const wrap = h('div', { class: 'cp-list' }, box, pager);
   const page = () => st[o.key] || 0;

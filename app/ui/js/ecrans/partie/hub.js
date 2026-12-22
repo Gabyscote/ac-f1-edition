@@ -16,7 +16,9 @@ async function renderHub(id, tab) {
   const tabs = [['next', s.seasonOver ? 'Fin de saison' : 'Prochaine course'], ['cal', 'Calendrier'], ['drivers', 'Classement', [['drivers', 'Pilotes'], ['teams', 'Constructeurs']]]];
   if (s.career) tabs.push(['career', 'Carrière']);
   if (s.myteam) tabs.push(['team', 'Mon Écurie']);
-  if (s.career && s.dev) tabs.push(['garage', 'Voiture', [['garage', 'Garage'], ['dev', 'Développement']]]);
+  if (s.career && s.dev) tabs.push(['garage', 'Voiture', [['garage', 'Garage'], ['dev', 'Développement'], ['parts', 'Moteur et pièces'], ['devs', 'Écuries rivales']]]);
+  const partsTab = () => (s.next && componentsPanel(s, s.season.calendar[s.next.roundIdx], true)) || h('div', { class: 'panel' }, engineBox(s));
+  if (!s.dev && s.next && componentsPanel(s, s.season.calendar[s.next.roundIdx])) tabs.push(['parts', 'Pièces']);
   tabs.push(['grid', 'Grille & mercato']);
   if ((s.archives || []).length) tabs.push(['archives', 'Saisons passées']);
   tabs.push(['settings', 'Réglages']);
@@ -36,7 +38,7 @@ async function renderHub(id, tab) {
       s.pending ? h('button', { class: 'btn pri', onclick: () => raceOverlay(s.id) }, 'Reprendre la course ▸') : null),
     h('div', { class: 'tabs' }, tabs.map(t => h('div', { class: 'tab' + (inTab(t) ? ' on' : ''), onclick: () => { HUB_TAB = t[0]; renderHub(id); } }, t[1]))),
     subs ? h('div', { class: 'cp-chips hubsubs' }, subs.map(([k, l]) => h('button', { class: 'cp-chip' + (HUB_TAB === k ? ' on' : ''), onclick: () => { HUB_TAB = k; FX.play('tab'); renderHub(id); } }, l))) : null, body);
-  const T = { next: hubNext, cal: hubCalendar, drivers: hubDrivers, teams: hubTeams, grid: hubGrid, settings: hubSettings, team: hubMyTeam, career: hubCareer, dev: hubDev, garage: hubGarage, archives: hubArchives }[HUB_TAB];
+  const T = { next: hubNext, cal: hubCalendar, drivers: hubDrivers, teams: hubTeams, grid: hubGrid, settings: hubSettings, team: hubMyTeam, career: hubCareer, dev: hubDev, devs: hubDevTeams, parts: (s, body) => body.append(partsTab()), garage: hubGarage, archives: hubArchives }[HUB_TAB];
   await T(s, body);
   if (s.career && HUB_TAB === 'next') body.prepend(careerStrip(s));
   if (s.pending && !POLL && !OV_DISMISSED[s.id]) raceOverlay(s.id);
@@ -63,7 +65,8 @@ function hubNext(s, body) {
   const wx = WEATHER.find(w => w[0] === (r.weather || s.settings.weather || 'auto'));
   const stepLabel = n.step === 'sprint' ? 'Sprint' : n.step === 'qualif' ? 'Essais + qualifications (grille pénalisée ensuite)' : n.steps.includes('sprint') ? 'Grand Prix (après le sprint)' : n.steps.includes('qualif') ? 'Course (grille avec pénalités)' : 'Week-end';
   const outline = r.track ? '/img/track/' + encodeURIComponent(r.track) + '/' + encodeURIComponent(r.layout || '-') + '/outline.png' : null;
-  body.append(h('div', { class: 'next', 'data-fg-title': 'Course' },
+  const parts = componentsPanel(s, r);
+  body.append(h('div', { class: 'next' },
     h('div', { class: 'gpcard' }, outline ? h('img', { class: 'outline', src: outline, onerror: 'this.remove()' }) : null,
       h('div', { class: 'rnd' }, (s.type === 'quick' ? '' : 'Manche ' + r.round + ' / ' + s.season.calendar.length + ' · ') + stepLabel),
       h('div', { class: 'gp' }, r.gp), h('div', { class: 'row muted' }, flag(r.flag), r.name, ' · ', fmtDate(r.date)),
@@ -76,16 +79,16 @@ function hubNext(s, body) {
         h('button', { class: 'btn', onclick: () => { if (confirm('Simuler cette séance sans la jouer ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate'); renderHub(s.id); }); } }, 'Simuler'),
         h('select', { onchange: e => safe(async () => { await API.post('/save/' + s.id + '/round/' + n.roundIdx, { weather: e.target.value === 'auto' ? 'reset' : e.target.value }); renderHub(s.id); }) },
           WEATHER.map(([v, l]) => h('option', { value: v, selected: (r.weather || 'auto') === v }, 'Météo : ' + l))))),
-    h('div', { class: 'col' },
-      s.briefing ? h('div', { class: 'panel brief' }, h('h3', null, 'Briefing'), h('div', { class: 'kv mt' }, s.briefing.items.map(it => [h('b', null, it.k), h('span', null, it.v)]))) : null,
-      s.feed && s.feed.length ? h('div', { class: 'panel' }, h('h3', null, 'Dans le paddock'), h('div', { class: 'feed mt' }, s.feed.slice(0, 4).map(feedItem))) : null,
-      s.type === 'quick' ? null : h('div', { class: 'panel', 'data-fg-title': 'Classement' }, h('h3', null, 'Classement pilotes'), s.standings.drivers.length ? h('table', { class: 'tb mt' }, s.standings.drivers.slice(0, 8).map((d, i) => h('tr', { class: d.id === 'player' ? 'me' : '' },
-        h('td', { class: 'pos' }, i + 1), h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: d.color } }), d.name)), h('td', { class: 'pts' }, d.points)))) : h('div', { class: 'muted small mt' }, 'Aucune manche courue pour l\'instant.')),
-      last ? h('div', { class: 'panel', 'data-fg-title': 'Dernier résultat' }, h('h3', null, 'Dernier résultat — ' + last.round.gp + (last.step === 'sprint' ? ' (sprint)' : '')),
-        h('div', { class: 'mt' }, resultTable(Object.assign({}, last.res, { order: last.res.order.slice(0, 10) }))),
+    sections('partie-course', [
+      s.briefing ? ['Briefing', h('div', { class: 'panel brief' }, h('h3', null, 'Briefing'), h('div', { class: 'kv mt' }, s.briefing.items.map(it => [h('b', null, it.k), h('span', null, it.v)])))] : null,
+      s.feed && s.feed.length ? ['Paddock', h('div', { class: 'panel' }, h('h3', null, 'Dans le paddock'), h('div', { class: 'feed mt' }, s.feed.slice(0, 4).map(feedItem)))] : null,
+      s.type === 'quick' ? null : ['Classement', h('div', { class: 'panel' }, h('h3', null, 'Classement pilotes'), s.standings.drivers.length ? h('table', { class: 'tb mt' }, s.standings.drivers.slice(0, 7).map((d, i) => h('tr', { class: d.id === 'player' ? 'me' : '' },
+        h('td', { class: 'pos' }, i + 1), h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: d.color } }), d.name)), h('td', { class: 'pts' }, d.points)))) : h('div', { class: 'muted small mt' }, 'Aucune manche courue pour l\'instant.'))],
+      last ? ['Dernier résultat', h('div', { class: 'panel' }, h('h3', null, 'Dernier résultat — ' + last.round.gp + (last.step === 'sprint' ? ' (sprint)' : '')),
+        h('div', { class: 'mt' }, resultTable(Object.assign({}, last.res, { order: last.res.order.slice(0, 8) }))),
         last.res.adaptive ? h('div', { class: 'small muted mt' }, adaptiveLabel(last.res.adaptive)) : null,
-        last.res.report && last.res.report.me ? h('button', { class: 'btn sm mt', onclick: () => showReport(last.round.gp + (last.step === 'sprint' ? ' — sprint' : ''), last.res.report) }, 'Fiche de course ▸') : null) : null)));
-  try { const cp = componentsPanel(s, r); if (cp) body.append(cp); } catch (e) { /* */ }
+        last.res.report && last.res.report.me ? h('button', { class: 'btn sm mt', onclick: () => showReport(last.round.gp + (last.step === 'sprint' ? ' — sprint' : ''), last.res.report) }, 'Fiche de course ▸') : null)] : null,
+      parts ? ['Pièces', parts] : null])));
 }
 
 function feedItem(f) {

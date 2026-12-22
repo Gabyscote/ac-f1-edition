@@ -12,7 +12,7 @@ function hubGarage(s, body) {
       h('div', { class: 'sr-driver' }, h('span', { class: 'sr-num' }, STATE.profile.number || ''), h('div', null, h('b', null, STATE.profile.name), h('small', null, flag(STATE.profile.nat), team.carName || ''))),
       d ? h('div', { class: 'g-dev' }, d.areas.map(a => h('div', { class: 'g-a' }, h('span', null, a.label), h('div', { class: 'bar' }, h('i', { style: { width: (a.level / a.max * 100) + '%' } })), h('b', null, a.level + '/' + a.max))),
         h('div', { class: 'muted small mt' }, 'Lest ' + d.handicap.ballast + ' kg · bride ' + d.handicap.restrictor + ' % · ' + d.money + ' M€'),
-        h('button', { class: 'btn pri mt', onclick: () => { HUB_TAB = 'dev'; renderHub(s.id); } }, 'Développer la voiture ▸')) : null,
+        h('button', { class: 'btn pri mt', onclick: () => { HUB_TAB = 'parts'; renderHub(s.id); } }, 'Développer la voiture ▸')) : null,
       h('button', { class: 'btn ghost mt', onclick: () => liveryOptions(s, team) }, '🎨 Livrées (toi · coéquipier)'))));
   if (me.car) srShow(v, me.car, me.skin); else v.classList.add('sr-error');
 }
@@ -58,9 +58,6 @@ function liveryOptions(s, team) {
 }
 
 // ---- Moteur : pièces en cubes (onglet Moteur du carré Développement) ----
-const SVG_ENGINE = '<svg viewBox="0 0 64 44" width="46" height="32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 18h6l3-5h20l3 5h6v6h4v8h-4v4H14l-4-6H4V20h4z"/><path d="M22 13V8h10v5M18 24h22M18 30h22"/><circle cx="50" cy="28" r="3"/></svg>';
-const SVG_WRENCH = '<svg viewBox="0 0 44 44" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M30 6a9 9 0 0 0-8 12L7 33a4 4 0 0 0 6 6l15-15a9 9 0 0 0 12-8l-6 5-5-5 5-6z"/></svg>';
-let DEV_SUB = 'dev';
 function wearColor(w) { const t = Math.max(0, Math.min(1, (w - 30) / 70)); return 'hsl(' + Math.round(120 * (1 - t)) + ', 80%, 46%)'; }
 function engineBox(s) {
   const box = h('div', { class: 'mt' });
@@ -71,6 +68,7 @@ function engineBox(s) {
     box.append(h('div', { class: 'row' }, h('div', { class: 'grow muted small' }, v.round ? 'Montage pour le ' + v.round + (v.locked ? ' — ' + v.locked : ' : clique un exemplaire pour le monter, + pour en ajouter un.') : (v.locked || '')),
       h('label', { class: 'small', title: 'L\'écurie change toute seule une pièce usée à 80 % ou plus avant le week-end' }, h('input', { type: 'checkbox', checked: v.auto, onchange: e => call({ auto: e.target.checked }) }), ' Auto')));
     const cell = (css, kids, opts) => h('button', Object.assign({ class: 'pcell', style: css }, opts || {}), kids);
+    const rows = h('div', { class: 'prows', 'data-nopage': '' });
     for (const p of v.parts) {
       const cells = p.units.map(u => {
         const isCur = u.n === p.cur;
@@ -85,11 +83,11 @@ function engineBox(s) {
         { disabled: !!v.locked, title: 'Monter un exemplaire neuf (n°' + (p.used + 1) + ')' + (over ? ' : pénalité de ' + p.newPenalty + ' places sur la grille' : ' : dans le quota, sans pénalité'), onclick: () => call({ kind: p.kind, which: 'new' }) }));
       for (let k = p.used + 2; k <= p.quota; k++) cells.push(h('span', { class: 'pcell ghost', title: 'Exemplaire autorisé non utilisé' }));
       const cur = p.units.find(u => u.n === p.cur) || { wear: 0 };
-      box.append(h('div', { class: 'prow' },
+      rows.append(h('div', { class: 'prow' },
         h('div', { class: 'plabel' }, h('b', null, p.label), h('div', { class: 'muted small' }, p.used + ' / ' + p.quota + ' · ' + (p.loss > 0 ? '−' + String(p.loss).replace('.', ',') + ' % puissance' : 'perf. pleine') + ' · panne ' + p.risk + ' %')),
         h('div', { class: 'pcells' }, cells)));
     }
-    box.append(h('div', { class: 'muted small mt' }, 'Contour vert = exemplaire monté. Couleur : vert (neuf) → jaune → rouge (usé). Plus c\'est usé, moins tu as de puissance et plus le risque de panne en course augmente. + au-delà du quota = pénalité de grille.'));
+    box.append(rows, h('div', { class: 'muted small mt' }, 'Contour vert = exemplaire monté. Couleur : vert (neuf) → jaune → rouge (usé). Plus c\'est usé, moins tu as de puissance et plus le risque de panne en course augmente. + au-delà du quota = pénalité de grille.'));
   };
   API.get('/save/' + s.id + '/parts').then(draw).catch(() => box.append(h('div', { class: 'muted small' }, 'Pièces indisponibles.')));
   return box;
@@ -101,47 +99,14 @@ function partsSummary(s) {
     if (!v || !v.enabled) return;
     const warn = v.parts.filter(p => { const c = p.units.find(u => u.n === p.cur); return p.risk >= 10 || (c && c.wear >= 70); });
     box.append(h('div', { class: 'grow small ' + (warn.length ? 'red' : 'muted') }, warn.length ? '⚠ À surveiller : ' + warn.map(p => p.label + ' (' + (p.units.find(u => u.n === p.cur) || {}).wear + ' % usé, panne ' + p.risk + ' %)').join(' · ') : 'Pièces en bon état.'),
-      h('button', { class: 'btn sm', onclick: () => { HUB_TAB = 'dev'; DEV_SUB = 'engine'; renderHub(s.id); } }, 'Gérer les pièces ▸'));
+      h('button', { class: 'btn sm', onclick: () => { HUB_TAB = 'parts'; renderHub(s.id); } }, 'Gérer les pièces ▸'));
   }).catch(() => {});
   return box;
 }
 
-// Pieces du joueur : exemplaires de moteur / boite, usure, effets, choix du montage pour le prochain Grand Prix
-function partsBox(s) {
-  const box = h('div', { class: 'mt' });
-  const draw = v => {
-    box.innerHTML = '';
-    if (!v || !v.enabled) { box.append(h('div', { class: 'muted small' }, 'Pas de gestion de pièces pour cette saison.')); return; }
-    const call = body => safe(async () => { draw(await API.post('/save/' + s.id + '/parts', body)); });
-    box.append(h('div', { class: 'row' }, h('div', { class: 'grow muted small' }, v.round ? 'Montage pour le ' + v.round + ' — ' + (v.locked ? v.locked : 'choisis tes pièces avant de lancer le week-end.') : (v.locked || '')),
-      h('label', { class: 'small', title: 'L\'écurie change toute seule une pièce usée à 80 % ou plus avant le week-end' }, h('input', { type: 'checkbox', checked: v.auto, onchange: e => call({ auto: e.target.checked }) }), ' Automatique (l\'écurie décide)')));
-    for (const p of v.parts) {
-      const cur = p.units.find(u => u.n === p.cur) || { wear: 0 };
-      const chips = p.units.map(u => {
-        const isCur = u.n === p.cur;
-        const col = u.dead ? 'var(--muted, #888)' : u.wear >= 85 ? '#e10600' : u.wear >= 60 ? '#e8a317' : '#2fb36d';
-        return h('button', { class: 'btn sm' + (isCur ? ' pri' : ' ghost'), disabled: u.dead || !!v.locked || isCur, style: { marginRight: '6px', marginTop: '4px', borderColor: col },
-          title: u.dead ? 'Hors d\'usage' : isCur ? 'Montée actuellement' : 'Remonter cet exemplaire', onclick: () => call({ kind: p.kind, which: u.n }) },
-          'n°' + u.n + ' · ' + (u.dead ? 'HS' : u.wear + ' %') + (isCur ? ' ✔' : ''));
-      });
-      const over = p.used + 1 > p.quota;
-      box.append(h('div', { class: 'panel mt', style: { padding: '10px' } },
-        h('div', { class: 'row' }, h('b', { class: 'grow' }, p.label + ' — ' + p.used + ' / ' + p.quota + ' ' + p.plural + ' utilisé' + (p.used > 1 ? 's' : '')),
-          h('span', { class: 'badge ' + (p.risk >= 25 ? 'red' : p.risk >= 10 ? 'warn' : 'ok') }, 'panne ' + p.risk + ' %'), h('span', { class: 'badge', style: { marginLeft: '6px' } }, p.loss > 0 ? '−' + String(p.loss).replace('.', ',') + ' % de puissance' : 'performance pleine')),
-        h('div', { class: 'mt' }, chips),
-        h('div', { class: 'row', style: { marginTop: '8px' } },
-          h('button', { class: 'btn sm', disabled: !!v.locked, onclick: () => call({ kind: p.kind, which: 'new' }) }, 'Monter un exemplaire neuf (n°' + (p.used + 1) + ')'),
-          h('span', { class: 'small ' + (over ? 'red' : 'muted'), style: { marginLeft: '8px' } }, over ? '+' + p.newPenalty + ' places de pénalité sur la grille (quota dépassé)' : 'dans le quota : aucune pénalité'),
-          p.fitted && p.fitted.created ? h('span', { class: 'small okc', style: { marginLeft: '8px' } }, 'exemplaire neuf monté') : null)));
-    }
-    box.append(h('div', { class: 'muted small mt' }, 'Plus une pièce est usée, plus tu perds en puissance, et plus le risque de panne en course grimpe (la panne arrive en piste, c\'est un abandon). Un exemplaire déjà sorti peut être remonté plus tard. Dépasser le quota coûte des places sur la grille.'));
-  };
-  API.get('/save/' + s.id + '/parts').then(draw).catch(() => box.append(h('div', { class: 'muted small' }, 'Pièces indisponibles.')));
-  return box;
-}
-
 // Moteurs et boites : tes pieces (usure) et les penalites de grille de la prochaine manche
-function componentsPanel(s, r) {
+// manage : choix des pieces ; sinon un resume et le bouton pour y aller
+function componentsPanel(s, r, manage) {
   if (s.settings.components === false || (s.season.level && s.season.level !== 'F1') || s.type === 'quick') return null;
   const me = (s.season.components || {}).player;
   const pens = r.gridPens || {};
@@ -152,8 +117,8 @@ function componentsPanel(s, r) {
     { e: ({ 2014: 5, 2015: 4, 2016: 5, 2017: 4, 2018: 3, 2019: 3, 2020: 3, 2021: 3, 2022: 3 }[y] || 4) + ' moteurs par saison', g: y >= 2022 ? '4 boîtes par saison' : 'boîte pour 6 Grands Prix' };
   const pct = v => Math.min(100, Math.round((v || 0) * 100)) + ' %';
   const list = Object.entries(pens).sort((a, b) => b[1] - a[1]);
-  return h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Pièces : moteur, hybride et boîte'), h('span', { class: 'muted small' }, 'Règles ' + y + ' : ' + rule.e + (rule.g ? ' · ' + rule.g : '') + ' (ramené au nombre de courses de ta saison)')),
-    s.dev ? partsSummary(s) : partsBox(s),
+  return h('div', { class: 'panel' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Pièces : moteur, hybride et boîte'), h('span', { class: 'muted small' }, 'Règles ' + y + ' : ' + rule.e + (rule.g ? ' · ' + rule.g : '') + ' (ramené au nombre de courses de ta saison)')),
+    manage ? engineBox(s) : partsSummary(s),
     list.length ? h('div', { class: 'mt' }, h('b', null, 'Pénalités de grille pour ' + r.gp + ' : '), list.map(([id, p]) => h('span', { class: 'badge ' + (id === 'player' ? 'red' : 'warn'), style: { marginRight: '6px' } }, (id === 'player' ? 'Toi' : names[id] || id) + ' ' + (p >= 99 ? 'fond de grille' : '+' + p + ' places'))),
       h('div', { class: 'muted small mt' }, (s.settings.format || 'full') === 'race' ? 'Appliquées à la grille de départ.' : 'Ce Grand Prix se joue en deux lancements : essais + qualifications, puis la course sur la grille pénalisée.')) : null);
 }
@@ -175,20 +140,20 @@ function hubDev(s, body) {
       h('b', null, 'Fin de saison'), h('span', null, 'Primes selon ton classement pilote et celui de ton écurie (jusqu\'à ~17 M€ en F1)')),
       h('div', { class: 'muted small mt' }, 'L\'argent est gardé d\'une saison à l\'autre. Tu gagnes ton salaire à chaque course, plus des primes selon ta position, et la prime d\'objectif en fin de saison.'),
       d.ledger.length ? h('div', { class: 'mt2' }, h('h3', null, 'Derniers mouvements'), ledgerList(d.ledger)) : null),
-    h('div', { class: 'panel' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, DEV_SUB === 'engine' ? 'Moteur et pièces' : 'Développement de ta voiture'),
-      h('div', { class: 'row', style: { gap: '6px' } },
-        h('button', { class: 'btn sm iconbtn' + (DEV_SUB === 'dev' ? ' pri' : ''), title: 'Développement de la voiture', html: SVG_WRENCH, onclick: () => { DEV_SUB = 'dev'; renderHub(s.id); } }),
-        h('button', { class: 'btn sm iconbtn' + (DEV_SUB === 'engine' ? ' pri' : ''), title: 'Moteur et pièces', html: SVG_ENGINE, onclick: () => { DEV_SUB = 'engine'; renderHub(s.id); } }))),
-      DEV_SUB === 'engine' ? engineBox(s) : null,
-      DEV_SUB === 'engine' ? null : h('div', null,
+    h('div', { class: 'panel' }, h('h3', null, 'Développement de ta voiture'),
       h('div', { class: 'muted small' }, 'Lest restant : ' + hc.ballast + ' kg · bride : ' + hc.restrictor + ' %. Chaque amélioration en retire, dans le jeu, pour toi et ton coéquipier.'),
       d.buysPerRound ? h('div', { class: 'mt' }, h('span', { class: 'badge' + (d.buysLeft > 0 ? ' ok' : ' red') }, d.buysLeft > 0 ? 'Encore ' + d.buysLeft + ' amélioration' + (d.buysLeft > 1 ? 's' : '') + ' possible' + (d.buysLeft > 1 ? 's' : '') + ' avant la prochaine course' : 'L\'usine attend la prochaine course (' + d.buysPerRound + ' améliorations max entre deux courses)')) : null,
       h('div', { class: 'col mt' }, d.areas.map(a => h('div', { class: 'row' },
         h('div', { class: 'grow' }, h('b', null, a.label), h('div', { class: 'muted small' }, a.desc + ' · ' + a.effect + ' par niveau'),
           h('div', { class: 'bar mt', style: { width: '220px' } }, h('i', { style: { width: (a.level / a.max * 100) + '%' } }))),
         h('span', { class: 'muted' }, a.level + '/' + a.max),
-        h('button', { class: 'btn sm pri', disabled: a.cost == null || d.money < a.cost || (d.buysPerRound && d.buysLeft <= 0), onclick: () => safe(async () => { await API.post('/save/' + s.id + '/dev', { area: a.id }); toast(a.label + ' amélioré', true); renderHub(s.id); }) }, a.cost == null ? 'Max' : a.cost + ' M€'))))))),
-    h('div', { class: 'panel mt' }, h('h3', null, 'Course au développement'), h('div', { class: 'muted small' }, 'Toutes les écuries se développent pendant la saison ; celles qui sont derrière au championnat poussent un peu plus.'),
+        h('button', { class: 'btn sm pri', disabled: a.cost == null || d.money < a.cost || (d.buysPerRound && d.buysLeft <= 0), onclick: () => safe(async () => { await API.post('/save/' + s.id + '/dev', { area: a.id }); toast(a.label + ' amélioré', true); renderHub(s.id); }) }, a.cost == null ? 'Max' : a.cost + ' M€')))))));
+}
+
+// ou en sont les autres ecuries
+function hubDevTeams(s, body) {
+  const d = s.dev;
+  body.append(h('div', { class: 'panel' }, h('h3', null, 'Course au développement'), h('div', { class: 'muted small' }, 'Toutes les écuries se développent pendant la saison ; celles qui sont derrière au championnat poussent un peu plus.'),
       devNews(s, d),
       h('table', { class: 'tb mt' }, d.teams.map(t => h('tr', { class: t.mine ? 'me' : '' },
         h('td', null, h('span', { class: 'tdot', style: { background: (((s.standings && s.standings.teams.find(x => x.id === t.id)) || {}).color) || '#888' } }), ((s.standings && s.standings.teams.find(x => x.id === t.id)) || {}).name || t.id),

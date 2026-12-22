@@ -74,49 +74,59 @@ function slider(min, max, value, onChange, fmt) {
 }
 function diffLabel(v) { return v + (v >= 105 ? ' · Légende' : v >= 95 ? ' · Expert' : v >= 85 ? ' · Pro' : v >= 70 ? ' · Amateur' : ' · Débutant'); }
 
-function raceSettingsForm(st, opts) {
+// tous les reglages d'une course, ranges par sujet : a donner a sections()
+// opts : noWeather (la meteo est choisie ailleurs), redraw (propose un defi, qui change d'autres reglages)
+function raceSections(st, opts) {
   opts = opts || {};
-  return h('div', { class: 'form' + (opts.noWeather ? ' nowx' : '') },
-    h('label', { class: 'f' }, 'Format du week-end', selectEl(FORMATS.map(f => [f[0], f[1]]), st.format, v => { st.format = v; })),
-    h('label', { class: 'f' }, 'Position de départ (sans qualifications)', selectEl([['', 'Selon la qualification simulée']].concat(Array.from({ length: 20 }, (_, i) => [i + 1, 'P' + (i + 1)])).concat([[99, 'Dernier']]), st.startPos || '', v => { st.startPos = v ? +v : null; })),
-    opts.redraw ? h('label', { class: 'f' }, 'Défi', selectEl([['', 'Aucun'], ['comeback', 'Remontada : partir dernier, finir dans les 10 premiers'], ['hold', 'Tenir le podium : partir P3, finir sur le podium'], ['rain', 'Sous la pluie : finir la course sous la pluie']], st.challenge || '', v => {
-      st.challenge = v || null;
-      if (v === 'comeback') { st.format = 'race'; st.startPos = 99; }
-      else if (v === 'hold') { st.format = 'race'; st.startPos = 3; }
-      else if (v === 'rain') { st.format = 'race'; st.weather = 'rain'; st.startPos = null; }
-      opts.redraw();
-    })) : null,
-    h('label', { class: 'f' }, 'Distance de course (Grand Prix)', seg(DIST, st.distancePct, v => { st.distancePct = +v; })),
-    h('label', { class: 'f' }, 'Niveau des IA (0-110)', slider(0, 110, st.difficulty, v => { st.difficulty = v; }, diffLabel)),
-    h('label', { class: 'f' }, 'Écart entre écuries (niveaux IA)', slider(0, 15, st.spread, v => { st.spread = v; }, v => v + (v <= 2 ? ' · serré' : v >= 9 ? ' · réaliste+' : ''))),
-    h('label', { class: 'f' }, 'Agressivité des IA', slider(0, 100, st.aggression, v => { st.aggression = v; })),
-    opts.noWeather ? null : h('label', { class: 'f' }, 'Météo', selectEl(WEATHER, st.weather, v => { st.weather = v; })),
-    opts.noWeather ? null : h('label', { class: 'f' }, 'Météo qui change en course', selectEl([['auto', 'Réaliste (selon le circuit)'], ['often', 'Souvent'], ['off', 'Jamais']], st.weatherChange || 'auto', v => { st.weatherChange = v; })),
-    h('label', { class: 'f' }, 'Radio de l\'ingénieur', selectEl([['all', 'Tout'], ['important', 'Important seulement'], ['off', 'Coupée (réponses et essais seulement)']], st.engineerRadio || 'important', v => { st.engineerRadio = v; })),
-    h('label', { class: 'f' }, 'Voix de l\'ingénieur (Bono)', seg([[true, 'Activée'], [false, 'Muette']], st.engineerVoice !== false, v => { st.engineerVoice = (v === true || v === 'true'); })),
-    h('label', { class: 'f' }, 'Cerveau de l\'ingénieur', selectEl([['auto', 'IA conversationnelle (Internet, sinon Ollama local)'], ['local', 'IA locale seulement (Ollama)'], ['off', 'Réponses simples (sans IA)']], st.engineerAi || 'auto', v => { st.engineerAi = v; })),
-    h('label', { class: 'f' }, 'Volume de la voix', slider(0, 100, st.engineerVolume != null ? st.engineerVolume : 80, v => { st.engineerVolume = v; }, v => v + ' %')),
-    h('label', { class: 'f' }, 'Durée essais (min)', h('input', { type: 'number', min: 5, max: 120, value: st.practiceMin, onchange: e => { st.practiceMin = +e.target.value; } })),
-    h('label', { class: 'f' }, 'Faux départ', selectEl([[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']], st.jumpStart != null ? st.jumpStart : 2, v => { st.jumpStart = +v; })),
-    h('label', { class: 'f' }, 'Durée qualifs (min)', h('input', { type: 'number', min: 5, max: 60, value: st.qualiMin, onchange: e => { st.qualiMin = +e.target.value; } })),
-    h('label', { class: 'f' }, 'DRS autorisé à partir du', selectEl([['auto', 'Auto : selon l\'année'], [2, 'Tour 2'], [3, 'Tour 3'], [1, 'Tour 1'], ['off', 'Pas de DRS']], st.drsLap == null ? 'auto' : st.drsLap, v => { st.drsLap = v === 'auto' || v === 'off' ? v : +v; })),
-    h('label', { class: 'f' }, 'Voiture de sécurité virtuelle (VSC)', seg([['auto', 'Auto (2015+)'], ['on', 'Oui'], ['off', 'Jamais']], st.vsc || 'auto', v => { st.vsc = v; })),
-    h('label', { class: 'f' }, 'Anti-glisse des IA', seg([[0, 'Désactivé'], [1, 'Normal'], [2, 'Fort']], st.aiAssist != null ? st.aiAssist : 1, v => { st.aiAssist = +v; })),
-    h('label', { class: 'f' }, 'Écarts de performance entre écuries', selectEl([['auto', 'Auto (packs mono-voiture)'], ['always', 'Toujours'], ['off', 'Jamais']], st.perfMode || 'auto', v => { st.perfMode = v; })),
-    h('label', { class: 'f' }, 'Intensité des écarts', slider(0, 200, Math.round((st.perfScale != null ? st.perfScale : 1) * 100), v => { st.perfScale = v / 100; }, v => v + ' %' + (v === 100 ? ' · réaliste' : ''))),
-    h('div', { class: 'col', style: { gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '10px 20px' } },
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.sprints !== false, onchange: e => { st.sprints = e.target.checked; } }), 'Week-ends sprint (saisons 2021+)'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.specialLiveries !== false, onchange: e => { st.specialLiveries = e.target.checked; } }), 'Livrées spéciales des Grands Prix'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.applyNuzzi !== false, onchange: e => { st.applyNuzzi = e.target.checked; } }), 'Appliquer le DRS et la VSC dans les apps Nuzzi'),
-      h('label', { class: 'check', title: 'Pendant les essais libres, l\'ingénieur te donne des missions (tours de référence, validation, relais), mesure la voiture et règle ailerons, équilibre, freins, pressions et carrossage. Le meilleur réglage est enregistré sous « F1E Ingenieur » et rechargé la prochaine fois sur ce circuit.' }, h('input', { type: 'checkbox', checked: st.engineerSetup !== false, onchange: e => { st.engineerSetup = e.target.checked; } }), 'Ingénieur aux essais libres : missions et réglages automatiques de la voiture'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.adaptive !== false, onchange: e => { st.adaptive = e.target.checked; } }), 'Niveau des IA adaptatif (s\'ajuste à ton rythme après chaque course)'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.repaintNumbers !== false, onchange: e => { st.repaintNumbers = e.target.checked; } }), 'Repeindre mon numéro sur la livrée du pilote remplacé'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.penalties !== false, onchange: e => { st.penalties = e.target.checked; } }), 'Pénalités : sorties de piste (3 tolérées, puis +10 s), contacts (+5 / +10 s, toi et les IA), et la règle des pneus ci-dessous si elle est active'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.tyreRule !== false, onchange: e => { st.tyreRule = e.target.checked; } }), 'Deux types de pneus secs obligatoires en course (sinon +30 s)'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.parcFerme !== false, onchange: e => { st.parcFerme = e.target.checked; } }), 'Parc fermé : réglages bloqués entre les qualifications et la course (sauf si la météo change)'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.components !== false, onchange: e => { st.components = e.target.checked; } }), 'Moteurs et boîtes de vitesses limités par saison (règles de l\'époque) : usure, puis pénalité de grille au-delà du quota (toi et les IA)')),
-    h('div', { class: 'muted small', style: { gridColumn: '1 / -1' } }, 'Écarts de performance : sur les saisons où toutes les écuries ont la même voiture (RSS, VRC, Formula Ultra…), le launcher ajoute du lest et une bride moteur selon la hiérarchie réelle de l\'année. Anti-glisse : les IA retrouvent du grip quand elles commencent à glisser et restent calmes au premier tour et aux relances.'),
-  );
+  const checks = (...l) => h('div', { class: 'fchecks' }, l);
+  return [
+    ['Week-end', h('div', { class: 'form' },
+      h('label', { class: 'f' }, 'Format du week-end', selectEl(FORMATS.map(f => [f[0], f[1]]), st.format, v => { st.format = v; })),
+      h('label', { class: 'f' }, 'Position de départ (sans qualifications)', selectEl([['', 'Selon la qualification simulée']].concat(Array.from({ length: 20 }, (_, i) => [i + 1, 'P' + (i + 1)])).concat([[99, 'Dernier']]), st.startPos || '', v => { st.startPos = v ? +v : null; })),
+      opts.redraw ? h('label', { class: 'f' }, 'Défi', selectEl([['', 'Aucun'], ['comeback', 'Remontada : partir dernier, finir dans les 10 premiers'], ['hold', 'Tenir le podium : partir P3, finir sur le podium'], ['rain', 'Sous la pluie : finir la course sous la pluie']], st.challenge || '', v => {
+        st.challenge = v || null;
+        if (v === 'comeback') { st.format = 'race'; st.startPos = 99; }
+        else if (v === 'hold') { st.format = 'race'; st.startPos = 3; }
+        else if (v === 'rain') { st.format = 'race'; st.weather = 'rain'; st.startPos = null; }
+        opts.redraw();
+      })) : null,
+      h('label', { class: 'f' }, 'Distance de course (Grand Prix)', seg(DIST, st.distancePct, v => { st.distancePct = +v; })),
+      h('label', { class: 'f' }, 'Durée essais (min)', h('input', { type: 'number', min: 5, max: 120, value: st.practiceMin, onchange: e => { st.practiceMin = +e.target.value; } })),
+      h('label', { class: 'f' }, 'Durée qualifs (min)', h('input', { type: 'number', min: 5, max: 60, value: st.qualiMin, onchange: e => { st.qualiMin = +e.target.value; } })),
+      opts.noWeather ? null : h('label', { class: 'f' }, 'Météo', selectEl(WEATHER, st.weather, v => { st.weather = v; })),
+      opts.noWeather ? null : h('label', { class: 'f' }, 'Météo qui change en course', selectEl([['auto', 'Réaliste (selon le circuit)'], ['often', 'Souvent'], ['off', 'Jamais']], st.weatherChange || 'auto', v => { st.weatherChange = v; })),
+      checks(
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.sprints !== false, onchange: e => { st.sprints = e.target.checked; } }), 'Week-ends sprint (saisons 2021+)'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.specialLiveries !== false, onchange: e => { st.specialLiveries = e.target.checked; } }), 'Livrées spéciales des Grands Prix'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.repaintNumbers !== false, onchange: e => { st.repaintNumbers = e.target.checked; } }), 'Repeindre mon numéro sur la livrée du pilote remplacé')))],
+    ['Adversaires', h('div', { class: 'form' },
+      h('label', { class: 'f' }, 'Niveau des IA (0-110)', slider(0, 110, st.difficulty, v => { st.difficulty = v; }, diffLabel)),
+      h('label', { class: 'f' }, 'Agressivité des IA', slider(0, 100, st.aggression, v => { st.aggression = v; })),
+      h('label', { class: 'f' }, 'Écart entre écuries (niveaux IA)', slider(0, 15, st.spread, v => { st.spread = v; }, v => v + (v <= 2 ? ' · serré' : v >= 9 ? ' · réaliste+' : ''))),
+      h('label', { class: 'f' }, 'Anti-glisse des IA', seg([[0, 'Désactivé'], [1, 'Normal'], [2, 'Fort']], st.aiAssist != null ? st.aiAssist : 1, v => { st.aiAssist = +v; })),
+      h('label', { class: 'f' }, 'Écarts de performance entre écuries', selectEl([['auto', 'Auto (packs mono-voiture)'], ['always', 'Toujours'], ['off', 'Jamais']], st.perfMode || 'auto', v => { st.perfMode = v; })),
+      h('label', { class: 'f' }, 'Intensité des écarts', slider(0, 200, Math.round((st.perfScale != null ? st.perfScale : 1) * 100), v => { st.perfScale = v / 100; }, v => v + ' %' + (v === 100 ? ' · réaliste' : ''))),
+      checks(
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.adaptive !== false, onchange: e => { st.adaptive = e.target.checked; } }), 'Niveau des IA adaptatif (s\'ajuste à ton rythme après chaque course)')),
+      h('div', { class: 'muted small' }, 'Écarts de performance : sur les saisons où toutes les écuries ont la même voiture (RSS, VRC, Formula Ultra…), le launcher ajoute du lest et une bride moteur selon la hiérarchie réelle de l\'année. Anti-glisse : les IA retrouvent du grip quand elles commencent à glisser et restent calmes au premier tour et aux relances.'))],
+    ['Règles', h('div', { class: 'form' },
+      h('label', { class: 'f' }, 'Faux départ', selectEl([[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']], st.jumpStart != null ? st.jumpStart : 2, v => { st.jumpStart = +v; })),
+      h('label', { class: 'f' }, 'DRS autorisé à partir du', selectEl([['auto', 'Auto : selon l\'année'], [2, 'Tour 2'], [3, 'Tour 3'], [1, 'Tour 1'], ['off', 'Pas de DRS']], st.drsLap == null ? 'auto' : st.drsLap, v => { st.drsLap = v === 'auto' || v === 'off' ? v : +v; })),
+      h('label', { class: 'f' }, 'Voiture de sécurité virtuelle (VSC)', seg([['auto', 'Auto (2015+)'], ['on', 'Oui'], ['off', 'Jamais']], st.vsc || 'auto', v => { st.vsc = v; })),
+      checks(
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.penalties !== false, onchange: e => { st.penalties = e.target.checked; } }), 'Pénalités : sorties de piste (3 tolérées, puis +10 s), contacts (+5 / +10 s, toi et les IA), et la règle des pneus ci-dessous si elle est active'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.tyreRule !== false, onchange: e => { st.tyreRule = e.target.checked; } }), 'Deux types de pneus secs obligatoires en course (sinon +30 s)'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.parcFerme !== false, onchange: e => { st.parcFerme = e.target.checked; } }), 'Parc fermé : réglages bloqués entre les qualifications et la course (sauf si la météo change)'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.components !== false, onchange: e => { st.components = e.target.checked; } }), 'Moteurs et boîtes de vitesses limités par saison (règles de l\'époque) : usure, puis pénalité de grille au-delà du quota (toi et les IA)'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.applyNuzzi !== false, onchange: e => { st.applyNuzzi = e.target.checked; } }), 'Appliquer le DRS et la VSC dans les apps Nuzzi')))],
+    ['Ingénieur', h('div', { class: 'form' },
+      h('label', { class: 'f' }, 'Radio de l\'ingénieur', selectEl([['all', 'Tout'], ['important', 'Important seulement'], ['off', 'Coupée (réponses et essais seulement)']], st.engineerRadio || 'important', v => { st.engineerRadio = v; })),
+      h('label', { class: 'f' }, 'Voix de l\'ingénieur (Bono)', seg([[true, 'Activée'], [false, 'Muette']], st.engineerVoice !== false, v => { st.engineerVoice = (v === true || v === 'true'); })),
+      h('label', { class: 'f' }, 'Cerveau de l\'ingénieur', selectEl([['auto', 'IA conversationnelle (Internet, sinon Ollama local)'], ['local', 'IA locale seulement (Ollama)'], ['off', 'Réponses simples (sans IA)']], st.engineerAi || 'auto', v => { st.engineerAi = v; })),
+      h('label', { class: 'f' }, 'Volume de la voix', slider(0, 100, st.engineerVolume != null ? st.engineerVolume : 80, v => { st.engineerVolume = v; }, v => v + ' %')),
+      checks(
+        h('label', { class: 'check', title: 'Pendant les essais libres, l\'ingénieur te donne des missions (tours de référence, validation, relais), mesure la voiture et règle ailerons, équilibre, freins, pressions et carrossage. Le meilleur réglage est enregistré sous « F1E Ingenieur » et rechargé la prochaine fois sur ce circuit.' }, h('input', { type: 'checkbox', checked: st.engineerSetup !== false, onchange: e => { st.engineerSetup = e.target.checked; } }), 'Ingénieur aux essais libres : missions et réglages automatiques de la voiture')))],
+  ];
 }
 
 // ------------------------------------------------------------------ realisme & aides (cfg\assists.ini, applique avant chaque course)

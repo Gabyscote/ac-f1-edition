@@ -1,5 +1,5 @@
 'use strict';
-// Mise en page : afficher un ecran (view), en-tete, barre du bas, page complete (fullPage), onglets d'une page longue (tabify), listes en pages (cpPaged).
+// Mise en page : afficher un ecran (view), en-tete, barre du bas, page complete (fullPage), volets d'une page longue (sections).
 
 function view(...kids) {
   const v = $('#view'); v.innerHTML = ''; v.scrollTop = 0; v.append(...kids.flat());
@@ -73,35 +73,21 @@ function rescan(after) {
   return safe(async () => { toast('Analyse du contenu…', true); await API.post('/rescan'); await loadState(); toast('Analyse terminée', true); after(); });
 }
 
-// ------------------------------------------------------------------ pages longues en onglets
-// Range les sections (chaque h2 et ce qui suit) dans des onglets ; LB / RB passent d'un onglet a l'autre.
-// keep : boutons (texte exact) sortis des onglets et toujours visibles en bas.
-function tabify(root, opts) {
-  opts = opts || {};
-  root.querySelectorAll(':scope > .autofoot').forEach(x => x.remove()); // la barre du bas est refaite apres les onglets
-  const kids = Array.from(root.children);
-  const first = kids.findIndex(k => k.tagName === 'H2');
-  if (first < 0) return;
-  const head = kids.slice(0, first);
-  const secs = [];
-  for (const k of kids.slice(first)) { if (k.tagName === 'H2') secs.push({ title: k.textContent, nodes: [] }); else if (secs.length) secs[secs.length - 1].nodes.push(k); }
-  const keep = [];
-  for (const s of secs) for (const n of s.nodes) for (const b of Array.from(n.matches && n.matches('button') ? [n] : n.querySelectorAll ? n.querySelectorAll('button') : [])) if ((opts.keep || []).includes(b.textContent.trim())) keep.push(b);
-  const key = 'f1e_tab_' + (opts.key || 'page');
-  let on = 0; try { on = Math.min(secs.length - 1, +sessionStorage.getItem(key) || 0); } catch (e) { /* */ }
-  const bar = h('div', { class: 'tabs ptabs' });
-  const panes = secs.map(s => h('div', { class: 'ppane' }, h('h2', { class: 'ppane-t' }, s.title), ...s.nodes));
-  function show(i, snd) {
-    on = i;
-    Array.from(bar.children).forEach((t, k) => t.classList.toggle('on', k === i));
-    panes.forEach((p, k) => { p.hidden = k !== i; });
-    try { sessionStorage.setItem(key, i); } catch (e) { /* */ }
-    if (snd) FX.play('tab');
-    root.scrollTop = 0;
-    setTimeout(() => fitView(), 30);
-  }
-  bar.append(...secs.map((s, i) => h('div', { class: 'tab', onclick: () => show(i, true) }, s.title)));
-  const tail = keep.length ? h('div', { class: 'footer-actions ptail' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'), keep) : null;
-  root.replaceChildren(...head, bar, h('div', { class: 'pwrap' }, panes), ...(tail ? [tail] : []));
-  show(on);
+// ------------------------------------------------------------------ page longue en volets
+// list : [[titre, contenu...]] ; un seul volet est affiche a la fois, le dernier ouvert est retenu (key) tant que le launcher est ouvert.
+// tabs : vrais onglets de page (LB / RB) ; sinon des boutons sous les onglets de la page.
+const SECTION_ON = {};
+function sections(key, list, tabs) {
+  list = list.filter(Boolean);
+  if (!list.length) return h('div');
+  const pane = h('div', { class: 'ppane' }), bar = h('div', { class: tabs ? 'tabs ptabs' : 'cp-chips hubsubs' });
+  const panes = list.map(([, ...nodes]) => nodes.flat().filter(Boolean));
+  const show = i => {
+    SECTION_ON[key] = list[i][0];
+    Array.from(bar.children).forEach((b, k) => b.classList.toggle('on', k === i));
+    pane.replaceChildren(...panes[i]);
+  };
+  bar.append(...list.map(([title], i) => h(tabs ? 'div' : 'button', { class: tabs ? 'tab' : 'cp-chip', onclick: () => { FX.play('tab'); show(i); } }, title)));
+  show(Math.max(0, list.findIndex(s => s[0] === SECTION_ON[key])));
+  return h('div', { class: 'sections' }, list.length > 1 ? bar : null, pane);
 }
