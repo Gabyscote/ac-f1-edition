@@ -400,13 +400,6 @@ h1.ptitle { font-size: clamp(38px, 5.4vh, 58px); line-height: .98; text-transfor
 .ppane .form > label.check { padding: 12px 20px; border-bottom: 1px solid rgba(255,255,255,.05); }
 @media (max-width: 1100px) { .ppane .form > label.f { grid-template-columns: 1fr; } }
 
-/* showroom : onglets des categories et choix de la saison / classe */
-.srcats { margin: 6px 0 10px; }
-.srcats .tab { display: flex; align-items: center; gap: 8px; }
-.srcats .tab .cdot { width: 8px; height: 8px; border-radius: 0; transform: skewX(-14deg); }
-.srcats .tab.on::after { background: var(--cc, var(--red)); }
-.srpick { margin-bottom: 12px; }
-.srpick .pkchip { border-left: 3px solid var(--tc, rgba(255,255,255,.2)); }
 
 /* cartes de choix (saisons, carrieres, parcours, ecuries...) : tuiles de menu de jeu, blanches au survol */
 #view .cards { gap: 14px; }
@@ -558,23 +551,6 @@ body[data-page="sub"] #catbg:has(.sb-livery) { opacity: .95; }
 #view.tight h2 { margin-bottom: 8px; }
 /* le titre de l'onglet actif suffit : pas de second titre identique dans le volet */
 .ppane > h2.ppane-t { display: none; }
-/* showroom : choix compact sur une ligne (saison puis voitures de la saison) */
-.srpick { display: flex; align-items: stretch; gap: 8px; margin-bottom: 12px; min-width: 0; }
-.sp-year { display: flex; align-items: stretch; flex: none; background: rgba(10,11,15,.7); border: 1px solid var(--line); }
-.sp-y { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 92px; padding: 4px 10px; }
-.sp-y small { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; opacity: .6; }
-.sp-y b { font: italic 800 22px/1 var(--disp, inherit); letter-spacing: .02em; }
-.sp-yb, .sp-arr { flex: none; width: 34px; background: transparent; border: 0; color: inherit; font-size: 22px; cursor: pointer; opacity: .75; }
-.sp-yb:hover:not(:disabled), .sp-arr:hover { opacity: 1; background: rgba(255,255,255,.08); }
-.sp-yb:disabled { opacity: .2; cursor: default; }
-.sp-arr { background: rgba(10,11,15,.7); border: 1px solid var(--line); }
-.sp-arr[hidden] { display: none; }
-.sp-row { display: flex; gap: 8px; flex: 1; min-width: 0; overflow: hidden; scrollbar-width: none; }
-.sp-c { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 2px; max-width: 280px; padding: 6px 14px; text-align: left; background: rgba(10,11,15,.7); border: 1px solid var(--line); border-left: 3px solid var(--tc, rgba(255,255,255,.25)); color: inherit; cursor: pointer; }
-.sp-c b { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sp-c small { font-size: 11px; opacity: .6; white-space: nowrap; }
-.sp-c:hover { background: rgba(255,255,255,.08); }
-.sp-c.on { background: #f3f4f6; color: #0b0c10; border-color: #f3f4f6; border-left-color: var(--red); }
 /* sous-onglets (une partie d'un ecran a la fois) */
 #view .ptabs.subtabs { position: static; margin: 0 0 14px; padding: 0; background: none; backdrop-filter: none; border-bottom-color: rgba(255,255,255,.06); }
 .ptabs.subtabs .tab { font-size: 11.5px; padding: 9px 14px; opacity: .85; }
@@ -603,12 +579,6 @@ body[data-page="sub"] #catbg:has(.sb-livery) { opacity: .95; }
 .tb tr.me, .st tr.mine { background: linear-gradient(90deg, color-mix(in srgb, var(--scene, var(--red)) 34%, transparent) 0, color-mix(in srgb, var(--scene, var(--red)) 12%, transparent) 60%, transparent 100%); }
 .tb tr.me > td:first-child, .st tr.mine > td:first-child { box-shadow: inset 3px 0 0 var(--scene, var(--red)); }
 .tb tr.me td { color: #fff; }
-button.sp-y { background: none; border: 0; color: inherit; cursor: pointer; }
-button.sp-y:hover { background: rgba(255,255,255,.08); }
-.sp-menu { position: fixed; z-index: 60; display: grid; grid-template-columns: repeat(5, 110px); gap: 6px; padding: 12px; background: rgba(10,11,15,.97); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 30px 60px -20px #000; animation: pgIn .16s ease-out backwards; }
-.sp-m { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; background: rgba(255,255,255,.04); border: 1px solid var(--line); color: inherit; cursor: pointer; text-align: left; }
-.sp-m b { font: 700 18px/1 var(--cond); } .sp-m small { font-size: 10.5px; opacity: .6; }
-.sp-m:hover { background: rgba(255,255,255,.1); } .sp-m.on { background: #f3f4f6; color: #0b0c10; border-color: #f3f4f6; }
 /* livrees nombreuses : selecteur compact et grille d'apercus */
 .lv-step { display: flex; align-items: stretch; background: rgba(10,11,15,.8); border: 1px solid rgba(255,255,255,.14); }
 .lv-b { width: 34px; background: none; border: 0; color: inherit; font-size: 20px; cursor: pointer; } .lv-b:hover { background: rgba(255,255,255,.1); }

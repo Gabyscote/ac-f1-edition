@@ -48,6 +48,10 @@ function groupOf(car, idx) {
   const cls = ENDU.classOf(car);
   if (cls) return cls;
   const t = ENDU.carText ? ENDU.carText(car) : U.stripAccents([car.id, car.name, car.brand, car.cls, (car.tags || []).join(' ')].join(' ')).toLowerCase();
+  // cas que les etiquettes des mods ne disent pas : LMDh, F1 vendues seules (F138, SF70H, A525, Formula Hybrid), McLaren MP4/4
+  if (/\blmdh\b|\blmh\b/.test(t)) return 'HYPERCAR';
+  if (/\bmp4[/-]4\b/.test(t)) return 'classic';
+  if (/\bf138\b|\bsf\d\d-?[th]\b|\balpine a5\d\d\b|formula hybrid|\bexos 125\b/.test(t)) return 'f1';
   if (/\bf1\b|formula ?one|formula 1|grand prix 20\d\d/.test(t) && /singleseater|open ?wheel|formula|\bf1\b/.test(t)) return (car.year && car.year < 1990) ? 'classic' : 'f1';
   if (/singleseater|single seater|open ?wheel|formula|formule|monoplace|\bkart\b|indy/.test(t)) return car.year && car.year < 1985 ? 'vintage' : 'mono';
   if (String(car.cls || '').toLowerCase() === 'street' || /\bstreet\b|\broad\b/.test(String(car.cls || '').toLowerCase())) return car.year && car.year < 1975 ? 'vintage' : 'road';
@@ -328,4 +332,5 @@ module.exports = function coursePerso(o) {
   return { catalog, liveries, view, races, launch, status, finish, cancel, savePreset, deletePreset, buildEntries, GROUPS };
 };
 module.exports.groupOf = groupOf;
+module.exports.groupIndex = groupIndex;
 module.exports.GROUPS = GROUPS;

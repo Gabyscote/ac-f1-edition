@@ -965,7 +965,6 @@ function launchRender(carId, items, fast, calib, bench) {
 // Toutes les livrees utilisees par le launcher (saisons F1 + autres championnats + tes livrees), regroupees par voiture
 // livrees d'une saison (pack F1 ou autre championnat)
 function packLiveries(packId) {
-  if (require('./lib/categories/showroom').isPackId(packId)) return require('./lib/categories/showroom').liveries(S.content, packId);
   const pk = seriesOf(packId) ? seriesPack(packId) : S.packs.find(p => p.id === packId);
   if (!pk) return [];
   const out = [];
@@ -995,7 +994,9 @@ function renderQueue(scopePackId) {
 }
 function renderQueueNow(scopePackId) {
   const AR = require('./lib/acrender');
-  if (scopePackId) {
+  // voiture ou selection du showroom : memes livrees et memes couleurs que la file complete, limitees a ces voitures
+  const only = require('./lib/categories/showroom').selection(S, scopePackId);
+  if (scopePackId && !only) {
     const m = new Map();
     for (const l of packLiveries(scopePackId)) { if (!m.has(l.car)) m.set(l.car, new Map()); if (!m.get(l.car).has(l.skin)) m.get(l.car).set(l.skin, l.color); }
     const cars = []; let total = 0, done = 0;
@@ -1027,12 +1028,14 @@ function renderQueueNow(scopePackId) {
   for (const pk of S.packs) if ((pk.cars || []).length === 1) for (const l of carLiveries(pk.cars[0])) add(pk.cars[0], l.skin, l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600');
   for (const j of S.juniors) for (const v of (j.variants || [])) for (const l of (v.liveries || [])) add(v.car, l.skin, l.own ? '#f5c400' : (colorOf[v.car] || '#e10600')); // toutes les livrees installees (visibles dans le showroom)
   // endurance et GT : toutes les livrees des Hypercar, LMP et GT3 installees (memes photos que les monoplaces dans le showroom)
-  { const SH = require('./lib/categories/showroom'); for (const k of SH.CAT_CLASSES.endurance) for (const l of SH.liveries(S.content, 'endu:' + k)) add(l.car, l.skin, l.color); }
+  { const SH = require('./lib/categories/showroom'); for (const k of SH.CAT_CLASSES.endurance) for (const l of SH.liveries(S.content, k)) add(l.car, l.skin, l.color); }
   // et enfin toutes les autres voitures installees (route, GT4, drift, mods...) avec toutes leurs livrees : couleur des bandes prise sur l'apercu
   { const SH = require('./lib/categories/showroom'); for (const x of SH.allCars(S.content).sort((u, v) => String(u.car.name).localeCompare(String(v.car.name)))) for (const sk of x.skins) add(x.car.id, sk.id, null); }
   const cars = [];
   let total = 0, done = 0;
+  const wanted = only && new Set(only);
   for (const map of [first, later]) for (const [car, m] of map) {
+    if (wanted && !wanted.has(car)) continue;
     const items = [];
     for (const [skin, color] of m) { total++; if (AR.isReadyFast(DATA, car, skin)) done++; else items.push({ skin, color }); }
     if (items.length) cars.push({ car, items });

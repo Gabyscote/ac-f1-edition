@@ -96,7 +96,7 @@ function navEnsure() {
   if (NAVF && document.contains(NAVF) && navScope().contains(NAVF) && NAVF.offsetParent !== null) return true;
   const items = navItems();
   const inView = items.filter(el => el.closest('#view, .overlay'));
-  const pref = inView.find(el => el.matches('.overlay .btn.pri')) || inView.find(el => el.matches('.contcard, .mtile')) || inView.find(el => el.matches('.mi, .card.sel, .card, .tab.on')) || inView[0] || items[0];
+  const pref = inView.find(el => el.matches('.overlay .btn.pri')) || inView.find(el => el.matches('.contcard, .mtile, .sg-card.last, .sg-liv.on')) || inView.find(el => el.matches('.sg-card')) || inView.find(el => el.matches('.mi, .card.sel, .card, .tab.on')) || inView[0] || items[0];
   navSet(pref || null, true);
   return false;
 }
@@ -772,40 +772,8 @@ function helmetTile(family, src, label, selected, onclick, mineFlag) {
   return el;
 }
 
-// Showroom : toutes les voitures et livrees d'une saison
-let SHOW_SEL = null;
-async function renderShowroom() {
-  crumbs('Menu', 'Showroom');
-  const packs = STATE.packs.slice().sort((a, b) => b.year - a.year);
-  if (!packs.length) { view(h('h1', null, 'Showroom'), h('div', { class: 'empty' }, 'Aucune saison détectée.')); return; }
-  const S0 = SHOW_SEL || { packId: packs[0].id };
-  let pack = await API.get('/pack/' + encodeURIComponent(S0.packId));
-  const st = teamStage(pack, { tag: 'Showroom virtuel', present: true });
-  // autres championnats : toutes les livrees installees de la voiture, pas seulement celles du plateau
-  const lvBox = h('span');
-  const lvButton = () => {
-    lvBox.innerHTML = '';
-    if (!(pack.liveries || []).length) return;
-    const colorOf = skin => { for (const t of pack.teams) if (t.drivers.some(d => d.skin === skin)) return t.color; return null; };
-    lvBox.append(h('button', { class: 'btn sm', onclick: () => {
-      const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
-      ov.append(h('div', { class: 'modal', style: { width: 'min(1100px, 94vw)', maxHeight: '88vh', overflow: 'auto' } },
-        h('div', { class: 'row' }, h('h2', { class: 'grow' }, pack.carName || pack.title), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Fermer ✕')),
-        liveryGrid(pack, null, l => { ov.remove(); st.showLivery(Object.assign({ car: pack.car, color: l.own ? '#f5c400' : colorOf(l.skin) || '#e10600' }, l)); },
-          { title: 'Toutes les livrées de cette voiture', desc: 'Clique sur une livrée pour l\'afficher dans le showroom.' })));
-      document.body.append(ov);
-    } }, '🎨 Toutes les livrées (' + pack.liveries.length + ')'));
-  };
-  lvButton();
-  const seasonBtn = acrSeasonButton(() => S0.packId, () => st.redraw());
-  // tout tient dans l'ecran (navigation au volant, sans faire defiler) : les actions sont dans la ligne du titre
-  view(h('div', { class: 'sr-page' }, h('div', { class: 'row sr-top' }, h('h1', { class: 'grow' }, 'Showroom'), lvBox,
-      h('button', { class: 'btn sm', onclick: () => { const c = st.current(); if (c && c.d) acRenderView(c.d.car, c.d.skin, (c.t.fullName || c.t.name) + ' · ' + c.d.name, c.t.color, () => st.redraw()); } }, 'Photo de cette livrée'),
-      seasonBtn, acrBatchButton(() => st.redraw())),
-    compactPicker(S0.packId, async v => { S0.packId = v; SHOW_SEL = S0; pack = await API.get('/pack/' + encodeURIComponent(v)); st.setPack(pack); lvButton(); seasonBtn.refresh(); }),
-    st));
-  SHOW_SEL = S0;
-}
+// Showroom : ui/garage.js
+let renderShowroom = null;
 // Analyse des IA : ce que les IA ont fait pendant tes courses et les reglages conseilles
 async function renderAiAnalysis() {
   crumbs('Menu', 'Analyse des IA');
@@ -833,7 +801,7 @@ async function renderAiAnalysis() {
     A && A.log && A.log.length ? h('table', { class: 'tb mt ai-log' }, A.log.slice(0, 3).map(l => h('tr', null, h('td', { class: 'muted' }, new Date(l.when).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })), h('td', { class: 'small' }, (l.notes || []).join(' '))))) : h('div', { class: 'muted mt' }, 'Aucune correction pour l\'instant.'));
   const races = () => cpPaged(H.slice().reverse(), m => h('div', { class: 'ai-r' }, h('b', null, m.round || m.track || ''), h('span', { class: 'muted' }, m.saveName || ''), h('span', null, m.laps + ' tours'), h('span', null, gap(m.gapPct)), h('span', null, fmt(m.spreadPct, ' %')),
     h('span', null, fmt(m.overtakes)), h('span', null, fmt(m.incidents)), h('span', null, Math.round((m.dnf || 0) * 100) + ' %'), h('span', { class: 'muted' }, m.settings.difficulty + ' / ' + m.settings.spread + ' / ' + m.settings.aggression), h('b', null, fmt(m.score))),
-  { st: AI_ST, key: 'page', w: 1000, h: 42, cls: 'rows', count: n => n + ' course' + (n > 1 ? 's' : '') });
+  { state: AI_ST, key: 'page', w: 1000, h: 42, cls: 'rows', count: n => n + ' course' + (n > 1 ? 's' : '') });
   fullPage({ title: 'Analyse des IA', sub: 'Après chaque course, le launcher mesure le comportement des IA et en tire des réglages conseillés.', tools: auto,
     tabs: H.length ? [['now', 'Bilan'], ['list', 'Dernières courses']] : null, st: AI_ST },
   !H.length ? emptyBox('Aucune course analysée depuis le début de cette saison.', 'Fais une course d\'au moins quelques tours : l\'analyse apparaîtra ici toute seule.', 'Lancer une course', '#/course-perso')
@@ -1391,9 +1359,9 @@ function customGridModal() {
       box.replaceChildren(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h2', null, 'Plateau personnalisé'), h('div', { class: 'muted small' }, 'Compose ta grille avec des écuries de n\'importe quelle saison : 2 à 15 écuries, avec leurs deux pilotes et leur voiture.'))),
         h('div', { class: 'cg-cols' },
           h('div', null, h('div', { class: 'row' }, selectEl(years.map(p => [p.id, f1PackLabel(p, p.year)]), cur, v => { cur = v; PG.a = 0; draw(); }), h('button', { class: 'btn sm', onclick: () => { for (const t of teams.filter(t => t.official)) if (!has(curPack.id, t.id) && sel.length < 15) add(t); draw(); } }, 'Tout ajouter')),
-            cpPaged(teams, t => row({ name: t.name, color: t.color, drivers: t.carName + ' · ' + t.drivers.map(d => d.name).join(' / ') }, has(curPack.id, t.id) ? '✓' : '+', () => toggle(t)), { st: PG, key: 'a', w: 380, h: 50, cls: 'rows' })),
+            cpPaged(teams, t => row({ name: t.name, color: t.color, drivers: t.carName + ' · ' + t.drivers.map(d => d.name).join(' / ') }, has(curPack.id, t.id) ? '✓' : '+', () => toggle(t)), { state: PG, key: 'a', w: 380, h: 50, cls: 'rows' })),
           h('div', null, h('h3', null, 'Ta grille · ' + sel.length + ' écurie' + (sel.length > 1 ? 's' : '') + ', ' + sel.length * 2 + ' voitures'),
-            sel.length ? cpPaged(sel, x => row(x, '✕', () => { sel.splice(sel.indexOf(x), 1); draw(); }), { st: PG, key: 'b', w: 340, h: 50, cls: 'rows' }) : h('div', { class: 'muted' }, 'Clique sur une écurie à gauche pour l\'ajouter.'))),
+            sel.length ? cpPaged(sel, x => row(x, '✕', () => { sel.splice(sel.indexOf(x), 1); draw(); }), { state: PG, key: 'b', w: 340, h: 50, cls: 'rows' }) : h('div', { class: 'muted' }, 'Clique sur une écurie à gauche pour l\'ajouter.'))),
         h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => done(null) }, 'Annuler'), h('div', { class: 'grow' }),
           h('button', { class: 'btn pri', disabled: sel.length < 2, onclick: () => safe(async () => { done(await API.post('/custom-pack', { picks: sel.map(x => ({ packId: x.packId, teamId: x.teamId })) })); }) }, 'Utiliser cette grille ▸')));
     }
@@ -2806,10 +2774,10 @@ async function renderProfile() {
     return h('div', { class: 'pf-h' },
       h('div', { class: 'pf-f' }, h('h3', null, 'Type de casque'),
         cpPaged(fams, x => h('button', { class: 'pf-b' + (x === F ? ' on' : ''), onclick: () => { PROF.fam = x.id; PROF.hpage = 0; FX.play('select'); draw(); } }, h('b', null, x.name), h('small', null, x.csp ? 'CSP' : x.n + ' voiture' + (x.n > 1 ? 's' : '')), x.cur ? h('i', { title: 'Casque choisi' }, '✓') : null),
-          { st: PROF, key: 'page', w: 300, h: 46, cls: 'rows' })),
+          { state: PROF, key: 'page', w: 300, h: 46, cls: 'rows' })),
       h('div', { class: 'pf-g' }, h('div', { class: 'muted' }, 'Les voitures n\'utilisent pas toutes le même type de casque. Celui que tu choisis ici remplace le casque du pilote dont tu prends la place.'),
-        F.csp ? cpPaged(items, x => h('button', { class: 'pf-b' + (x.on ? ' on' : ''), onclick: () => pick(x.b) }, h('b', null, x.t), x.on ? h('i', null, '✓') : null), { st: PROF, key: 'hpage', w: 300, h: 46, cls: 'rows' })
-          : cpPaged(items, x => helmetTile(x.src ? F.id : null, x.src || null, x.t, x.on, () => { if (x.b) pick(x.b); }, x.mine), { st: PROF, key: 'hpage', w: 140, h: 160 })));
+        F.csp ? cpPaged(items, x => h('button', { class: 'pf-b' + (x.on ? ' on' : ''), onclick: () => pick(x.b) }, h('b', null, x.t), x.on ? h('i', null, '✓') : null), { state: PROF, key: 'hpage', w: 300, h: 46, cls: 'rows' })
+          : cpPaged(items, x => helmetTile(x.src ? F.id : null, x.src || null, x.t, x.on, () => { if (x.b) pick(x.b); }, x.mine), { state: PROF, key: 'hpage', w: 140, h: 160 })));
   };
   const draw = () => fullPage({ title: 'Mon pilote', sub: 'Identité, numéro et casque : appliqués à chaque course et sur chaque livrée générée.', st: PROF, tabs: [['id', 'Identité'], ['helm', 'Casque']],
     actions: () => PROF.tab === 'id' ? [h('button', { class: 'btn pri', onclick: save }, 'Enregistrer')] : [] }, tab => tab === 'helm' ? helmets() : ident());
@@ -3018,7 +2986,7 @@ async function renderMissing() {
   fullPage({ title: 'Contenu à installer', sub: total ? 'Ce qui manque pour profiter de toutes les saisons. Glisse l\'archive du mod dans Content Manager, puis clique sur « Ré-analyser ».' : 'Tout le contenu utilisé par le launcher est installé.',
     st: MISS, tabs: [lab('cars', 'Voitures'), lab('tracks', 'Circuits'), lab('apps', 'Applis')],
     actions: () => [h('button', { class: 'btn', onclick: () => go('#/trouver') }, 'Trouver des voitures'), h('button', { class: 'btn pri', onclick: () => rescan(renderMissing) }, 'Ré-analyser')] },
-  tab => L[tab].length ? cpPaged(L[tab], x => h('div', { class: 'ms-r' }, h('div', { class: 'grow' }, h('b', null, x.t), h('small', null, x.s || '')), find(x.link)), { st: MISS, key: 'p' + tab, w: 520, h: 62, cls: 'rows' })
+  tab => L[tab].length ? cpPaged(L[tab], x => h('div', { class: 'ms-r' }, h('div', { class: 'grow' }, h('b', null, x.t), h('small', null, x.s || '')), find(x.link)), { state: MISS, key: 'p' + tab, w: 520, h: 62, cls: 'rows' })
     : h('div', { class: 'empty' }, okTxt[tab]));
 }
 
@@ -3073,10 +3041,10 @@ async function renderDiag() {
       h('div', { class: 'panel' }, h('h3', null, 'Installation'), h('div', { class: 'dg-kv mt' }, [['Assetto Corsa', STATE.config.acRoot], ['Documents', STATE.config.docsAc], ['Content Manager', STATE.cm || 'introuvable', STATE.cm ? '' : 'red'],
         ['Contenu', STATE.stats ? STATE.stats.cars + ' voitures, ' + STATE.stats.tracks + ' circuits' : '…'], ['Version', 'AC Paddock ' + (STATE.version || '')]].map(([k, v, c]) => h('div', null, h('small', null, k), h('span', { class: c || '' }, v))))),
       h('div', { class: 'panel' }, h('h3', null, 'Applis et mods du jeu'), h('div', { class: 'dg-apps mt' }, d.items.map(i => h('div', { title: i.tip || '' }, badge(i), h('b', null, i.label), h('small', null, i.ok && !i.warn ? '' : i.tip)))))),
-    seasons: () => cpPaged(STATE.packs, p => row(p.label, KIND[p.kind] + ' · ' + p.officialTeams + ' / ' + p.expectedTeams + ' écuries', p.drivers + ' pilotes'), { st: DIAG, key: 'seasons', w: 440, h: 62, cls: 'rows' }),
+    seasons: () => cpPaged(STATE.packs, p => row(p.label, KIND[p.kind] + ' · ' + p.officialTeams + ' / ' + p.expectedTeams + ' écuries', p.drivers + ' pilotes'), { state: DIAG, key: 'seasons', w: 440, h: 62, cls: 'rows' }),
     tracks: () => miss.length ? [h('div', { class: 'muted' }, 'Ces Grands Prix sont retirés du calendrier tant que leur circuit n\'est pas installé.'),
-      cpPaged(miss, m => row(m.name, m.gp, m.years.join(', ')), { st: DIAG, key: 'tracks', w: 440, h: 62, cls: 'rows' })] : h('div', { class: 'empty' }, 'Tous les circuits des saisons détectées sont installés.'),
-    others: () => cpPaged(others, x => row(x[0], x[1], x[2]), { st: DIAG, key: 'others', w: 440, h: 62, cls: 'rows', empty: 'Rien d\'autre détecté.' }),
+      cpPaged(miss, m => row(m.name, m.gp, m.years.join(', ')), { state: DIAG, key: 'tracks', w: 440, h: 62, cls: 'rows' })] : h('div', { class: 'empty' }, 'Tous les circuits des saisons détectées sont installés.'),
+    others: () => cpPaged(others, x => row(x[0], x[1], x[2]), { state: DIAG, key: 'others', w: 440, h: 62, cls: 'rows', empty: 'Rien d\'autre détecté.' }),
   };
   fullPage({ title: 'Diagnostic', sub: 'Ce que le launcher a trouvé sur ton PC.', st: DIAG,
     tabs: [['sys', 'Installation'], ['seasons', 'Saisons F1 · ' + STATE.packs.length], ['tracks', 'Circuits manquants · ' + miss.length], ['others', 'Autres championnats']],
