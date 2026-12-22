@@ -293,7 +293,7 @@ function cpOverlay() {
   let last = null;
   function close() { FX.setRace(false); if (POLL) clearInterval(POLL); POLL = null; POLL_HASH = null; ov.remove(); FX.setScene('grand_prix'); }
   async function act(p, again) {
-    await safe(async () => { CP.view = await API.post('/v2/perso/' + p, {}); close(); if (again) await cpLaunch(); else cpDraw(); });
+    await safe(async () => { CP.view = await API.post('/v2/perso/' + p, {}); close(); if (again) await cpLaunch(); else { cpDraw(); if (p === 'finish') checkTrophies(); } });
   }
   async function tick() {
     let st; try { st = await API.get('/v2/perso/event'); } catch (e) { return; }

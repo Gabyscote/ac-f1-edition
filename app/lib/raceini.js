@@ -208,4 +208,7 @@ function build(ev, opts) {
   return { text: U.writeIni(ini), ini, weather: wKey, weatherLabel: W.label, ambient, road, startHour, raceHour };
 }
 
-module.exports = { weatherPlan, changeChance, build, WEATHERS, sunAngle, roadTemperature, isDst, pickWeather, AMBIENT };
+// a-t-il plu pendant la course ? (meteo de depart, ou averse prevue en route)
+function isWet(key, phases) { return !!(WEATHERS[key] || {}).wet || (phases || []).some(p => p.wet > 0); }
+
+module.exports = { isWet, weatherPlan, changeChance, build, WEATHERS, sunAngle, roadTemperature, isDst, pickWeather, AMBIENT };
