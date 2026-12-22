@@ -1465,8 +1465,8 @@ function script.update(dt)
   -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, duels, ERS, meteo ni radio du launcher.
   if not launcherCfg then
     if not errLogged.__idle then errLogged.__idle = true; ac.store('gabyStrat.present', 0); ac.store('gabyStrat.on', 0); if not Direction.cfg then pcall(ac.store, 'gabyStrat.drsLap', 0) end end
-    -- seule exception : l'ERS des IA, car le launcher a coupe celui de Nuzzis AI Battery Control (sinon batterie vide toute la course)
-    if ErsOn and isRaceSession() then pcall(Ers.update, dt, sim, { laps = (currentSession() or {}).laps or 0, sc = -1, caution = false }) end
+    -- course perso : l'ERS des IA est gere ici (celui de Nuzzis AI Battery Control n'est coupe que dans une partie du launcher)
+    if ErsOn and Direction.cfg and isRaceSession() then pcall(Ers.update, dt, sim, { laps = (currentSession() or {}).laps or 0, sc = -1, caution = false }) end
     if Direction.cfg then
       safeRun('direction', Direction.update, dt, sim, { race = isRaceSession(), clear = true })
       pcall(ac.store, 'gabyStrat.sc', Direction.track.mode == 'vsc' and 2 or 0)

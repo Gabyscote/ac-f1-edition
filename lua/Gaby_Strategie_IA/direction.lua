@@ -5,10 +5,13 @@
 -- a la retraite. Elle bloquait aussi les drapeaux jaunes d'AC (drapeau vert force) en essais et en qualifs. Maintenant c'est ici que tout se decide :
 --   1) une voiture arretee = drapeau jaune a cet endroit, et rien d'autre ;
 --   2) VSC seulement si la piste reste vraiment bouchee (voir C.vsc*), avec un nombre limite par course.
--- Nuzzi (corrige par le launcher, marque F1E_DC) execute la VSC decidee ici ; la ou il ne tourne pas (sprint, endurance, course perso), ce module le fait.
+--   3) drapeau bleu : voiture sur le point de prendre un tour, ou classe plus rapide en endurance. Les IA doublees levent un peu le pied.
+-- Nuzzi (corrige par le launcher, marque F1E_DC) execute la VSC decidee ici et montre ses drapeaux bleus ; la ou il ne tourne pas (sprint,
+-- endurance, course perso), ce module le fait.
 --
 -- D.track est l'etat lu par l'ingenieur (radioCtx.track) :
 --   mode 'green'|'vsc'|'sc'|'red', phase nil|'on'|'ending', label 'VSC'|'FCY', limit km/h, left s avant le vert, where texte de l'endroit,
+--   blue = { car = index, name } quand tu as un drapeau bleu (course, la ou Nuzzi ne s'en occupe pas),
 --   yellows = { { id, s, sector, turn, name, where, cars = {index}, double, ahead = metres devant le joueur } }
 local D = {}
 
@@ -28,6 +31,10 @@ local C = {
   vscMin = 20, vscMax = 75, -- duree (s) avant l'annonce de la fin
   clearRace = 20,       -- s a l'arret avant de degager une IA vers les stands (course)
   clearFree = 25,       -- ... en essais et en qualifs
+  blueOn = 1.2,         -- s : drapeau bleu quand la voiture qui double est plus pres que ca (45 m au moins)
+  blueOff = 2,          -- s : fin du drapeau si elle retombe plus loin
+  blueLap = 0.75,       -- gaz max d'une IA qui se fait prendre un tour (valeur de Nuzzi)
+  blueClass = 0.9,      -- ... d'une IA doublee par une classe plus rapide : elle garde presque son rythme
 }
 D.config = C
 
@@ -53,9 +60,10 @@ end
 function D.reset()
   if S then
     for i in pairs(S.capped) do release(i) end
+    for i in pairs(S.blue) do if i > 0 then pcall(physics.setAIThrottleLimit, i, 1) end end
     if S.flag then pcall(physics.overrideRacingFlag, S.nuzziSeen and ac.FlagType.Start or ac.FlagType.None) end
   end
-  S = { t = 0, acc = 0, cars = {}, inc = {}, nextId = 1, pub = {}, capped = {}, vsc = nil, vscCount = 0, vscEnd = -999, vmax = 0, flag = false, ack = nil, ackT = -99, nuzziSeen = false }
+  S = { t = 0, acc = 0, cars = {}, inc = {}, nextId = 1, pub = {}, capped = {}, blue = {}, pace = {}, vsc = nil, vscCount = 0, vscEnd = -999, vmax = 0, flag = false, ack = nil, ackT = -99, nuzziSeen = false }
   D.track = newTrack()
   store('dcVsc', 0); store('dcText', '')
 end
@@ -246,6 +254,48 @@ local function applyLimit(dt, sim, scCar)
   end
 end
 
+-- ---------- drapeaux bleus (course) ----------
+local function classOf(i) local s = tostring(D.cfg.CLS or ''); return s:sub(i + 1, i + 1) end
+local function lapped(a, b) -- b a-t-elle au moins un tour d'avance sur a, qu'elle rattrape ?
+  return (b.lapCount or 0) >= 1 and (b.lapCount + b.splinePosition) - ((a.lapCount or 0) + a.splinePosition) > 0.5
+end
+local function updateBlue(sim, scCar)
+  local L = (sim.trackLengthM or 0) > 500 and sim.trackLengthM or 5000
+  local ghost = tonumber(D.cfg.MPGHOST or -1) or -1
+  local on = not S.vsc and not nuzziRuns() and not (ac.load('gabyStrat.sc') == 1)
+  local run = {}
+  for i = 0, on and sim.carsCount - 1 or -1 do
+    local c = ac.getCar(i)
+    if c and i ~= scCar and i ~= ghost and c.isActive ~= false and not (c.isInPitlane or c.isInPit or c.isRaceFinished) and c.speedKmh > C.goSpeed then
+      run[#run + 1] = { i = i, c = c, s = c.splinePosition % 1, cls = classOf(i) }
+      -- rythme de chaque classe : meilleur tour vu en course
+      local t, cl = c.bestLapTimeMs or 0, classOf(i)
+      if t > 0 and cl ~= '' and t < (S.pace[cl] or 1e9) then S.pace[cl] = t end
+    end
+  end
+  local new = {}
+  for _, a in ipairs(run) do
+    local best
+    for _, b in ipairs(run) do
+      if a ~= b then
+        local gap = ((a.s - b.s) % 1) * L -- metres entre b et la voiture devant elle, a
+        local old = S.blue[a.i] and S.blue[a.i].by == b.i
+        local v = b.c.speedKmh / 3.6
+        if gap < math.max(45, v * (old and C.blueOff or C.blueOn)) and (not best or gap < best.gap) then
+          local pa, pb = S.pace[a.cls], S.pace[b.cls]
+          local faster = a.cls ~= b.cls and pa and pb and pb < pa * 0.985
+          -- meme classe : un tour de retard ; autre classe : seulement si elle est plus rapide
+          if faster or (a.cls == b.cls and lapped(a.c, b.c)) then best = { by = b.i, gap = gap, limit = faster and C.blueClass or C.blueLap } end
+        end
+      end
+    end
+    new[a.i] = best
+  end
+  for i in pairs(S.blue) do if not new[i] and i > 0 and not S.capped[i] then pcall(physics.setAIThrottleLimit, i, 1) end end
+  for i, b in pairs(new) do if i > 0 then pcall(physics.setAIThrottleLimit, i, b.limit) end end
+  S.blue = new
+end
+
 -- ---------- etat publie ----------
 local function publish(sim, race)
   local T = D.track
@@ -280,9 +330,13 @@ local function publish(sim, race)
   if not want and me and not me.isInPitlane and not me.isInPit and not me.isRaceFinished then
     for _, y in ipairs(ys) do if y.ahead and y.ahead < C.flagAhead and not (#y.cars == 1 and y.cars[1] == 0) then want = true end end
   end
+  -- le jaune passe avant le bleu
+  local blue = race and S.blue[0]
+  T.blue = blue and { car = blue.by, name = tostring(ac.getDriverName(blue.by) or '') } or nil
+  want = want and ac.FlagType.Caution or blue and ac.FlagType.FasterCar or false
   if want ~= S.flag then
     S.flag = want
-    pcall(physics.overrideRacingFlag, want and ac.FlagType.Caution or ((S.nuzziSeen and race) and ac.FlagType.Start or ac.FlagType.None))
+    pcall(physics.overrideRacingFlag, want or ((S.nuzziSeen and race) and ac.FlagType.Start or ac.FlagType.None))
   end
   -- sans le HUD CMRT, le lieu s'affiche en message
   if txt ~= S.lastTxt then
@@ -305,6 +359,7 @@ function D.update(dt, sim, opts)
   watchCars(step, sim, race, opts.scCar or -1, opts.clear or not race)
   updateIncidents(sim)
   if race then updateVsc(sim, ac.getSession(sim.currentSessionIndex)) end
+  if race then updateBlue(sim, opts.scCar or -1) end
   publish(sim, race)
   if race then applyLimit(step, sim, opts.scCar or -1) end
 end
