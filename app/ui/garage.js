@@ -100,7 +100,7 @@ renderShowroom = async function () {
   }
   view(h('div', { class: 'sg' },
     h('div', { class: 'row sg-head' }, h('h1', { class: 'grow' }, 'Showroom'), search, tools, sgPhotosButton(draw)),
-    tabs, subs, body));
+    tabs, subs, body, h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu'))));
   draw();
 };
 function sgCard(c) {

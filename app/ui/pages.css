@@ -127,7 +127,7 @@
 
 /* notifications au-dessus de la barre du bas, jamais sur les boutons */
 .toast { bottom: calc(154px * var(--z, 1)); }
-body[data-page="home"] .toast { bottom: auto; top: calc(84px * var(--z, 1)); }
+body[data-page="home"] .toast { bottom: calc(338px * var(--z, 1)); } /* entre le paddock et les tuiles */
 
 /* course perso */
 .cp-rc-line .cp-rc-k { width: 104px; letter-spacing: .14em; }
@@ -162,3 +162,4 @@ body[data-page="home"] .toast { bottom: auto; top: calc(84px * var(--z, 1)); }
 .grid2.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 18px; }
 .cp-rc-img { flex: 0 1 auto; min-height: 90px; }
 .cp-go { flex: none; min-height: 40px; }
+#view > .empty { margin: 26px 0 0; }

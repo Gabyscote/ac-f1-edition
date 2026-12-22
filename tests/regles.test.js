@@ -64,3 +64,10 @@ test('lecture d\'un resultat de course', () => {
   assert.strictEqual(r.race.rows[0].car, 1);
   assert.strictEqual(r.race.rows[2].car, 2);
 });
+
+test('fiche des regles : aucune valeur manquante, quelle que soit la categorie', () => {
+  const CR = require(path.join(APP, 'lib/categories/rules'));
+  for (const c of ['f1', 'f2', 'f3', 'f4', 'indy', 'sf', 'fe', 'classic', 'endurance', 'gt']) {
+    for (const [k, v] of CR.info(c)) assert.ok(v && !/undefined|NaN|null/.test(String(v)), c + ' · ' + k + ' : ' + v);
+  }
+});

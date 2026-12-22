@@ -94,5 +94,5 @@ body.lite .sg-card, body.lite .sg-ph img { transition: none; }
 .sg-liv.on { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
 .sg-liv.on .sg-lt { background: #f4f5f7; color: var(--ink); }
 .sg-liv.on .sg-lt i { color: #555b68; }
-.sgc .footer-actions { flex: none; display: flex; align-items: center; margin-top: 16px; }
-.sgc .footer-actions .btn { height: 38px; padding-top: 0; padding-bottom: 0; }
+.sg .footer-actions { flex: none; display: flex; align-items: center; margin-top: 16px; }
+.sg .footer-actions .btn { height: 38px; padding-top: 0; padding-bottom: 0; }

@@ -2309,7 +2309,7 @@ function hubSettings(s, body) {
   }
   if (s.career) {
     const fut = s.career.path.map((x, i) => ({ x, i })).filter(o => o.i > s.career.stageIdx && o.x.level === 'F1');
-    if (fut.length) body.append(h('div', { class: 'panel mb' }, h('h3', null, 'Voitures des prochaines saisons de la carrière'),
+    if (fut.length) body.append(h('div', { class: 'panel mb', 'data-fg-title': 'Prochaines saisons' }, h('h3', null, 'Voitures des prochaines saisons de la carrière'),
       h('div', { class: 'col mt' }, fut.map(({ x, i }) => {
         const same = STATE.packs.filter(p => p.year === x.year);
         return h('div', { class: 'row' }, h('span', { class: 'badge' }, 'Saison ' + (i + 1) + ' · ' + x.year), selectEl(same.map(p => [p.id, packName(p)]), x.packId, v => safe(async () => { await API.post('/save/' + s.id + '/pack', { packId: v, stage: i }); toast('Saison ' + (i + 1) + ' mise à jour', true); })));
@@ -2451,7 +2451,7 @@ function hubCareer(s, body) {
   const tot = k => (c[k] || 0) + (cur[k] || 0);
   const curTxt = k => cur[k] ? h('small', { class: 'muted' }, ' (dont ' + cur[k] + ' cette saison)') : null;
   body.append(h('div', { class: 'split' },
-    h('div', { class: 'panel' }, h('h2', null, c.title), h('div', { class: 'kv mt' }, h('b', null, 'Saison'), h('span', null, (c.stageIdx + 1) + ' / ' + c.path.length),
+    h('div', { class: 'panel', 'data-fg-title': 'Bilan' }, h('h2', null, c.title), h('div', { class: 'kv mt' }, h('b', null, 'Saison'), h('span', null, (c.stageIdx + 1) + ' / ' + c.path.length),
       h('b', null, 'Réputation'), h('span', null, h('div', { class: 'bar', style: { width: '200px', display: 'inline-block' } }, h('i', { style: { width: c.rep + '%' } })), ' ', c.rep),
       h('b', null, 'Titres'), h('span', null, c.titles || 0), h('b', null, 'Victoires'), h('span', null, tot('wins'), curTxt('wins')), h('b', null, 'Podiums'), h('span', null, tot('podiums'), curTxt('podiums')), h('b', null, 'Poles'), h('span', null, tot('poles'), curTxt('poles'))),
       s.status ? h('div', { class: 'mt' }, h('h3', null, 'Statut dans l\'écurie'), h('div', { class: 'row mt' }, h('span', { class: 'badge ' + (s.status.level === 1 ? 'ok' : s.status.level === 2 ? 'red' : '') }, s.status.label), h('span', { class: 'muted small' }, 'Duels contre ton coéquipier : ' + s.status.duels.me + ' - ' + s.status.duels.mate)), h('div', { class: 'muted small mt' }, s.status.desc)) : null,

@@ -339,7 +339,7 @@ renderSaves = async function () {
     grid.replaceChildren(...list.map(s => saveTile(s, { onDelete: remove })));
   }
   if (!all.length) {
-    view(h('h1', null, 'Parties sauvegardées'), h('div', { class: 'empty mt' }, 'Aucune partie pour l\'instant. Lance une carrière, un championnat ou une course depuis l\'accueil.'));
+    view(h('h1', null, 'Parties sauvegardées'), emptyBox('Aucune partie pour l\'instant', 'Tes carrières, championnats et courses se rangeront ici.', 'Commencer une carrière', '#/carriere'));
     return;
   }
   draw();
