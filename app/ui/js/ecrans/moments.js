@@ -20,7 +20,7 @@ function moText(m) {
 }
 const moCount = r => [r.pass ? r.pass + ' dépassement' + (r.pass > 1 ? 's' : '') : '', r.hits ? r.hits + ' accrochage' + (r.hits > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') || 'Course sans histoire';
 const moSee = (id, n) => safe(async () => { FX.play('select'); await API.post('/moments/' + id + '/voir', { n }); toast('Le replay s\'ouvre dans Assetto Corsa…', true); });
-const moWhy = D => D.replay ? '' : D.marks === false ? 'Ta version de CSP n\'enregistre pas les repères du replay : la liste reste, sans le bouton Revoir.' : 'Le replay de cette course n\'est pas sur le PC : seuls les 5 derniers sont gardés.';
+const moWhy = D => D.replay ? '' : D.marks === false ? 'Ta version de CSP n\'enregistre pas les repères du replay : la liste reste, sans le bouton Revoir.' : 'Le replay de cette course n\'est pas sur le PC : les 5 derniers sont gardés, moins s\'ils prennent trop de place.';
 
 async function renderMoments(id) {
   crumbs('Accueil', 'Moments forts');

@@ -7,7 +7,8 @@ const U = require('./util');
 const Game = require('./game');
 
 const KEEP = 60;    // listes gardees
-const REPLAYS = 5;  // replays gardes : plusieurs centaines de Mo chacun
+const REPLAYS = 5;  // replays gardes, dans la limite de PLACE
+const PLACE = 3e9;  // octets : le dernier replay est toujours garde
 const TYPES = ['start', 'pass', 'lost', 'hit', 'wall', 'spin', 'finish'];
 
 function readRace(file) {
@@ -29,14 +30,16 @@ module.exports = function (getAcRoot, getDocs, DATA) {
   const index = () => U.readJson(indexFile, {}) || {};
   const replayOf = (idx, id) => { const r = idx[id]; return r && r.file && U.exists(r.file) ? r : null; };
 
-  // le replay que le jeu vient d'ecrire : « cr » (ou un nom choisi par Content Manager), plus recent que le debut de la course
+  // le replay que le jeu vient d'ecrire, plus recent que le debut de la course : replay\temp\AC_<date>_R_... (R course, Q qualifications, O autres),
+  // « cr » sur d'anciennes versions, ou un nom choisi par Content Manager
+  const autreSeance = n => /^AC_\d+-\d+_[^R]_/i.test(n);
   function fresh(since, until, idx) {
     const known = new Set(Object.values(idx).map(r => r.file)), out = [];
     for (const d of [replays(), path.join(replays(), 'temp')]) {
       let names = []; try { names = fs.readdirSync(d); } catch (e) { continue; }
       for (const n of names) {
         const f = path.join(d, n);
-        try { const st = fs.statSync(f); if (st.isFile() && st.size > 0 && st.mtimeMs >= since && st.mtimeMs <= until && !known.has(f) && !n.endsWith('.f1e_tmp')) out.push({ f, t: st.mtimeMs, named: d === replays() && /\.acreplay$/i.test(n) }); } catch (e) { /* parti entre-temps */ }
+        try { const st = fs.statSync(f); if (st.isFile() && st.size > 0 && st.mtimeMs >= since && st.mtimeMs <= until && !known.has(f) && !n.endsWith('.f1e_tmp') && !autreSeance(n)) out.push({ f, t: st.mtimeMs, named: d === replays() && /\.acreplay$/i.test(n) }); } catch (e) { /* parti entre-temps */ }
       }
     }
     return out.sort((a, b) => b.t - a.t)[0] || null;
@@ -62,12 +65,18 @@ module.exports = function (getAcRoot, getDocs, DATA) {
       const w = new Date(id * 1000), p = x => String(x).padStart(2, '0');
       file = path.join(replays(), 'AC Paddock ' + U.slug(d.track) + ' ' + w.getFullYear() + '-' + p(w.getMonth() + 1) + '-' + p(w.getDate()) + ' ' + p(w.getHours()) + 'h' + p(w.getMinutes()) + ' ' + id + '.acreplay');
       const tmp = file + '.f1e_tmp';
-      try { await fs.promises.copyFile(src.f, tmp); await fs.promises.rename(tmp, file); }
+      try {
+        // le jeu efface ses vieux replays mais n'y reecrit jamais (sauf « cr ») : un deuxieme nom pour le meme fichier suffit, sans place en plus
+        let lien = false;
+        if (/\.acreplay$/i.test(src.f)) { try { fs.linkSync(src.f, file); lien = true; } catch (e) { /* disque sans liens : vraie copie */ } }
+        if (!lien) { await fs.promises.copyFile(src.f, tmp); await fs.promises.rename(tmp, file); }
+      }
       catch (e) { try { fs.unlinkSync(tmp); } catch (e2) { /* */ } throw e; }
     }
     idx[id] = { file, own: !src.named };
     // on n'efface que nos propres copies, jamais un replay enregistre par le joueur ou Content Manager
-    Object.keys(idx).filter(k => idx[k].own && U.exists(idx[k].file)).sort((a, b) => b - a).slice(REPLAYS).forEach(k => { try { fs.unlinkSync(idx[k].file); } catch (e) { /* */ } });
+    let place = 0;
+    Object.keys(idx).filter(k => idx[k].own && U.exists(idx[k].file)).sort((a, b) => b - a).filter((k, i) => { place += fs.statSync(idx[k].file).size; return i && (i >= REPLAYS || place > PLACE); }).forEach(k => { try { fs.unlinkSync(idx[k].file); } catch (e) { /* */ } });
     for (const k of Object.keys(idx)) if (!all.includes(+k)) delete idx[k];
     U.writeJson(indexFile, idx);
   }
