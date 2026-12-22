@@ -10,6 +10,9 @@ const ENDU = require('../categories/endurance');
 const SHOW = require('../categories/showroom');
 const PACKS = require('../categories/packs');
 const RULES = require('../categories/rules');
+const EC = require('../categories/endu-career');
+const LIFE = require('../categories/endu-life');
+const REC = require('../records');
 const { send, fail, readBody } = require('../core/http');
 
 module.exports = function v2(o) {
@@ -25,27 +28,57 @@ module.exports = function v2(o) {
       return Object.assign({}, x, { category: cat, legacy: true, href: '/#/partie/' + encodeURIComponent(x.id) }); });
   }
 
-  // Statistiques de pilote : toutes les parties (saison en cours + saisons archivees)
-  function stats() {
-    const by = {};
-    const row = cat => by[cat] = by[cat] || { races: 0, wins: 0, podiums: 0, poles: 0, dnf: 0, points: 0, best: null };
-    const addRace = (cat, pos, dnf, pole) => { const r = row(cat); r.races++; if (dnf) r.dnf++; else { if (pos === 1) r.wins++; if (pos <= 3) r.podiums++; if (r.best == null || pos < r.best) r.best = pos; } if (pole) r.poles++; };
-    const scanCal = (cat, cal) => { for (const rd of cal || []) { const g = rd.results && rd.results.gp; if (!g || !Array.isArray(g.order)) continue; const i = g.order.findIndex(x => x.id === 'player'); if (i < 0) continue;
-      addRace(cat, i + 1, !!g.order[i].dnf, Array.isArray(g.quali) && g.quali[0] === 'player'); } };
+  // Statistiques de pilote : toutes les parties (saison en cours + saisons terminees), par categorie, avec les records
+  function legacyRaces(cal, label) {
+    const out = [];
+    for (const rd of cal || []) {
+      const g = rd.results && rd.results.gp; if (!g || !Array.isArray(g.order)) continue;
+      const i = g.order.findIndex(x => x.id === 'player'); if (i < 0) continue;
+      const q = Array.isArray(g.quali) ? g.quali.indexOf('player') + 1 : 0;
+      out.push({ pos: i + 1, dnf: !!g.order[i].dnf, pole: q === 1, start: q || null, fastest: g.fastest === 'player', name: rd.gp || rd.name, flag: rd.flag || '', key: rd.circuit || rd.event || rd.track, season: label || '' });
+    }
+    return out;
+  }
+  function careers() {
+    const list = []; // une entree par partie et par categorie : les series ne passent pas d'une partie a l'autre
+    const add = (cat, name, races, titles) => { if (races.length || titles) list.push(Object.assign({ cat, name, titles: titles || 0 }, REC.compute(races))); };
     for (const x of store.listSaves()) {
       let sv; try { sv = store.load(x.id); } catch (e) { continue; }
       if (!sv || !sv.season) continue;
-      const cat = categoryOfSave(sv);
-      scanCal(cat, sv.season.calendar);
+      const by = {};
+      const put = (cat, races, title) => { const b = by[cat] = by[cat] || { races: [], titles: 0 }; b.races.push(...races); if (title) b.titles++; };
       const ad = path.join(o.data, 'archives', U.slug(sv.id));
-      for (const f of U.listFiles(ad).filter(f => /^\d+\.json$/.test(f))) { const a = U.readJson(path.join(ad, f), null); if (a) scanCal(CATS.ofLevel(a.level), a.calendar); }
+      const nums = U.listFiles(ad).filter(f => /^\d+\.json$/.test(f)).map(f => parseInt(f, 10)).sort((a, b) => a - b);
+      for (const n of nums) { const a = U.readJson(path.join(ad, n + '.json'), null); if (a) put(CATS.ofLevel(a.level), legacyRaces(a.calendar, a.label), a.summary && a.summary.champion); }
+      // saison terminee : elle est deja dans les archives, on ne la compte pas deux fois
+      const last = (sv.history || []).length - 1;
+      if (!(sv.seasonOver && nums.includes(last))) put(categoryOfSave(sv), legacyRaces(sv.season.calendar, sv.season.label), sv.seasonOver && sv.type !== 'quick' && last >= 0 && sv.history[last].champion);
+      for (const cat of Object.keys(by)) add(cat, sv.name || '', by[cat].races, sv.type === 'quick' ? 0 : by[cat].titles);
     }
     for (const x of EM.list()) {
-      const s = EM.load(x.id);
-      for (const rd of (s && s.calendar) || []) { const res = rd.results && rd.results.race; if (!res) continue; const me = res.find(r => r.isPlayer); if (!me) continue;
-        addRace(s.category === 'gt' ? 'gt' : 'endurance', me.posClass, me.dnf, !!(rd.results.pole && Object.values(rd.results.pole).includes('player'))); }
+      const s = EM.load(x.id); if (!s) continue;
+      const pro = s.pro || {};
+      let titles = (pro.history || []).filter(h => h.champion).length;
+      if (s.type !== 'quick' && (s.calendar || []).length && s.calendar.every(r => r.status === 'done') && EC.review(s).champion) titles++;
+      add(s.category === 'gt' ? 'gt' : 'endurance', s.name || '', LIFE.allRaces(s), titles);
     }
-    return by;
+    const free = CP.races();
+    if (free.length) add('perso', 'Course perso', free, 0);
+    return list;
+  }
+  function stats() {
+    const by = {};
+    for (const c of careers()) (by[c.cat] = by[c.cat] || []).push(c);
+    const out = {};
+    for (const [cat, l] of Object.entries(by)) out[cat] = Object.assign({ titles: l.reduce((a, c) => a + c.titles, 0) }, REC.merge(l).totals);
+    return out;
+  }
+  // records toutes categories confondues, et bilan par circuit
+  function records() {
+    const l = careers();
+    const m = REC.merge(l), CI = require('../data/circuits');
+    for (const c of m.circuits) { const k = CI.circuit(c.key); if (k) { c.name = k.name || c.name; c.flag = k.flag || c.flag; } }
+    return Object.assign({ titles: l.reduce((a, c) => a + c.titles, 0) }, m);
   }
 
   function enduranceContent() {
@@ -265,6 +298,7 @@ module.exports = function v2(o) {
       if (p === '/packs' || p.startsWith('/packs/') || p === '/rules') { const r = await packsRoute(req, res, p, url); if (r !== null) return r; return fail(res, 'Action inconnue', 404); }
       if (p === '/paddock') return send(res, 200, paddock(url.searchParams.get('cat') || 'f1') || { save: null });
       if (p === '/stats') return send(res, 200, stats());
+      if (p === '/records') return send(res, 200, records());
       if (p.startsWith('/perso')) {
         // course perso : n'importe quelle voiture, n'importe quel circuit, ses propres regles
         if (p === '/perso') return send(res, 200, CP.view());
@@ -313,5 +347,5 @@ module.exports = function v2(o) {
     }
   }
 
-  return { handle, stats, library, enduranceContent, EM, TG };
+  return { handle, stats, records, library, enduranceContent, EM, TG };
 };
