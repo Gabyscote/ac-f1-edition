@@ -6,7 +6,7 @@ const GMENU = [
   ['Jouer', [['perso', 'Course perso', '#/course-perso', 'Toutes les voitures, tous les circuits'], ['clock', 'Contre-la-montre', '#/contre-la-montre', 'Bats ton fantôme'], ['multi', 'Multijoueur', '#/multi', 'En direct ou carrière à deux'], ['saves', 'Mes parties', '#/parties', 'Reprendre, ranger, supprimer']]],
   ['Mon garage', [['car', 'Showroom', '#/showroom', 'Tes voitures et leurs livrées'], ['driver', 'Mon pilote', '#/pilote', 'Nom, numéro et casque'], ['stats', 'Statistiques', '#/stats', 'Victoires, titres et records'], ['track', 'Où je perds du temps', '#/temps-perdu', 'Tes virages à travailler'], ['book', 'Bibliothèque', '#/bibliotheque', 'Voitures et circuits installés']]],
   ['Contenu', [['search', 'Trouver', '#/trouver', 'Chercher voitures et circuits'], ['box', 'À installer', '#/contenu', 'Ce qui manque au jeu'], ['menu', 'Catégories', '#/categories', 'Afficher, masquer, règles']]],
-  ['Options', [['settings', 'Réglages', '#/reglages', 'Course, voix, son, dossiers'], ['wheel', 'Volant', '#/volant', 'Retour de force par catégorie'], ['ai', 'Analyse des IA', '#/analyse-ia', 'Leur niveau face à toi'], ['diag', 'Diagnostic', '#/diag', 'Ce que le launcher a trouvé']]],
+  ['Options', [['settings', 'Réglages', '#/reglages', 'Course, voix, son, dossiers'], ['wheel', 'Volant', '#/volant', 'Retour de force par catégorie'], ['screen', 'Graphismes', '#/graphismes', 'Fluide en peloton, plus beau seul'], ['ai', 'Analyse des IA', '#/analyse-ia', 'Leur niveau face à toi'], ['diag', 'Diagnostic', '#/diag', 'Ce que le launcher a trouvé']]],
 ];
 // modes de la categorie choisie, en premiere colonne du menu general
 function catSection() {
