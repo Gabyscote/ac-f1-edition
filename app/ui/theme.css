@@ -643,7 +643,7 @@ main { padding-left: var(--safe); padding-right: var(--safe); }
 
 /* barre des categories trop longue (fitCats) : paliers de resserrage */
 .cattop .ns { display: none; }
-body.ct1[data-page="home"] .top .menub span, body.ct1[data-page="home"] .top #cmtxt { display: none; }
+body.ct1[data-page="home"] .top #cmtxt { display: none; }
 body.ct1[data-page="home"] .top { gap: 14px; }
 body.ct2 .cattop { padding: 12px 8px; letter-spacing: .04em; }
 body.ct2 .cattop::after { left: 8px; right: 8px; }

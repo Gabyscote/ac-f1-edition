@@ -60,7 +60,7 @@ async function sgLoad() {
 
 // ------------------------------------------------------------------ le mur de voitures
 renderShowroom = async function () {
-  crumbs('Menu', 'Showroom');
+  crumbs('Accueil', 'Showroom');
   await sgLoad();
   const D = SG.data;
   if (!D.cars.length) { view(h('h1', null, 'Showroom'), h('div', { class: 'empty' }, 'Aucune voiture installée.', h('div', { class: 'mt' }, h('button', { class: 'btn pri', onclick: () => go('#/trouver') }, 'Trouver des voitures ▸')))); return; }
@@ -100,7 +100,7 @@ renderShowroom = async function () {
   }
   view(h('div', { class: 'sg' },
     h('div', { class: 'row sg-head' }, h('h1', { class: 'grow' }, 'Showroom'), search, tools, sgPhotosButton(draw)),
-    tabs, subs, body, h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu'))));
+    tabs, subs, body, h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'))));
   draw();
 };
 function sgCard(c) {
@@ -144,7 +144,7 @@ const sgMem = () => { try { return JSON.parse(localStorage.getItem(SG_MEM) || '{
 async function renderShowroomCar(id) {
   await sgLoad();
   const F = await API.get('/v2/showroom/car?id=' + encodeURIComponent(id));
-  crumbs('Menu', 'Showroom', sgTitle(F));
+  crumbs('Accueil', 'Showroom', sgTitle(F));
   SG.last = id;
   // voiture precedente / suivante : dans l'ordre du mur, avec ses filtres
   let order = sgList(); if (!order.some(c => c.id === id)) order = [F];

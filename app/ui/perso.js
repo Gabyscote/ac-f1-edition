@@ -15,7 +15,7 @@ const cpCarImg = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + en
 const cpNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 async function renderPerso() {
-  crumbs('Menu', 'Course perso');
+  crumbs('Accueil', 'Course perso');
   FX.setScene('grand_prix');
   catTheme('#e10600');
   const [cat, v] = await Promise.all([API.get('/v2/perso/catalog'), API.get('/v2/perso')]);
@@ -126,7 +126,7 @@ function cpDraw() {
       wizardSteps(CP_STEPS, CP.step, i => cpGo(i))),
     h('div', { class: 'cp-body' }, body, recap),
     h('div', { class: 'footer-actions' },
-      h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu'),
+      h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
       h('div', { class: 'grow' }),
       CP.step > 0 ? h('button', { class: 'btn ghost', onclick: () => cpGo(CP.step - 1) }, '◂ ' + CP_STEPS[CP.step - 1]) : null,
       CP.step < CP_STEPS.length - 1 ? h('button', { class: 'btn', onclick: () => cpGo(CP.step + 1) }, CP_STEPS[CP.step + 1] + ' ▸') : null));
