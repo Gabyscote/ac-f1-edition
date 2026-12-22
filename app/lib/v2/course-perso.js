@@ -288,12 +288,21 @@ module.exports = function coursePerso(o) {
     Steam.cancel();
     if (keep && st.results && d.pending) {
       const me = st.results.rows.find(x => x.isPlayer) || {};
-      d.history = [{ at: Date.now(), title: d.pending.trackName, car: d.pending.carName, kind: st.results.kind, pos: me.pos, of: st.results.rows.length, best: me.best, dnf: !!me.dnf, winner: (st.results.rows[0] || {}).name }]
-        .concat(d.history || []).slice(0, 20);
+      if (!d.log) d.log = (d.history || []).slice().reverse(); // l'historique affiche s'arrete a 20, les statistiques gardent tout
+      const one = { at: Date.now(), title: d.pending.trackName, key: TR.circuitOfTrack(d.pending.track) || d.pending.track + (d.pending.layout ? '/' + d.pending.layout : ''), car: d.pending.carName, kind: st.results.kind, pos: me.pos, of: st.results.rows.length, best: me.best, dnf: !!me.dnf, winner: (st.results.rows[0] || {}).name };
+      d.log = d.log.concat([one]).slice(-2000);
+      d.history = [one].concat(d.history || []).slice(0, 20);
     }
     d.pending = null;
     persist(d);
     return view();
+  }
+
+  // courses perso terminees, pour les statistiques (les essais et qualifications seules ne comptent pas)
+  function races() {
+    const d = load();
+    return (d.log || (d.history || []).slice().reverse()).filter(x => x.kind === 'race' && x.pos)
+      .map(x => ({ pos: x.pos, dnf: !!x.dnf, pole: false, start: null, name: x.title || '', key: x.key || x.title, season: '', best: x.best || '', car: x.car || '' }));
   }
 
   function view() {
@@ -316,7 +325,7 @@ module.exports = function coursePerso(o) {
   function deletePreset(id) { const d = load(); d.presets = (d.presets || []).filter(p => p.id !== id); persist(d); return view(); }
   function cancel() { Steam.cancel(); const d = load(); d.pending = null; persist(d); return view(); }
 
-  return { catalog, liveries, view, launch, status, finish, cancel, savePreset, deletePreset, buildEntries, GROUPS };
+  return { catalog, liveries, view, races, launch, status, finish, cancel, savePreset, deletePreset, buildEntries, GROUPS };
 };
 module.exports.groupOf = groupOf;
 module.exports.GROUPS = GROUPS;
