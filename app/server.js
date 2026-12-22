@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const Game = require('./lib/game');
 const Apps = require('./lib/apps');
+const Volant = require('./lib/volant');
 const { trusted, serveFile } = require('./lib/core/http');
 const { PORT, BUILD, ROOT, VERSION, CFG, store, DATA, computeBuild, S, ctx } = require('./lib/serveur/etat');
 const { rescan } = require('./lib/serveur/contenu');
@@ -67,6 +68,7 @@ function start() {
     console.log('Documents AC : ' + CFG.docsAc);
     ensureSteam();
     try { Apps.demarrage(CFG.acRoot); } catch (e) { console.error('Séparation des applis', e.message); }
+    try { Volant.demarrage(); } catch (e) { console.error('Volant', e.message); }
     try { MP.resume(); } catch (e) { /* */ }
     try { setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
     // phrases de l'ingenieur pas encore enregistrees : preparees a l'avance, hors course

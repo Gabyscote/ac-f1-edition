@@ -11,6 +11,7 @@ const TR = require('../tracks');
 const RI = require('../raceini');
 const Game = require('../game');
 const Apps = require('../apps');
+const Volant = require('../volant');
 const Steam = require('../steam');
 
 // Groupes de voitures (onglets de l'ecran de choix), du plus specifique au plus general
@@ -250,6 +251,7 @@ module.exports = function coursePerso(o) {
       built.text = U.writeIni(built.ini); built.ambient = Math.round(amb); built.road = built.ini.TEMPERATURE.ROAD;
     }
     const iniFile = path.join(o.data, 'courses', 'perso_' + Date.now() + '.ini');
+    Volant.debut({ car: cfg.car });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
     try { if (Object.keys(assists).length) Apps.enforceAssists(CFG.docsAc, assists); } catch (e) { /* */ }
@@ -328,7 +330,7 @@ module.exports = function coursePerso(o) {
     return view();
   }
   function deletePreset(id) { const d = load(); d.presets = (d.presets || []).filter(p => p.id !== id); persist(d); return view(); }
-  function cancel() { Steam.cancel(); const d = load(); d.pending = null; persist(d); return view(); }
+  function cancel() { Steam.cancel(); Volant.annuler(); const d = load(); d.pending = null; persist(d); return view(); }
 
   return { catalog, liveries, view, races, launch, status, finish, cancel, savePreset, deletePreset, buildEntries, GROUPS };
 };

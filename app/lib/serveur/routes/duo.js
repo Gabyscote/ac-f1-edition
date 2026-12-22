@@ -2,6 +2,7 @@
 // Multijoueur.
 // Une route repond puis sort ; « false » = pas pour ce fichier, on essaie le suivant.
 const Apps = require('../../apps');
+const Volant = require('../../volant');
 const { send, readBody, fail } = require('../../core/http');
 const { CFG, store } = require('../etat');
 const { createSave } = require('../parties');
@@ -12,7 +13,7 @@ module.exports = async function (req, res, url) {
   if (p === '/api/mp/live') return send(res, 200, MP.liveStatus());
   if (p === '/api/mp/live/start' && req.method === 'POST') { try { Apps.clearLauncherState(CFG.acRoot, { online: true }); } catch (e) { /* */ } return send(res, 200, await MP.liveStart(await readBody(req))); }
   if (p === '/api/mp/live/stop' && req.method === 'POST') return send(res, 200, MP.liveStop());
-  if (p === '/api/mp/live/join' && req.method === 'POST') { const b = await readBody(req); try { Apps.clearLauncherState(CFG.acRoot, { online: true }); } catch (e) { /* */ } return send(res, 200, MP.liveJoin(b.code)); }
+  if (p === '/api/mp/live/join' && req.method === 'POST') { const b = await readBody(req); try { Apps.clearLauncherState(CFG.acRoot, { online: true }); } catch (e) { /* */ } const j = MP.parseCode(b.code); await Volant.debutEnLigne(j.ip, j.port); return send(res, 200, MP.liveJoin(b.code)); }
   if (p === '/api/mp/duo') { const v = MP.duoView(); if (v && v.saveId) { try { const sv = store.load(v.saveId); v.me = mpSnapshot(sv); v.saveName = sv && sv.name; } catch (e) { /* partie supprimee */ } } return send(res, 200, { duo: v }); }
   if (p === '/api/mp/duo/host' && req.method === 'POST') {
     const b = await readBody(req);

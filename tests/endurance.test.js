@@ -135,6 +135,15 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   assert.strictEqual(gt.json.category, 'gt');
   assert.ok(gt.json.roster.every(e => e.cls === 'GT3'), 'pas de prototype en GT');
   assert.strictEqual(gt.json.calendar[0].name, '24 Heures de Spa');
+  // volant : le profil GT3 est pose au lancement, et retire si on annule
+  const ctl = path.join(tmp, 'docs', 'cfg', 'controls.ini'), avant = '[HEADER]\r\nINPUT_METHOD=WHEEL\r\n[STEER]\r\nFF_GAIN=0.80\r\n';
+  fs.writeFileSync(ctl, avant);
+  const vol = await req('POST', '/api/volant', { cat: 'GT3', ffb: { force: 110 } });
+  assert.deepStrictEqual(vol.json.categories.find(c => c.id === 'GT3').ffb, { force: 110 }, vol.body);
+  assert.strictEqual((await req('POST', '/api/v2/endurance/save/' + gt.json.id + '/launch', {})).code, 200);
+  assert.match(fs.readFileSync(ctl, 'utf8'), /FF_GAIN=0\.88/);
+  assert.strictEqual((await req('POST', '/api/v2/endurance/save/' + gt.json.id + '/cancel', {})).code, 200);
+  assert.strictEqual(fs.readFileSync(ctl, 'utf8'), avant);
   const gts = await req('GET', '/api/v2/endurance/saves?cat=gt');
   assert.deepStrictEqual(gts.json.map(x => x.id), [gt.json.id]);
   const pad = await req('GET', '/api/v2/paddock?cat=gt');
