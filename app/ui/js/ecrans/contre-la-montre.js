@@ -92,7 +92,7 @@ function ttOverlay() {
     if (st.status === 'waiting' || st.status === 'running') {
       if (st.status === 'waiting') FX.setScene('loading');
       m.append(h('div', { class: 'lights ' + (st.status === 'running' ? 'go' : 'on') }, h('i'), h('i'), h('i'), h('i'), h('i')),
-        h('h2', null, st.status === 'running' ? 'En piste !' : st.note || 'Content Manager prépare la session…'),
+        h('h2', null, st.status === 'running' ? 'En piste !' : st.note || quiLance() + ' s\'ouvre…'),
         h('div', { class: 'muted mt' }, 'Fais autant de tours que tu veux, puis quitte la session : tes temps arrivent ici.'),
         h('div', { class: 'row mt2' }, h('button', { class: 'btn', onclick: () => safe(async () => { await API.post('/tt/event/cancel'); close(); }) }, 'Annuler')));
     } else if (st.status === 'finished') {

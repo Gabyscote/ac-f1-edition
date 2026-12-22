@@ -179,7 +179,7 @@ function launchRender(carId, items, fast, calib, bench) {
     penalties: false, trackState: 'optimum', geo: L && L.geo, base }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
   const st = store.settings();
   try { Apps.clearLauncherState(CFG.acRoot, { track, car: carId }); } catch (e) { /* */ } // pas de menu Nuzzi sur les photos
-  Game.launch({ iniText: built.text, iniFile: path.join(DATA, 'courses', 'rendu_' + Date.now() + '.ini'), acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
+  Game.launch({ iniText: built.text, iniFile: path.join(DATA, 'courses', 'rendu_' + Date.now() + '.ini'), acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe, photo: true });
   return { started: true, n: items.length };
 }
 

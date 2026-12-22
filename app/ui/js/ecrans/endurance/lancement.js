@@ -5,7 +5,7 @@
 async function enduLaunch(id) {
   document.querySelectorAll('.overlay').forEach(o => o.remove());
   const wait = h('div', { class: 'overlay' }, h('div', { class: 'modal' }, h('div', { class: 'lights on' }, h('i'), h('i'), h('i'), h('i'), h('i')),
-    h('h2', null, 'Préparation de la course…'), h('div', { class: 'muted mt' }, 'Plateau multi-classes, livrées, heure et météo, temps accéléré. Content Manager va ouvrir la course.')));
+    h('h2', null, 'Préparation de la course…'), h('div', { class: 'muted mt' }, 'Plateau multi-classes, livrées, heure et météo, temps accéléré. ' + quiLance() + ' va s\'ouvrir.')));
   document.body.append(wait);
   FX.play('launch'); FX.setScene('loading');
   try {

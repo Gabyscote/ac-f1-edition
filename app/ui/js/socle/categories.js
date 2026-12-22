@@ -11,7 +11,7 @@ let CATS = [
 ];
 let CATS_AT = 0;
 const ECLS = { HYPERCAR: { label: 'Hypercar', color: '#e4002b' }, LMP2: { label: 'LMP2', color: '#0072ce' }, LMP3: { label: 'LMP3', color: '#8e44ad' }, GT3: { label: 'GT3', color: '#f39200' } };
-const ENDU_STATUS = { waiting: 'Content Manager ouvre la course…', running: 'Course en cours dans Assetto Corsa', finished: 'Course terminée : résultats prêts', closed: 'Jeu fermé sans résultat de course', notStarted: 'Le jeu n\'a pas démarré' };
+const ENDU_STATUS = { waiting: 'La course s\'ouvre…', running: 'Course en cours dans Assetto Corsa', finished: 'Course terminée : résultats prêts', closed: 'Jeu fermé sans résultat de course', notStarted: 'Le jeu n\'a pas démarré' };
 const LEVEL_CAT = { F1: 'f1', F1X: 'f1', F2: 'f2', F3: 'f3', F4: 'f4', INDY: 'indy', SF: 'sf', FE: 'fe', CLASSIC: 'classic' };
 const CAT_LEVEL = { f1: 'F1', f2: 'F2', f3: 'F3', f4: 'F4', indy: 'INDY', sf: 'SF', fe: 'FE', classic: 'CLASSIC' };
 const TAB_NAME = { F1: 'Formule 1', WEC: 'Endurance', Classiques: 'Classiques', SF: 'Super Formula', FE: 'Formula E' };

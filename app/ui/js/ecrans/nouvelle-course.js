@@ -51,7 +51,7 @@ async function renderQuick() {
   async function draw() {
     const steps = [f1 ? 'Saison' : 'Voiture', 'Écurie', 'Circuit', 'Réglages'];
     const body = h('div');
-    view(h('h1', null, NAME), h('div', { class: 'sub' }, 'Choisis ' + (PL && PL !== 'F1' ? 'ta voiture' : 'l\'année') + ', ton écurie et le circuit. Content Manager lance ensuite la course avec Pure et CSP.'), wizardSteps(steps, W.step, i => { W.step = i; draw(); }), body);
+    view(h('h1', null, NAME), h('div', { class: 'sub' }, 'Choisis ' + (PL && PL !== 'F1' ? 'ta voiture' : 'l\'année') + ', ton écurie et le circuit. La course s\'ouvre ensuite avec Pure et CSP.'), wizardSteps(steps, W.step, i => { W.step = i; draw(); }), body);
     if (W.step === 0) body.append(!f1 ? null : h('div', { class: 'panel mb' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Grille de la saison, ou ta propre grille ?'), h('div', { class: 'muted small' }, 'Choisis une saison ci-dessous (voitures et pilotes de cette année), ou compose ta grille avec des écuries de plusieurs époques.')),
       h('button', { class: 'btn', onclick: () => safe(async () => { const pk = await customGridModal(); if (pk) { W.pack = pk; W.team = null; W.seat = null; W.livery = null; W.step = 1; draw(); } }) }, 'Plateau personnalisé…'))),
       seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.st = Object.assign({}, STATE.settings); W.rules = await catRulesInto(W.st, packCat(p.id)); W.step = 1; draw(); }, { selected: W.pack && W.pack.id, only: PL }));

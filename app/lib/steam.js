@@ -65,4 +65,8 @@ async function whenReady(go, io) {
 function launch(go) { if (off()) return go(); whenReady(go).catch(e => { msg = ''; console.error('Steam', e.message); }); }
 function cancel() { ticket++; msg = ''; failed = false; }
 
-module.exports = { parseState, ensure, whenReady, launch, cancel, message: () => msg, failed: () => failed };
+// lancement direct (direct.js) : meme message a l'ecran, et meme annulation
+function noter(m, rate) { msg = m; failed = !!rate; }
+const jeton = () => ticket;
+
+module.exports = { parseState, ensure, whenReady, launch, cancel, noter, jeton, message: () => msg, failed: () => failed };

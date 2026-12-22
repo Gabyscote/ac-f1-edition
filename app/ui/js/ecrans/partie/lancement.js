@@ -100,9 +100,9 @@ function raceOverlay(id) {
       h('span', { class: 'muted small' }, ev.weatherLabel + ' · ' + ev.ambient + '°C air / ' + ev.road + '°C piste')));
     if (st.status === 'waiting' || st.status === 'running') {
       m.append(h('div', { class: 'lights ' + (st.status === 'running' ? 'go' : 'on') }, h('i'), h('i'), h('i'), h('i'), h('i')),
-        h('h2', null, st.status === 'running' ? 'En piste !' : st.note || 'Content Manager prépare la course…'),
+        h('h2', null, st.status === 'running' ? 'En piste !' : st.note || quiLance() + ' s\'ouvre…'),
         h('div', { class: 'muted mt' }, st.status === 'running' ? 'Termine ta course dans Assetto Corsa. Les résultats arriveront ici automatiquement quand tu quitteras le jeu.' :
-          'Si rien ne se passe, vérifie que Content Manager est ouvert (il reçoit la course via le lien acmanager://).'),
+          directLaunch() ? 'Si le jeu ne s\'ouvre pas, Content Manager prend le relais tout seul.' : 'Si rien ne se passe, vérifie que Content Manager est ouvert (il reçoit la course via le lien acmanager://).'),
         h('div', { class: 'kv mt' }, h('b', null, 'Séances'), h('span', null, ev.sessions.map(x => x.type === 'P' ? 'Essais ' + x.minutes + ' min' : x.type === 'Q' ? (x.name === 'Sprint Qualifying' ? 'Qualif sprint ' : 'Qualifs ') + x.minutes + ' min' : (x.name === 'Sprint' ? 'Sprint ' : 'Course ') + x.laps + ' tours').join(' · ')),
           h('b', null, 'Plateau'), h('span', null, ev.entries.length + ' voitures' + (ev.startingPosition ? ' · tu pars P' + ev.startingPosition : '')),
           ev.skinsMade && ev.skinsMade.length ? h('b', null, 'Livrées générées') : null, ev.skinsMade && ev.skinsMade.length ? h('span', null, skinsLabel(ev.skinsMade)) : null,

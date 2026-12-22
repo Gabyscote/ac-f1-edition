@@ -1,10 +1,11 @@
 'use strict';
-// Lancement via Content Manager (acmanager://race/config) et lecture des resultats
+// Lancement par Content Manager (acmanager://race/config) ou en direct (direct.js), et lecture des resultats
 const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
 const U = require('./util');
 const Steam = require('./steam');
+const Direct = require('./direct');
 
 const IS_WIN = process.platform === 'win32';
 
@@ -43,9 +44,9 @@ function raceUri(iniFile) {
 }
 
 /*
- launch({ iniText, iniFile, acRoot, docsAc, method: 'cm'|'direct', cmExe })
- 'cm'     : Content Manager lance la course (Pure, CSP, assistances CM, resultats CM)
- 'direct' : ecrit cfg/race.ini et lance acs.exe (secours)
+ launch({ iniText, iniFile, acRoot, docsAc, method: 'cm'|'direct', cmExe, photo })
+ 'cm'     : Content Manager lance la course
+ 'direct' : ecrit cfg/race.ini et lance acs.exe ; Content Manager prend le relais si le jeu ne s'ouvre pas
 */
 function launch(opts) {
   if (opts.docsAc) finReplay(opts.docsAc, true);
@@ -55,23 +56,24 @@ function launch(opts) {
   // tests automatiques (F1E_NO_LAUNCH=1) : on ecrit la course mais on ne lance jamais le jeu, meme sous Windows
   if (process.env.F1E_NO_LAUNCH === '1') return { method: opts.method || 'cm', started, uri: raceUri(opts.iniFile), simulated: true };
   if (opts.method === 'direct') {
-    const cfgIni = path.join(opts.docsAc, 'cfg', 'race.ini');
-    try { if (U.exists(cfgIni)) fs.copyFileSync(cfgIni, cfgIni + '.f1e_backup'); } catch (e) { /* ignore */ }
-    fs.writeFileSync(cfgIni, opts.iniText, 'utf8');
-    const exe = path.join(opts.acRoot, 'acs.exe');
-    if (!U.exists(exe)) throw new Error('acs.exe introuvable dans ' + opts.acRoot);
-    if (IS_WIN) Steam.launch(() => cp.spawn(exe, [], { cwd: opts.acRoot, detached: true, stdio: 'ignore', windowsHide: false }).unref());
+    Direct.ecrireCourse(opts.docsAc, opts.iniText);
+    if (IS_WIN) Steam.launch(() => {
+      const cm = findContentManager(opts);
+      Direct.suivre({ acRoot: opts.acRoot, docsAc: opts.docsAc, photo: opts.photo, repli: cm ? () => ouvrirCm(cm, raceUri(opts.iniFile)) : null }, { running: isAcRunningAsync })
+        .catch(e => console.error('Lancement direct', e.message));
+    });
     return { method: 'direct', started };
   }
   const uri = raceUri(opts.iniFile);
   const cm = findContentManager(opts);
   if (!IS_WIN) return { method: 'cm', started, uri, simulated: true };
   // jamais avant que Steam soit pret, sinon le launcher officiel d'Assetto Corsa s'ouvre tout seul
-  Steam.launch(() => {
-    if (cm) cp.spawn(cm, [uri], { detached: true, stdio: 'ignore' }).unref();
-    else cp.spawn('rundll32', ['url.dll,FileProtocolHandler', uri], { detached: true, stdio: 'ignore' }).unref();
-  });
+  Steam.launch(() => ouvrirCm(cm, uri));
   return { method: 'cm', started, uri, cm: cm || 'protocole' };
+}
+function ouvrirCm(cm, uri) {
+  if (cm) cp.spawn(cm, [uri], { detached: true, stdio: 'ignore' }).unref();
+  else cp.spawn('rundll32', ['url.dll,FileProtocolHandler', uri], { detached: true, stdio: 'ignore' }).unref();
 }
 
 // ouvre un replay : Content Manager sait lire un fichier .acreplay donne en parametre ; sinon race.ini puis acs.exe
@@ -85,7 +87,8 @@ function lancerReplay(o) { // { file, dir : dossier des replays, track, layout, 
     for (const [s, k, v] of [['REPLAY', 'ACTIVE', 1], ['REPLAY', 'FILENAME', path.relative(o.dir, o.file)], ['REMOTE', 'ACTIVE', 0], ['RACE', 'TRACK', o.track], ['RACE', 'CONFIG_TRACK', o.layout || '']]) txt = V.poser(txt, s, k, v);
     fs.writeFileSync(f, txt, 'latin1');
   }
-  Steam.launch(() => cp.spawn(cm || path.join(o.acRoot, 'acs.exe'), cm ? [o.file] : [], { cwd: cm ? undefined : o.acRoot, detached: true, stdio: 'ignore' }).unref());
+  if (cm) Steam.launch(() => cp.spawn(cm, [o.file], { detached: true, stdio: 'ignore' }).unref());
+  else { Direct.preparer(o.acRoot); Steam.launch(() => Direct.ouvrir(o.acRoot)); }
   return { method: cm ? 'cm' : 'direct' };
 }
 
