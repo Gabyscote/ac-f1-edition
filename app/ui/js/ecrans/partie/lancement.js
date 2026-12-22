@@ -151,6 +151,7 @@ function raceOverlay(id) {
       const last = sv && sv.season ? lastResults(sv) : null;
       const ad = last && last.res && last.res.adaptive;
       toast('Résultat enregistré' + (ad && ad.after !== ad.before ? ' · niveau IA ' + ad.before + ' → ' + ad.after : ''), true);
+      checkTrophies();
     });
   }
   function close() { FX.setRace(false); if (POLL) clearInterval(POLL); POLL = null; ov.remove(); if (location.hash.startsWith('#/partie/')) route(); else sceneForRoute(); }

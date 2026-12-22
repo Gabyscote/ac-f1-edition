@@ -258,7 +258,7 @@ module.exports = function coursePerso(o) {
     const carName = id => (content.cars[id] || {}).name || id;
     d.last = cfg;
     d.pending = { status: 'launched', launchedAt: info.started, simulated: !!info.simulated, iniFile, title: 'Course perso — ' + L.name, trackName: L.name, track: cfg.track, layout: cfg.layout || '',
-      carName: carName(cfg.car), sessions, laps, minutes, weatherLabel: built.weatherLabel, ambient: built.ambient, road: built.road, startHour: built.startHour, sawRunning: false,
+      carName: carName(cfg.car), sessions, laps, minutes, weatherLabel: built.weatherLabel, wet: RI.isWet(built.weather), ambient: built.ambient, road: built.road, startHour: built.startHour, sawRunning: false,
       entries: entries.map(e => ({ name: e.name, car: carName(e.model), model: e.model, skin: e.skin, isPlayer: !!e.isPlayer })) };
     persist(d);
     return d.pending;
@@ -296,7 +296,7 @@ module.exports = function coursePerso(o) {
     if (keep && st.results && d.pending) {
       const me = st.results.rows.find(x => x.isPlayer) || {};
       if (!d.log) d.log = (d.history || []).slice().reverse(); // l'historique affiche s'arrete a 20, les statistiques gardent tout
-      const one = { at: Date.now(), title: d.pending.trackName, key: TR.circuitOfTrack(d.pending.track) || d.pending.track + (d.pending.layout ? '/' + d.pending.layout : ''), car: d.pending.carName, kind: st.results.kind, pos: me.pos, of: st.results.rows.length, best: me.best, dnf: !!me.dnf, winner: (st.results.rows[0] || {}).name };
+      const one = { at: Date.now(), title: d.pending.trackName, key: TR.circuitOfTrack(d.pending.track) || d.pending.track + (d.pending.layout ? '/' + d.pending.layout : ''), car: d.pending.carName, kind: st.results.kind, pos: me.pos, of: st.results.rows.length, best: me.best, dnf: !!me.dnf, wet: !!d.pending.wet, winner: (st.results.rows[0] || {}).name };
       d.log = d.log.concat([one]).slice(-2000);
       d.history = [one].concat(d.history || []).slice(0, 20);
     }
@@ -309,7 +309,7 @@ module.exports = function coursePerso(o) {
   function races() {
     const d = load();
     return (d.log || (d.history || []).slice().reverse()).filter(x => x.kind === 'race' && x.pos)
-      .map(x => ({ pos: x.pos, dnf: !!x.dnf, pole: false, start: null, name: x.title || '', key: x.key || x.title, season: '', best: x.best || '', car: x.car || '' }));
+      .map(x => ({ pos: x.pos, of: x.of || 0, wet: !!x.wet, dnf: !!x.dnf, pole: false, start: null, name: x.title || '', key: x.key || x.title, season: '', best: x.best || '', car: x.car || '' }));
   }
 
   function view() {

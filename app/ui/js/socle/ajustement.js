@@ -73,7 +73,7 @@ function fitPaginate(v, c, force) {
 }
 function fitUnpage(v) {
   v.querySelectorAll('[data-paged]').forEach(c => { if (c.dataset.paged === '1') fitItems(c).forEach(x => { x.hidden = false; }); delete c.dataset.paged; c.fitGo = null; });
-  v.querySelectorAll('.pager').forEach(p => p.remove());
+  v.querySelectorAll('.pager:not(.cp-pager)').forEach(p => p.remove()); // les fleches des listes cpPaged ne sont pas a nous
   v.querySelectorAll('.stage, .sr.garage').forEach(st => { st.style.height = ''; st.style.minHeight = ''; });
   v.classList.remove('tight');
 }

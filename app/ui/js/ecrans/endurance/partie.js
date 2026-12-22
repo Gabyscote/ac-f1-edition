@@ -71,6 +71,7 @@ async function renderEnduHub(id, tab) {
   }
   body.append(h('div', { class: 'footer-actions' },
     h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
+    s.type !== 'quick' && !s.next && !s.pending ? h('button', { class: 'btn', onclick: () => openPoster(s.id) }, 'Affiche de la saison') : null,
     s.career ? h('button', { class: 'btn', onclick: () => go('#/partie/' + encodeURIComponent(s.career) + '/career') }, 'Ma carrière ▸') : null,
     h('button', { class: 'btn sm', onclick: () => { if (confirm('Supprimer « ' + s.name + ' » ?')) safe(async () => { await API.post('/v2/endurance/save/' + sid + '/delete', {}); go(gt ? '#/gt/parties' : '#/endurance/parties'); }); } }, 'Supprimer la partie')));
   hintsUi();

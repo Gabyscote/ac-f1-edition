@@ -21,7 +21,7 @@ function enduOverlay(id) {
   let last = null;
   const sid = encodeURIComponent(id);
   function close() { FX.setRace(false); if (POLL) clearInterval(POLL); POLL = null; POLL_HASH = null; ov.remove(); route(); }
-  async function act(path) { await safe(async () => { await API.post('/v2/endurance/save/' + sid + path, {}); close(); }); }
+  async function act(path) { await safe(async () => { await API.post('/v2/endurance/save/' + sid + path, {}); close(); if (path === '/apply') checkTrophies(); }); }
   async function tick() {
     let st; try { st = await API.get('/v2/endurance/save/' + sid + '/event'); } catch (e) { return; }
     if (st.status === 'none') { close(); return; }

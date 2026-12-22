@@ -200,7 +200,7 @@ module.exports = function enduranceMode(o) {
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
     s.pending = { roundIdx: ri, launchedAt: info.started, iniFile, sawRunning: false, order: roster.map(e => e.id), hours, timeMult: tm.timeMult, realMinutes: tm.realMin,
-      weatherLabel: built.weatherLabel, startHour: built.startHour, simulated: !!info.simulated };
+      weatherLabel: built.weatherLabel, wet: RI.isWet(built.weather), startHour: built.startHour, simulated: !!info.simulated };
     save(s);
     return s.pending;
   }
@@ -253,7 +253,7 @@ module.exports = function enduranceMode(o) {
       const roster = rosterOf(s);
       const parsed = Game.parseResults(out, roster.length, {});
       if (!parsed.race || !parsed.race.rows) throw new Error('La course n\'a pas été courue');
-      rd.results = { race: ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best) })), ev.hours), pole: poleOf(roster, parsed), start: startOf(roster, parsed), at: Date.now() };
+      rd.results = { race: ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best) })), ev.hours), pole: poleOf(roster, parsed), start: startOf(roster, parsed), wet: !!ev.wet, at: Date.now() };
       rd.status = 'done';
       LIFE.afterRound(s, ev.roundIdx);
     }

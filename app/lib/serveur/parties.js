@@ -1,6 +1,6 @@
 'use strict';
 // Creation des parties et cartes « Continuer ».
-module.exports = { cardOf, penaltyOpts, summaryOf, savesWithCards, createSave }; // avant les require : les modules s'appellent entre eux
+module.exports = { playerPreview, cardOf, penaltyOpts, summaryOf, savesWithCards, createSave }; // avant les require : les modules s'appellent entre eux
 const path = require('path');
 const U = require('../util');
 const Modes = require('../modes');
