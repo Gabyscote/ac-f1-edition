@@ -8,6 +8,8 @@ const U = require('../util');
 const ENDU = require('../categories/endurance');
 const RULES = require('../categories/rules');
 const EC = require('../categories/endu-career');
+const LIFE = require('../categories/endu-life');
+const REC = require('../records');
 const CI = require('../data/circuits');
 const TR = require('../tracks');
 const RI = require('../raceini');
@@ -90,6 +92,7 @@ module.exports = function enduranceMode(o) {
       cfg: { realMinutes: tm.realMin, raceHours: body.raceHours ? tm.raceHours : null, startHour: body.startHour != null && body.startHour !== '' ? +body.startHour : null,
         weather: body.weather || 'auto', practice: !!rules.practice, quali: rules.quali !== false, rules, difficulty: +body.difficulty || 92, aggression: +body.aggression || 30 } };
     if (type === 'career') s.pro = { rep: startRep, start: pcls, history: [], counts: Object.assign({}, body.counts || {}), events: calendar.map(r => r.event).filter(e => e !== 'custom'), feed: [] };
+    if (type === 'career') LIFE.start(s);
     return save(s);
   }
 
@@ -101,8 +104,9 @@ module.exports = function enduranceMode(o) {
     const r = over ? EC.review(s) : null;
     // la reputation de fin de saison est calculee a la volee : elle n'est gardee qu'au passage a la saison suivante
     const repAfter = r ? EC.nextRep(s.pro.rep, r) : null;
-    const offers = over ? EC.offers(det, Object.assign({}, s, { pro: Object.assign({}, s.pro, { rep: repAfter }) })) : [];
-    return { rep: s.pro.rep, repAfter, over, review: r, history: s.pro.history, offers, need: EC.NEED, ladder: EC.LADDER[EC.series(s)], season: s.pro.history.length + 1, year: s.year };
+    const dropped = over && LIFE.dropped(s);
+    const offers = over ? EC.offers(det, Object.assign({}, s, { pro: Object.assign({}, s.pro, { rep: repAfter }) }), { dropped }) : [];
+    return { rep: s.pro.rep, repAfter, over, review: r, history: s.pro.history, offers, need: EC.NEED, ladder: EC.LADDER[EC.series(s)], season: s.pro.history.length + 1, year: s.year, dropped, life: LIFE.view(s), stats: REC.compute(LIFE.allRaces(s)) };
   }
 
   function nextSeason(s, b) {
@@ -115,6 +119,7 @@ module.exports = function enduranceMode(o) {
     const offer = (info.offers.find(x => x.cls === pl.cls) || { teams: [] }).teams.find(t => t.car === pl.car && t.skin === pl.skin);
     if (!offer) throw new Error('Cette écurie ne t\'a pas fait d\'offre');
     s.pro.history.push(Object.assign({}, info.review, { repBefore: s.pro.rep, repAfter: info.repAfter }));
+    LIFE.archive(s);
     s.pro.rep = info.repAfter;
     s.year = (+s.year || new Date().getFullYear()) + 1;
     const gt = s.category === 'gt';
@@ -129,16 +134,20 @@ module.exports = function enduranceMode(o) {
     calendar.forEach((r, i) => { r.round = i + 1; });
     s.calendar = calendar;
     s.pending = null;
+    LIFE.start(s, !!offer.current);
     return save(s);
   }
 
   function nextRound(s) { return (s.calendar || []).findIndex(r => r.status !== 'done' && r.status !== 'skipped'); }
 
   function view(s) {
+    // carriere commencee avant l'arrivee des defis : elle en recoit un pour sa prochaine manche
+    if (s.type === 'career' && s.pro && s.pro.challenge === undefined) { LIFE.setChallenge(s); save(s); }
     const out = JSON.parse(JSON.stringify(s));
     out.summary = summaryOf(s);
     out.standings = ENDU.standings(s.calendar);
     const ni = nextRound(s);
+    if (s.type === 'career' && s.pro) { out.life = LIFE.view(s); delete out.pro.seasons; }
     out.next = ni >= 0 ? Object.assign({ roundIdx: ni }, s.calendar[ni]) : null;
     out.classes = ENDU.CLASSES.filter(c => s.roster.some(e => e.cls === c.id)).map(c => ({ id: c.id, label: c.label, color: c.color, entries: s.roster.filter(e => e.cls === c.id).length }));
     return out;
@@ -220,6 +229,14 @@ module.exports = function enduranceMode(o) {
     return pole;
   }
 
+  // place du joueur sur la grille, dans sa classe (chrono en qualifications)
+  function startOf(roster, parsed) {
+    if (!parsed.quali || !parsed.quali.anyTime) return null;
+    const cls = (roster.find(e => e && e.isPlayer) || {}).cls;
+    const i = parsed.quali.order.filter(k => roster[k] && roster[k].cls === cls).findIndex(k => roster[k].isPlayer);
+    return i >= 0 ? i + 1 : null;
+  }
+
   function apply(s, mode) {
     const ev = s.pending;
     if (!ev) throw new Error('Aucune course en attente');
@@ -233,8 +250,9 @@ module.exports = function enduranceMode(o) {
       const roster = rosterOf(s);
       const parsed = Game.parseResults(out, roster.length, {});
       if (!parsed.race || !parsed.race.rows) throw new Error('La course n\'a pas été courue');
-      rd.results = { race: ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best) })), ev.hours), pole: poleOf(roster, parsed), at: Date.now() };
+      rd.results = { race: ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best) })), ev.hours), pole: poleOf(roster, parsed), start: startOf(roster, parsed), at: Date.now() };
       rd.status = 'done';
+      LIFE.afterRound(s, ev.roundIdx);
     }
     s.pending = null;
     return save(s);
@@ -257,6 +275,7 @@ module.exports = function enduranceMode(o) {
     rows.sort((a, b) => (a.dnf - b.dnf) || b.laps - a.laps); rows.forEach((r, k) => { r.pos = k + 1; });
     rd.results = { race: ENDU.classify(s.roster, rows, hours), pole: null, simulated: true, at: Date.now() };
     rd.status = 'done';
+    LIFE.afterRound(s, ri);
     s.pending = null;
     return save(s);
   }
