@@ -17,7 +17,7 @@ const { ttView, ttData } = require('./lib/serveur/chrono');
 const { recolorSpecials } = require('./lib/serveur/photos');
 const { eventStatus } = require('./lib/serveur/suivi');
 const { MP } = require('./lib/serveur/duo');
-const { serveImg, FONDS } = require('./lib/serveur/services');
+const { serveImg, FONDS, MOMENTS } = require('./lib/serveur/services');
 const { openWindow, ensureSteam } = require('./lib/serveur/fenetre');
 const api = require('./lib/serveur/routes');
 
@@ -71,6 +71,7 @@ function start() {
     try { Apps.demarrage(CFG.acRoot); } catch (e) { console.error('Séparation des applis', e.message); }
     try { Volant.demarrage(); } catch (e) { console.error('Volant', e.message); }
     Graphismes.demarrage();
+    MOMENTS.watch();
     try { MP.resume(); } catch (e) { /* */ }
     try { setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
     // phrases de l'ingenieur pas encore enregistrees : preparees a l'avance, hors course

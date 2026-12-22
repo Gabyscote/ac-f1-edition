@@ -48,6 +48,7 @@ function raceUri(iniFile) {
  'direct' : ecrit cfg/race.ini et lance acs.exe (secours)
 */
 function launch(opts) {
+  if (opts.docsAc) finReplay(opts.docsAc, true);
   fs.mkdirSync(path.dirname(opts.iniFile), { recursive: true });
   fs.writeFileSync(opts.iniFile, opts.iniText, 'utf8');
   const started = Date.now();
@@ -71,6 +72,21 @@ function launch(opts) {
     else cp.spawn('rundll32', ['url.dll,FileProtocolHandler', uri], { detached: true, stdio: 'ignore' }).unref();
   });
   return { method: 'cm', started, uri, cm: cm || 'protocole' };
+}
+
+// ouvre un replay : Content Manager sait lire un fichier .acreplay donne en parametre ; sinon race.ini puis acs.exe
+function lancerReplay(o) { // { file, dir : dossier des replays, track, layout, acRoot, docsAc, method, cmExe }
+  debutReplay(o.docsAc);
+  if (process.env.F1E_NO_LAUNCH === '1' || !IS_WIN) return { simulated: true };
+  const cm = o.method !== 'direct' && findContentManager(o);
+  if (!cm) {
+    const V = require('./volant'), f = path.join(o.docsAc, 'cfg', 'race.ini'); // memes retouches ligne par ligne que controls.ini
+    let txt = U.exists(f) ? fs.readFileSync(f, 'latin1') : '';
+    for (const [s, k, v] of [['REPLAY', 'ACTIVE', 1], ['REPLAY', 'FILENAME', path.relative(o.dir, o.file)], ['REMOTE', 'ACTIVE', 0], ['RACE', 'TRACK', o.track], ['RACE', 'CONFIG_TRACK', o.layout || '']]) txt = V.poser(txt, s, k, v);
+    fs.writeFileSync(f, txt, 'latin1');
+  }
+  Steam.launch(() => cp.spawn(cm || path.join(o.acRoot, 'acs.exe'), cm ? [o.file] : [], { cwd: cm ? undefined : o.acRoot, detached: true, stdio: 'ignore' }).unref());
+  return { method: cm ? 'cm' : 'direct' };
 }
 
 // « AC est-il ouvert ? » : tasklist prend 100 a 300 ms sous Windows. L'appel synchrone bloquait tout le moteur
@@ -102,6 +118,27 @@ function isAcRunningAsync() { return new Promise(ok => { if (!IS_WIN) return ok(
 // en fond toutes les 5 s (lancer tasklist coute) ; une page qui suit une course demande deja une reponse fraiche (> 1,5 s)
 if (IS_WIN) setInterval(refreshAcRunning, 5000).unref();
 
+// Replay ouvert depuis « Moments forts » : le jeu tourne, mais ce n'est pas la course en attente. Il pourrait aussi reecrire race_out.json
+// en se fermant : on garde une copie, remise a la fermeture, pour ne jamais perdre un resultat pas encore valide.
+let REPLAY = null; // { t, vu }
+const copieReplay = docsAc => raceOutFile(docsAc) + '.f1e_replay';
+function debutReplay(docsAc) {
+  finReplay(docsAc, true);
+  const f = raceOutFile(docsAc);
+  if (U.exists(f)) { const st = fs.statSync(f); fs.copyFileSync(f, copieReplay(docsAc)); fs.utimesSync(copieReplay(docsAc), st.atime, st.mtime); }
+  REPLAY = { t: Date.now(), vu: false };
+}
+function finReplay(docsAc, force) {
+  if (!force) {
+    if (isAcRunning()) { if (REPLAY) REPLAY.vu = true; return; }
+    if (REPLAY && !REPLAY.vu && Date.now() - REPLAY.t < 240000) return; // le jeu n'est pas encore apparu
+  }
+  REPLAY = null;
+  const c = copieReplay(docsAc);
+  try { if (U.exists(c)) fs.renameSync(c, raceOutFile(docsAc)); } catch (e) { console.error('Replay', e.message); }
+}
+const isRaceRunning = () => isAcRunning() && !REPLAY;
+
 function raceOutFile(docsAc) { return path.join(docsAc, 'out', 'race_out.json'); }
 
 // AC n'ecrit parfois aucun tour de course : l'appli Strategie IA les a notes en direct (f1e_race.json)
@@ -125,6 +162,7 @@ function mergeRecordedLaps(data, acRoot, since) {
 
 // Lit race_out.json si ecrit apres "since"
 function readResults(docsAc, since, acRoot) {
+  finReplay(docsAc);
   const f = raceOutFile(docsAc);
   const mt = U.mtime(f);
   if (!mt || (since && mt < since - 2000)) return null;
@@ -292,4 +330,4 @@ function fmtTime(ms) {
   return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
 }
 
-module.exports = { isAcRunningAsync, launch, isAcRunning, readResults, parseResults, findContentManager, raceUri, fmtTime, raceOutFile };
+module.exports = { isAcRunningAsync, launch, lancerReplay, debutReplay, finReplay, isRaceRunning, isAcRunning, readResults, parseResults, findContentManager, raceUri, fmtTime, raceOutFile };

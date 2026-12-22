@@ -28,7 +28,7 @@ Quand une nouvelle version est publiée, un bouton **« Mettre à jour »** appa
   - `ui/css/` : l'ordre des feuilles est celui de `index.html`
   - Nouvel écran : un fichier dans `ecrans/`, une ligne dans `routeur.js`, une ligne dans `index.html` ; `fullPage` pour la page, `sections` pour ses volets
 - `tests/` : `npm test`
-- `lua/Gaby_Strategie_IA/` : l'appli en jeu (stratégies des IA, ingénieur, pénalités, réglages aux essais, enregistrement des tours pour « Où je perds du temps »…)
+- `lua/Gaby_Strategie_IA/` : l'appli en jeu (stratégies des IA, ingénieur, pénalités, réglages aux essais, enregistrement des tours pour « Où je perds du temps », dépassements et accrochages pour « Moments forts »…)
 - `INSTALLER.cmd` / `installer.ps1` : installation
 
 ## Musique des menus

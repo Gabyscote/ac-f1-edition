@@ -270,7 +270,7 @@ module.exports = function coursePerso(o) {
     const d = load();
     const ev = d.pending;
     if (!ev) return { status: 'none' };
-    const running = Game.isAcRunning();
+    const running = Game.isRaceRunning();
     if (running && !ev.sawRunning) { ev.sawRunning = true; persist(d); }
     const CFG = o.cfg();
     const out = Game.readResults(CFG.docsAc, ev.launchedAt, CFG.acRoot);
