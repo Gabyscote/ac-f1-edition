@@ -1,8 +1,8 @@
 'use strict';
-// Mon pilote : identite, casque.
+// Mon pilote : identite, casque, trophees, saisons terminees.
 
 // ------------------------------------------------------------------ mon pilote
-const PROF = { tab: 'id', fam: null, page: 0, hpage: 0 };
+const PROF = { tab: 'id', fam: null, page: 0, hpage: 0, tfilter: 'all', tpage: 0, spage: 0 };
 async function renderProfile() {
   crumbs('Accueil', 'Mon pilote');
   const p = Object.assign({}, STATE.profile);
@@ -41,7 +41,7 @@ async function renderProfile() {
         F.csp ? cpPaged(items, x => h('button', { class: 'pf-b' + (x.on ? ' on' : ''), onclick: () => pick(x.b) }, h('b', null, x.t), x.on ? h('i', null, '✓') : null), { state: PROF, key: 'hpage', w: 300, h: 46, cls: 'rows' })
           : cpPaged(items, x => helmetTile(x.src ? F.id : null, x.src || null, x.t, x.on, () => { if (x.b) pick(x.b); }, x.mine), { state: PROF, key: 'hpage', w: 140, h: 160 })));
   };
-  const draw = () => fullPage({ title: 'Mon pilote', sub: 'Identité, numéro et casque : appliqués à chaque course et sur chaque livrée générée.', st: PROF, tabs: [['id', 'Identité'], ['helm', 'Casque']],
-    actions: () => PROF.tab === 'id' ? [h('button', { class: 'btn pri', onclick: save }, 'Enregistrer')] : [] }, tab => tab === 'helm' ? helmets() : ident());
+  const draw = () => fullPage({ title: 'Mon pilote', sub: 'Ton identité et ton casque, appliqués à chaque course, et tout ce que tu as gagné.', st: PROF, tabs: [['id', 'Identité'], ['helm', 'Casque'], ['tro', 'Trophées'], ['sea', 'Mes saisons']],
+    actions: () => PROF.tab === 'id' ? [h('button', { class: 'btn pri', onclick: save }, 'Enregistrer')] : [] }, tab => tab === 'helm' ? helmets() : tab === 'tro' ? trophyCase(PROF) : tab === 'sea' ? seasonWall(PROF) : ident());
   draw();
 }

@@ -78,7 +78,8 @@ function races(s) {
     if (!a) continue;
     const pole = !!(rd.results.pole && rd.results.pole[a.cls] === 'player');
     out.push({ pos: a.posClass, of: rows.length, dnf: !!a.dnf, pole, start: rd.results.start || null, points: (a.points || 0) + (pole ? ENDU.POLE_POINTS : 0),
-      name: rd.name, flag: rd.flag || '', key: rd.event !== 'custom' && rd.event ? rd.event : (rd.track || rd.name) + (rd.layout ? '/' + rd.layout : ''), season: String(s.year), best: a.best || '', car: a.car || '', team: a.team || '', cls: a.cls });
+      name: rd.name, flag: rd.flag || '', key: rd.event !== 'custom' && rd.event ? rd.event : (rd.track || rd.name) + (rd.layout ? '/' + rd.layout : ''), season: String(s.year), best: a.best || '', car: a.car || '', team: a.team || '', cls: a.cls,
+      chrono: pole, sim: !!rd.results.simulated, wet: !!rd.results.wet, hours: (s.cfg && s.cfg.raceHours) || rd.hours || 0 });
   }
   return out;
 }
@@ -173,7 +174,7 @@ function dropped(s) {
 }
 
 // avant de passer a la saison suivante : les courses du joueur sont gardees pour ses statistiques
-function archive(s) { s.pro.seasons = (s.pro.seasons || []).concat([{ year: s.year, races: races(s) }]); }
+function archive(s) { s.pro.seasons = (s.pro.seasons || []).concat([{ year: s.year, at: Date.now(), races: races(s) }]); }
 
 // ce que l'interface affiche
 function view(s) {

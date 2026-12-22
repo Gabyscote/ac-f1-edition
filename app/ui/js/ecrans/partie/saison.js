@@ -108,7 +108,8 @@ function hubSeasonEnd(s, body) {
   } else {
     final.push(h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + s.id + '/next-season'); renderHub(s.id, 'next'); }) }, 'Saison suivante (même plateau) ▸')));
   }
-  body.append(sections('fin-de-saison', S));
+  body.append(sections('fin-de-saison', S), h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
+    h('button', { class: 'btn', onclick: () => openPoster(s.id) }, 'Affiche de la saison')));
 }
 
 function hubCalendar(s, body) {
@@ -227,7 +228,7 @@ async function hubArchives(s, body) {
   body.append(h('div', { class: 'row' }, list.map(i => {
     const x = hist[i] || {};
     return h('button', { class: 'btn' + (i === ARCH_SEL ? ' pri' : ''), onclick: () => { ARCH_SEL = i; renderHub(s.id, 'archives'); } }, x.label || ('Saison ' + (i + 1)));
-  })), box);
+  }), h('div', { class: 'grow' }), ARCH_SEL != null ? h('button', { class: 'btn', onclick: () => openPoster(s.id, 'mono:' + s.id + ':' + ARCH_SEL) }, 'Affiche de cette saison') : null), box);
   if (ARCH_SEL == null) return;
   const a = await API.get('/save/' + s.id + '/archive/' + ARCH_SEL);
   const sm = a.summary || {};
