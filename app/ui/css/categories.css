@@ -9,14 +9,11 @@
 .clsrow .row input[type=range] { flex: 1; }
 
 /* ---------- divers ---------- */
-.rc.cur .n { color: #fff; }
 
 /* ---------- barre du haut : ne passe plus sur deux lignes quand le fil d'Ariane est long ---------- */
 .top .logo { flex: none; white-space: nowrap; }
-.top .crumbs { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.top .sp { flex: 0 1 0; }
+.top .crumbs { flex: 1 1 auto; }
 .top .chip, .top .backbtn { flex: none; white-space: nowrap; }
-.step.done { border-color: color-mix(in srgb, var(--red) 45%, #000); }
 
 
 /* ---------- réglages d'une course d'endurance ---------- */
@@ -37,7 +34,7 @@
 .pst.on { background: color-mix(in srgb, var(--cc) 70%, #000); color: #fff; }
 .pst.det { background: #f5c40033; color: #f5c400; }
 .pkn { font-size: 15px; } .pkn b { font-size: 22px; margin-right: 2px; }
-.pkb { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; }
+.pkb { display: flex; gap: 6px; margin-top: auto; padding-top: 8px; }
 @keyframes pkin { from { opacity: 0; transform: translateY(8px); } }
 
 .rmodal { width: min(1060px, 94vw); max-height: 92vh; overflow: hidden; border-top: 4px solid var(--cc, var(--red)); }
@@ -122,6 +119,5 @@
 .tgnew { background: #7c5cff !important; color: #fff; }
 .tgfast { gap: 10px; padding: 6px 10px; border: 1px solid #2aabee; border-radius: 4px; align-items: center; }
 /* titre long + badge : le badge passe a la ligne au lieu de deborder de la carte */
-.pkt { flex-wrap: wrap; row-gap: 4px; }
+.pkt { row-gap: 4px; }
 .pkt .nm { min-width: 0; }
-.pkb { flex-wrap: wrap; }

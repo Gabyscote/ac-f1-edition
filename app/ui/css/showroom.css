@@ -1,4 +1,4 @@
-/* Showroom (ui/garage.js) : mur de photos par pages, puis page d'une voiture avec ses livrees */
+/* Showroom (js/ecrans/showroom.js) : mur de photos par pages, puis page d'une voiture avec ses livrees */
 .sg { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 .sg-head { flex: none; align-items: center; gap: 12px; }
 .sg-head h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 4px; }

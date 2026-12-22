@@ -19,10 +19,8 @@ async function renderCatHome(id) {
   drawCats(id);
   catTheme(c.color);
   const off = c.available === false, own = (c.modes || []).filter(k => !HOME_COMMON.includes(k));
-  const bg = h('div', { class: 'hbg' + (off ? ' empty' : '') }, h('div', { class: 'slides' }), h('div', { class: 'mark' }, c.short === 'Classiques' ? 'F1' : c.short), h('div', { class: 'shade' }));
   const cont = h('div', { class: 'contslot' }, h('div', { class: 'contcard ghost' }, h('div', null, h('div', { class: 'k' }, 'CHARGEMENT…'), h('div', { class: 't' }, ' '))));
   const pad = h('aside', { class: 'paddock' });
-  bgStage(bg);
   view(h('div', { class: 'chome' + (off ? ' off' : '') },
     h('section', { class: 'cleft' },
       h('div', { class: 'eyebrow' }, eyebrow(c)),
@@ -59,13 +57,6 @@ function eyebrow(c) {
   if (c.engine === 'endurance') return (st.classes || []).filter(k => k.cars).map(k => k.label.toUpperCase() + ' ' + k.cars).join(' · ');
   if (c.engine === 'gt') return (st.cars || 0) + ' GT3 INSTALLÉE' + (st.cars > 1 ? 'S' : '') + ' · SPRINTS ET 24 H DE SPA';
   return '';
-}
-
-// fond plein ecran de l'ecran principal (derriere la barre du haut aussi)
-function bgStage(el) {
-  let st = $('#bgstage');
-  if (!st) { st = h('div', { id: 'bgstage' }); $('#app').prepend(st); }
-  st.replaceChildren(...(el ? [el] : []));
 }
 
 // carte blanche « Continuer » (ou « Commencer » quand il n'y a pas encore de partie)

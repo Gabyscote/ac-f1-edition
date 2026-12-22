@@ -141,13 +141,13 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   assert.strictEqual(pad.json.save.id, gt.json.id);
   const pad2 = await req('GET', '/api/v2/paddock?cat=f2');
   assert.strictEqual(pad2.json.save, null);
-  const ui = await req('GET', '/categories.js');
+  const ui = await req('GET', '/js/ecrans/accueil.js');
   assert.strictEqual(ui.code, 200);
   // showroom : les GT3 sont dans la famille GT, les Hypercar dans la famille Endurance
   const sp = (await req('GET', '/api/v2/showroom')).json;
   assert.ok(sp.cars.some(c => c.group === 'GT3') && sp.cars.filter(c => c.group === 'GT3').every(c => c.fam === 'gt'));
   assert.ok(sp.cars.some(c => c.group === 'HYPERCAR') && sp.cars.filter(c => c.group === 'HYPERCAR').every(c => c.fam === 'endu'));
-  for (const f of ['/shell.js', '/bg.js', '/garage.js', '/garage.css']) assert.strictEqual((await req('GET', f)).code, 200);
+  for (const f of ['/js/socle/page.js', '/js/routeur.js', '/js/ecrans/showroom.js', '/css/showroom.css']) assert.strictEqual((await req('GET', f)).code, 200);
   // fonds : liste par categorie, fichiers perso proteges (pas de sortie du dossier)
   const fd = await req('GET', '/api/v2/fonds?cat=f1');
   assert.ok(Array.isArray(fd.json.items));

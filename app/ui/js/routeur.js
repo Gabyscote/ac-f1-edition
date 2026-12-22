@@ -65,4 +65,4 @@ async function route() {
   return safe(renderHome); // adresse inconnue : l'accueil
 }
 // les autres pages reprennent la couleur de la categorie choisie sur l'ecran principal
-window.addEventListener('hashchange', () => { if ((location.hash || '#/') !== '#/') bgStage(null); if ((location.hash || '#/') !== '#/' && !/^#\/(endurance|gt|championnat\/|rapide\/|carriere\/|partie\/)/.test(location.hash)) catTheme(catColor(homeCat())); setTimeout(hintsUi, 50); });
+window.addEventListener('hashchange', () => { if ((location.hash || '#/') !== '#/' && !/^#\/(endurance|gt|championnat\/|rapide\/|carriere\/|partie\/)/.test(location.hash)) catTheme(catColor(homeCat())); setTimeout(hintsUi, 50); });

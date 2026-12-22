@@ -9,7 +9,7 @@
 .cp-head .steps { margin: 0 0 4px; }
 .cp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px; margin-top: 22px; }
 .cp-main { min-height: 0; display: flex; flex-direction: column; gap: 14px; }
-.cp .footer-actions { flex: none; display: flex; align-items: center; margin-top: 18px; }
+.cp .footer-actions { flex: none; display: flex; align-items: center; }
 
 /* outils (recherche, filtres) */
 .cp-tools { display: flex; align-items: center; gap: 14px; flex: none; }
@@ -82,7 +82,7 @@
 .cp-rc-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.07); }
 .cp-rc-out { width: 74px; height: 52px; object-fit: contain; filter: drop-shadow(0 0 5px rgba(255,255,255,.2)); }
 .cp-rc-line { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.07); }
-.cp-rc-line .cp-rc-k { width: 96px; flex: none; }
+.cp-rc-line .cp-rc-k { flex: none; }
 .cp-rc-line > :last-child { flex: 1; min-width: 0; }
 .cp-warn { padding: 9px 12px; background: rgba(184,134,11,.15); border-left: 3px solid #b8860b; font-size: 13px; }
 .cp-go { margin-top: auto; width: 100%; justify-content: center; }
