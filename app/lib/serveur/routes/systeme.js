@@ -1,0 +1,65 @@
+'use strict';
+// Moteur et jeu : etat, configuration, reglages, mises a jour, diagnostic, liens.
+// Une route repond puis sort ; « false » = pas pour ce fichier, on essaie le suivant.
+const path = require('path');
+const cp = require('child_process');
+const Game = require('../../game');
+const Apps = require('../../apps');
+const UPD = require('../../update');
+const { send, readBody, fail } = require('../../core/http');
+const { VERSION, BUILD, CFG, store, S, APP, DATA, ROOT } = require('../etat');
+const { rescan } = require('../contenu');
+const { wantedVoice, VF } = require('../ingenieur');
+const { packSummary, seriesState, diagCached } = require('../vues');
+const { savesWithCards } = require('../parties');
+const { heartbeat, ensureSteam } = require('../fenetre');
+
+module.exports = async function (req, res, url) {
+  const p = url.pathname;
+  if (p === '/api/ping') { heartbeat(); return send(res, 200, { app: 'f1e', version: VERSION, build: BUILD }); }
+  if (p === '/api/state') {
+    heartbeat();
+    return send(res, 200, {
+      version: VERSION, config: CFG, profile: store.profile(), settings: store.settings(), saves: savesWithCards(), scanning: S.scanning, error: S.error,
+      stats: S.content ? { cars: Object.keys(S.content.cars).length, tracks: Object.keys(S.content.tracks).length, scanMs: S.scanMs } : null,
+      packs: S.packs.filter(p => !p.custom).map(packSummary), juniors: seriesState(),
+      playerSkins: S.playerSkins, safetyCars: S.safetyCars || [], cm: Game.findContentManager(CFG), diagnostic: diagCached(), platform: process.platform,
+    });
+  }
+  if (p === '/api/rescan' && req.method === 'POST') { rescan(true); return send(res, 200, { ok: true, packs: S.packs.length }); }
+  if (p === '/api/wheel') return require('../../winhelp').wheelStatus(CFG.docsAc, r => send(res, 200, r));
+  if (p === '/api/assists') return send(res, 200, { current: Apps.readAssists(CFG.docsAc), saved: store.settings().assists || null });
+  if (p === '/api/settings' && req.method === 'POST') {
+    const b = await readBody(req);
+    const before = wantedVoice();
+    const saved = store.saveSettings(Object.assign(store.settings(), b));
+    if (b.engineerVoiceName && wantedVoice() !== before) { try { VF.retry(); } catch (e) { /* */ } }
+    return send(res, 200, saved);
+  }
+  if (p === '/api/config' && req.method === 'POST') {
+    const b = await readBody(req);
+    Object.assign(CFG, b);
+    store.set('config.json', CFG);
+    rescan(true);
+    return send(res, 200, CFG);
+  }
+  if (p === '/api/open-cm' && req.method === 'POST') {
+    const cm = Game.findContentManager(CFG);
+    ensureSteam(); // une course lancee depuis Content Manager a aussi besoin de Steam
+    if (cm && process.platform === 'win32') cp.spawn(cm, [], { detached: true, stdio: 'ignore' }).unref();
+    return send(res, 200, { ok: !!cm });
+  }
+  if (p === '/api/update') return send(res, 200, Object.assign({}, await UPD.check(APP, url.searchParams.get('force') === '1'), { log: UPD.lastLog(DATA) }));
+  if (p === '/api/update/apply' && req.method === 'POST') {
+    const r = await UPD.apply({ appDir: APP, dataDir: DATA, acRoot: CFG.acRoot, relaunch: path.join(ROOT, 'Lancer AC F1 Edition.bat') });
+    send(res, 200, r); setTimeout(() => process.exit(0), 800); return;
+  }
+  if (p === '/api/open-url' && req.method === 'POST') {
+    const b = await readBody(req);
+    if (!/^https:\/\/[\w.-]+\//.test(String(b.url || ''))) return fail(res, 'Adresse refusée');
+    if (process.platform === 'win32') cp.spawn('explorer.exe', [b.url], { detached: true, stdio: 'ignore' }).unref();
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/quit' && req.method === 'POST') { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 300); return; }
+  return false;
+};

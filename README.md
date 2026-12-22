@@ -23,6 +23,11 @@ Quand une nouvelle version est publiée, un bouton **« Mettre à jour »** appa
 ## Contenu de ce dépôt
 
 - `app/` : le launcher (Node.js, sans dépendance)
+  - `server.js` : démarrage ; `lib/serveur/` : un fichier par sujet (contenu, parties, lancement, photos…), et `routes/` pour les adresses `/api`
+  - `ui/js/socle/` (navigation, mise en page), `ui/js/composants/` (tuiles, voitures, formulaires), `ui/js/ecrans/` (un fichier par écran), `ui/js/routeur.js` (adresse → écran)
+  - `ui/css/` : l'ordre des feuilles est celui de `index.html`
+  - Nouvel écran : un fichier dans `ecrans/`, une ligne dans `routeur.js`, une ligne dans `index.html` ; `fullPage` pour la page, `sections` pour ses volets
+- `tests/` : `npm test`
 - `lua/Gaby_Strategie_IA/` : l'appli en jeu (stratégies des IA, ingénieur, pénalités, réglages aux essais…)
 - `INSTALLER.cmd` / `installer.ps1` : installation
 
