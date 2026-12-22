@@ -50,6 +50,7 @@ test('showroom : toutes les voitures en une liste, marques regroupees, outils et
   assert.strictEqual(mz.liveries, 2);
   assert.strictEqual(mz.fam, 'road');
   assert.strictEqual(g.cars.find(c => c.id === 'mystery_car').brand, 'Autres');
+  assert.strictEqual(g.cars.find(c => c.id === 'drift_bmw_e36').group, 'drift');
   assert.strictEqual(g.families.reduce((n, f) => n + f.cars, 0), 3);
 });
 
@@ -66,7 +67,8 @@ test('photos : une voiture ou la selection du showroom seulement', async () => {
   assert.strictEqual(await total('car:ks_mazda_mx5_nd'), 2);
   assert.strictEqual(await total('sel:brand=BMW'), 1);
   assert.strictEqual(await total('sel:q=mazda+mx'), 2);
-  assert.strictEqual(await total('sel:fam=road&year=1996'), 0);
+  assert.strictEqual(await total('sel:fam=road&year=1996'), 1);
+  assert.strictEqual(await total('sel:fam=race&year=1996'), 0);
 });
 
 test('showroom : F1 d\'une saison appelees par leur ecurie, visionneuses de casque exclues', () => {
@@ -80,4 +82,29 @@ test('showroom : F1 d\'une saison appelees par leur ecurie, visionneuses de casq
   assert.deepStrictEqual(SHOW.selection(S, 'sel:fam=f1&year=2026'), ['gp_a']);
   assert.strictEqual(SHOW.selection(S, 'series:F2:x'), null);
   assert.strictEqual(SHOW.fiche(S, '/absent', 'gp_a').liveries[0].driver, 'Leclerc');
+});
+
+test('showroom : chaque voiture dans la bonne categorie', () => {
+  const { groupFor, yearOf, FAM_OF } = require('../app/lib/categories/rangement');
+  const { groupOf } = require('../app/lib/v2/course-perso');
+  const put = (id, name, cls, tags, year) => { const c = { id, name, brand: '', cls, tags, year: year || null }; const g = groupFor(c, groupOf(c, {}), yearOf(c)); return FAM_OF[g] + '/' + g; };
+  const cases = [
+    [['ferrari_312t', 'Ferrari 312T', 'race', ['gp', 'singleseater', 'vintage', 'f1']], 'classic/f1-70'],
+    [['ks_ferrari_f2004', 'Ferrari F2004', 'race', ['singleseater', 'f1']], 'classic/f1-00'],
+    [['ks_ferrari_sf70h', 'Ferrari SF70H', 'race', ['singleseater', 'f1']], 'f1/f1'],
+    [['ks_maserati_250f_6cyl', 'Maserati 250F 6 cylinder', 'race', ['gp', 'singleseater', 'vintage']], 'classic/f1-70'],
+    [['vrc_formula_na_2018_oval', 'VRC Formula North America 2018 (Oval Kit)', 'race', ['singleseater'], 2018], 'indy/indy'],
+    [['ks_mclaren_f1_gtr', 'McLaren F1 GTR', 'race', ['#Vintage GT', 'gt', 'vintage']], 'old/oldgt'],
+    [['ks_mazda_787b', 'Mazda 787B', 'race', ['#Proto C', 'prototype C', 'vintage']], 'old/oldproto'],
+    [['bmw_m3_e30_gra', 'BMW M3 E30 Group A', 'race', ['#90s touring', 'touring', 'vintage']], 'old/oldtour'],
+    [['ferrari_f40', 'Ferrari F40', 'street', ['#Vintage Supercars', 'street', 'supercar', 'vintage']], 'old/oldroad'],
+    [['ks_toyota_ts040', 'Toyota TS040 Hybrid 2014', 'race', ['#LMP1', 'gt', 'lmp1']], 'endu/LMP1'],
+    [['bmw_m3_gt2', 'BMW M3 GT2', 'race', ['#GTE-GT3', 'gt', 'gt2']], 'gt/gte'],
+    [['bmw_z4_gt3', 'BMW Z4 GT3', 'race', ['#GTE-GT3', 'gt', 'gt3']], 'gt/GT3'],
+    [['ks_porsche_cayman_gt4_std', 'Porsche Cayman GT4', 'street', ['#Supercars', 'street']], 'road/super'],
+    [['ks_audi_sport_quattro_rally', 'Audi Sport quattro S1 E2', 'race', ['#rally', 'race']], 'race/rally'],
+    [['ks_mazda_mx5_cup', 'Mazda MX5 Cup', 'race', ['#global cup', 'race']], 'race/tour'],
+    [['ks_porsche_cayenne', 'Porsche Cayenne Turbo S', 'street', ['#SUV', 'street']], 'road/suv'],
+  ];
+  for (const [args, want] of cases) assert.strictEqual(put(...args), want, args[1]);
 });
