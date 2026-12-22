@@ -35,7 +35,8 @@ module.exports = function (getAcRoot, DATA, getVoice) {
   function maybeRun() {
     if (running || process.platform !== 'win32' || process.env.F1E_NO_VOICEFR) return;
     const st = rd(); try { fs.mkdirSync(dirs().work, { recursive: true }); fs.writeFileSync(path.join(dirs().work, 'voix_fr.txt'), want()); } catch (e) { /* */ }
-    if (done() || st.tries >= 4) return;
+    if (done()) { if (st.tries) wr({ tries: 0, voice: want() }); return; }   // reussi : une mise a jour qui remet la voix d'origine pourra la refaire
+    if (st.tries >= 4) return;
     const d = dirs(); if (!fs.existsSync(path.join(d.voice, 'index.ini'))) return;
     running = true;
     acRunning(on => {

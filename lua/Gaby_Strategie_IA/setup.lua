@@ -16,7 +16,7 @@ local st = nil            -- etat du programme pour la seance en cours
 local function NEED() return (st and st.need) or LAPS_PER_MISSION end
 
 local function say(text)
-  if S.radio and S.radio.post then pcall(S.radio.post, 'INGÉNIEUR', text) else pcall(ac.setMessage, 'Ingénieur', text) end
+  if S.radio and S.radio.tell then pcall(S.radio.tell, 2, text) else pcall(ac.setMessage, 'Ingénieur', text) end
   ac.log('[F1E reglages] ' .. text)
   if st then table.insert(st.log, 1, text); if #st.log > 12 then st.log[#st.log] = nil end end
 end
