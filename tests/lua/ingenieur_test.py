@@ -267,6 +267,29 @@ def micro_reponses_simples_et_donnees_ia():
     assert 'virtual safety car (aucune voiture de sécurité en piste)' in f and "pas disponible, n'en parle pas" in f and 'interdit' in f, f
 
 @test
+def avec_la_vraie_direction_de_course():
+    # direction.lua decide, l'ingenieur raconte : une IA arretee en essais, puis un gros blocage en course
+    prep = """
+      local rien = function() end
+      physics = setmetatable({}, { __index = function() return rien end })
+      ac.FlagType = { None = 0, Start = 1, Caution = 2 }; ac.SpawnSet = { Pits = 1 }; ac.isLuaAppRunning = function() return false end; ac.setMessage = rien; ac.onSessionStart = rien
+      for i = 0, 3 do CARS[i].isActive = true; CARS[i].wheelsOutside = 0; CARS[i].isAIControlled = i > 0; CARS[i].splinePosition = 0.1 + i * 0.01 end
+      SIM.isPaused = false; SIM.isReplayActive = false; SIM.leaderLapCount = 3; SIM.lapSplits = {}; SESSION.isTimedRace = false; SESSION.durationMinutes = 60; SESSION.laps = 20
+      D = require('direction'); D.configure({ VSC = 1, CAT = 'f1' }); CTX.track = nil
+      function tour(s) for _ = 1, s * 20 do D.update(0.05, SIM, { race = CTX.isRace, scCar = -1, clear = false }); CTX.track = D.track; R.update(0.05, SIM, CTX) end end"""
+    L = monde(prep + "; CTX.isRace = false; SESSION.type = 1; CORNERS[7] = 'Turn 10 - Epingle'; tour(12); said()")
+    t = dit(L, "CARS[2].splinePosition = 0.75; tour(1); CARS[2].speedKmh = 0; tour(6)")
+    assert 'secteur 3, virage 10, Epingle.' in t and 'Button est arrêté' in t and 'VSC' not in t, t
+    t = dit(L, "CARS[2].speedKmh = 200; tour(12)")
+    assert 'secteur 3' in t and 'arrêté' not in t, t
+    L = monde(prep + "; tour(60); said()")
+    t = dit(L, "for i = 1, 3 do CARS[i].splinePosition = 0.75; CARS[i].speedKmh = 0 end; tour(15)")
+    assert ('VSC' in t or 'Virtual' in t) and 'Limite à' in t, t
+    t = dit(L, "for i = 1, 3 do CARS[i].speedKmh = 200 end; tour(50)")
+    assert 'VSC' in t and 'rentre' not in t and 'afety car à la fin' not in t, t
+    assert t.count('VSC') == 2, t      # « se termine », puis « terminee »
+
+@test
 def familles_de_phrases_existantes():
     import re
     ph = set(re.findall(r'^\s*([a-z0-9_]+)\s*=\s*"', open(APP + '/phrases.lua', encoding='utf8').read(), re.M))

@@ -1,0 +1,120 @@
+-- Simulation de la direction de course (drapeaux jaunes, VSC) sans Assetto Corsa.
+-- Lancer depuis la racine du depot : luajit tests/lua/direction_test.lua
+package.path = 'lua/Gaby_Strategie_IA/?.lua;' .. package.path
+
+local store, calls, cars, sim, session, names
+local function noop() end
+ac = {
+  log = noop, store = function(k, v) store[k] = v end, load = function(k) return store[k] end,
+  getCar = function(i) return cars[i] end, getSession = function() return session end, getDriverName = function(i) return 'P' .. i end,
+  getTrackSectorName = function(s) for _, n in ipairs(names) do if s >= n[1] and s <= n[2] then return n[3] end end return '' end,
+  isLuaAppRunning = function() return true end, setMessage = noop, onSessionStart = noop,
+  FlagType = { None = 0, Start = 1, Caution = 2 }, SpawnSet = { Pits = 'PIT' },
+}
+physics = {
+  overrideRacingFlag = function(f) calls.flag = f end,
+  setAITopSpeed = function(i, v) calls.top[i] = v end, setAIThrottleLimit = noop, setAICaution = noop,
+  forceUserThrottleFor = function() calls.cut = true end,
+  teleportCarTo = function(i) calls.tp[#calls.tp + 1] = i; cars[i].isInPit = true; cars[i].speedKmh = 0 end,
+}
+store, calls = {}, { top = {}, tp = {} }
+local D = require('direction')
+
+local function world(n, laps)
+  store, calls = {}, { top = {}, tp = {} }
+  cars = {}
+  for i = 0, n - 1 do cars[i] = { speedKmh = 250, splinePosition = (0.5 - i * 0.01) % 1, wheelsOutside = 0, isInPit = false, isInPitlane = false, isRaceFinished = false, isAIControlled = i > 0, isActive = true } end
+  session = { laps = laps or 50, isTimedRace = false, durationMinutes = 0 }
+  names = { { 0.68, 0.72, 'Turn 10 - Epingle' } }
+  sim = { carsCount = n, trackLengthM = 4361, isSessionStarted = true, leaderLapCount = 5, sessionTimeLeft = 1e7, currentSessionIndex = 0 }
+  -- # d'une table Lua ne compte pas l'indice 0 : meme convention que CSP (elements a partir de 0)
+  sim.lapSplits = setmetatable({}, { __index = function(_, k) return ({ [0] = 0.3, [1] = 0.62 })[k] end, __len = function() return 2 end })
+end
+-- fait tourner t secondes ; hook(t) peut modifier les voitures
+local log
+local function run(t, race, hook, clear)
+  local n = math.floor(t * 20)
+  for k = 1, n do
+    if hook then hook(k / 20) end
+    D.update(0.05, sim, { race = race, scCar = -1, clear = clear })
+    if D.track.mode == 'vsc' then log.vsc = log.vsc + 0.05; log.phases[D.track.phase] = true end
+    if #D.track.yellows > 0 then log.yellow = log.yellow + 0.05 end
+  end
+end
+local function start(cfg) log = { vsc = 0, yellow = 0, phases = {} }; D.configure(cfg) end
+local function crash(i, s, outside) cars[i].speedKmh = 0; cars[i].splinePosition = s; cars[i].wheelsOutside = outside end
+local n = 0
+local function test(name, fn) fn(); n = n + 1; print('ok ' .. n .. ' - ' .. name) end
+local F1 = { VSC = 1, CAT = 'f1' }
+
+test('sortie de piste vite rattrapee : jaune local, pas de VSC', function()
+  world(10); start(F1); run(60, true)
+  crash(3, 0.7, 4); run(8, true); assert(#D.track.yellows == 1)
+  cars[3].speedKmh = 120; run(5, true)
+  assert(log.vsc == 0 and #D.track.yellows == 0 and log.yellow > 4 and log.yellow < 9)
+end)
+test('tete-a-queue de 2 s : rien', function()
+  world(10); start(F1); run(60, true); crash(3, 0.7, 0); run(2, true); cars[3].speedKmh = 90; run(3, true)
+  assert(log.vsc == 0 and log.yellow == 0)
+end)
+test('voiture arretee hors de la piste : jamais de VSC', function()
+  world(10); start(F1); run(60, true); crash(3, 0.7, 4); run(19, true); assert(log.vsc == 0 and #D.track.yellows == 1)
+end)
+test('voiture arretee sur la piste : VSC apres 12 s, puis fin annoncee', function()
+  world(10); start(F1); run(60, true); crash(3, 0.7, 0)
+  run(11, true); assert(D.track.mode == 'green'); run(2, true)
+  assert(D.track.mode == 'vsc' and D.track.phase == 'on' and D.track.limit >= 100 and D.track.limit <= 160 and D.track.label == 'VSC')
+  assert(store['gabyStrat.dcVsc'] == 1)
+  run(7, true); cars[3].isInPit = true; run(12, true); assert(D.track.phase == 'on'); run(5, true)
+  assert(D.track.phase == 'ending' and D.track.left > 0 and store['gabyStrat.dcVsc'] == 2)
+  run(15, true); assert(D.track.mode == 'green' and D.track.phase == nil and store['gabyStrat.dcVsc'] == 0 and log.vsc > 25 and log.vsc < 45)
+  assert(calls.top[5] == 1e9, 'IA liberees')
+end)
+test('trois voitures au meme endroit : VSC rapide, meme hors piste', function()
+  world(10); start(F1); run(60, true); crash(3, 0.7, 4); crash(4, 0.71, 4); crash(5, 0.72, 4); run(7, true)
+  assert(D.track.mode == 'vsc' and #D.track.yellows == 1 and #D.track.yellows[1].cars == 3 and D.track.yellows[1].double)
+end)
+test('au plus une VSC pour 25 tours, et jamais au dernier tour', function()
+  world(10, 18); start(F1); run(60, true)
+  crash(3, 0.7, 0); run(14, true); assert(D.track.mode == 'vsc'); cars[3].speedKmh = 200; run(60, true); assert(D.track.mode == 'green'); run(200, true)
+  crash(4, 0.7, 0); run(30, true); assert(D.track.mode == 'green')
+  world(10, 18); start(F1); run(60, true); sim.leaderLapCount = 17; crash(3, 0.7, 0); run(30, true); assert(log.vsc == 0)
+end)
+test('depart arrete et premiere minute : pas de jaune sur la grille', function()
+  world(10); for i = 0, 9 do cars[i].speedKmh = 0 end; start(F1); run(20, true); assert(log.yellow == 0)
+end)
+test('le joueur arrete ne sort pas de VSC et n\'est pas renvoye aux stands', function()
+  world(10); start(F1); run(60, true); crash(0, 0.7, 0); run(60, true, nil, true); assert(log.vsc == 0 and #calls.tp == 0 and #D.track.yellows == 1)
+end)
+test('regle VSC sur non : seulement des jaunes', function()
+  world(10); start({ VSC = 0, CAT = 'f3' }); run(60, true); crash(3, 0.7, 0); run(30, true); assert(log.vsc == 0 and log.yellow > 20)
+end)
+test('essais libres : jaune avec secteur et virage, voitures degagees, jamais de VSC', function()
+  world(10); start(F1); run(30, false)
+  local id
+  crash(3, 0.7, 0); crash(4, 0.702, 4); crash(5, 0.698, 4); run(5, false)
+  local y = D.track.yellows[1]; id = y.id
+  assert(#D.track.yellows == 1 and y.sector == 3 and y.turn == 10 and y.name == 'Epingle' and y.where == 'secteur 3, virage 10 (Epingle)')
+  assert(y.ahead > 800 and y.ahead < 900, y.ahead); assert(calls.flag == ac.FlagType.Caution)
+  assert(store['gabyStrat.dcText'] == 'DOUBLE JAUNE · SECTEUR 3 · VIRAGE 10', store['gabyStrat.dcText'])
+  run(15, false); assert(D.track.yellows[1].id == id, 'identifiant stable'); run(12, false)
+  assert(#calls.tp == 3 and #D.track.yellows == 0 and log.vsc == 0 and calls.flag == ac.FlagType.None and store['gabyStrat.dcText'] == '')
+end)
+test('deux endroits differents : deux jaunes, le plus proche devant en premier', function()
+  world(10); start(F1); run(60, true); crash(3, 0.2, 4); crash(4, 0.7, 4); run(5, true)
+  assert(#D.track.yellows == 2 and D.track.yellows[1].s == 0.7 and D.track.yellows[2].sector == 1)
+end)
+test('endurance : full course yellow a 80 km/h, descente progressive', function()
+  world(10); session = { laps = 0, isTimedRace = true, durationMinutes = 60 }; start({ VSC = 1, CAT = 'endurance' }); run(60, true); crash(3, 0.7, 0)
+  run(12.5, true); assert(D.track.label == 'FCY' and D.track.limit == 80); assert(calls.top[6] > 200)
+  run(8, true); assert(calls.top[6] == 80 and calls.cut)
+end)
+test('partie hors AC Paddock : rien', function()
+  world(10); start(nil); run(60, true); crash(3, 0.7, 0); run(30, true); assert(store['gabyStrat.dc'] == 0 and log.yellow == 0)
+end)
+test('noms de virages', function()
+  local function t(x) local a, b = D.parseTurn(x); return tostring(a) .. '|' .. tostring(b) end
+  assert(t('T7') == '7|nil'); assert(t('Turn 3 / 4') == '3|nil'); assert(t('Virage 12') == '12|nil'); assert(t('Tarzan') == 'nil|Tarzan')
+  assert(t('Sector 2') == 'nil|nil'); assert(t('S1') == 'nil|nil'); assert(t('') == 'nil|nil'); assert(t('Senna S') == 'nil|Senna S'); assert(t('10') == '10|nil')
+end)
+print(n .. ' tests ok')

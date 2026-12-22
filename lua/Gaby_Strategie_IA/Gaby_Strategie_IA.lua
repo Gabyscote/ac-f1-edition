@@ -24,6 +24,8 @@ RemoteOn = okRem and type(Remote) == 'table'
 local okErs, Ers = pcall(require, 'ers')
 ErsOn = okErs and type(Ers) == 'table'
 local ersErrLogged = false
+-- drapeaux jaunes et VSC (globale : script.update est pres de la limite de 60 variables externes de LuaJIT)
+Direction = require('direction')
 
 local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
@@ -75,14 +77,21 @@ end
 local function readLauncherConfig()
   launcherCfg = nil
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
-  if not f then noLauncherSession(); return end
+  if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
   for line in f:lines() do
     local k, v = line:match('^%s*([%w_]+)%s*=%s*([^;]-)%s*$')
     if k then cfg[k:upper()] = tonumber(v) or v end
   end
   f:close()
-  if not cfgMatchesSession(cfg) then ac.log('[Strategie IA] f1e_ia.ini ignoré : pas la partie lancée par le launcher'); noLauncherSession(); return end
+  if not cfgMatchesSession(cfg) then ac.log('[Strategie IA] f1e_ia.ini ignoré : pas la partie lancée par le launcher'); noLauncherSession(); Direction.configure(nil); return end
+  Direction.configure(cfg)
+  -- course perso : seulement la direction de course (drapeaux, VSC) et la radio de l'ingenieur, le reste de l'appli reste en veille
+  Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
+  if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
+  if cfg.VOICE then Radio.voice = cfg.VOICE ~= 0 end
+  if cfg.VOICE_VOL then Radio.volume = math.max(0, math.min(1, cfg.VOICE_VOL / 100)) end
+  if tonumber(cfg.DC_ONLY or 0) == 1 then noLauncherSession(); pcall(ac.store, 'gabyStrat.drsLap', cfg.DRSLAP or 0); return end
   launcherCfg = cfg
   -- fenetre Objectifs : programme des essais pour toute partie du launcher, objectifs du week-end seulement en carriere
   if ObjOn then Objs.launcher = true; Objs.career = tonumber(cfg.CAREER or 0) == 1; Objs.cat = tostring(cfg.CAT or '') end
@@ -97,11 +106,7 @@ local function readLauncherConfig()
   if cfg.STABILITY then settings.stability = cfg.STABILITY ~= 0 end
   if cfg.DUEL then settings.duel = cfg.DUEL ~= 0 end
   if cfg.CALM_AGGRESSION then Stab.config.calmAggression = math.max(0.05, math.min(1, cfg.CALM_AGGRESSION)) end
-  -- radio de l'ingenieur et coequipier (lance par le launcher)
-  Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
-  if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
-  if cfg.VOICE then Radio.voice = cfg.VOICE ~= 0 end
-  if cfg.VOICE_VOL then Radio.volume = math.max(0, math.min(1, cfg.VOICE_VOL / 100)) end
+  -- coequipier (lance par le launcher)
   if RemoteOn then pcall(Remote.configure, cfg) end
   Team.radio = Radio
   Team.setMate(cfg.MATE and math.floor(cfg.MATE) or -1)
@@ -281,6 +286,7 @@ local scBaseline = nil     -- contenu du fichier au debut de la session
 local scArmed = false      -- vrai seulement quand Nuzzi a ecrit quelque chose pendant CETTE session
 local function readSafetyCar()
   scKind = 0
+  if Direction.track.mode == 'vsc' then scKind = 2; return true end
   if not ac.isLuaAppRunning('Nuzzis_FIA_App') then return false end
   local t = readFile(NUZZI_FIA_DIR .. '/ExternalCommunications.txt')
   if scBaseline == nil then
@@ -1064,7 +1070,7 @@ function slowCarsUpdate(dt, sim)
         -- reste au stand
         pcall(physics.setAIThrottleLimit, i, 0)
         pcall(physics.setGentleStop, i, true)
-      elseif not scActive and not c.isInPitlane and not c.isInPit and not c.isRaceFinished and c.speedKmh < 8 then
+      elseif (not scActive or scKind == 2) and not c.isInPitlane and not c.isInPit and not c.isRaceFinished and c.speedKmh < 8 then -- (sous VSC aussi : c'est ce qui libere la piste)
         -- vraiment bloquee (tete-a-queue, contre un mur...) : l'IA d'AC repart seule en general, on lui laisse 20 s
         slow.t[i] = (slow.t[i] or 0) + dt
         if slow.t[i] > 20 then
@@ -1458,9 +1464,15 @@ function script.update(dt)
   -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
   -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, duels, ERS, meteo ni radio du launcher.
   if not launcherCfg then
-    if not errLogged.__idle then errLogged.__idle = true; ac.store('gabyStrat.present', 0); ac.store('gabyStrat.on', 0); pcall(ac.store, 'gabyStrat.drsLap', 0) end
+    if not errLogged.__idle then errLogged.__idle = true; ac.store('gabyStrat.present', 0); ac.store('gabyStrat.on', 0); if not Direction.cfg then pcall(ac.store, 'gabyStrat.drsLap', 0) end end
     -- seule exception : l'ERS des IA, car le launcher a coupe celui de Nuzzis AI Battery Control (sinon batterie vide toute la course)
     if ErsOn and isRaceSession() then pcall(Ers.update, dt, sim, { laps = (currentSession() or {}).laps or 0, sc = -1, caution = false }) end
+    if Direction.cfg then
+      safeRun('direction', Direction.update, dt, sim, { race = isRaceSession(), clear = true })
+      pcall(ac.store, 'gabyStrat.sc', Direction.track.mode == 'vsc' and 2 or 0)
+      radioCtx = { track = Direction.track, isRace = isRaceSession(), scActive = Direction.track.mode == 'vsc', scCar = -1, mate = -1, laps = (currentSession() or {}).laps or 0 }
+      pcall(Radio.update, dt, sim, radioCtx)
+    end
     return
   end
   errLogged.__idle = false -- (dans errLogged : script.update est pres de la limite de 60 variables externes de LuaJIT)
@@ -1468,6 +1480,8 @@ function script.update(dt)
   if RemoteOn then pcall(Remote.update, dt) end
   pcall(puFailUpdate, dt, sim)
   pcall(raceMultUpdate)
+
+  safeRun('direction', Direction.update, dt, sim, { race = isRaceSession(), scCar = scCarCached })
 
   scTimer = scTimer + dt
   if scTimer >= 0.5 then
@@ -1506,7 +1520,8 @@ function script.update(dt)
     safeRun('coequipier', Team.pollButtons, Stab)
     safeRun('coequipier', Team.update, dt, sim, Stab, scActive)
     local ss = currentSession()
-    radioCtx = { isRace = isRaceSession(), scActive = scActive, scCar = scCarCached, mate = Team.mate, laps = (launcherCfg.LAPS and launcherCfg.LAPS > 0) and launcherCfg.LAPS or (ss and ss.laps) or 0 }
+    if scKind == 1 then Direction.track.mode = 'sc'; Direction.track.phase = 'on' end -- safety car physique de Nuzzi (en veille aujourd'hui)
+    radioCtx = { track = Direction.track, isRace = isRaceSession(), scActive = scActive, scCar = scCarCached, mate = Team.mate, laps = (launcherCfg.LAPS and launcherCfg.LAPS > 0) and launcherCfg.LAPS or (ss and ss.laps) or 0 }
     pcall(Radio.update, dt, sim, radioCtx)
     if MicOn then pcall(Mic.update, dt) end
     if PitOn then pcall(PitClock.update, dt) end

@@ -71,12 +71,14 @@ end
 function I.cornerNames()
   local out, seen = {}, {}
   if not ac.getTrackSectorName then return out end
+  local okD, D = pcall(require, 'direction')   -- meme lecture des noms que la direction de course
   for k = 0, 249 do
     local ok, n = pcall(ac.getTrackSectorName, k / 250)
     if not ok then return out end
     if type(n) == 'string' and n ~= '' and not seen[n] then
       seen[n] = true
-      local _, name = turnOf({ name = n })
+      local _, name
+      if okD and D.parseTurn then _, name = D.parseTurn(n) else _, name = turnOf({ name = n }) end
       if name then out[#out + 1] = name end
     end
   end
