@@ -291,6 +291,7 @@ function cpStepRules(body) {
       cpField('Faux départ', seg([[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']], r.jumpStart, v => { r.jumpStart = +v; })),
       h('div', { class: 'cp-span cp-checks' },
         cpCheck('Pénalités de coupe (tours invalidés, ralentissement)', r.penalties !== false, v => { r.penalties = v; }),
+        cpCheck('Voiture de sécurité virtuelle si la piste est bloquée', r.vsc !== false, v => { r.vsc = v; }),
         cpCheck('Couvertures chauffantes', !!+a.TYRE_BLANKETS, v => set('TYRE_BLANKETS', v ? 1 : 0)),
         cpCheck('Dégâts visibles sur la carrosserie', !!+a.VISUALDAMAGE, v => set('VISUALDAMAGE', v ? 1 : 0)))),
     h('div', { class: 'cp-panel cp-cols' },

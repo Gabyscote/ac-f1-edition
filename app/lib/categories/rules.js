@@ -27,6 +27,7 @@ const LEGACY_FIELDS = [
 const ENDU_FIELDS = [
   { key: 'practice', label: 'Essais libres (20 min)', type: 'bool' },
   { key: 'quali', label: 'Qualifications (pole par classe)', type: 'bool' },
+  { key: 'fcy', label: 'Full course yellow (piste bloquée)', type: 'bool' },
   { key: 'penalties', label: 'Pénalités de coupe d\'Assetto Corsa', type: 'bool' },
   { key: 'jumpStart', label: 'Faux départ', type: 'select', options: [[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']] },
   { key: 'TYRE_BLANKETS', label: 'Couvertures chauffantes', type: 'bool', assist: true },
@@ -42,8 +43,8 @@ const PRESETS = {
   sf: Object.assign({}, MONO, { practiceMin: 60, qualiMin: 20, components: false }),
   fe: Object.assign({}, MONO, { practiceMin: 30, qualiMin: 20, components: false }),
   classic: Object.assign({}, MONO, { format: 'qr', qualiMin: 30, jumpStart: 1, components: false, parcFerme: false }),
-  endurance: { practice: false, quali: true, penalties: true, jumpStart: 2, TYRE_BLANKETS: false },
-  gt: { practice: false, quali: true, penalties: true, jumpStart: 2, TYRE_BLANKETS: false },
+  endurance: { practice: false, quali: true, fcy: true, penalties: true, jumpStart: 2, TYRE_BLANKETS: false },
+  gt: { practice: false, quali: true, fcy: true, penalties: true, jumpStart: 2, TYRE_BLANKETS: false },
 };
 const LEVEL = { f1: 'F1', f2: 'F2', f3: 'F3', f4: 'F4', indy: 'INDY', sf: 'SF', fe: 'FE', classic: 'CLASSIC' };
 
@@ -97,12 +98,13 @@ function info(cat) {
       ['Pole', ENDU.POLE_POINTS + ' pt par classe'],
       ['Carburant', 'Ravitaillement aux arrêts, plein au départ'],
       ['Pneus', 'Changement libre aux arrêts'],
+      ['Drapeaux', 'Jaune à l\'endroit de l\'accident ; full course yellow à 80 km/h si la piste reste bloquée'],
       ['Durée', gt ? 'Sprints d\'1 h, manches de 3 h, 24 Heures de Spa (accélérées)' : 'De 6 h à 24 h, temps accéléré'],
     ];
   }
   if (cat === 'f1') return [
     ['Points', 'Barème de l\'année (25-18-15… depuis 2010)'], ['Sprint', 'Week-ends sprint depuis 2021'], ['DRS', 'Selon l\'année (depuis 2011)'],
-    ['VSC', 'Depuis 2015'], ['Pneus', 'Deux gommes sèches obligatoires en course (depuis 2007)'], ['Carburant', 'Pas de ravitaillement : plein calculé au départ'],
+    ['Drapeaux', 'Jaune à l\'endroit de l\'accident, dans toutes les séances'], ['VSC', 'Depuis 2015, en course, si la piste reste bloquée'], ['Pneus', 'Deux gommes sèches obligatoires en course (depuis 2007)'], ['Carburant', 'Pas de ravitaillement : plein calculé au départ'],
     ['Moteurs', 'Quota par saison selon l\'époque'],
   ];
   const s = SER.get(LEVEL[cat]);
@@ -110,7 +112,8 @@ function info(cat) {
   return [
     ['Points', s.points.slice(0, 10).join('-') + (s.points.length > 10 ? '…' : '') + (s.pole ? ' · pole ' + s.pole + ' pt' + (s.pole > 1 ? 's' : '') : '') + (s.fastestLap ? ' · meilleur tour ' + s.fastestLap + ' pt' : '')],
     ['DRS', s.drs === 'year' ? 'Selon l\'année de la voiture' : s.drs ? 'Oui' : 'Non'],
-    ['VSC', s.vsc === 'year' ? 'Selon l\'année' : s.vsc ? 'Oui' : 'Non'],
+    ['Drapeaux', 'Jaune à l\'endroit de l\'accident, dans toutes les séances'],
+    ['VSC', s.vsc === 'year' ? 'Selon l\'année' : s.vsc ? 'En course, si la piste reste bloquée' : 'Non'],
     ['Pneus', s.tyres],
     ['Carburant', 'Pas de ravitaillement : plein calculé au départ'],
     ['Distance', 'Course complète : ' + s.km + ' km (réglable avec la distance de course)'],

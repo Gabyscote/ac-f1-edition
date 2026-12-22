@@ -22,6 +22,7 @@ function applyF1Rules(acRoot, rules) {
   const res = {};
   try { res.scFix = patchFiaApp(acRoot); } catch (e) { res.scFix = { ok: false, reason: e.message }; }
   try { res.redFix = patchFiaRed(acRoot); } catch (e) { res.redFix = { ok: false, reason: e.message }; }
+  try { res.dcFix = patchFiaDirection(acRoot); } catch (e) { res.dcFix = { ok: false, reason: e.message }; }
   try { res.drsFix = patchDrsApp(acRoot); } catch (e) { res.drsFix = { ok: false, reason: e.message }; }
   try { res.cmrt = patchCmrt(acRoot); } catch (e) { res.cmrt = { ok: false, reason: e.message }; }
   try { res.nuzziMenus = hideNuzziSettings(acRoot); } catch (e) { res.nuzziMenus = { ok: false, reason: e.message }; }
@@ -138,6 +139,7 @@ function patchCmrt(acRoot) {
       } else r.red = tx.includes('gabyStrat.red') ? 'ok' : 'introuvable';
     }
   } catch (e) { r.red = 'erreur ' + e.message; }
+  r.direction = patchCmrtDirection(acRoot);
   // 5) DRS : memes regles que l'appli DRS (tour d'activation de la saison, pas de DRS sous safety car Nuzzi, ni avant 2011)
   r.drs = cmrtFile(acRoot, 'drs/first.lua', (t, nl) => {
     let x = rep(t, /local is_first_lap = is_race_session and player_lapcount < 1/,
@@ -165,6 +167,27 @@ function patchCmrt(acRoot) {
   // 8) radio de l'ingenieur dans le HUD CMRT (fenetre « CMRT Radio », style CMRT)
   r.radio = cmrtRadio(acRoot);
   return r;
+}
+
+// Bandeau du classement : texte de la direction de course (« DRAPEAU JAUNE · SECTEUR 3 · VIRAGE 10 », « VIRTUAL SAFETY CAR · 150 KM/H »).
+// Ajoute dans le fichier en place, comme le drapeau rouge : les retouches faites a la main sont gardees.
+function patchCmrtDirection(acRoot) {
+  const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'leaderboard', 'first.lua');
+  try {
+    if (!U.exists(file)) return 'absent';
+    const tx = fs.readFileSync(file, 'utf8');
+    if (tx.includes('F1E_DC')) return 'ok';
+    const nl = tx.includes('\r\n') ? '\r\n' : '\n';
+    const re = /( *)flag_text = f1eSc == 2 and 'VIRTUAL SAFETY CAR' or 'SAFETY CAR'; (flag_background = colors\.YELLOW; flagtext_color = colors\.BLACK)\r?\n/;
+    if (!re.test(tx)) return 'introuvable';
+    const out = tx.replace(re, (m, sp, col) => [
+      sp + "local dc = ac.load('gabyStrat.dcText') -- F1E_DC : texte de la direction de course",
+      sp + "flag_text = f1eSc == 2 and (type(dc) == 'string' and dc ~= '' and dc or 'VIRTUAL SAFETY CAR') or 'SAFETY CAR'; " + col,
+      sp.slice(4) + "elseif ac.load and type(ac.load('gabyStrat.dcText')) == 'string' and ac.load('gabyStrat.dcText') ~= '' and flagtype ~= ac.FlagType.Finished and flagtype ~= ac.FlagType.FasterCar then",
+      sp + "flag_text = ac.load('gabyStrat.dcText'); " + col, ''].join(nl));
+    fs.writeFileSync(file, out, 'utf8');
+    return 'modifié';
+  } catch (e) { return 'erreur ' + e.message; }
 }
 
 // Classement CMRT facon F1 TV (pneus + arrets, couleur d'ecurie, coequipier surligne, tag +10 s)
@@ -341,7 +364,7 @@ function patchDrsApp(acRoot) {
   const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_DRS_App', 'Nuzzis_FIA_DRS_App.lua');
   if (!U.exists(file)) return { ok: false, reason: 'absent' };
   let txt = fs.readFileSync(file, 'utf8');
-  if (txt.includes('F1E_FIX')) return drsFix2(file, txt);
+  if (txt.includes('F1E_FIX')) { const r = drsFix2(file, txt); const r3 = drsFix3(file); return { ok: r.ok && r3.ok, changed: !!(r.changed || r3.changed), reason: r.reason || r3.reason }; }
   const crlf = txt.includes('\r\n');
   let t = txt.replace(/\r\n/g, '\n');
   const cond = 'ac.getSessionName(ac.getSim().currentSessionIndex) == "Quick Race" or ac.getSessionName(ac.getSim().currentSessionIndex) == "Race"';
@@ -357,7 +380,19 @@ function patchDrsApp(acRoot) {
   const bak = file + '.bak_f1e';
   if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
   fs.writeFileSync(file, crlf ? t.replace(/\n/g, '\r\n') : t, 'utf8');
-  return drsFix2(file, fs.readFileSync(file, 'utf8'));
+  const r2 = drsFix2(file, fs.readFileSync(file, 'utf8'));
+  const r3 = drsFix3(file);
+  return { ok: r2.ok && r3.ok, changed: true, reason: r2.reason || r3.reason };
+}
+// DRS (3e passe) : ferme aussi quand la VSC vient de la direction de course du launcher (sprint, endurance, course perso)
+function drsFix3(file) {
+  const txt = fs.readFileSync(file, 'utf8');
+  if (txt.includes('F1E_FIX3')) return { ok: true, changed: false };
+  const head = 'function F1ESafetyActive()';
+  if (!txt.includes(head)) return { ok: false, reason: 'structure inconnue (safety)' };
+  const nl = txt.includes('\r\n') ? '\r\n' : '\n';
+  fs.writeFileSync(file, txt.replace(head, () => head + nl + '  if ac.load and (tonumber(ac.load("gabyStrat.dcVsc") or 0) or 0) > 0 then return true end -- F1E_FIX3'), 'utf8');
+  return { ok: true, changed: true };
 }
 
 // DRS (2e passe) : verification au point de detection a chaque instant (et non une fois par seconde : DRS en retard),
@@ -434,6 +469,44 @@ function patchFiaRed(acRoot) {
   return { ok: true, changed: true };
 }
 
+// Direction de course (Gaby_Strategie_IA/direction.lua) : c'est elle qui decide des VSC. Sans ce correctif, Nuzzi en sort une des
+// qu'une voiture passe 7,5 s sous 16 km/h, et met la voiture a la retraite. Il ne fait plus qu'appliquer la VSC demandee (vitesse, drapeau,
+// pilote bride). Hors d'une partie AC Paddock (gabyStrat.dc absent ou 0), l'appli garde son fonctionnement d'origine.
+function patchFiaDirection(acRoot) {
+  const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_App', 'Nuzzis_FIA_App.lua');
+  if (!U.exists(file)) return { ok: false, reason: 'absent' };
+  const txt = fs.readFileSync(file, 'utf8');
+  if (txt.includes('F1E_DC')) return { ok: true, changed: false };
+  const nl = txt.includes('\r\n') ? '\r\n' : '\n';
+  const head = 'function ManageTriggeringVscAndSafetyCars(dt)';
+  const needs = ['local VscSpeedLimit', 'local minVscDuration', 'local vscActiveTimer', 'local vscActive', 'local additionalTime', 'local vscDuration', 'function SetGreenFlagConditions()', 'function PollMechanicalFailureAppForAnyRetirement('];
+  if (!txt.includes(head) || needs.some(x => !txt.includes(x))) return { ok: false, reason: 'structure inconnue (direction)' };
+  const add = [head,
+    '  -- F1E_DC : partie AC Paddock -> la direction de course (Gaby_Strategie_IA) decide, cette appli execute',
+    '  if ac.load and tonumber(ac.load("gabyStrat.dc") or 0) == 1 then',
+    '    ac.store("gabyStrat.dcAck", ((tonumber(ac.load("gabyStrat.dcAck") or 0) or 0) + 1) % 1000000)',
+    '    local want = tonumber(ac.load("gabyStrat.dcVsc") or 0) or 0',
+    '    if ac.getSim().isSessionStarted == true then PollMechanicalFailureAppForAnyRetirement(dt) end -- panne : abandon, sans VSC automatique',
+    '    if want > 0 then',
+    '      local lim = tonumber(ac.load("gabyStrat.dcLimit") or 0) or 0',
+    '      if lim > 0 then VscSpeedLimit = lim end',
+    '      vscActive = true',
+    '      -- duree tenue par la direction de course : loin de la fin (1) ou dans les dernieres secondes (2)',
+    '      additionalTime = want == 2 and 5 or 1000',
+    '      vscDuration = minVscDuration + additionalTime',
+    '      vscActiveTimer = want == 2 and minVscDuration or 1',
+    '    elseif vscActive == true then',
+    '      SetGreenFlagConditions()',
+    '    end',
+    '    if vscActive == false and safetyCarState == "Inactive" then WriteExternalCommunications("No Incidents") end',
+    '    return',
+    '  end'].join(nl);
+  const bak = file + '.bak_f1e';
+  if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
+  fs.writeFileSync(file, txt.replace(head, () => add), 'utf8');
+  return { ok: true, changed: true };
+}
+
 function patchFiaApp(acRoot) {
   const file = path.join(acRoot, 'apps', 'lua', 'Nuzzis_FIA_App', 'Nuzzis_FIA_App.lua');
   if (!U.exists(file)) return { ok: false, reason: 'absent' };
@@ -467,52 +540,6 @@ end
   const bak = file + '.bak_f1e_sc';
   if (!U.exists(bak)) fs.writeFileSync(bak, txt, 'utf8');
   fs.writeFileSync(file, crlf ? t.replace(/\n/g, '\r\n') : t, 'utf8');
-  return drsFix2(file, fs.readFileSync(file, 'utf8'));
-}
-
-// DRS (2e passe) : verification au point de detection a chaque instant (et non une fois par seconde : DRS en retard),
-// voitures aux stands ignorees (DRS sans personne devant), retardataires compris (1 s calculee sur la piste, plus 40 m)
-function drsFix2(file, txt) {
-  if (txt.includes('F1E_FIX2')) return { ok: true, changed: false };
-  const crlf = txt.includes('\r\n');
-  let t = txt.replace(/\r\n/g, '\n');
-  const re = /if logicTimer > 1 then/;
-  if (!re.test(t)) return { ok: false, reason: 'structure inconnue (minuteur)' };
-  t = t.replace(re, 'if logicTimer > 0.1 then -- F1E_FIX2 : 10 fois par seconde');
-  t += `
-
--- F1E_FIX2 : ecart en secondes de la voiture a (derriere) sur la voiture b (devant) ; nil si b n'est pas juste devant en piste
-function F1EGapBehind(a, b)
-  local ca, cb = ac.getCar(a), ac.getCar(b)
-  if ca == nil or cb == nil then return nil end
-  if cb.isInPitlane or cb.isInPit then return nil end
-  if ca.lapCount == cb.lapCount then
-    local ok, g = pcall(ac.getGapBetweenCars, a, b)
-    if ok and g ~= nil and g > 0 then return g end
-  end
-  local d = cb.splinePosition - ca.splinePosition
-  if d < 0 then d = d + 1 end
-  if d <= 0 or d > 0.05 then return nil end
-  local len = ac.getSim().trackLengthM
-  if len == nil or len < 1000 then len = 5000 end
-  local v = math.max(ca.speedKmh, 80) / 3.6
-  return d * len / v
-end
-
-function CheckIndividualDriversAreInRangeOfAnotherDriver()
-  for driverA = 0, ac.getSim().carsCount - 1, 1 do
-    local inRange = false
-    for driverB = 0, ac.getSim().carsCount - 1, 1 do
-      if driverB ~= driverA then
-        local g = F1EGapBehind(driverA, driverB)
-        if g ~= nil and g < 1 then inRange = true break end
-      end
-    end
-    driversInRangeOfOtherCar[driverA] = inRange
-  end
-end
-`;
-  fs.writeFileSync(file, crlf ? t.replace(/\n/g, '\r\n') : t, 'utf8');
   return { ok: true, changed: true };
 }
 
@@ -533,7 +560,7 @@ function writeAiConfig(acRoot, o) {
   if (!U.exists(dir)) return false;
   const cl = x => String(x || '').replace(/[;=\r\n]/g, ' ').trim();
   const txt = ['; Ecrit par AC F1 Edition avant chaque course', 'PLAYER=' + String(o.player || '').replace(/[;=\r\n]/g, ' ').trim(), 'ASSIST=' + Math.max(0, Math.min(2, o.assist | 0)), 'STABILITY=' + (o.stability === false ? 0 : 1),
-    'CALM_AGGRESSION=' + (o.calmAggression != null ? o.calmAggression : 0.25), 'FUEL_RACE=' + (o.fuelRace > 0 ? o.fuelRace : 0), 'PENALTIES=' + (o.penalties ? 1 : 0), 'MATE=' + (o.mate != null && o.mate >= 0 ? o.mate : -1), 'MPGHOST=' + (o.mpGhost > 0 ? o.mpGhost : -1), 'PUFAIL=' + (o.puFail ? o.puFail.frac : -1), 'PUKIND=' + (o.puFail ? o.puFail.kind : ''), 'BASEMULT=' + (o.baseMult > 0 ? o.baseMult : 1), 'RACEMULT=' + (o.raceMult > 0 ? o.raceMult : 1), 'RADIO=' + (o.radio != null ? o.radio : 2), 'LAPS=' + (o.laps > 0 ? o.laps : 0), 'VOICE=' + (o.voice === false ? 0 : 1), 'ENG_AI=' + (o.engAi === 'off' ? 0 : o.engAi === 'local' ? 2 : 1), 'ENG_PORT=' + (o.enginePort || 8726), 'VOICE_VOL=' + (o.voiceVol != null ? o.voiceVol : 80), 'STATUS=' + (o.status || 0), 'DRSLAP=' + (o.drsLap != null ? o.drsLap : 0), 'WEAR=' + (o.wear > 0 ? o.wear : 1), 'DUEL=0', 'SETUP=' + (o.setup === false ? 0 : 1), 'DOWNFORCE=' + (o.downforce || 'med'), 'PARCFERME=' + (o.parcFerme ? 1 : 0), 'SPRINT=' + (o.sprint ? 1 : 0), 'TYRERULE=' + (o.tyreRule === false ? 0 : 1), 'GPLAPS=' + (o.gpLaps > 0 ? o.gpLaps : 0), 'REDFLAG=' + (o.redFlag ? 1 : 0), 'TRACKKEY=' + String(o.trackKey || '').replace(/[^\w.-]/g, '_'),
+    'CALM_AGGRESSION=' + (o.calmAggression != null ? o.calmAggression : 0.25), 'FUEL_RACE=' + (o.fuelRace > 0 ? o.fuelRace : 0), 'PENALTIES=' + (o.penalties ? 1 : 0), 'MATE=' + (o.mate != null && o.mate >= 0 ? o.mate : -1), 'MPGHOST=' + (o.mpGhost > 0 ? o.mpGhost : -1), 'PUFAIL=' + (o.puFail ? o.puFail.frac : -1), 'PUKIND=' + (o.puFail ? o.puFail.kind : ''), 'BASEMULT=' + (o.baseMult > 0 ? o.baseMult : 1), 'RACEMULT=' + (o.raceMult > 0 ? o.raceMult : 1), 'RADIO=' + (o.radio != null ? o.radio : 2), 'LAPS=' + (o.laps > 0 ? o.laps : 0), 'VOICE=' + (o.voice === false ? 0 : 1), 'ENG_AI=' + (o.engAi === 'off' ? 0 : o.engAi === 'local' ? 2 : 1), 'ENG_PORT=' + (o.enginePort || 8726), 'VOICE_VOL=' + (o.voiceVol != null ? o.voiceVol : 80), 'STATUS=' + (o.status || 0), 'DRSLAP=' + (o.drsLap != null ? o.drsLap : 0), 'WEAR=' + (o.wear > 0 ? o.wear : 1), 'DUEL=0', 'VSC=' + (o.vsc ? 1 : 0), 'DC_ONLY=' + (o.dcOnly ? 1 : 0), 'SETUP=' + (o.setup === false ? 0 : 1), 'DOWNFORCE=' + (o.downforce || 'med'), 'PARCFERME=' + (o.parcFerme ? 1 : 0), 'SPRINT=' + (o.sprint ? 1 : 0), 'TYRERULE=' + (o.tyreRule === false ? 0 : 1), 'GPLAPS=' + (o.gpLaps > 0 ? o.gpLaps : 0), 'REDFLAG=' + (o.redFlag ? 1 : 0), 'TRACKKEY=' + String(o.trackKey || '').replace(/[^\w.-]/g, '_'),
     // partie lancee : l'appli verifie que la session en jeu est bien celle-ci (circuit, voiture, heure) avant d'appliquer quoi que ce soit
     'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
   fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
