@@ -531,8 +531,11 @@ function downforceOf(circuitId) {
 function writeAiConfig(acRoot, o) {
   const dir = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA');
   if (!U.exists(dir)) return false;
+  const cl = x => String(x || '').replace(/[;=\r\n]/g, ' ').trim();
   const txt = ['; Ecrit par AC F1 Edition avant chaque course', 'PLAYER=' + String(o.player || '').replace(/[;=\r\n]/g, ' ').trim(), 'ASSIST=' + Math.max(0, Math.min(2, o.assist | 0)), 'STABILITY=' + (o.stability === false ? 0 : 1),
-    'CALM_AGGRESSION=' + (o.calmAggression != null ? o.calmAggression : 0.25), 'FUEL_RACE=' + (o.fuelRace > 0 ? o.fuelRace : 0), 'PENALTIES=' + (o.penalties ? 1 : 0), 'MATE=' + (o.mate != null && o.mate >= 0 ? o.mate : -1), 'MPGHOST=' + (o.mpGhost > 0 ? o.mpGhost : -1), 'PUFAIL=' + (o.puFail ? o.puFail.frac : -1), 'PUKIND=' + (o.puFail ? o.puFail.kind : ''), 'BASEMULT=' + (o.baseMult > 0 ? o.baseMult : 1), 'RACEMULT=' + (o.raceMult > 0 ? o.raceMult : 1), 'RADIO=' + (o.radio != null ? o.radio : 2), 'LAPS=' + (o.laps > 0 ? o.laps : 0), 'VOICE=' + (o.voice === false ? 0 : 1), 'ENG_AI=' + (o.engAi === 'off' ? 0 : o.engAi === 'local' ? 2 : 1), 'ENG_PORT=' + (o.enginePort || 8726), 'VOICE_VOL=' + (o.voiceVol != null ? o.voiceVol : 80), 'STATUS=' + (o.status || 0), 'DRSLAP=' + (o.drsLap != null ? o.drsLap : 0), 'WEAR=' + (o.wear > 0 ? o.wear : 1), 'DUEL=0', 'SETUP=' + (o.setup === false ? 0 : 1), 'DOWNFORCE=' + (o.downforce || 'med'), 'PARCFERME=' + (o.parcFerme ? 1 : 0), 'SPRINT=' + (o.sprint ? 1 : 0), 'TYRERULE=' + (o.tyreRule === false ? 0 : 1), 'GPLAPS=' + (o.gpLaps > 0 ? o.gpLaps : 0), 'REDFLAG=' + (o.redFlag ? 1 : 0), 'TRACKKEY=' + String(o.trackKey || '').replace(/[^\w.-]/g, '_'), ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
+    'CALM_AGGRESSION=' + (o.calmAggression != null ? o.calmAggression : 0.25), 'FUEL_RACE=' + (o.fuelRace > 0 ? o.fuelRace : 0), 'PENALTIES=' + (o.penalties ? 1 : 0), 'MATE=' + (o.mate != null && o.mate >= 0 ? o.mate : -1), 'MPGHOST=' + (o.mpGhost > 0 ? o.mpGhost : -1), 'PUFAIL=' + (o.puFail ? o.puFail.frac : -1), 'PUKIND=' + (o.puFail ? o.puFail.kind : ''), 'BASEMULT=' + (o.baseMult > 0 ? o.baseMult : 1), 'RACEMULT=' + (o.raceMult > 0 ? o.raceMult : 1), 'RADIO=' + (o.radio != null ? o.radio : 2), 'LAPS=' + (o.laps > 0 ? o.laps : 0), 'VOICE=' + (o.voice === false ? 0 : 1), 'ENG_AI=' + (o.engAi === 'off' ? 0 : o.engAi === 'local' ? 2 : 1), 'ENG_PORT=' + (o.enginePort || 8726), 'VOICE_VOL=' + (o.voiceVol != null ? o.voiceVol : 80), 'STATUS=' + (o.status || 0), 'DRSLAP=' + (o.drsLap != null ? o.drsLap : 0), 'WEAR=' + (o.wear > 0 ? o.wear : 1), 'DUEL=0', 'SETUP=' + (o.setup === false ? 0 : 1), 'DOWNFORCE=' + (o.downforce || 'med'), 'PARCFERME=' + (o.parcFerme ? 1 : 0), 'SPRINT=' + (o.sprint ? 1 : 0), 'TYRERULE=' + (o.tyreRule === false ? 0 : 1), 'GPLAPS=' + (o.gpLaps > 0 ? o.gpLaps : 0), 'REDFLAG=' + (o.redFlag ? 1 : 0), 'TRACKKEY=' + String(o.trackKey || '').replace(/[^\w.-]/g, '_'),
+    // partie lancee : l'appli verifie que la session en jeu est bien celle-ci (circuit, voiture, heure) avant d'appliquer quoi que ce soit
+    'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
   fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
   try { fs.unlinkSync(path.join(dir, 'f1e_race.json')); } catch (e) { /* absent */ }
   return true;
@@ -562,6 +565,13 @@ function writeWeatherPlan(acRoot, plan, key) {
     plan.phases.forEach((ph, k) => lines.push('', '[PHASE_' + k + ']', 'AT=' + ph.at, 'TYPE=' + ph.type, 'WET=' + ph.wet));
   }
   fs.writeFileSync(path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'f1e_meteo.ini'), lines.join('\r\n') + '\r\n');
+}
+
+// Session qui ne vient pas d'une partie du launcher (multijoueur en ligne, contre-la-montre) : plus aucun reglage de carriere
+// ne doit trainer pour les applis en jeu (objectifs, panne decidee, parc ferme, coequipier...)
+function clearLauncherState(acRoot) {
+  const dir = path.join(acRoot || '', 'apps', 'lua', 'Gaby_Strategie_IA');
+  for (const f of ['f1e_ia.ini', 'f1e_objectifs.ini']) { try { fs.unlinkSync(path.join(dir, f)); } catch (e) { /* absent */ } }
 }
 
 function writeObjectives(acRoot, title, list) {
@@ -717,4 +727,4 @@ function enforceAssists(docsAc, values, ms) {
   ENFORCE = { t };
 }
 
-module.exports = { ensureWeatherController, writeWeatherPlan, writeObjectives, downforceOf, hideNuzziSettings, writeGrid, patchCmrt, patchCmrtPit, patchCmrtVoice, patchCmrtLeaderboard, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };
+module.exports = { clearLauncherState, ensureWeatherController, writeWeatherPlan, writeObjectives, downforceOf, hideNuzziSettings, writeGrid, patchCmrt, patchCmrtPit, patchCmrtVoice, patchCmrtLeaderboard, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };

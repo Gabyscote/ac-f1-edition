@@ -6,10 +6,35 @@ const ENDU = require('./endurance');
 
 const CAT_CLASSES = { endurance: ['HYPERCAR', 'LMP2', 'LMP3', 'GT3'], gt: ['GT3'] };
 function packId(cls) { return 'endu:' + cls; }
-function isPackId(id) { return /^endu:[A-Z0-9]+$/.test(String(id || '')); }
+function isPackId(id) { return /^endu:[A-Z0-9]+$/.test(String(id || '')) || /^all:./.test(String(id || '')); }
+
+// « Toutes les voitures » : chaque voiture installee (route, GT4, drift, mods...), rangee par marque
+const ALL_COLOR = '#9aa3b2';
+function brandOf(car) { return String(car.brand || '').trim() || 'Autres'; }
+function allCars(content) {
+  return Object.values((content && content.cars) || {}).map(car => ({ car, skins: Object.values(car.skins || {}).filter(s => !s.generated) })).filter(x => x.skins.length);
+}
+function allPacks(content) {
+  const by = new Map();
+  for (const x of allCars(content)) { const b = brandOf(x.car); if (!by.has(b)) by.set(b, { cars: 0, liveries: 0 }); const o = by.get(b); o.cars++; o.liveries += x.skins.length; }
+  return Array.from(by.entries()).sort((a, b) => (a[0] === 'Autres') - (b[0] === 'Autres') || a[0].localeCompare(b[0])).map(([b, o]) => ({ id: 'all:' + b, label: b, color: ALL_COLOR, cars: o.cars, liveries: o.liveries }));
+}
+function allPack(content, id) {
+  const b = id.slice(4);
+  const cars = allCars(content).filter(x => brandOf(x.car) === b).sort((u, v) => (v.car.year || 0) - (u.car.year || 0) || String(u.car.name).localeCompare(String(v.car.name)));
+  if (!cars.length) return null;
+  return {
+    id, title: b, label: b, year: null, kind: 'all',
+    teams: cars.map(({ car, skins }) => ({
+      id: car.id, name: car.name, fullName: car.name, color: ALL_COLOR, official: true, car: car.id, carName: car.name + (car.year ? ' (' + car.year + ')' : ''),
+      drivers: skins.map(s => ({ id: car.id + '/' + s.id, name: s.driver || s.team || s.name || s.id, team: s.team || '', car: car.id, skin: s.id, number: s.number || '', nat: s.country && s.country.length === 3 ? s.country : '' })),
+    })),
+  };
+}
 
 // liste des « saisons » de la categorie (une par classe installee)
 function packs(content, cat) {
+  if (cat === 'all') return allPacks(content);
   const det = ENDU.detect(content);
   return (CAT_CLASSES[cat] || []).filter(k => (det[k] || []).length).map(k => {
     const C = ENDU.BY_ID[k];
@@ -20,6 +45,7 @@ function packs(content, cat) {
 // une classe sous forme de pack : ecuries = modeles, pilotes = livrees
 function pack(content, id) {
   if (!isPackId(id)) return null;
+  if (id.startsWith('all:')) return allPack(content, id);
   const k = id.slice(5);
   const C = ENDU.BY_ID[k];
   if (!C) return null;
@@ -36,6 +62,6 @@ function pack(content, id) {
 function liveries(content, id) {
   const p = pack(content, id);
   if (!p) return [];
-  return p.teams.flatMap(t => t.drivers.map(d => ({ car: d.car, skin: d.skin, color: t.color })));
+  return p.teams.flatMap(t => t.drivers.map(d => ({ car: d.car, skin: d.skin, color: p.kind === 'all' ? null : t.color }))); // null : couleur prise sur l'apercu de la livree
 }
-module.exports = { CAT_CLASSES, packs, pack, liveries, isPackId };
+module.exports = { CAT_CLASSES, packs, pack, liveries, isPackId, allCars };

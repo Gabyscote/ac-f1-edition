@@ -1,7 +1,8 @@
 -- Fenetre « Objectifs » (facon menu des stands) : missions des essais libres + objectifs du week-end et de la saison,
 -- avec leur etat en direct. Les objectifs viennent du launcher (f1e_objectifs.ini).
 -- Gabriel Roger & Claude, 2026
-local O = { setup = nil }
+-- O.launcher : la session vient d'une partie du launcher ; O.career : c'est une carriere (sinon pas d'objectifs du week-end)
+local O = { setup = nil, launcher = false, career = false }
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
 local list, title, loadedT = {}, '', -99
 local Sty = require('cmrtstyle')
@@ -43,6 +44,14 @@ local function live(o)
   if not race then return nil end
   if o.kind == 'top' then local t = tonumber(o.a); return t and myPos() > 0 and myPos() <= t or false end
   if o.kind == 'beat' then local i = carByName(o.a); local c = i and ac.getCar(i); return c and myPos() > 0 and myPos() < (c.racePosition or 99) or false end
+  -- place dans sa classe (endurance) : a = « cible:index des autres voitures de la classe »
+  if o.kind == 'cls' then
+    local t, ids = tostring(o.a or ''):match('^(%d+):?(.*)$')
+    t = tonumber(t); if not t or myPos() <= 0 then return nil end
+    local p = 1
+    for s in tostring(ids or ''):gmatch('%d+') do local c = ac.getCar(tonumber(s)); if c and (c.racePosition or 99) > 0 and (c.racePosition or 99) < myPos() then p = p + 1 end end
+    return p <= t
+  end
   if o.kind == 'mate' then local i = tonumber(o.a); local c = i and i >= 0 and ac.getCar(i); return c and myPos() > 0 and myPos() < (c.racePosition or 99) or false end
   return nil
 end
@@ -54,6 +63,8 @@ local function build(rows)
   local st = sessType()
   -- la fenetre n'existe que dans la voie des stands : en piste, elle disparait completement
   if not pit then return end
+  -- session qui ne vient pas du launcher (partie entre potes, course libre) : rien du tout
+  if not O.launcher then return end
   -- programme de l'ingenieur : essais libres
   if st == ac.SessionType.Practice then
     rows[#rows + 1] = { k = 'sec', text = 'PROGRAMME DE L\'INGÉNIEUR' }
@@ -72,8 +83,9 @@ local function build(rows)
       end
     end
   end
-  -- objectifs du launcher
+  -- objectifs du launcher : seulement en carriere
   local cat = nil
+  if not O.career then list = {} end
   for _, o in ipairs(list) do
    -- objectifs de saison (classement, confiance, contrat, pieces) : plus affiches, seul le week-end compte
    if not (o.kind == 'season' or o.kind == 'trust' or o.kind == 'contract' or o.kind == 'parts') then

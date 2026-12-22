@@ -143,13 +143,13 @@ function pageCat() {
   if ((m = hs.match(/^#\/(championnat|rapide)\/([a-z0-9]+)/))) return m[2];
   if (/^#\/gt(\/|$)/.test(hs)) return 'gt';
   if (/^#\/endurance(\/|$)/.test(hs)) return 'endurance';
-  if (hs.startsWith('#/showroom') && SHOW_CAT) return SHOW_CAT;
+  if (hs.startsWith('#/showroom') && SHOW_CAT && SHOW_CAT !== 'all') return SHOW_CAT;
   return homeCat();
 }
 
 // ------------------------------------------------------------------ menu general
 const GMENU = [
-  ['Jouer', [['home', 'Accueil', '#/'], ['saves', 'Parties sauvegardées', '#/parties'], ['clock', 'Contre-la-montre', '#/contre-la-montre'], ['multi', 'Multijoueur', '#/multi']]],
+  ['Jouer', [['home', 'Accueil', '#/'], ['flag', 'Course perso', '#/course-perso'], ['saves', 'Parties sauvegardées', '#/parties'], ['clock', 'Contre-la-montre', '#/contre-la-montre'], ['multi', 'Multijoueur', '#/multi']]],
   ['Garage', [['car', 'Showroom', '#/showroom'], ['driver', 'Mon pilote', '#/pilote'], ['book', 'Bibliothèque', '#/bibliotheque'], ['stats', 'Statistiques', '#/stats'], ['ai', 'Analyse des IA', '#/analyse-ia']]],
   ['Système', [['menu', 'Catégories', '#/categories'], ['book', 'Trouver des voitures', '#/trouver'], ['settings', 'Réglages', '#/reglages'], ['diag', 'Diagnostic', '#/diag'], ['box', 'Contenu à installer', '#/contenu']]],
 ];
@@ -189,6 +189,7 @@ window.addEventListener('keydown', e => {
 // rubrique de la page : la categorie quand la page en depend, sinon le groupe du menu general (Jouer, Garage, Systeme)
 function pageContext() {
   const hs = location.hash || '#/';
+  if (hs.startsWith('#/showroom') && SHOW_CAT === 'all') return { label: 'Toutes les voitures', color: null };
   if (/^#\/(championnat\/|rapide\/|endurance|gt|showroom)/.test(hs)) { const c = catById(pageCat()); return { label: c.name, color: c.color }; }
   if (/^#\/partie\//.test(hs) && window.CUR && CUR.season) { const c = catById(LEVEL_CAT[CUR.season.level] || 'f1'); return { label: c.name, color: c.color }; }
   const seg = '#/' + (hs.slice(2).split('/')[0] || '');
@@ -258,14 +259,16 @@ function tabify(root, opts) {
 
 // ------------------------------------------------------------------ showroom par categorie
 const SHOW_PICK = {}; // categorie -> saison / classe choisie
+// onglet « Toutes » : chaque voiture installee (route, GT4, drift, mods...), rangee par marque, pour pouvoir toutes les photographier
+const SHOW_ALL = { id: 'all', name: 'Toutes les voitures', short: 'Toutes', color: '#9aa3b2', engine: 'all', available: true };
 renderShowroom = async function () {
   crumbs('Menu', 'Showroom');
   const list = await catList();
   const avail = list.filter(c => c.available !== false);
-  if (!SHOW_CAT || !list.some(c => c.id === SHOW_CAT)) SHOW_CAT = homeCat();
-  const c = catById(SHOW_CAT);
-  catTheme(c.color); setCatBg(c.id);
-  const tabs = h('div', { class: 'tabs srcats' }, (avail.some(x => x.id === c.id) ? avail : [c].concat(avail)).map(x => h('div', { class: 'tab' + (x.id === c.id ? ' on' : ''), style: { '--cc': x.color },
+  if (!SHOW_CAT || !(SHOW_CAT === SHOW_ALL.id || list.some(c => c.id === SHOW_CAT))) SHOW_CAT = homeCat();
+  const c = SHOW_CAT === SHOW_ALL.id ? SHOW_ALL : catById(SHOW_CAT);
+  catTheme(c.color); setCatBg(c === SHOW_ALL ? homeCat() : c.id);
+  const tabs = h('div', { class: 'tabs srcats' }, (avail.some(x => x.id === c.id) || c === SHOW_ALL ? avail : [c].concat(avail)).concat([SHOW_ALL]).map(x => h('div', { class: 'tab' + (x.id === c.id ? ' on' : ''), style: { '--cc': x.color },
     onclick: () => { if (x.id === SHOW_CAT) return; SHOW_CAT = x.id; FX.play('tab'); renderShowroom(); } }, h('i', { class: 'cdot', style: { background: x.color } }), TAB_NAME[x.short] || x.short)));
   const top = (...btns) => h('div', { class: 'row sr-top' }, h('h1', { class: 'grow' }, 'Showroom'), ...btns);
   if (c.available === false) {
@@ -299,7 +302,7 @@ renderShowroom = async function () {
     } }, 'Toutes les livrées (' + pack.liveries.length + ')'));
   };
   lvButton();
-  const seasonBtn = acrSeasonButton(() => sel, () => st.redraw());
+  const seasonBtn = acrSeasonButton(() => sel, () => st.redraw(), c.engine === 'legacy' ? 'la saison' : c === SHOW_ALL ? 'la marque' : 'la classe');
   // choix compact, sur une seule ligne : la saison (‹ 2026 ›), puis les voitures de cette saison en carrousel
   const pickBar = h('div', { class: 'srpick' });
   const years = Array.from(new Set(entries.map(e => e.year).filter(Boolean))).sort((a, b) => b - a);
@@ -409,11 +412,12 @@ renderSaves = async function () {
   renderCareer = async function () {
     if (renderCareer.fresh) { const r = orig.apply(this, arguments); return r; }
     await loadState();
-    const mine = STATE.saves.filter(x => x.type === 'career').sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    const cc = CAREER_CAT ? catById(CAREER_CAT) : null;
+    const mine = careerSavesOf(CAREER_CAT);
     if (!mine.length) return orig.apply(this, arguments);
-    crumbs('Menu', 'Carrière pilote');
-    const ladder = h('div', { class: 'ladder' }, LADDER.map(([id, l]) => h('span', { style: { '--lc': catColor(id) } }, l)));
-    view(h('h1', null, 'Carrière pilote'), h('div', { class: 'sub' }, 'Un seul pilote, plusieurs programmes : F4, F3, F2, F1, Hypercar… à la suite ou la même saison, selon les offres que tu reçois.'),
+    crumbs(...['Menu', cc && cc.name, 'Carrière pilote'].filter(Boolean));
+    const ladder = h('div', { class: 'ladder' }, careerLadder(cc || catById('f1')).map(x => h('span', { class: x.on ? 'on' : '', style: { '--lc': x.color } }, x.l)));
+    view(h('h1', null, 'Carrière pilote' + (cc ? ' · ' + cc.name : '')), h('div', { class: 'sub' }, cc ? MODES.career.d(cc) + ' Seules tes carrières de cette catégorie sont ici.' : 'Toutes tes carrières de monoplace.'),
       h('div', { class: 'cland' },
         h('div', { class: 'cl-main' }, saveTile(mine[0])),
         h('div', { class: 'cl-side' },
@@ -531,6 +535,7 @@ function fitUnpage(v) {
 function fitView(reset) {
   const v = $('#view'); if (!v || FIT_BUSY) return;
   FIT_BUSY = true;
+  footUnpin(v);
   try {
     // une liste dont le contenu a change (filtre, recherche) est remise a plat puis repaginee
     v.querySelectorAll('[data-paged="1"]').forEach(c => { if (fitItems(c).length !== c.fitN) reset = true; });
@@ -595,14 +600,34 @@ function fitView(reset) {
         main.style.zoom = nz.toFixed(3); main.dataset.fz = '1';
       }
     }
-  } finally { FIT_BUSY = false; }
+  } finally { footPin(v); FIT_BUSY = false; }
 }
-// echelle de l'interface, comme dans un jeu : pense pour 1600 x 900 au minimum ; sur un ecran plus petit tout est reduit d'un bloc
+// barre des boutons du bas (« ◂ Menu », « ◂ Catégories »...) : toujours collee en bas de l'ecran,
+// a la meme place sur toutes les pages, meme quand la page est courte
+function footBar(v) { return Array.from(v.querySelectorAll('.footer-actions')).filter(x => !x.closest('.overlay') && x.offsetParent !== null).pop(); }
+function footUnpin(v) { v.querySelectorAll('.footer-actions[data-pin]').forEach(fa => { fa.style.marginTop = ''; delete fa.dataset.pin; }); }
+function footPin(v) {
+  footUnpin(v);
+  const fa = footBar(v); if (!fa) return;
+  const z = parseFloat(document.getElementById('app').style.zoom) || 1;
+  const gap = Math.floor((v.getBoundingClientRect().bottom - fa.getBoundingClientRect().bottom) / z);
+  if (gap <= 1) return;
+  const base = parseFloat(getComputedStyle(fa).marginTop) || 0;
+  fa.style.marginTop = base + gap + 'px';
+  fa.dataset.pin = '1';
+  // la barre est dans un bloc avec une marge en dessous : on ne la pousse pas au point de faire defiler
+  const o = fitOver(v); if (o > 0) fa.style.marginTop = Math.max(base, base + gap - o) + 'px';
+}
+// echelle de l'interface, comme dans un jeu : pense pour 1600 x 900 au minimum ; sur un ecran plus petit tout est reduit d'un bloc,
+// et sur un grand ecran (1440p, 4K, ultra-large) tout est agrandi a partir de 1920 x 1080 pour ne pas finir en petit dans les coins
 function fitScale() {
-  const z = Math.max(0.6, Math.min(1, innerWidth / 1600, innerHeight / 900));
+  const W = innerWidth, H = innerHeight;
+  const up = Math.min(W / 1920, H / 1080);
+  const z = up > 1.04 ? Math.min(2.5, up) : Math.max(0.6, Math.min(1, W / 1600, H / 900));
   const app = document.getElementById('app'); if (!app) return;
-  app.style.zoom = z < 0.995 ? String(+z.toFixed(3)) : '';
-  document.documentElement.style.setProperty('--z', z < 0.995 ? z.toFixed(3) : '1');
+  const on = Math.abs(z - 1) > 0.005;
+  app.style.zoom = on ? String(+z.toFixed(3)) : '';
+  document.documentElement.style.setProperty('--z', on ? z.toFixed(3) : '1');
 }
 fitScale();
 (function () {
@@ -616,7 +641,7 @@ fitScale();
   setInterval(() => {
     const v = $('#view'); if (!v || FIT_BUSY || document.hidden) return;
     const k = location.hash + '|' + v.scrollHeight + 'x' + v.clientHeight;
-    if (k === lastFit || fitOver(v) <= 2) { lastFit = k; return; }
+    if (k === lastFit || fitOver(v) <= 2) { lastFit = k; footPin(v); return; }
     fitView();
     lastFit = location.hash + '|' + v.scrollHeight + 'x' + v.clientHeight;
   }, 600);

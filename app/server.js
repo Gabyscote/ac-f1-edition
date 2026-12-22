@@ -17,6 +17,7 @@ const T = require('./lib/data/teams');
 const D = require('./lib/data/drivers');
 const RI = require('./lib/raceini');
 const Game = require('./lib/game');
+const Steam = require('./lib/steam');
 const Liv = require('./lib/liveries');
 const Apps = require('./lib/apps');
 const Store = require('./lib/store');
@@ -484,10 +485,10 @@ function createSave(type, body) {
     Modes.applyMyTeam(save);
     save.name = save.name || (extra.name + ' — ' + save.season.label);
   } else if (type === 'career') {
-    const tpl = body.template ? Modes.careerTemplates(c).find(t => t.id === body.template) : null;
+    const tpl = body.template ? Modes.careerTemplates(c, body.cat).find(t => t.id === body.template) : null;
     const pathStages = body.stages || (tpl && tpl.stages);
     if (!pathStages || !pathStages.length) throw new Error('Parcours de carrière vide');
-    save.career = { path: pathStages, stageIdx: 0, rep: body.realistic === false ? 50 : 25, titles: 0, wins: 0, podiums: 0, poles: 0, offers: null, title: tpl ? tpl.title : 'Carrière personnalisée', format: [25, 50, 75, 100].includes(+body.format) ? +body.format : 100 };
+    save.career = { path: pathStages, stageIdx: 0, rep: body.realistic === false ? 50 : 25, titles: 0, wins: 0, podiums: 0, poles: 0, offers: null, title: tpl ? tpl.title : 'Carrière personnalisée', cat: CATS.get(body.cat) ? body.cat : CATS.ofLevel(pathStages[0].level), format: [25, 50, 75, 100].includes(+body.format) ? +body.format : 100 };
     const first = pathStages[0];
     let team = body.team;
     if (!team) {
@@ -562,6 +563,8 @@ function cardOf(save) {
     done: st.done, total: st.total, money: save.career ? save.career.money : null, stage: save.career ? (save.career.stageIdx + 1) + '/' + save.career.path.length : null,
     last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : null,
     level: save.season.level || 'F1', preview: playerPreview(save),
+    // categories ou la carriere apparait : celle ou elle a ete lancee (anciennes carrieres : la F1) et celle de la saison en cours
+    cats: save.career ? Array.from(new Set([save.career.cat || 'f1', CATS.ofLevel(save.season.level)])) : null,
     // manches passees : courues, mais aussi sautees ou sans circuit (une course interrompue puis passee compte)
     passed: save.season.calendar.filter(r => r.status === 'done' || r.status === 'skipped' || r.status === 'missing').length };
 }
@@ -693,10 +696,12 @@ function launchNext(save, opts) {
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
     voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto', enginePort: PORT, voiceVol: st.engineerVolume != null ? Math.max(0, Math.min(100, +st.engineerVolume || 0)) : 80, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
     gpLaps: (() => { try { return Modes.lapsFor(save.season.calendar[ev.roundIdx], st.distancePct || 100, false, save.season.level); } catch (e) { return 0; } })(),
+    mode: save.type, career: !!save.career, cat: CATS.ofLevel(save.season.level), track: ev.track, car: (ev.entries.find(e => e.isPlayer) || {}).model,
     sprint: ev.step === 'sprint', tyreRule: ev.f1eTyreRule, redFlag: false, setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
   try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }
   try { Apps.writeGrid(CFG.acRoot, ev.entries, save.season && save.season.year); } catch (e) { /* widgets facultatifs */ }
-  try { const ob = objectivesFor(save, ev); Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { console.error('Objectifs', e.message); }
+  // objectifs du week-end : seulement en carriere (en championnat, course rapide ou partie a deux sans carriere, la fenetre reste vide)
+  try { const ob = save.career ? objectivesFor(save, ev) : { title: '', list: [] }; Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { console.error('Objectifs', e.message); }
   // voix de l'ingenieur : noms des pilotes de cette course (en arriere-plan, pret en quelques secondes)
   const base = U.readIni(path.join(CFG.docsAc, 'cfg', 'race.ini')) || {};
   const round = save.season.calendar[ev.roundIdx];
@@ -780,6 +785,7 @@ function ttLaunch(b) {
     weather: b.weather || 'clear', weatherSeed: 'tt' + Date.now(), sessions: [{ type: 'H' }], ghost: b.ghost !== false,
     entries: [{ model: me.model, skin: me.skin, name: me.name, nat: me.nat, natName: me.natName }], penalties: true, trackState: 'optimum',
     geo: L.geo, base }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
+  try { Apps.clearLauncherState(CFG.acRoot); } catch (e) { /* */ }
   const iniFile = path.join(DATA, 'courses', 'tt_' + Date.now() + '.ini');
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   if (!info.simulated) { try { require('./lib/winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher
@@ -971,7 +977,17 @@ function packLiveries(packId) {
   if (!pk.junior && (pk.cars || []).length === 1) for (const l of carLiveries(pk.cars[0])) out.push({ car: pk.cars[0], skin: l.skin, color: l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600' });
   return out;
 }
+// file des photos memorisee quelques secondes : elle couvre toutes les livrees installees (des milliers), et le lot la relit toutes les 2 s
+const RQ_MEMO = new Map();
 function renderQueue(scopePackId) {
+  const k = scopePackId || '';
+  const m = RQ_MEMO.get(k);
+  if (m && m.content === S.content && Date.now() - m.t < 15000) return m.v; // nouveau scan : on recompte tout de suite
+  const v = renderQueueNow(scopePackId);
+  RQ_MEMO.set(k, { t: Date.now(), v, content: S.content });
+  return v;
+}
+function renderQueueNow(scopePackId) {
   const AR = require('./lib/acrender');
   if (scopePackId) {
     const m = new Map();
@@ -1006,6 +1022,8 @@ function renderQueue(scopePackId) {
   for (const j of S.juniors) for (const v of (j.variants || [])) for (const l of (v.liveries || [])) add(v.car, l.skin, l.own ? '#f5c400' : (colorOf[v.car] || '#e10600')); // toutes les livrees installees (visibles dans le showroom)
   // endurance et GT : toutes les livrees des Hypercar, LMP et GT3 installees (memes photos que les monoplaces dans le showroom)
   { const SH = require('./lib/categories/showroom'); for (const k of SH.CAT_CLASSES.endurance) for (const l of SH.liveries(S.content, 'endu:' + k)) add(l.car, l.skin, l.color); }
+  // et enfin toutes les autres voitures installees (route, GT4, drift, mods...) avec toutes leurs livrees : couleur des bandes prise sur l'apercu
+  { const SH = require('./lib/categories/showroom'); for (const x of SH.allCars(S.content).sort((u, v) => String(u.car.name).localeCompare(String(v.car.name)))) for (const sk of x.skins) add(x.car.id, sk.id, null); }
   const cars = [];
   let total = 0, done = 0;
   for (const map of [first, later]) for (const [car, m] of map) {
@@ -1016,6 +1034,7 @@ function renderQueue(scopePackId) {
   return { cars, total, done };
 }
 const RENDER_BATCH = { active: false, lastEnd: 0, carsDone: 0, error: null };
+const AUTO_GREY = '#6b7280'; // voiture surtout blanche, noire ou grise : bandes gris moyen
 function renderBatchView(packId) {
   const q = renderQueue(packId || RENDER_BATCH.scope);
   const AR = require('./lib/acrender');
@@ -1032,7 +1051,7 @@ setInterval(() => {
     if (ended && RENDER_BATCH.active && process.platform === 'win32' && ended.items.some(it => { try { return JSON.parse(fs.readFileSync(path.join(it.dir, 'status.json'), 'utf8')).state === 'error'; } catch (e) { return false; } })) {
       for (const exe of ['Content Manager.exe', 'acs.exe']) require('child_process').execFile('taskkill', ['/F', '/IM', exe], { windowsHide: true }, () => {});
     }
-    if (ended) { RENDER_BATCH.lastEnd = Date.now(); AR.invalidateIndex(); shimmerRestore(); setTimeout(() => AR.makeThumbs(DATA, CFG.acRoot), 8000); }
+    if (ended) { RQ_MEMO.clear(); RENDER_BATCH.lastEnd = Date.now(); AR.invalidateIndex(); shimmerRestore(); setTimeout(() => AR.makeThumbs(DATA, CFG.acRoot), 8000); }
     if (!RENDER_BATCH.active || AR.busy() || Game.isAcRunning() || Date.now() - RENDER_BATCH.lastEnd < 6000) return;
     if (S.scanning || !S.content) return;
     const q = renderQueue(RENDER_BATCH.scope);
@@ -1041,12 +1060,28 @@ setInterval(() => {
     RENDER_BATCH.fails = RENDER_BATCH.fails || {};
     const next = q.cars.find(c => (RENDER_BATCH.fails[c.car] || 0) < 3);
     if (!next) { RENDER_BATCH.active = false; RENDER_BATCH.error = 'Certaines voitures n\'ont pas pu être rendues'; return; }
+    // voitures hors plateaux (pas de couleur d'ecurie) : couleur dominante de chaque apercu, calculee une fois avant la seance
+    RENDER_BATCH.autoCol = RENDER_BATCH.autoCol || {};
+    const need = next.items.filter(it => !it.color && !RENDER_BATCH.autoCol[next.car + '/' + it.skin]);
+    if (need.length) {
+      if (RENDER_BATCH.coloring) return;
+      RENDER_BATCH.coloring = true;
+      const files = need.map(it => ({ key: next.car + '/' + it.skin, file: path.join(CFG.acRoot, 'content', 'cars', next.car, 'skins', it.skin, 'preview.jpg') })).filter(f => U.exists(f.file));
+      require('./lib/livcolors').analyze(files, res => {
+        try { for (const it of need) { const d = res && res[next.car + '/' + it.skin]; RENDER_BATCH.autoCol[next.car + '/' + it.skin] = d && d.share >= 0.22 && /^#[0-9a-f]{6}$/i.test(d.hex) ? require('./lib/livcolors').boost(d.hex) : AUTO_GREY; } }
+        catch (e) { for (const it of need) RENDER_BATCH.autoCol[next.car + '/' + it.skin] = AUTO_GREY; }
+        RENDER_BATCH.coloring = false;
+      });
+      return;
+    }
     if (RENDER_BATCH.last === next.car && RENDER_BATCH.lastDone === q.done) RENDER_BATCH.fails[next.car] = (RENDER_BATCH.fails[next.car] || 0) + 1;
     RENDER_BATCH.last = next.car; RENDER_BATCH.lastDone = q.done;
     // une seance AC garde le modele de casque / pilote 3D du premier skin charge : on ne regroupe donc que les skins qui ont la meme config (ext_config.ini)
     const kOf = it => { try { return require('crypto').createHash('md5').update(fs.readFileSync(path.join(CFG.acRoot, 'content', 'cars', next.car, 'skins', it.skin, 'ext_config.ini'))).digest('hex'); } catch (e) { return '-'; } };
     const k0 = kOf(next.items[0]);
-    launchRender(next.car, next.items.filter(it => kOf(it) === k0).slice(0, 40));
+    const batch = next.items.filter(it => kOf(it) === k0).slice(0, 40);
+    for (const it of batch) if (!it.color) it.color = RENDER_BATCH.autoCol[next.car + '/' + it.skin] || AUTO_GREY;
+    launchRender(next.car, batch);
   } catch (e) { RENDER_BATCH.error = e.message; RENDER_BATCH.active = false; }
 }, 2000);
 
@@ -1057,8 +1092,8 @@ function ttStatus() {
   const running = Game.isAcRunning();
   if (running && !ev.sawRunning) { ev.sawRunning = true; ttSave(d); }
   const out = Game.readResults(CFG.docsAc, ev.launchedAt, CFG.acRoot);
-  let status = running ? 'running' : out ? 'finished' : ev.sawRunning ? 'closed' : (Date.now() - ev.launchedAt > 240000 ? 'notStarted' : 'waiting');
-  const r = { status, event: ev, tt: true };
+  let status = running ? 'running' : out ? 'finished' : ev.sawRunning ? 'closed' : (Steam.failed() || Date.now() - ev.launchedAt > 240000 ? 'notStarted' : 'waiting');
+  const r = { status, event: ev, tt: true, note: Steam.message() };
   if (out && !running) {
     const laps = [];
     for (const sess of out.sessions || []) for (const l of sess.laps || []) if (l.car === 0 && l.time > 0) laps.push({ t: l.time, cut: l.cuts > 0, sectors: l.sectors || [] });
@@ -1124,8 +1159,8 @@ function eventStatus(save) {
   if (running) status = 'running';
   else if (out) status = 'finished';
   else if (ev.sawRunning) status = 'closed';
-  else if (elapsed > 240000) status = 'notStarted';
-  const r = { status, elapsed, event: ev };
+  else if (Steam.failed() || elapsed > 240000) status = 'notStarted';
+  const r = { status, elapsed, event: ev, note: Steam.message() };
   if (!out && !running && ev.step !== 'qualif') { const sn = raceSnapshot(ev); if (sn) r.resumeRace = { lap: sn.lap, names: sn.names }; }
   if (out && !running) {
     const parsed = Game.parseResults(out, ev.entries.length, penaltyOpts(ev));
@@ -1545,7 +1580,7 @@ async function api(req, res, url) {
     if (p === '/api/acrender/batch') {
       if (req.method === 'POST') {
         const b = await readBody(req);
-        if (b.action === 'start') { if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer les rendus'); RENDER_BATCH.active = true; RENDER_BATCH.scope = b.packId || null; RENDER_BATCH.error = null; RENDER_BATCH.fails = {}; RENDER_BATCH.last = null; }
+        if (b.action === 'start') { if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer les rendus'); RQ_MEMO.clear(); RENDER_BATCH.active = true; RENDER_BATCH.scope = b.packId || null; RENDER_BATCH.error = null; RENDER_BATCH.fails = {}; RENDER_BATCH.last = null; }
         if (b.action === 'stop') RENDER_BATCH.active = false;
       }
       return send(res, 200, renderBatchView(url.searchParams.get('packId')));
@@ -1573,7 +1608,7 @@ async function api(req, res, url) {
       if (p === '/api/tt/car') { const d = ttData(); d.car = { packId: b.packId, team: b.team, seat: +b.seat || 0 }; ttSave(d); return send(res, 200, ttView(d)); }
       if (p === '/api/tt/launch') return send(res, 200, { event: ttLaunch(b) });
       if (p === '/api/tt/event/apply') return send(res, 200, ttApply(b.mode !== 'discard'));
-      if (p === '/api/tt/event/cancel') { const d = ttData(); d.pending = null; ttSave(d); return send(res, 200, ttView(d)); }
+      if (p === '/api/tt/event/cancel') { Steam.cancel(); const d = ttData(); d.pending = null; ttSave(d); return send(res, 200, ttView(d)); }
       if (p === '/api/tt/clear') { const d = ttData(); delete d.records[b.key]; ttSave(d); return send(res, 200, ttView(d)); }
     }
     if (p === '/api/missing-tracks') {
@@ -1594,7 +1629,7 @@ async function api(req, res, url) {
       }
       return send(res, 200, Object.values(byCircuit).sort((a, b) => b.years.length - a.years.length));
     }
-    if (p === '/api/career/templates') return send(res, 200, Modes.careerTemplates(ctx()));
+    if (p === '/api/career/templates') return send(res, 200, Modes.careerTemplates(ctx(), url.searchParams.get('cat') || 'f1'));
     if (p === '/api/profile' && req.method === 'POST') {
       const b = await readBody(req);
       const prof = Object.assign(store.profile(), b);
@@ -1838,7 +1873,7 @@ async function api(req, res, url) {
         store.save(save);
         return send(res, 200, saveView(save));
       }
-      if (sub === '/event/cancel') { try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
+      if (sub === '/event/cancel') { Steam.cancel(); try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
       if (sub === '/dev') { Modes.ensureCareerDev(save); const r = Modes.DEV.buy(save, b.area); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
       if (sub === '/rd') { const r = Modes.buyRd(save, b.item); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
       if (sub === '/apply') { const r = Modes.applyTo(ctx(), save, b.team); store.save(save); return send(res, 200, Object.assign(saveView(save), { application: r })); }
@@ -1969,6 +2004,7 @@ async function api(req, res, url) {
     }
     if (p === '/api/open-cm' && req.method === 'POST') {
       const cm = Game.findContentManager(CFG);
+      ensureSteam(); // une course lancee depuis Content Manager a aussi besoin de Steam
       if (cm && process.platform === 'win32') cp.spawn(cm, [], { detached: true, stdio: 'ignore' }).unref();
       return send(res, 200, { ok: !!cm });
     }
@@ -1986,9 +2022,9 @@ async function api(req, res, url) {
     if (p === '/api/missing') return send(res, 200, CAT.missing(S.content, CFG.acRoot));
     // ---- multijoueur
     if (p === '/api/mp/live') return send(res, 200, MP.liveStatus());
-    if (p === '/api/mp/live/start' && req.method === 'POST') return send(res, 200, await MP.liveStart(await readBody(req)));
+    if (p === '/api/mp/live/start' && req.method === 'POST') { try { Apps.clearLauncherState(CFG.acRoot); } catch (e) { /* */ } return send(res, 200, await MP.liveStart(await readBody(req))); }
     if (p === '/api/mp/live/stop' && req.method === 'POST') return send(res, 200, MP.liveStop());
-    if (p === '/api/mp/live/join' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, MP.liveJoin(b.code)); }
+    if (p === '/api/mp/live/join' && req.method === 'POST') { const b = await readBody(req); try { Apps.clearLauncherState(CFG.acRoot); } catch (e) { /* */ } return send(res, 200, MP.liveJoin(b.code)); }
     if (p === '/api/mp/duo') { const v = MP.duoView(); if (v && v.saveId) { try { const sv = store.load(v.saveId); v.me = mpSnapshot(sv); v.saveName = sv && sv.name; } catch (e) { /* partie supprimee */ } } return send(res, 200, { duo: v }); }
     if (p === '/api/mp/duo/host' && req.method === 'POST') {
       const b = await readBody(req);
@@ -2067,22 +2103,7 @@ setInterval(() => {
 }, 60000).unref();
 
 // Steam ouvert automatiquement avec le launcher (sinon Assetto Corsa ne demarre pas) : en arriere-plan, reduit
-function ensureSteam() {
-  if (process.platform !== 'win32' || process.env.F1E_NO_STEAM) return;
-  cp.exec('tasklist /FI "IMAGENAME eq steam.exe" /NH', { windowsHide: true }, (e, out) => {
-    if (!e && /steam\.exe/i.test(out || '')) return;   // deja lance
-    cp.exec('reg query "HKCU\\Software\\Valve\\Steam" /v SteamExe', { windowsHide: true }, (e2, o2) => {
-      const m = /SteamExe\s+REG_SZ\s+(.+)/i.exec(o2 || '');
-      let exe = m ? m[1].trim().replace(/\//g, '\\') : '';
-      if (!exe || !U.exists(exe)) exe = [path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam', 'steam.exe'), path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Steam', 'steam.exe'), 'A:\\Steam\\steam.exe', 'A:\\SteamLibrary\\steam.exe'].find(x => U.exists(x)) || '';
-      try {
-        if (exe) cp.spawn(exe, ['-silent'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-        else cp.spawn('cmd', ['/c', 'start', '', 'steam://open/main'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-        console.log('Steam lancé automatiquement');
-      } catch (x) { /* */ }
-    });
-  });
-}
+function ensureSteam() { Steam.ensure(); }
 
 function slimProfile(dir) {
   // le profil de la fenetre grossit (mises a jour Edge, extensions, caches) et ralentit le demarrage : on met le superflu de cote
@@ -2146,8 +2167,11 @@ function start() {
           let info = {}; try { info = JSON.parse(body); } catch (e) { /* ancien moteur */ }
           if (info.build === BUILD) { openWindow('http://127.0.0.1:' + PORT + '/'); setTimeout(() => process.exit(0), 500); return; }
           console.log('Ancienne version du moteur encore active : remplacement…');
-          const q = http.request({ host: '127.0.0.1', port: PORT, path: '/api/quit', method: 'POST' }, () => setTimeout(() => server.listen(PORT, '127.0.0.1'), 900));
-          q.on('error', () => setTimeout(() => server.listen(PORT, '127.0.0.1'), 900)); q.end('{}');
+          // une seule reprise du port : l'ancien moteur repond PUIS coupe la connexion, la reponse et l'erreur arrivent donc toutes les deux
+          let taken = false;
+          const take = () => { if (taken) return; taken = true; setTimeout(() => server.listen(PORT, '127.0.0.1'), 900); };
+          const q = http.request({ host: '127.0.0.1', port: PORT, path: '/api/quit', method: 'POST' }, r2 => { r2.resume(); take(); });
+          q.on('error', take); q.end('{}');
         });
       }).on('error', () => { console.error('Port ' + PORT + ' occupé.'); process.exit(1); });
     } else { console.error(e); process.exit(1); }

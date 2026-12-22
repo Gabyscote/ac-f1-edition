@@ -269,7 +269,7 @@ function Multi(env) {
     const j = parseCode(code);
     const url = joinUrl(j.ip, j.port, j.pw);
     // pas de cmd /c start : le & de l'adresse coupait le lien et Content Manager disait « HTTP port is missing »
-    if (WIN) cp.spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    if (WIN) require('./steam').launch(() => cp.spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref());
     return { ok: true, url, ip: j.ip, port: j.port };
   }
 

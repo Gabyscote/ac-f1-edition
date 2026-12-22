@@ -1032,7 +1032,8 @@ function acRenderCanvas() {
 }
 
 // bouton « Rendre cette saison en 360° » : rend seulement les livrees de la saison affichee (environ 1 min par livree)
-function acrSeasonButton(getPackId, onProgress) {
+function acrSeasonButton(getPackId, onProgress, what) {
+  what = what || 'la saison';
   const btn = h('button', { class: 'btn sm pri' }, '360° …');
   let timer = null, lastDone = -1, lastPack = null;
   async function tick() {
@@ -1045,11 +1046,11 @@ function acrSeasonButton(getPackId, onProgress) {
       const left = b.total - b.done;
       const mine = b.active && b.scope === pid;
       btn.disabled = false;
-      if (mine) { btn.textContent = '● Photos de la saison : ' + b.done + ' / ' + b.total + ' — arrêter'; btn.onclick = () => safe(async () => { await API.post('/acrender/batch', { action: 'stop' }); tick(); }); }
-      else if (!left) { btn.textContent = 'Photos : saison prête'; btn.disabled = true; }
+      if (mine) { btn.textContent = '● Photos de ' + what + ' : ' + b.done + ' / ' + b.total + ' — arrêter'; btn.onclick = () => safe(async () => { await API.post('/acrender/batch', { action: 'stop' }); tick(); }); }
+      else if (!left) { btn.textContent = 'Photos : ' + what.replace(/^la /, '') + ' prête'; btn.disabled = true; }
       else if (b.active) { btn.textContent = 'Un autre rendu est en cours'; btn.disabled = true; }
       else {
-        btn.textContent = 'Photographier la saison (' + left + ' livrée' + (left > 1 ? 's' : '') + ', ~' + Math.max(1, b.estimateMin) + ' min)';
+        btn.textContent = 'Photographier ' + what + ' (' + left + ' livrée' + (left > 1 ? 's' : '') + ', ~' + Math.max(1, b.estimateMin) + ' min)';
         btn.onclick = () => safe(async () => { await API.post('/acrender/batch', { action: 'start', packId: pid }); toast('Photos lancées : Assetto Corsa va s\'ouvrir et se fermer tout seul, ne joue pas pendant ce temps.', true); tick(); });
       }
       if (b.done !== lastDone) { if (lastDone >= 0) { await refreshAcr(); if (onProgress) onProgress(); } lastDone = b.done; }
@@ -1623,10 +1624,15 @@ function careerCard(sv) {
     h('div', { class: 'row mt' }, h('button', { class: 'btn pri' }, 'Continuer ▸')));
 }
 
+// categories d'une carriere (la ou elle a ete lancee + la saison en cours) ; anciennes sauvegardes : F1 + niveau actuel
+function careerCats(sv) { const c = sv.card || {}; return c.cats || ['f1', (typeof LEVEL_CAT !== 'undefined' && LEVEL_CAT[c.level]) || 'f1']; }
+function careerSavesOf(cat) { return STATE.saves.filter(x => x.type === 'career' && (!cat || careerCats(x).includes(cat))).sort((a, b) => (b.updated || 0) - (a.updated || 0)); }
 async function renderCareer() {
-  crumbs('Menu', 'Carrière pilote');
+  const CC0 = typeof CAREER_CAT !== 'undefined' && CAREER_CAT && typeof catById === 'function' ? catById(CAREER_CAT).name : null;
+  crumbs(...['Menu', CC0, 'Carrière pilote'].filter(Boolean));
   await loadState();
-  const mine = STATE.saves.filter(x => x.type === 'career').sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const CC = typeof CAREER_CAT !== 'undefined' ? CAREER_CAT : null;
+  const mine = careerSavesOf(CC);
   if (mine.length && !renderCareer.fresh) {
     view(h('h1', null, 'Carrière pilote'), h('div', { class: 'sub' }, 'Reprends ta carrière là où tu l\'as laissée, ou lance-en une nouvelle.'),
       h('div', { class: 'cards mt' },
@@ -1636,7 +1642,8 @@ async function renderCareer() {
     return;
   }
   renderCareer.fresh = false;
-  const tpls = await API.get('/career/templates');
+  const tpls = await API.get('/career/templates' + (CC ? '?cat=' + CC : ''));
+  const ccName = CC && typeof catById === 'function' ? catById(CC).name : 'F1';
   const W = { step: 0, tpl: null, stages: null, team: null, seat: null, realistic: true, st: Object.assign({}, STATE.settings), firstPack: null, format: 100, rounds: null };
   const p = STATE.profile;
   async function loadFirst() {
@@ -1645,7 +1652,7 @@ async function renderCareer() {
   }
   async function draw() {
     const body = h('div');
-    view(h('h1', null, 'Carrière pilote'), h('div', { class: 'sub' }, 'Ton pilote, ton casque, ton numéro — et un parcours saison après saison. Les bonnes saisons t\'ouvrent les meilleures écuries.'),
+    view(h('h1', null, 'Carrière pilote' + (CC ? ' · ' + ccName : '')), h('div', { class: 'sub' }, 'Ton pilote, ton casque, ton numéro — et un parcours saison après saison. Les bonnes saisons t\'ouvrent les meilleures écuries.'),
       wizardSteps(['Mon pilote', 'Parcours', 'Format & circuits', 'Première écurie', 'Réglages'], W.step, i => { W.step = i; draw(); }), body);
     if (W.step === 0) {
       body.append(h('div', { class: 'panel' }, h('div', { class: 'row' },
@@ -1655,6 +1662,7 @@ async function renderCareer() {
       h('div', { class: 'muted small mt' }, 'Ton nom et ton numéro apparaissent en course et dans Content Manager. Ton casque est appliqué sur chaque livrée que tu pilotes, et ta livrée change automatiquement quand tu changes d\'écurie.'));
     }
     if (W.step === 1) {
+      if (!tpls.length) body.append(h('div', { class: 'empty' }, 'Aucune voiture de ' + ccName + ' installée : installe-en une (Catégories › Trouver) pour lancer une carrière dans cette catégorie.'));
       body.append(h('div', { class: 'cards' }, tpls.map(t => h('div', { class: 'card' + (W.tpl === t.id ? ' sel' : ''), onclick: () => { W.tpl = t.id; W.stages = JSON.parse(JSON.stringify(t.stages)); draw(); } },
         h('div', { class: 'ti' }, t.title), h('div', { class: 'muted small mt' }, t.desc), h('div', { class: 'row mt' }, h('span', { class: 'badge' }, t.stages.length + ' saisons'))))));
       if (W.stages) {
@@ -1700,7 +1708,7 @@ async function renderCareer() {
       W.step < 3 ? h('button', { class: 'btn pri', disabled: (W.step === 1 && !W.stages) || (W.step === 2 && W.target && W.rounds && W.rounds.length !== W.target), onclick: () => { if (W.step === 1) { W.firstPack = null; W.rounds = null; } W.step++; draw(); } }, 'Suivant ▸') : null,
       W.step === 4 ? h('button', { class: 'btn pri big', onclick: () => safe(async () => {
         const rounds = W.rounds && W.rounds.length && W.stages[0].level === 'F1' ? W.rounds : null;
-        const s = await API.post('/new/career', { stages: W.stages, team: W.team, seat: W.seat, realistic: W.realistic, settings: W.st, template: W.tpl, format: W.format, rounds });
+        const s = await API.post('/new/career', { stages: W.stages, team: W.team, seat: W.seat, realistic: W.realistic, settings: W.st, template: W.tpl, format: W.format, rounds, cat: CC || undefined });
         await loadState(); go('#/partie/' + s.id);
       }) }, 'Commencer ma carrière ▸') : null));
   }
@@ -2577,15 +2585,16 @@ function raceOverlay(id) {
       const me = (st.preview || []).find(r => r.isPlayer);
       FX.setScene(me && !me.dnf && me.pos <= 3 ? 'podium_premium' : 'podium');
     }
-    if (st.status === lastStatus && st.status !== 'finished') return;
-    lastStatus = st.status;
+    const seen = st.status + (st.note || ''); // le message « Steam démarre » change sans changer d'etat
+    if (seen === lastStatus && st.status !== 'finished') return;
+    lastStatus = seen;
     const ev = st.event;
     m.innerHTML = '';
     m.append(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'rnd red h' }, ev.title), h('h2', null, (ev.entries.find(e => e.isPlayer) || {}).teamName || '')),
       h('span', { class: 'muted small' }, ev.weatherLabel + ' · ' + ev.ambient + '°C air / ' + ev.road + '°C piste')));
     if (st.status === 'waiting' || st.status === 'running') {
       m.append(h('div', { class: 'lights ' + (st.status === 'running' ? 'go' : 'on') }, h('i'), h('i'), h('i'), h('i'), h('i')),
-        h('h2', null, st.status === 'running' ? 'En piste !' : 'Content Manager prépare la course…'),
+        h('h2', null, st.status === 'running' ? 'En piste !' : st.note || 'Content Manager prépare la course…'),
         h('div', { class: 'muted mt' }, st.status === 'running' ? 'Termine ta course dans Assetto Corsa. Les résultats arriveront ici automatiquement quand tu quitteras le jeu.' :
           'Si rien ne se passe, vérifie que Content Manager est ouvert (il reçoit la course via le lien acmanager://).'),
         h('div', { class: 'kv mt' }, h('b', null, 'Séances'), h('span', null, ev.sessions.map(x => x.type === 'P' ? 'Essais ' + x.minutes + ' min' : x.type === 'Q' ? (x.name === 'Sprint Qualifying' ? 'Qualif sprint ' : 'Qualifs ') + x.minutes + ' min' : (x.name === 'Sprint' ? 'Sprint ' : 'Course ') + x.laps + ' tours').join(' · ')),
@@ -2621,7 +2630,7 @@ function raceOverlay(id) {
       btns.append(h('button', { class: 'btn ghost', onclick: () => apply('simulate') }, 'Ignorer et simuler'));
       m.append(btns);
     } else if (st.status === 'closed' || st.status === 'notStarted') {
-      m.append(h('h2', { class: 'mt' }, st.status === 'closed' ? 'Le jeu est fermé mais aucun résultat n\'a été trouvé' : 'La course ne semble pas avoir démarré'),
+      m.append(h('h2', { class: 'mt' }, st.status === 'closed' ? 'Le jeu est fermé mais aucun résultat n\'a été trouvé' : st.note || 'La course ne semble pas avoir démarré'),
         h('div', { class: 'muted mt' }, 'Assetto Corsa écrit les résultats dans Documents\\Assetto Corsa\\out\\race_out.json à la fin de la séance. Si tu as quitté avant la course, tu peux relancer ou simuler.'),
         ...(st.resumeRace ? [h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + id + '/event/resume', { at: 'race' }); close(); HUB_TAB = 'next'; await loadState(); go('#/partie/' + id); toast('Prochain lancement : la course, dans l\'ordre du tour ' + st.resumeRace.lap, true); }) }, 'Reprendre la course dans l\'ordre (tour ' + st.resumeRace.lap + ')'),
           h('span', { class: 'muted small' }, ' ' + (st.resumeRace.names || []).join(', ') + '…'))] : []),
@@ -2725,15 +2734,16 @@ function ttOverlay() {
     let st; try { st = await API.get('/tt/event'); } catch (e) { return; }
     if (st.status === 'none') return close();
     FX.setRace(st.status === 'running');
-    if (st.status === last) return;
-    last = st.status;
+    const seen = st.status + (st.note || '');
+    if (seen === last) return;
+    last = seen;
     const ev = st.event;
     m.innerHTML = '';
     m.append(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'rnd red h' }, ev.title), h('h2', null, ev.team + ' ' + ev.year)), h('span', { class: 'muted small' }, ev.weatherLabel + ' · ' + ev.ambient + '°C air / ' + ev.road + '°C piste')));
     if (st.status === 'waiting' || st.status === 'running') {
       if (st.status === 'waiting') FX.setScene('loading');
       m.append(h('div', { class: 'lights ' + (st.status === 'running' ? 'go' : 'on') }, h('i'), h('i'), h('i'), h('i'), h('i')),
-        h('h2', null, st.status === 'running' ? 'En piste !' : 'Content Manager prépare la session…'),
+        h('h2', null, st.status === 'running' ? 'En piste !' : st.note || 'Content Manager prépare la session…'),
         h('div', { class: 'muted mt' }, 'Fais autant de tours que tu veux, puis quitte la session : tes temps arrivent ici.'),
         h('div', { class: 'row mt2' }, h('button', { class: 'btn', onclick: () => safe(async () => { await API.post('/tt/event/cancel'); close(); }) }, 'Annuler')));
     } else if (st.status === 'finished') {
@@ -2751,7 +2761,7 @@ function ttOverlay() {
           h('button', { class: 'btn ghost', onclick: () => apply('discard') }, 'Ne pas garder')));
     } else {
       FX.setScene('loading');
-      m.append(h('h2', { class: 'mt' }, 'Aucun tour trouvé'), h('div', { class: 'muted mt' }, 'Le jeu a été fermé sans tour chronométré.'),
+      m.append(h('h2', { class: 'mt' }, st.note || 'Aucun tour trouvé'), h('div', { class: 'muted mt' }, st.note ? '' : 'Le jeu a été fermé sans tour chronométré.'),
         h('div', { class: 'row mt2' }, TT_LAST ? h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/tt/event/cancel'); close(true); ttLaunch(TT_LAST); }) }, 'Relancer') : null,
           h('button', { class: 'btn ghost', onclick: () => safe(async () => { await API.post('/tt/event/cancel'); close(); }) }, 'Fermer')));
     }

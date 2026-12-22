@@ -25,7 +25,7 @@ local okErs, Ers = pcall(require, 'ers')
 ErsOn = okErs and type(Ers) == 'table'
 local ersErrLogged = false
 
-local VERSION = '1.6'
+local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
 local DATA_DIR = APP_DIR .. '/data'
 local NUZZI_FIA_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Nuzzis_FIA_App'
@@ -51,17 +51,41 @@ ac.store('gabyStrat.present', settings.auto and 1 or 0)
 
 -- Reglages envoyes par le launcher AC F1 Edition (fichier f1e_ia.ini dans le dossier de l'app)
 local launcherCfg = nil
+-- le fichier reste sur le disque apres une partie du launcher : on ne l'applique que si la session en jeu est bien celle
+-- qu'il decrit (meme circuit, meme voiture, ecrit il y a moins de 12 h, pas une course en ligne). Sinon (partie entre potes,
+-- course lancee depuis Content Manager...), aucune regle ni fenetre de carriere.
+local function cfgMatchesSession(cfg)
+  if not cfg.TRACK or tostring(cfg.TRACK) == '' then return false end
+  local sim = ac.getSim()
+  if sim.isOnlineRace and tonumber(cfg.ONLINE or 0) ~= 1 then return false end
+  local okT, tid = pcall(ac.getTrackID)
+  if okT and tid and tostring(cfg.TRACK):lower() ~= tostring(tid):lower() then return false end
+  local okC, cid = pcall(ac.getCarID, 0)
+  if okC and cid and cfg.CAR and tostring(cfg.CAR) ~= '' and tostring(cfg.CAR):lower() ~= tostring(cid):lower() then return false end
+  local stamp = tonumber(cfg.STAMP)
+  local okN, now = pcall(os.time)
+  if stamp and okN and type(now) == 'number' and math.abs(now - stamp) > 12 * 3600 then return false end
+  return true
+end
+local function noLauncherSession()
+  Team.setMate(-1); Team.status = 0
+  if ParcOn then ParcF.enabled = false end
+  if ObjOn then Objs.launcher = false; Objs.career = false end
+end
 local function readLauncherConfig()
   launcherCfg = nil
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
-  if not f then return end
+  if not f then noLauncherSession(); return end
   local cfg = {}
   for line in f:lines() do
     local k, v = line:match('^%s*([%w_]+)%s*=%s*([^;]-)%s*$')
     if k then cfg[k:upper()] = tonumber(v) or v end
   end
   f:close()
+  if not cfgMatchesSession(cfg) then ac.log('[Strategie IA] f1e_ia.ini ignoré : pas la partie lancée par le launcher'); noLauncherSession(); return end
   launcherCfg = cfg
+  -- fenetre Objectifs : programme des essais pour toute partie du launcher, objectifs du week-end seulement en carriere
+  if ObjOn then Objs.launcher = true; Objs.career = tonumber(cfg.CAREER or 0) == 1; Objs.cat = tostring(cfg.CAT or '') end
   if MicOn then Mic.cfg = cfg end
   -- lance par AC F1 Edition : tout est automatique, reglages par defaut, rien a toucher
   settings.auto = true
@@ -1429,6 +1453,16 @@ function script.update(dt)
     redReset()
   end
 
+  -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
+  -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, duels, ERS, meteo ni radio du launcher.
+  if not launcherCfg then
+    if not errLogged.__idle then errLogged.__idle = true; ac.store('gabyStrat.present', 0); ac.store('gabyStrat.on', 0); pcall(ac.store, 'gabyStrat.drsLap', 0) end
+    -- seule exception : l'ERS des IA, car le launcher a coupe celui de Nuzzis AI Battery Control (sinon batterie vide toute la course)
+    if ErsOn and isRaceSession() then pcall(Ers.update, dt, sim, { laps = (currentSession() or {}).laps or 0, sc = -1, caution = false }) end
+    return
+  end
+  errLogged.__idle = false -- (dans errLogged : script.update est pres de la limite de 60 variables externes de LuaJIT)
+
   if RemoteOn then pcall(Remote.update, dt) end
   pcall(puFailUpdate, dt, sim)
   pcall(raceMultUpdate)
@@ -1639,6 +1673,7 @@ end
 
 -- widgets AC F1 Edition (fenetres sans cadre, a placer dans l'ecran)
 function script.windowBoard(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   local pen = 0
   local p = ac.load and ac.load('gabyStrat.pen')
   if type(p) == 'string' then pen = tonumber(p:match('|(%d+)') or '0') or 0 end
@@ -1648,15 +1683,18 @@ function script.windowBoard(dt)
   Hud.leaderboard(ac.getSim(), scCarCached, scActive and scKind or 0, pen, all)
 end
 function script.windowRadio(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   Radio.seen()
   Hud.radio(Radio.current, Radio.clock(), Radio.speaking(), MicOn and Mic.state or nil)
 end
 function script.windowStrat(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   local ss = currentSession()
   Hud.strategy(ac.getSim(), (launcherCfg and launcherCfg.LAPS and launcherCfg.LAPS > 0) and launcherCfg.LAPS or (ss and ss.laps) or 0)
 end
 
 function script.windowObjectifs(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   if ObjOn then
     if SetupOn then Objs.setup = Setup end
     local ok, e = pcall(Objs.draw)
@@ -1665,10 +1703,12 @@ function script.windowObjectifs(dt)
 end
 
 function script.windowPit(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   if PitOn then pcall(PitClock.draw) end
 end
 
 function script.windowMic(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   if MicOn then
     local ok, e = pcall(Mic.draw)
     if not ok then ui.textColored('Erreur : ' .. tostring(e), rgbm(1, 0.4, 0.4, 1)) end
@@ -1676,10 +1716,13 @@ function script.windowMic(dt)
 end
 
 function script.windowSetup(dt)
+  if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   if SetupOn then pcall(Setup.draw) else ui.text('Module de réglages absent') end
 end
 
 function script.windowTeam(dt)
+  -- pas de coequipier (partie sans carriere, endurance...) : la fenetre ne s'affiche pas du tout
+  if not launcherCfg or Team.mate == nil or Team.mate < 0 then return end
   Team.window(Stab)
 end
 
@@ -1690,6 +1733,10 @@ if MicOn then Team.aiReply = Mic.mateReply end
 
 function script.windowMain(dt)
   ui.textColored('Stratégie IA ' .. VERSION, CYAN)
+  if not launcherCfg then
+    ui.textWrapped('Cette course n\'a pas été lancée par AC Paddock : l\'appli reste en veille (aucune règle, aucun widget, Nuzzis Pit App gère les arrêts des IA).')
+    return
+  end
   if launcherCfg then
     -- partie lancee par AC F1 Edition : affichage seul, aucune decision a prendre
     ui.textWrapped('Tout est automatique (AC F1 Edition) : chaque IA choisit ses pneus et ses arrêts, et les adapte en course (usure, voiture de sécurité). Rien à régler ici.')

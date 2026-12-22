@@ -640,7 +640,35 @@ function fillSeat(ctx, cfg, pack, teamId, seatIdx) {
 }
 
 // ---------------------------------------------------------------- carriere
-function careerTemplates(ctx) {
+// Parcours proposes selon la categorie ou l'on lance la carriere : en F1 les parcours F1, en F3 un parcours qui part de la F3, etc.
+const CAT_LEVEL = { f1: 'F1', f2: 'F2', f3: 'F3', f4: 'F4', indy: 'INDY', sf: 'SF', fe: 'FE' };
+function careerTemplates(ctx, cat) {
+  const lv = CAT_LEVEL[cat];
+  if (!lv || lv === 'F1') return f1CareerTemplates(ctx);
+  return seriesCareerTemplates(ctx, lv);
+}
+function seriesCareerTemplates(ctx, lv) {
+  const j = (ctx.juniors || []).find(x => x.level === lv);
+  if (!j) return [];
+  const t = [];
+  const vyears = (j.variants || []).map(v => v.year).filter(Boolean);
+  const f1 = f1CareerTemplates(ctx).find(x => x.id === 'ladder');
+  const f1Stage = f1 && f1.stages.find(s => s.level === 'F1');
+  const LADDER = ['F4', 'F3', 'F2'];
+  const juniors = (ctx.juniors || []).map(x => x.level);
+  if (LADDER.includes(lv) && f1Stage) {
+    const ladder = [];
+    let y = f1Stage.year - LADDER.slice(LADDER.indexOf(lv)).filter(l => juniors.includes(l)).length;
+    for (const l of LADDER.slice(LADDER.indexOf(lv))) if (juniors.includes(l)) ladder.push({ level: l, year: y++, team: 'choose' });
+    ladder.push(Object.assign({}, f1Stage));
+    t.push({ id: 'ladder-' + lv, title: 'De la ' + lv + ' à la F1', desc: 'Tu démarres en ' + j.title + ', chaque bonne saison t\'ouvre la catégorie supérieure, jusqu\'à la F1 ' + f1Stage.year + '.', stages: ladder });
+  }
+  const y0 = vyears.length ? Math.max(...vyears) : (f1Stage ? f1Stage.year : new Date().getFullYear());
+  for (const n of [3, 5]) t.push({ id: 'series-' + lv + '-' + n, title: j.title + ' : ' + n + ' saisons', desc: 'Toute ta carrière en ' + j.title + ' : tu choisis ta première écurie, puis tes résultats décident de la suivante.',
+    stages: Array.from({ length: n }, (_, i) => ({ level: lv, year: y0 + i, team: 'choose' })) });
+  return t;
+}
+function f1CareerTemplates(ctx) {
   const f1 = ctx.packs.filter(p => p.complete || p.officialTeams >= 8);
   const bestOfYear = {};
   for (const p of f1) if (!bestOfYear[p.year] || (p.kind === 'multi' && bestOfYear[p.year].kind !== 'multi')) bestOfYear[p.year] = p;
