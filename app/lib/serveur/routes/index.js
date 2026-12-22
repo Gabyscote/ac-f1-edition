@@ -1,7 +1,7 @@
 'use strict';
 // Routes /api : chaque fichier de ce dossier repond a son sujet.
 const { fail } = require('../../core/http');
-const ROUTES = ['v2', 'systeme', 'contenu', 'photos', 'analyse', 'chrono', 'pilote', 'partie', 'duo', 'ingenieur'].map(f => require('./' + f));
+const ROUTES = ['v2', 'systeme', 'contenu', 'photos', 'analyse', 'tours', 'chrono', 'pilote', 'partie', 'duo', 'ingenieur'].map(f => require('./' + f));
 
 module.exports = async function api(req, res, url) {
   try {

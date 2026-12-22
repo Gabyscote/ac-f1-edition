@@ -21,7 +21,7 @@ function enduOverlay(id) {
   let last = null;
   const sid = encodeURIComponent(id);
   function close() { FX.setRace(false); if (POLL) clearInterval(POLL); POLL = null; POLL_HASH = null; ov.remove(); route(); }
-  async function act(path) { await safe(async () => { await API.post('/v2/endurance/save/' + sid + path, {}); close(); }); }
+  async function act(path) { await safe(async () => { await API.post('/v2/endurance/save/' + sid + path, {}); close(); if (path === '/apply') checkTrophies(); }); }
   async function tick() {
     let st; try { st = await API.get('/v2/endurance/save/' + sid + '/event'); } catch (e) { return; }
     if (st.status === 'none') { close(); return; }
@@ -40,6 +40,7 @@ function enduOverlay(id) {
         h('span', { class: 'muted small' }, [ev.weatherLabel, ev.realMinutes + ' min réelles', ev.hours + ' h simulées (temps x' + ev.timeMult + ')'].filter(Boolean).join(' · '))),
       st.status === 'waiting' || st.status === 'running' ? h('div', { class: 'lights' + (st.status === 'running' ? ' go' : ' on') }, h('i'), h('i'), h('i'), h('i'), h('i')) : null,
       st.preview ? h('div', { class: 'mt' }, enduTable(st.preview, true)) : null,
+      st.status === 'finished' ? lostTimeCard(ev.launchedAt) : null,
       h('div', { class: 'row mt sticky-act' },
         st.status === 'finished' ? h('button', { class: 'btn pri big', onclick: () => act('/apply') }, 'Valider les résultats ▸') : null,
         st.status !== 'running' ? h('button', { class: 'btn', onclick: () => { if (confirm('Simuler cette manche sans la jouer ?')) { FX.playSting('time_skip'); act('/simulate'); } } }, 'Simuler la manche') : null,

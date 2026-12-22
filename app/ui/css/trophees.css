@@ -1,0 +1,45 @@
+/* Trophees (Mon pilote, annonce apres une course) et affiche de fin de saison. --tr : couleur du metal */
+
+.tro-head { flex: none; display: flex; align-items: center; gap: 36px; }
+.tro-sum { display: flex; align-items: baseline; gap: 10px; }
+.tro-sum b { font: 700 44px/1 var(--cond); }
+.tro-sum span { color: #b9bdc7; font-size: 15px; }
+.tro-tiers { display: flex; gap: 22px; flex: 1; }
+.tro-tiers > span { display: inline-flex; align-items: center; gap: 7px; color: #b9bdc7; }
+.tro-tiers .svgi { color: var(--tr); }
+.tro-tiers b { color: #fff; font-variant-numeric: tabular-nums; }
+.tro-note { flex: none; }
+
+.tro-c { position: relative; display: flex; align-items: center; gap: 16px; min-width: 0; min-height: 0; overflow: hidden; padding: 8px 18px; background: rgba(14,15,21,.72); color: #b9bdc7; }
+.tro-ic { flex: none; display: grid; place-items: center; width: 56px; height: 56px; color: #5b616e; background: rgba(255,255,255,.04); }
+.tro-tx { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tro-tx b { font: 700 16px/1.15 var(--cond); color: #d6d9e0; padding-right: 60px; }
+.tro-tx > span { font-size: 13px; line-height: 1.25; }
+.tro-tx small { font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tro-pg { display: flex; align-items: center; gap: 10px; }
+.tro-pg i { flex: none; width: 120px; height: 4px; background: rgba(255,255,255,.12); }
+.tro-pg u { display: block; height: 100%; background: var(--tr); }
+.tro-c.on { background: rgba(30,32,41,.92); }
+.tro-c.on .tro-ic { color: #0b0c10; background: var(--tr); }
+.tro-c.on .tro-tx b { color: #fff; }
+.tro-c.on small { color: var(--tr); }
+.tro-new { position: absolute; top: 8px; right: 8px; padding: 3px 7px; background: var(--red); color: #fff; font: 700 11px/1 var(--cond); }
+.cp-badge.tro-ch { background: #f0bf3f; color: #0b0c10; }
+
+.tro-pop { position: fixed; z-index: 70; top: calc(110px * var(--z, 1)); left: 50%; zoom: var(--z, 1); transform: translateX(-50%); display: flex; align-items: center; gap: 20px; max-width: 760px; padding: 16px 30px 16px 16px;
+  background: #14161d; border: 0; color: #fff; text-align: left; cursor: pointer; box-shadow: 0 18px 50px rgba(0,0,0,.6); animation: tro-in .45s var(--ease) backwards; }
+.tro-pop .svgi { flex: none; display: grid; place-items: center; width: 68px; height: 68px; background: var(--tr); color: #0b0c10; }
+.tro-pop > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tro-pop small { color: var(--tr); font-size: 13px; font-weight: 600; }
+.tro-pop b { font: 700 24px/1.1 var(--cond); }
+.tro-pop em { font-style: normal; color: #b9bdc7; font-size: 14px; }
+.tro-pop:hover, .tro-pop:focus-visible { background: #1f222c; outline: none; }
+@keyframes tro-in { from { opacity: 0; transform: translate(-50%, -24px); } }
+@media (prefers-reduced-motion: reduce) { .tro-pop { animation: none; } }
+
+.modal.po-m { display: flex; gap: 32px; width: auto; max-width: none; padding: 26px; overflow: hidden; }
+.po-pic { flex: none; height: calc(78vh / var(--z, 1)); aspect-ratio: 4 / 5; background: #0b0c10; }
+.po-pic canvas { display: block; width: 100%; height: 100%; }
+.po-side { width: 320px; display: flex; flex-direction: column; gap: 12px; }
+.po-side p { margin: 6px 0 8px; line-height: 1.5; }
+.po-info { overflow-wrap: anywhere; }

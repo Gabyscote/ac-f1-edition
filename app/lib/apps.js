@@ -544,6 +544,8 @@ function writeAiConfig(acRoot, o) {
     // partie lancee : l'appli verifie que la session en jeu est bien celle-ci (circuit, voiture, heure) avant d'appliquer quoi que ce soit
     // ingenieur : ravitaillement autorise, nombre de places qui marquent, classe de chaque voiture (une lettre par voiture)
     'REFUEL=' + (o.refuel ? 1 : 0), 'PTS=' + (o.pts > 0 ? o.pts : 10), 'CLS=' + classLetters(o.classes),
+    // trace des tours : coequipier (pour comparer, sans aucune consigne en course) ; contre-la-montre : l'appli note les tours et rien d'autre
+    'TMATE=' + (o.teammate > 0 ? o.teammate : -1), 'TRACE_ONLY=' + (o.traceOnly ? 1 : 0),
     'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
   fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
   try { fs.unlinkSync(path.join(dir, 'f1e_race.json')); } catch (e) { /* absent */ }

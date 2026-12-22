@@ -293,7 +293,7 @@ function cpOverlay() {
   let last = null;
   function close() { FX.setRace(false); if (POLL) clearInterval(POLL); POLL = null; POLL_HASH = null; ov.remove(); FX.setScene('grand_prix'); }
   async function act(p, again) {
-    await safe(async () => { CP.view = await API.post('/v2/perso/' + p, {}); close(); if (again) await cpLaunch(); else cpDraw(); });
+    await safe(async () => { CP.view = await API.post('/v2/perso/' + p, {}); close(); if (again) await cpLaunch(); else { cpDraw(); if (p === 'finish') checkTrophies(); } });
   }
   async function tick() {
     let st; try { st = await API.get('/v2/perso/event'); } catch (e) { return; }
@@ -310,6 +310,7 @@ function cpOverlay() {
         h('span', { class: 'muted small' }, [ev.carName, ev.entries.length + ' voiture' + (ev.entries.length > 1 ? 's' : ''), ev.weatherLabel, ev.ambient != null ? ev.ambient + ' °C' : ''].filter(Boolean).join(' · '))),
       st.status === 'waiting' || st.status === 'running' ? h('div', { class: 'lights' + (st.status === 'running' ? ' go' : ' on') }, h('i'), h('i'), h('i'), h('i'), h('i')) : null,
       res ? h('div', { class: 'mt' }, h('h3', null, kindTxt.toUpperCase()), cpTable(res)) : null,
+      st.status === 'finished' ? lostTimeCard(ev.launchedAt) : null,
       h('div', { class: 'row mt sticky-act' },
         st.status === 'finished' ? h('button', { class: 'btn pri big', onclick: () => act('finish') }, 'Terminer ▸') : null,
         st.status !== 'running' ? h('button', { class: 'btn', onclick: () => act('finish', true) }, 'Relancer la même course') : null,

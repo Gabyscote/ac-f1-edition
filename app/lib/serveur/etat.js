@@ -68,4 +68,5 @@ function ctx() {
     safetyCars: S.safetyCars || [], fiaApp: U.exists(path.join(CFG.acRoot, 'apps', 'lua', 'Nuzzis_FIA_App')) };
 }
 
+require('../volant').init({ data: DATA, docsAc: () => CFG.docsAc, S });
 Object.assign(module.exports, { S, CFG, DATA, store, PORT, APP, VERSION, BUILD, ROOT });

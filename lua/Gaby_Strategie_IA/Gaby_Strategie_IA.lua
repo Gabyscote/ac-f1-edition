@@ -26,6 +26,7 @@ ErsOn = okErs and type(Ers) == 'table'
 local ersErrLogged = false
 -- drapeaux jaunes et VSC (globale : script.update est pres de la limite de 60 variables externes de LuaJIT)
 Direction = require('direction')
+Trace = require('trace') -- trace des tours, pour « Où je perds du temps » dans le launcher (globale : meme raison)
 
 local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
@@ -76,6 +77,7 @@ local function noLauncherSession()
 end
 local function readLauncherConfig()
   launcherCfg = nil
+  Trace.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -85,6 +87,8 @@ local function readLauncherConfig()
   end
   f:close()
   if not cfgMatchesSession(cfg) then ac.log('[Strategie IA] f1e_ia.ini ignoré : pas la partie lancée par le launcher'); noLauncherSession(); Direction.configure(nil); return end
+  Trace.configure(cfg)
+  if tonumber(cfg.TRACE_ONLY or 0) == 1 then noLauncherSession(); Direction.configure(nil); return end -- contre-la-montre : l'appli note les tours et rien d'autre
   Direction.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC) et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
@@ -690,6 +694,7 @@ ac.onSessionStart(function()
 end)
 
 ac.onRelease(function()
+  pcall(Trace.save)
   pcall(Radio.release)
   pcall(Duel.reset)
   Stab.reset()
@@ -1460,6 +1465,8 @@ function script.update(dt)
     meteo = { loaded = false, active = false, phases = {}, laps = 0, said = {}, wc = nil, wcT = 0, changes = 0 }
     redReset()
   end
+
+  safeRun('trace', Trace.update, dt, sim, Direction.track.mode ~= 'green')
 
   -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
   -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, duels, ERS, meteo ni radio du launcher.

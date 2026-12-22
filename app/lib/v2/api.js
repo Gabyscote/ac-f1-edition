@@ -13,6 +13,7 @@ const RULES = require('../categories/rules');
 const EC = require('../categories/endu-career');
 const LIFE = require('../categories/endu-life');
 const REC = require('../records');
+const TRO = require('../trophees');
 const { send, fail, readBody } = require('../core/http');
 
 module.exports = function v2(o) {
@@ -29,42 +30,104 @@ module.exports = function v2(o) {
   }
 
   // Statistiques de pilote : toutes les parties (saison en cours + saisons terminees), par categorie, avec les records
+  const WET_KEY = /rain|drizzle|storm/;
   function legacyRaces(cal, label) {
     const out = [];
     for (const rd of cal || []) {
       const g = rd.results && rd.results.gp; if (!g || !Array.isArray(g.order)) continue;
       const i = g.order.findIndex(x => x.id === 'player'); if (i < 0) continue;
       const q = Array.isArray(g.quali) ? g.quali.indexOf('player') + 1 : 0;
-      out.push({ pos: i + 1, dnf: !!g.order[i].dnf, pole: q === 1, start: q || null, fastest: g.fastest === 'player', name: rd.gp || rd.name, flag: rd.flag || '', key: rd.circuit || rd.event || rd.track, season: label || '' });
+      out.push({ pos: i + 1, of: g.order.length, dnf: !!g.order[i].dnf, pole: q === 1, chrono: !!(g.qualiBest && g.qualiBest.player), start: q || null, fastest: g.fastest === 'player', name: rd.gp || rd.name, flag: rd.flag || '', key: rd.circuit || rd.event || rd.track, season: label || '',
+        // resultats d'avant l'enregistrement de la pluie : la meteo de la manche
+        sim: !!g.simulated, wet: g.wet != null ? !!g.wet : WET_KEY.test(g.weather && g.weather !== 'auto' ? g.weather : rd.weather || '') });
     }
     return out;
   }
-  function careers() {
-    const list = []; // une entree par partie et par categorie : les series ne passent pas d'une partie a l'autre
-    const add = (cat, name, races, titles) => { if (races.length || titles) list.push(Object.assign({ cat, name, titles: titles || 0 }, REC.compute(races))); };
+  const colorOf = cat => (CATS.get(cat) || {}).color || '#e10600';
+  // saison terminee d'une partie de monoplace : ce qu'il faut pour les trophees et l'affiche
+  function legacySeason(sv, n, a) {
+    const cat = CATS.ofLevel(a.level), sm = a.summary || {}, races = legacyRaces(a.calendar, a.label);
+    const me = ((a.standings && a.standings.drivers) || []).find(d => d.id === 'player') || {};
+    const last = (a.calendar || []).map(r => r.results && r.results.gp && r.results.gp.car).filter(Boolean).pop();
+    const photos = [last && preview(last.car, last.skin), o.playerPreview && o.playerPreview({ season: Object.assign({}, a, { cfg: a.cfg || { player: a.player || {} } }) })].filter(Boolean);
+    return { id: 'mono:' + sv.id + ':' + n, save: sv.id, game: sv.name || '', at: a.at || sv.updated || 0, cat, label: a.label || '', year: a.year, team: sm.team || me.teamName || '', color: me.color || colorOf(cat),
+      pos: sm.pos, of: sm.of, points: sm.points || 0, wins: sm.wins || 0, podiums: sm.podiums || 0, poles: sm.poles || 0, champion: !!sm.champion, photos, races };
+  }
+  function enduSeason(s, r, races, at) {
+    const cat = s.category === 'gt' ? 'gt' : 'endurance', C = ENDU.BY_ID[r.cls] || {};
+    return { id: 'endu:' + s.id + ':' + r.year, save: s.id, game: s.name || '', at, cat, cls: r.cls, clsLabel: C.label || '', label: (CATS.get(cat) || {}).name + ' ' + r.year, year: r.year, team: r.team || r.carName || '', carName: r.carName || '', color: C.color || colorOf(cat),
+      pos: r.pos, of: r.of, points: Math.round((r.points || 0) * 10) / 10, wins: r.wins || 0, podiums: r.podiums || 0, poles: races.filter(x => x.pole).length, champion: !!r.champion, photos: r.car ? [preview(r.car, r.skin)] : [], races };
+  }
+  // une entree par partie et par categorie : les series ne passent pas d'une partie a l'autre. only : une seule partie
+  function collect(only) {
+    const list = [];
+    const add = (cat, name, races, titles, seasons) => { if (races.length || titles) list.push({ cat, name, races, titles: titles || 0, seasons: seasons || [] }); };
     for (const x of store.listSaves()) {
+      if (only && x.id !== only) continue;
       let sv; try { sv = store.load(x.id); } catch (e) { continue; }
       if (!sv || !sv.season) continue;
       const by = {};
-      const put = (cat, races, title) => { const b = by[cat] = by[cat] || { races: [], titles: 0 }; b.races.push(...races); if (title) b.titles++; };
+      const put = (cat, races, title, season) => { const b = by[cat] = by[cat] || { races: [], titles: 0, seasons: [] }; b.races.push(...races); if (title) b.titles++; if (season && sv.type !== 'quick') b.seasons.push(season); };
       const ad = path.join(o.data, 'archives', U.slug(sv.id));
       const nums = U.listFiles(ad).filter(f => /^\d+\.json$/.test(f)).map(f => parseInt(f, 10)).sort((a, b) => a - b);
-      for (const n of nums) { const a = U.readJson(path.join(ad, n + '.json'), null); if (a) put(CATS.ofLevel(a.level), legacyRaces(a.calendar, a.label), a.summary && a.summary.champion); }
+      for (const n of nums) { const a = U.readJson(path.join(ad, n + '.json'), null); if (!a) continue; const se = legacySeason(sv, n, a); put(se.cat, se.races, se.champion, se); }
       // saison terminee : elle est deja dans les archives, on ne la compte pas deux fois
       const last = (sv.history || []).length - 1;
-      if (!(sv.seasonOver && nums.includes(last))) put(categoryOfSave(sv), legacyRaces(sv.season.calendar, sv.season.label), sv.seasonOver && sv.type !== 'quick' && last >= 0 && sv.history[last].champion);
-      for (const cat of Object.keys(by)) add(cat, sv.name || '', by[cat].races, sv.type === 'quick' ? 0 : by[cat].titles);
+      if (!(sv.seasonOver && nums.includes(last))) {
+        const over = sv.seasonOver && sv.type !== 'quick' && last >= 0;
+        const races = legacyRaces(sv.season.calendar, sv.season.label);
+        put(categoryOfSave(sv), races, over && sv.history[last].champion, over ? legacySeason(sv, last, Object.assign({}, sv.season, { summary: sv.history[last], at: sv.updated })) : null);
+      }
+      for (const cat of Object.keys(by)) add(cat, sv.name || '', by[cat].races, sv.type === 'quick' ? 0 : by[cat].titles, by[cat].seasons);
     }
     for (const x of EM.list()) {
+      if (only && x.id !== only) continue;
       const s = EM.load(x.id); if (!s) continue;
-      const pro = s.pro || {};
-      let titles = (pro.history || []).filter(h => h.champion).length;
-      if (s.type !== 'quick' && (s.calendar || []).length && s.calendar.every(r => r.status === 'done') && EC.review(s).champion) titles++;
-      add(s.category === 'gt' ? 'gt' : 'endurance', s.name || '', LIFE.allRaces(s), titles);
+      const pro = s.pro || {}, past = pro.seasons || [];
+      // saisons gardees avant l'arrivee des trophees : une manche sans aucun chrono n'a pas ete courue
+      for (const p of past) for (const r of p.races) if (r.sim == null) { r.sim = !r.best; r.chrono = !!r.pole; }
+      const seasons = (pro.history || []).map(h => { const p = past.find(q => q.year === h.year); return enduSeason(s, h, p ? p.races : [], (p && p.at) || s.created || 0); });
+      if (s.type !== 'quick' && (s.calendar || []).length && s.calendar.every(r => r.status === 'done')) {
+        const at = Math.max(...s.calendar.map(r => (r.results && r.results.at) || 0)) || s.updated || 0;
+        seasons.push(enduSeason(s, EC.review(s), LIFE.races(s), at));
+      }
+      add(s.category === 'gt' ? 'gt' : 'endurance', s.name || '', LIFE.allRaces(s), seasons.filter(z => z.champion).length, seasons);
     }
-    const free = CP.races();
-    if (free.length) add('perso', 'Course perso', free, 0);
+    if (!only) { const free = CP.races(); if (free.length) add('perso', 'Course perso', free, 0); }
     return list;
+  }
+  const careers = () => collect().map(c => Object.assign({ cat: c.cat, name: c.name, titles: c.titles }, REC.compute(c.races)));
+  // saisons terminees, la plus recente d'abord
+  function seasons(only) {
+    const prof = store.profile();
+    return { pilot: { name: prof.name, number: prof.number, nat: prof.nat }, list: collect(only).flatMap(c => c.seasons).sort((a, b) => b.at - a.at) };
+  }
+  // trophees : nouveaux trophees notes au passage (data/trophees.json)
+  function trophees() {
+    const r = TRO.sync(collect(), store.get('trophees.json', null), Date.now());
+    if (r.fresh.length || r.first) store.set('trophees.json', r.won);
+    return { items: r.items, fresh: r.fresh, first: r.first };
+  }
+  // affiche de fin de saison : image dessinee par l'interface, gardee dans data/affiches
+  const posterDir = path.join(o.data, 'affiches');
+  function posterRoute(req, res, p, url) {
+    if (p === '/affiche/ouvrir') {
+      fs.mkdirSync(posterDir, { recursive: true });
+      if (process.platform === 'win32') require('child_process').spawn('explorer.exe', [posterDir], { detached: true, stdio: 'ignore' }).unref();
+      return send(res, 200, { ok: true, folder: posterDir });
+    }
+    const parts = []; let size = 0;
+    req.on('data', c => { size += c.length; if (size > 30e6) req.destroy(); else parts.push(c); });
+    req.on('end', () => {
+      try {
+        const buf = Buffer.concat(parts);
+        if (buf.length < 100 || buf.slice(1, 4).toString() !== 'PNG') throw new Error('Image invalide');
+        fs.mkdirSync(posterDir, { recursive: true });
+        const f = path.join(posterDir, U.slug(url.searchParams.get('nom') || 'saison') + '.png');
+        fs.writeFileSync(f, buf);
+        send(res, 200, { ok: true, file: f });
+      } catch (e) { fail(res, e.message); }
+    });
   }
   function stats() {
     const by = {};
@@ -300,6 +363,9 @@ module.exports = function v2(o) {
       if (p === '/paddock') return send(res, 200, paddock(url.searchParams.get('cat') || 'f1') || { save: null });
       if (p === '/stats') return send(res, 200, stats());
       if (p === '/records') return send(res, 200, records());
+      if (p === '/saisons') return send(res, 200, seasons(url.searchParams.get('partie')));
+      if (p === '/trophees' && req.method === 'POST') return send(res, 200, trophees());
+      if ((p === '/affiche' || p === '/affiche/ouvrir') && req.method === 'POST') return posterRoute(req, res, p, url);
       if (p.startsWith('/perso')) {
         // course perso : n'importe quelle voiture, n'importe quel circuit, ses propres regles
         if (p === '/perso') return send(res, 200, CP.view());
@@ -348,5 +414,5 @@ module.exports = function v2(o) {
     }
   }
 
-  return { handle, stats, records, library, enduranceContent, EM, TG };
+  return { handle, stats, records, seasons, trophees, library, enduranceContent, EM, TG };
 };
