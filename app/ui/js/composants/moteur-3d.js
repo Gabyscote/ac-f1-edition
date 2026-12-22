@@ -1,8 +1,8 @@
 // Showroom 3D : la vraie voiture d'Assetto Corsa (modele kn5 + livree) affichee dans le launcher.
 // window.Showroom.mount(element, { car, skin, autoRotate }) -> { show(car, skin), dispose() }
 import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js';
-import { RoomEnvironment } from './vendor/RoomEnvironment.js';
+import { OrbitControls } from '/vendor/OrbitControls.js';
+import { RoomEnvironment } from '/vendor/RoomEnvironment.js';
 
 const modelCache = new Map(); // car -> Promise<{parts, buf}>
 

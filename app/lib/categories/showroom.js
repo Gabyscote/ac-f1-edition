@@ -64,7 +64,7 @@ function garage(S) {
   return v;
 }
 
-// filtre du showroom (le meme que dans ui/garage.js) : { fam, group, brand, year, q }
+// filtre du showroom (le meme que dans ui/js/ecrans/showroom.js) : { fam, group, brand, year, q }
 function filter(cars, f) {
   const words = norm(f.q).split(/\s+/).filter(Boolean);
   return cars.filter(c => (!f.fam || c.fam === f.fam) && (!f.group || c.group === f.group) && (!f.brand || c.brand === f.brand) && (!f.year || c.years.includes(+f.year))

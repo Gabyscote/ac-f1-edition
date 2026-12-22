@@ -3,6 +3,7 @@
 // Un seul ecran, sans defilement : etapes a gauche, recapitulatif et bouton de lancement toujours visibles a droite.
 // Les listes longues (540 voitures, 245 traces) sont decoupees en pages ‹ 1/N › a la taille de l'ecran.
 
+let CP_PRE = null; // voiture, livree ou circuit choisis sur un autre ecran (persoWith)
 const CP_STEPS = ['Voiture', 'Circuit', 'Adversaires', 'Format', 'Règles et aides'];
 const CP_WX = [['auto', 'Réaliste'], ['clear', 'Soleil'], ['few', 'Peu nuageux'], ['broken', 'Nuageux'], ['overcast', 'Couvert'], ['drizzle', 'Bruine'], ['lightrain', 'Pluie légère'], ['rain', 'Pluie'], ['heavyrain', 'Forte pluie'], ['storm', 'Orage']];
 const CP_MODES = [['solo', 'Seul en piste'], ['same', 'Même voiture'], ['group', 'Même catégorie'], ['mix', 'À la carte']];
@@ -12,7 +13,6 @@ let CP = null; // etat de l'ecran (garde tant que l'appli est ouverte)
 const cpLen = t => t.km ? String(t.km).replace('.', ',') + ' km' : '';
 const cpOutline = t => '/img/track/' + encodeURIComponent(t.track) + '/' + encodeURIComponent(t.layout || '-') + '/outline.png';
 const cpCarImg = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
-const cpNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 async function renderPerso() {
   crumbs('Accueil', 'Course perso');
@@ -26,23 +26,24 @@ async function renderPerso() {
     CP = { cfg, step: 0, group: '', q: '', page: 0, pick: 'car', liv: null, livPage: 0, tq: '', tf: 'ai', tpage: 0, mixGroup: '', mq: '', mpage: 0, saveName: '' };
   }
   CP.cat = cat; CP.view = v;
-  // voiture choisie dans le showroom : il ne reste que le circuit
-  if (CP_PRESET) { Object.assign(CP.cfg, CP_PRESET); CP.group = ''; CP.pick = 'car'; CP.step = CP.cfg.track ? 0 : 1; CP_PRESET = null; }
   // voiture ou circuit desinstalles depuis : on les oublie
   if (CP.cfg.car && !cat.cars.some(c => c.id === CP.cfg.car)) { CP.cfg.car = null; CP.cfg.skin = null; }
   if (CP.cfg.track && !cat.tracks.some(t => t.track === CP.cfg.track && t.layout === (CP.cfg.layout || ''))) { CP.cfg.track = null; CP.cfg.layout = ''; }
   if (!CP.group) CP.group = (cat.cars.find(c => c.id === CP.cfg.car) || {}).group || '';
-  // arrivee depuis la bibliotheque avec une voiture ou un circuit deja choisi
+  // arrivee depuis le showroom ou la bibliotheque avec une voiture ou un circuit deja choisi
   if (CP_PRE) {
     const car = CP_PRE.car && cat.cars.find(c => c.id === CP_PRE.car);
-    if (car) { CP.cfg.car = car.id; CP.cfg.skin = car.skin; CP.group = car.group; CP.liv = null; CP.pick = 'liv'; CP.step = 0; }
+    if (car) {
+      CP.cfg.car = car.id; CP.cfg.skin = CP_PRE.skin || car.skin; CP.group = car.group; CP.liv = null;
+      // livree deja choisie (showroom) : il ne reste que le circuit
+      CP.pick = CP_PRE.skin ? 'car' : 'liv'; CP.step = CP_PRE.skin && !CP.cfg.track ? 1 : 0;
+    }
     if (CP_PRE.track) { CP.cfg.track = CP_PRE.track; CP.cfg.layout = CP_PRE.layout || ''; CP.step = CP.cfg.car ? 2 : 0; if (+CP.cfg.grid.opponents > cpMaxOpp()) CP.cfg.grid.opponents = cpMaxOpp(); }
     CP_PRE = null;
   }
   cpDraw();
   if (v.pending) cpOverlay();
 }
-let CP_PRE = null;
 function persoWith(o) { CP_PRE = o; go('#/course-perso'); }
 
 function cpCar() { return CP.cfg.car ? CP.cat.cars.find(c => c.id === CP.cfg.car) : null; }
@@ -54,67 +55,6 @@ function cpGridSize() {
   return Math.min(n, cpMaxOpp()) + 1;
 }
 function cpGo(step) { CP.step = step; FX.play('tab'); cpDraw(); }
-
-// une grille qui remplit la place disponible, decoupee en pages (pas de defilement)
-// o : { key, w, h, count, empty, cls } ; state : objet qui garde la page (CP par defaut) ; start : element montre si la page vaut -1 ;
-// grow : agrandir les cartes quand il y en a peu ; next(liste) : elements de la page suivante, a precharger
-function cpPaged(items, card, o) {
-  o = o || {};
-  const st = o.state || CP;
-  const box = h('div', { class: 'cp-grid ' + (o.cls || ''), 'data-paged': 'skip' });
-  const pager = h('div', { class: 'pager cp-pager' });
-  const wrap = h('div', { class: 'cp-list' }, box, pager);
-  const page = () => st[o.key] || 0;
-  function fill() {
-    if (!wrap.isConnected) return;
-    const z = parseFloat(document.getElementById('app').style.zoom) || 1;
-    const W = wrap.clientWidth, H = wrap.clientHeight - 46;
-    let cols = Math.max(1, Math.floor((W + 12) / ((o.w || 230) + 12)));
-    let rows = Math.max(1, Math.floor((H + 12) / ((o.h || 190) + 12)));
-    // peu d'elements : des cartes plus grandes, aux proportions de la photo, tant que tout tient sur une page
-    let rowH = 0;
-    if (o.grow && items.length <= cols * rows) for (let c = Math.min(3, cols); c <= cols; c++) {
-      const n = Math.max(1, Math.ceil(items.length / c)), w = (W - 12 * (c - 1)) / c, hh = Math.floor(Math.min(w / 1.7, (H + 12) / n - 12));
-      if (hh >= w / 2.1 || c === cols) { cols = c; rows = n; rowH = hh; break; }
-    }
-    const per = cols * rows; void z;
-    const pages = Math.max(1, Math.ceil(items.length / per));
-    if (st[o.key] < 0) st[o.key] = Math.floor((o.start || 0) / per);
-    if (page() >= pages) st[o.key] = pages - 1;
-    box.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
-    box.style.gridTemplateRows = o.cls === 'rows' ? 'repeat(' + rows + ', ' + (o.h || 40) + 'px)' : rowH ? 'repeat(' + rows + ', ' + rowH + 'px)' : 'repeat(' + rows + ', minmax(0, 1fr))';
-    box.replaceChildren(...items.slice(page() * per, (page() + 1) * per).map(card));
-    if (o.next && pages > 1) o.next(items.slice((page() + 1) * per, (page() + 2) * per));
-    if (!items.length) box.replaceChildren(h('div', { class: 'muted cp-empty' }, o.empty || 'Rien ne correspond à ta recherche.'));
-    const step = d => { if (pages < 2) return; st[o.key] = (page() + d + pages) % pages; FX.play('tab'); fill(); box.classList.remove('pg-anim'); void box.offsetWidth; box.classList.add('pg-anim'); };
-    wrap.cpGo = step;
-    pager.replaceChildren(h('button', { class: 'pg-b', disabled: pages < 2, onclick: () => step(-1) }, '‹'), h('span', { class: 'pg-t' }, (page() + 1) + ' / ' + pages + (o.count ? ' · ' + o.count(items.length) : '')), h('button', { class: 'pg-b', disabled: pages < 2, onclick: () => step(1) }, '›'));
-  }
-  let wt = 0;
-  wrap.addEventListener('wheel', e => { if (Math.abs(e.deltaY) < 4 || !wrap.cpGo) return; e.preventDefault(); const now = Date.now(); if (now - wt < 260) return; wt = now; wrap.cpGo(e.deltaY > 0 ? 1 : -1); }, { passive: false });
-  requestAnimationFrame(fill);
-  wrap.cpFill = fill;
-  return wrap;
-}
-window.addEventListener('resize', () => { document.querySelectorAll('.cp-list').forEach(w => w.cpFill && w.cpFill()); });
-window.addEventListener('keydown', e => {
-  if (e.key !== 'PageDown' && e.key !== 'PageUp') return;
-  const w = document.querySelector((document.querySelector('.overlay') ? '.overlay ' : '') + '.cp-list'); if (!w || !w.cpGo) return;
-  e.preventDefault(); e.stopImmediatePropagation(); w.cpGo(e.key === 'PageDown' ? 1 : -1);
-}, true);
-
-function cpSearch(value, ph, on) {
-  const inp = h('input', { type: 'search', class: 'cp-q', value, placeholder: ph });
-  let t = null;
-  inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { on(inp.value); }, 160); });
-  return inp;
-}
-function cpChips(list, cur, on) {
-  return h('div', { class: 'cp-chips' }, list.map(([id, label, color, n]) => h('button', { class: 'cp-chip' + (id === cur ? ' on' : ''), style: color ? { '--c': color } : null, onclick: () => { FX.play('select'); on(id); } },
-    color ? h('i', { class: 'cdot', style: { background: color } }) : null, label, n != null ? h('small', null, String(n)) : null)));
-}
-function cpField(label, el, note) { return h('label', { class: 'f cp-f' }, h('span', { class: 'cp-fl' }, label), el, note ? h('span', { class: 'muted small' }, note) : null); }
-function cpCheck(label, on, set) { return h('label', { class: 'check cp-check' }, h('input', { type: 'checkbox', checked: !!on, onchange: e => { set(e.target.checked); cpRecap(); } }), label); }
 
 // ------------------------------------------------------------------ ecran
 function cpDraw() {

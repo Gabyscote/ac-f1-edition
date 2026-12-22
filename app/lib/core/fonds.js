@@ -2,7 +2,7 @@
 // Fonds des ecrans de categorie : vraies videos ou photos.
 // - livrees avec le launcher : ui/fonds/<categorie>/ (licence et auteur dans ui/fonds/credits.json)
 // - les tiennes (par ex. des sequences filmees dans Assetto Corsa) : <donnees>/fonds/<categorie>/, elles passent avant
-// Sans aucun fichier, l'ecran garde la scene animee dessinee par bg.js.
+// Sans aucun fichier, l'ecran garde la scene animee dessinee par ui/js/socle/scene-fond.js.
 const fs = require('fs');
 const path = require('path');
 

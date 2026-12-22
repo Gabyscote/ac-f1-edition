@@ -1,9 +1,8 @@
 'use strict';
 // Showroom : un mur de photos (#/showroom), puis une page par voiture (#/showroom/<voiture>) avec toutes ses livrees.
-// Le mur se filtre par famille (onglets), serie, marque, annee ou recherche ; rien ne defile, tout passe en pages (cpPaged, ui/perso.js).
+// Le mur se filtre par famille (onglets), serie, marque, annee ou recherche ; rien ne defile, tout passe en pages (cpPaged, socle/listes.js).
 
 let SG = null;          // { data, fam, group, brand, year, q, sort, page, last, cat } : filtres gardes tant que l'appli est ouverte
-let CP_PRESET = null;   // voiture et livree envoyees vers la Course perso (lu par renderPerso)
 const SG_FROM_CAT = { endurance: 'endu' }; // categorie de l'accueil -> onglet du showroom, quand le nom differe
 const SG_SORT = [['year', 'Plus récentes'], ['name', 'Nom (A à Z)'], ['brand', 'Marque'], ['liv', 'Plus de livrées']];
 const sgN = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
@@ -58,7 +57,7 @@ async function sgLoad() {
 }
 
 // ------------------------------------------------------------------ le mur de voitures
-renderShowroom = async function () {
+async function renderShowroom() {
   crumbs('Accueil', 'Showroom');
   await sgLoad();
   const D = SG.data;
@@ -102,7 +101,7 @@ renderShowroom = async function () {
     h('div', { class: 'row sg-head' }, h('h1', { class: 'grow' }, 'Showroom'), search, tools, sgPhotosButton(draw)),
     tabs, subs, body, h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'))));
   draw();
-};
+}
 // beaucoup de categories : les onglets se resserrent par paliers jusqu'a tenir sur une ligne
 function sgFitTabs(tabs) {
   tabs.classList.remove('t1', 't2', 't3');
@@ -206,7 +205,7 @@ async function renderShowroomCar(id) {
       h('div', { class: 'grow' }),
       h('button', { class: 'btn', onclick: () => { const l = L[st.i]; acRenderView(id, l.skin, F.name + ' · ' + title(l), l.color, () => { drawList(); show(); }); } }, 'Photo de cette livrée'),
       acrSeasonButton(() => 'car:' + id, () => { drawList(); show(); }, 'la voiture'),
-      h('button', { class: 'btn pri', onclick: () => { CP_PRESET = { car: id, skin: L[st.i].skin }; go('#/course-perso'); } }, 'Rouler avec cette voiture ▸'))));
+      h('button', { class: 'btn pri', onclick: () => { persoWith({ car: id, skin: L[st.i].skin }); } }, 'Rouler avec cette voiture ▸'))));
   drawList(); show();
   // retour : toujours au mur (meme apres avoir parcouru plusieurs voitures)
   BACK = () => go('#/showroom');

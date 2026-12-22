@@ -126,12 +126,14 @@ const FX = (() => {
   function setScene(name) {
     try { document.body.dataset.scene = name || ''; } catch (e) { /* */ }
     sceneWanted = name;
-    if (!name || name === scene) { apply(); return; }
-    if (sting && performance.now() - stingAt > 1500) { rampTo(sting, 0, 0.4); sting = null; }
-    scene = name;
-    const t = el(name);
-    if (t.a.ended || t.a.currentTime > t.a.duration - 2) t.a.currentTime = 0;
+    if (name && name !== scene) {
+      if (sting && performance.now() - stingAt > 1500) { rampTo(sting, 0, 0.4); sting = null; }
+      scene = name;
+      const t = el(name);
+      if (t.a.ended || t.a.currentTime > t.a.duration - 2) t.a.currentTime = 0;
+    }
     apply();
+    musicUi(name); // nom du morceau dans la barre du bas (barre-du-haut.js)
   }
   function playSting(name, onEnd) {
     if (!musicWanted || !musicVol || !audible()) return;

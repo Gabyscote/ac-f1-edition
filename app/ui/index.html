@@ -31,16 +31,62 @@
   <main id="view"></main>
   <footer class="help" id="help"><span id="hints"></span><span class="sp"></span><span id="stLeft">Chargement…</span><span id="stRight"></span><span class="music" id="musicst" onclick="toggleMusic()" title="Musique du menu"><span class="eq"><i></i><i></i><i></i><i></i></span><span id="musictxt">Musique du menu</span></span></footer>
 </div>
-<script src="fx.js"></script>
-<script src="app.js"></script>
-<script src="categories.js"></script>
-<script src="telegram.js"></script>
-<script src="perso.js"></script>
-<script src="garage.js"></script>
-<script src="bg.js"></script>
-<script src="shell.js"></script>
-<script src="bench.js"></script>
-<script src="acvideo.js"></script>
-<script type="module" src="showroom.js"></script>
+<!-- Socle : outils, navigation, mise en page -->
+<script src="js/socle/son-et-manette.js"></script>
+<script src="js/socle/outils.js"></script>
+<script src="js/socle/categories.js"></script>
+<script src="js/socle/etat.js"></script>
+<script src="js/socle/navigation.js"></script>
+<script src="js/socle/barre-du-haut.js"></script>
+<script src="js/socle/listes.js"></script>
+<script src="js/socle/scene-fond.js"></script>
+<script src="js/socle/fonds.js"></script>
+<script src="js/socle/menu-general.js"></script>
+<script src="js/socle/page.js"></script>
+<script src="js/socle/ajustement.js"></script>
+<script src="js/socle/infobulles.js"></script>
+<!-- Composants utilises par plusieurs ecrans -->
+<script src="js/composants/tuiles.js"></script>
+<script src="js/composants/parties.js"></script>
+<script src="js/composants/saisons.js"></script>
+<script src="js/composants/ecurie.js"></script>
+<script src="js/composants/voiture.js"></script>
+<script src="js/composants/photos-360.js"></script>
+<script src="js/composants/reglages-course.js"></script>
+<script src="js/composants/calendrier.js"></script>
+<script src="js/composants/resultats.js"></script>
+<!-- Ecrans -->
+<script src="js/ecrans/accueil.js"></script>
+<script src="js/ecrans/nouvelle-course.js"></script>
+<script src="js/ecrans/carriere.js"></script>
+<script src="js/ecrans/mon-ecurie.js"></script>
+<script src="js/ecrans/parties.js"></script>
+<script src="js/ecrans/partie/hub.js"></script>
+<script src="js/ecrans/partie/saison.js"></script>
+<script src="js/ecrans/partie/voiture.js"></script>
+<script src="js/ecrans/partie/carriere.js"></script>
+<script src="js/ecrans/partie/lancement.js"></script>
+<script src="js/ecrans/endurance/nouvelle.js"></script>
+<script src="js/ecrans/endurance/lancement.js"></script>
+<script src="js/ecrans/endurance/partie.js"></script>
+<script src="js/ecrans/endurance/carriere.js"></script>
+<script src="js/ecrans/contre-la-montre.js"></script>
+<script src="js/ecrans/course-perso.js"></script>
+<script src="js/ecrans/showroom.js"></script>
+<script src="js/ecrans/multijoueur.js"></script>
+<script src="js/ecrans/pilote.js"></script>
+<script src="js/ecrans/reglages.js"></script>
+<script src="js/ecrans/bibliotheque.js"></script>
+<script src="js/ecrans/categories.js"></script>
+<script src="js/ecrans/telegram.js"></script>
+<script src="js/ecrans/analyse-ia.js"></script>
+<script src="js/ecrans/diagnostic.js"></script>
+<!-- Photos et videos prises dans le jeu -->
+<script src="js/composants/banc-photos.js"></script>
+<script src="js/composants/videos-360.js"></script>
+<!-- Routeur puis demarrage : toujours en dernier -->
+<script src="js/routeur.js"></script>
+<script src="js/demarrage.js"></script>
+<script type="module" src="js/composants/moteur-3d.js"></script>
 </body>
 </html>
