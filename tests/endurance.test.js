@@ -146,7 +146,7 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   // showroom : les GT3 sont dans la famille GT, les Hypercar dans la famille Endurance
   const sp = (await req('GET', '/api/v2/showroom')).json;
   assert.ok(sp.cars.some(c => c.group === 'GT3') && sp.cars.filter(c => c.group === 'GT3').every(c => c.fam === 'gt'));
-  assert.ok(sp.cars.filter(c => c.group === 'HYPERCAR').every(c => c.fam === 'endu'));
+  assert.ok(sp.cars.some(c => c.group === 'HYPERCAR') && sp.cars.filter(c => c.group === 'HYPERCAR').every(c => c.fam === 'endu'));
   for (const f of ['/shell.js', '/bg.js', '/garage.js', '/garage.css']) assert.strictEqual((await req('GET', f)).code, 200);
   // fonds : liste par categorie, fichiers perso proteges (pas de sortie du dossier)
   const fd = await req('GET', '/api/v2/fonds?cat=f1');

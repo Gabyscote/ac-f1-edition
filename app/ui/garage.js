@@ -4,7 +4,7 @@
 
 let SG = null;          // { data, fam, group, brand, year, q, sort, page, last, cat } : filtres gardes tant que l'appli est ouverte
 let CP_PRESET = null;   // voiture et livree envoyees vers la Course perso (lu par renderPerso)
-const SG_FROM_CAT = { f1: ['f1'], f2: ['mono', 'f2'], f3: ['mono', 'f3'], f4: ['mono', 'f4'], indy: ['mono', 'indy'], sf: ['mono', 'sf'], fe: ['mono', 'fe'], classic: ['classic'], endurance: ['endu'], gt: ['gt', 'GT3'] };
+const SG_FROM_CAT = { endurance: 'endu' }; // categorie de l'accueil -> onglet du showroom, quand le nom differe
 const SG_SORT = [['year', 'Plus récentes'], ['name', 'Nom (A à Z)'], ['brand', 'Marque'], ['liv', 'Plus de livrées']];
 const sgN = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
 
@@ -47,12 +47,11 @@ async function sgLoad() {
   const [data] = await Promise.all([API.get('/v2/showroom'), ACR_DONE ? null : (ACR_WAIT = ACR_WAIT || refreshAcr())]);
   if (!SG) SG = { fam: '', group: '', brand: '', year: '', q: '', sort: 'year', page: 0, last: null, cat: null };
   SG.data = data;
-  // on arrive dans la categorie de l'accueil (F3 -> Monoplaces, F3), la ou il y a des voitures ; ensuite le choix est garde
+  // on arrive dans la categorie de l'accueil, la ou il y a des voitures ; ensuite le choix est garde
   const cat = homeCat();
   if (SG.cat !== cat) {
-    const [fam, group] = SG_FROM_CAT[cat] || [];
-    const f = data.families.find(x => x.id === fam);
-    Object.assign(SG, { cat, brand: '', q: '', page: 0 }, sgEnter(f ? fam : ''), f && group && f.groups.some(g => g.id === group) ? { group } : null);
+    const fam = SG_FROM_CAT[cat] || cat;
+    Object.assign(SG, { cat, brand: '', q: '', page: 0 }, sgEnter(data.families.some(f => f.id === fam) ? fam : ''));
   }
   // filtre devenu vide (voitures retirees depuis)
   if (SG.fam && !sgFam()) Object.assign(SG, { fam: '', group: '' });
@@ -85,6 +84,7 @@ renderShowroom = async function () {
       : groups.length ? [cpChips([['', 'Tout', null, fam.cars]].concat(groups.map(g => [g.id, g.label, g.color, g.cars])), SG.group, id => set({ group: id, brand: '', year: '' }))] : []));
     subs.hidden = !subs.firstChild;
     subs.classList.toggle('years', seasons.length > 1);
+    sgFitTabs(tabs);
     tools.replaceChildren(...[
       SG.fam === 'f1' && SG.year ? null : brands.size > 1 || SG.brand ? pickBtn('Marque', SG.brand, () => sgMenu('Choisis une marque', 'Toutes les marques', Array.from(brands).sort((a, b) => (a[0] === 'Autres') - (b[0] === 'Autres') || a[0].localeCompare(b[0])), SG.brand, v => set({ brand: v }))) : null,
       SG.fam !== 'f1' && (years.size > 1 || SG.year) ? pickBtn('Année', SG.year, () => sgMenu('Choisis une année', 'Toutes les années', Array.from(years).sort((a, b) => b[0] - a[0]), SG.year, v => set({ year: v }))) : null,
@@ -103,9 +103,16 @@ renderShowroom = async function () {
     tabs, subs, body, h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu'))));
   draw();
 };
+// beaucoup de categories : les onglets se resserrent par paliers jusqu'a tenir sur une ligne
+function sgFitTabs(tabs) {
+  tabs.classList.remove('t1', 't2', 't3');
+  for (const k of ['t1', 't2', 't3']) { if (!tabs.isConnected || tabs.scrollWidth <= tabs.clientWidth + 1) break; tabs.classList.add(k); }
+}
+if (document.fonts) document.fonts.ready.then(() => { const t = $('.sg-tabs'); if (t) sgFitTabs(t); });
+window.addEventListener('resize', () => { clearTimeout(sgFitTabs.t); sgFitTabs.t = setTimeout(() => { const t = $('.sg-tabs'); if (t) sgFitTabs(t); }, 250); });
 function sgCard(c) {
-  const g = (SG.data.families.find(f => f.id === c.fam) || { groups: [] }).groups.find(x => x.id === c.group) || {};
-  const tag = SG.group || SG.fam === 'f1' ? '' : g.label;
+  const f = SG.data.families.find(x => x.id === c.fam), g = f.groups.find(x => x.id === c.group) || f;
+  const tag = SG.group || g === f && SG.fam ? '' : SG.fam ? g.label : f.label;
   return h('button', { title: c.name, class: 'sg-card' + (c.id === SG.last ? ' last' : ''), style: { '--gc': c.color || g.color || '#9aa3b2' }, onclick: () => go('#/showroom/' + encodeURIComponent(c.id)) },
     sgPhoto('sg-ph', sgImg(c.id, sgCover(c)), c.brand === 'Autres' ? c.name : c.brand),
     tag ? h('span', { class: 'sg-g' }, tag) : null,

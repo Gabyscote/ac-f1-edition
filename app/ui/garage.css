@@ -14,6 +14,14 @@
 .sg-subs[hidden] { display: none; }
 .sg-subs .cp-chips { flex-wrap: nowrap; }
 .sg-subs .cp-chip { white-space: nowrap; height: 32px; }
+/* paliers de resserrage (sgFitTabs) */
+.sg-tabs.t1 .tab { padding-left: 11px; padding-right: 11px; letter-spacing: .06em; }
+.sg-tabs.t1 .tab small, .sg-tabs.t2 .tab small { margin-left: 7px; font-weight: 500; opacity: .75; }
+.sg-tabs.t2 .tab { padding-left: 9px; padding-right: 9px; font-size: 11.5px; letter-spacing: .03em; }
+.sg-tabs.t2 .tab small { font-size: 10.5px; }
+.sg-tabs.t3 { gap: 0; }
+.sg-tabs.t3 .tab { padding-left: 7px; padding-right: 7px; font-size: 11px; letter-spacing: 0; }
+.sg-tabs.t3 .tab small { display: none; }
 /* saisons de F1 : une seule ligne, toutes visibles */
 .sg-subs.years .cp-chip { flex: 1 1 auto; justify-content: center; min-width: 0; padding: 0 4px; letter-spacing: .04em; }
 .sg-pick { flex: none; display: inline-flex; align-items: center; gap: 10px; height: 42px; max-width: 230px; padding: 0 14px; background: rgba(10,11,15,.7); border: 1px solid rgba(255,255,255,.14); color: #fff; cursor: pointer; transition: background .15s, border-color .15s; }

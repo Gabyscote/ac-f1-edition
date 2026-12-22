@@ -1,26 +1,16 @@
 'use strict';
-// Showroom : toutes les voitures installees, rangees en familles (onglets), puis filtrees par serie, marque et saison.
+// Showroom : toutes les voitures installees, rangees par categorie (onglets, voir rangement.js), puis filtrees par serie, marque et saison.
 // - garage()  : la liste legere affichee en vignettes (aucune lecture de disque : tout vient du dernier scan) ;
 // - fiche()   : une voiture, ses caracteristiques et ses livrees (pilote et couleur de l'ecurie quand on les connait) ;
 // - selection(): les voitures d'un filtre du showroom, pour les photographier d'un coup.
 const path = require('path');
 const U = require('../util');
 const ENDU = require('./endurance');
-const { groupOf, groupIndex, GROUPS } = require('../v2/course-perso');
+const { groupOf, groupIndex } = require('../v2/course-perso');
+const { FAMILIES, FAM_OF, GROUP, yearOf, groupFor } = require('./rangement');
 
 // classes dont les livrees passent avant le reste dans la file des photos
 const CAT_CLASSES = { endurance: ['HYPERCAR', 'LMP2', 'LMP3', 'GT3'], gt: ['GT3'] };
-const FAMILIES = [
-  { id: 'f1', label: 'Formule 1', color: '#e10600', groups: ['f1'] },
-  { id: 'mono', label: 'Monoplaces', color: '#0090d0', groups: ['f2', 'f3', 'f4', 'indy', 'sf', 'fe', 'mono'] },
-  { id: 'endu', label: 'Endurance', color: '#8e6bff', groups: ['HYPERCAR', 'LMP2', 'LMP3'] },
-  { id: 'gt', label: 'GT et course', color: '#f39200', groups: ['GT3', 'gt', 'race'] },
-  { id: 'classic', label: 'Classiques', color: '#c9a86a', groups: ['classic', 'vintage'] },
-  { id: 'road', label: 'Route', color: '#7f8c8d', groups: ['road'] },
-];
-const FAM_OF = {};
-for (const f of FAMILIES) for (const g of f.groups) FAM_OF[g] = f.id;
-
 const byPriority = (a, b) => (a.priority == null ? 1e9 : a.priority) - (b.priority == null ? 1e9 : b.priority) || a.id.localeCompare(b.id);
 function allCars(content) {
   return Object.values((content && content.cars) || {}).map(car => ({ car, skins: Object.values(car.skins || {}).filter(s => !s.generated) })).filter(x => x.skins.length);
@@ -57,16 +47,17 @@ function garage(S) {
   for (const { car } of list) { const b = rawBrand(car), k = norm(b); names[k] = names[k] || {}; names[k][b] = (names[k][b] || 0) + 1; }
   const brandOf = car => { const m = names[norm(rawBrand(car))]; return Object.keys(m).sort((a, b) => m[b] - m[a] || a.localeCompare(b))[0]; };
   const cars = list.map(({ car, skins }) => {
-    const group = groupOf(car, idx);
-    const ys = Array.from(years[car.id] || (car.year ? [car.year] : [])).sort((a, b) => b - a);
+    const year = yearOf(car);
+    const ys = Array.from(years[car.id] || (year ? [year] : [])).sort((a, b) => b - a);
+    const group = groupFor(car, groupOf(car, idx), ys[0] || year);
     const team = teamOf(car), T = team ? teams[car.id].get(team) : {};
-    return { id: car.id, name: car.name, team, rank: T.rank == null ? null : T.rank, color: T.color || '', brand: brandOf(car), year: car.year || ys[0] || null, years: ys, group, fam: FAM_OF[group] || 'gt', liveries: skins.length,
+    return { id: car.id, name: car.name, team, rank: T.rank == null ? null : T.rank, color: T.color || '', brand: brandOf(car), year: year || ys[0] || null, years: ys, group, fam: FAM_OF[group], liveries: skins.length,
       skin: lead[car.id] && skins.some(s => s.id === lead[car.id]) ? lead[car.id] : skins.slice().sort(byPriority)[0].id };
   });
   const count = f => cars.filter(f).length;
   const v = {
     families: FAMILIES.map(f => ({ id: f.id, label: f.label, color: f.color, cars: count(c => c.fam === f.id),
-      groups: f.groups.map(g => Object.assign({ cars: count(c => c.group === g) }, { id: g, label: (GROUPS.find(x => x.id === g) || {}).label, color: (GROUPS.find(x => x.id === g) || {}).color })).filter(g => g.cars) })).filter(f => f.cars),
+      groups: (f.groups || []).map(([id, label, color]) => ({ id, label, color, cars: count(c => c.group === id) })).filter(g => g.cars) })).filter(f => f.cars),
     cars,
   };
   MEMO = { content: S.content, packs: S.packs, v };
@@ -106,7 +97,7 @@ function fiche(S, acRoot, id) {
   for (const p of packs) for (const t of p.teams) t.drivers.forEach((d, k) => put(d.car, d.skin, seat(p, t, d, k)));
   for (const p of packs) for (const t of p.teams) t.drivers.concat(t.reserves || []).forEach((d, k) => { for (const [circuit, v] of Object.entries(d.variants || {})) put(v.car, v.skin, Object.assign(seat(p, t, d, k), { special: circuit, order: 1000 + (t.rank || 0) * 10 + k })); });
   const own = new Set((S.playerSkins || []).filter(x => x.car === id).map(x => x.skin));
-  const fallback = (GROUPS.find(x => x.id === g.group) || {}).color || '#9aa3b2';
+  const fallback = GROUP[g.group].color;
   const pretty = s => (s.name && !/^[0-9_ -]+$/.test(s.name) ? s.name : s.id).replace(/_/g, ' ').trim();
   const liveries = Object.values(car.skins).filter(s => !s.generated).sort(byPriority).map((s, i) => {
     const k = known.get(s.id) || {};
@@ -114,8 +105,7 @@ function fiche(S, acRoot, id) {
       special: k.special || '', own: own.has(s.id), order: own.has(s.id) ? -1 : k.order != null ? k.order : 5000 + i };
   }).sort((a, b) => a.order - b.order);
   liveries.forEach(l => { delete l.order; });
-  const grp = GROUPS.find(x => x.id === g.group) || {};
-  return Object.assign({}, g, { groupLabel: grp.label || '', color: g.color || fallback, specs: specs(acRoot, id), liveries });
+  return Object.assign({}, g, { groupLabel: Array.from(new Set([FAMILIES.find(f => f.id === g.fam).label, GROUP[g.group].label])).join(' · '), color: g.color || fallback, specs: specs(acRoot, id), liveries });
 }
 
 // livrees d'une classe d'endurance (file des photos prises dans le jeu)
