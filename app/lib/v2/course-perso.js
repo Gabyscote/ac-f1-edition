@@ -5,6 +5,7 @@
 const path = require('path');
 const U = require('../util');
 const SER = require('../data/series');
+const RU = require('../data/rules');
 const ENDU = require('../categories/endurance');
 const TR = require('../tracks');
 const RI = require('../raceini');
@@ -53,6 +54,15 @@ function groupOf(car, idx) {
   if (/vintage|#vintage/.test(t) || (car.year && car.year < 1975)) return 'vintage';
   if (/\bgt[1-4]?\b|\bgte\b|gt4|gt2|#supercars|#sportscars|supercar|\bdtm\b|touring|\btcr\b|\bwtcc\b|\bbtcc\b|cup\b|trofeo|supertouring/.test(t)) return 'gt';
   return 'race';
+}
+// tour d'activation du DRS selon la voiture (999 = pas de DRS) : sinon, celui de la derniere partie lancee restait en place
+function drsLapOf(group, car) {
+  if (group === 'f1') return RU.drsLap((car && car.year) || new Date().getFullYear()) || 999;
+  if (group === 'mono') return 3;
+  const g = GROUP_BY_ID[group];
+  const sd = g && g.level ? SER.get(g.level) : null;
+  if (!sd || !sd.drs) return 999;
+  return sd.drs === 'year' ? RU.drsLap((car && car.year) || 0) || 999 : 3;
 }
 function groupIndex(S) {
   const idx = {};
@@ -114,7 +124,7 @@ module.exports = function coursePerso(o) {
       grid: { mode: 'same', opponents: 15, list: [], difficulty: st.difficulty != null ? Math.min(110, st.difficulty) : 92, spread: 4, aggression: st.aggression != null ? st.aggression : 30 },
       sessions: { practice: 0, quali: 10, raceMode: 'laps', laps: 10, minutes: 20, start: 'quali' },
       conditions: { weather: 'auto', hour: 14, timeMult: 1, trackState: 'auto', ambient: 'auto' },
-      rules: { penalties: true, jumpStart: st.jumpStart != null ? st.jumpStart : 2 },
+      rules: { penalties: true, vsc: true, jumpStart: st.jumpStart != null ? st.jumpStart : 2 },
       assists: Object.assign({}, DEFAULT_ASSISTS, st.assists || {}),
     };
   }
@@ -206,8 +216,14 @@ module.exports = function coursePerso(o) {
     const cid = TR.circuitOfTrack(cfg.track);
     const assists = {};
     for (const k of ASSIST_KEYS) if (cfg.assists && cfg.assists[k] != null && isFinite(+cfg.assists[k])) assists[k] = +cfg.assists[k];
-    // l'appli en jeu reste en veille (pas de regles F1, pas d'objectifs) : course hors carriere
+    // l'appli en jeu reste en veille (pas d'objectifs ni d'ingenieur : course hors carriere), sauf la direction de course : drapeaux jaunes et VSC
     try { Apps.clearLauncherState(CFG.acRoot); } catch (e) { /* */ }
+    try {
+      const grp = groupOf(content.cars[cfg.car], groupIndex(S));
+      const vsc = (cfg.rules || {}).vsc !== false;
+      Apps.applyF1Rules(CFG.acRoot, { drsLap: drsLapOf(grp, content.cars[cfg.car]), sc: false, vsc });
+      Apps.writeAiConfig(CFG.acRoot, { dcOnly: true, vsc, laps, mode: 'perso', cat: ['HYPERCAR', 'LMP2', 'LMP3'].includes(grp) ? 'endurance' : grp === 'GT3' ? 'gt' : grp, track: cfg.track, car: cfg.car, setup: false });
+    } catch (e) { console.error('Direction de course', e.message); }
     try { Apps.ensureTrackPhysics(CFG.acRoot, cfg.track, cfg.layout || ''); } catch (e) { /* facultatif */ }
     try { if (Object.keys(assists).length) Apps.writeAssists(CFG.docsAc, assists); } catch (e) { console.error('Aides', e.message); }
     const base = U.readIni(path.join(CFG.docsAc, 'cfg', 'race.ini')) || {};
