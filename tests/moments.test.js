@@ -83,3 +83,17 @@ test('revoir un moment : demande ecrite pour le jeu, resultat en attente protege
   assert.strictEqual(Math.round(r._mtime / 1000), ID + 600);
   assert.ok(!fs.existsSync(out + '.f1e_replay'));
 });
+
+test('replays ecrits par le jeu dans replay/temp : celui de la course, et il survit au menage du jeu', async () => {
+  const o = dossier(), temp = path.join(o.replay, 'temp'); fs.mkdirSync(temp);
+  course(o, ID); fs.unlinkSync(path.join(o.replay, 'cr'));
+  const put = (n, s) => { const f = path.join(temp, n), t = new Date((ID + s) * 1000); fs.writeFileSync(f, n); fs.utimesSync(f, t, t); return f; };
+  const R = put('AC_201226-212350_R_F1_ferrari_2018_S2_monza.acreplay', 600);
+  put('AC_201226-212400_O_F1_ferrari_2018_S2_monza.acreplay', 610);
+  await o.api.keep();
+  fs.unlinkSync(R);
+  const mine = fs.readdirSync(o.replay).filter(f => /^AC Paddock/.test(f));
+  assert.strictEqual(mine.length, 1);
+  assert.match(fs.readFileSync(path.join(o.replay, mine[0]), 'utf8'), /_R_/);
+  assert.strictEqual(o.api.get(ID).replay, true);
+});
