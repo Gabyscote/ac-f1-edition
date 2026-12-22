@@ -2,6 +2,7 @@
 // Quelques valeurs d'un fichier de reglages du jeu, posees au lancement d'une partie AC Paddock et remises a la fermeture du jeu.
 // Meme principe que le retour de force (volant.js) : valeur par valeur, et ce que le joueur ou Content Manager change entre-temps est garde.
 const fs = require('fs');
+const path = require('path');
 const U = require('./util');
 const Game = require('./game');
 const { valeur, poserTout, remettre } = require('./volant');
@@ -30,7 +31,7 @@ function creer({ nom, trace, remplace }) {
   function ranger(fini) { // fini : derniere passe, on oublie la trace
     const t = lireTrace();
     if (!t) return;
-    if (U.exists(t.file)) { const a = lireIni(t.file), b = remettre(a, t.ch); if (a !== b) ecrireIni(t.file, b); }
+    if (U.exists(t.file)) { const a = lireIni(t.file), b = remettre(a, t.ch); if (t.cree && !b.includes('=')) fs.unlinkSync(t.file); else if (a !== b) ecrireIni(t.file, b); }
     if (fini) fs.unlinkSync(trace());
   }
   function finir() {
@@ -50,7 +51,7 @@ function creer({ nom, trace, remplace }) {
     let vu = 0;
     suivi = setInterval(() => essai(() => {
       if (Game.isAcRunning()) {
-        if (++vu === 2) { const t = lireTrace(); if (t && U.exists(t.file)) { const x = lireIni(t.file); if (t.ch.some(c => Number(valeur(x, c.sect, c.key)) !== Number(c.partie))) remplace(t); } }
+        if (++vu === 2) { const t = lireTrace(); if (t && U.exists(t.file)) { const x = lireIni(t.file); if (t.ch.some(c => { const v = valeur(x, c.sect, c.key); return v !== c.partie && Number(v) !== Number(c.partie); })) remplace(t); } }
         return;
       }
       if (vu >= 2 || Date.now() - t0 > ATTENTE) finir();
@@ -64,8 +65,10 @@ function creer({ nom, trace, remplace }) {
     nettoyer() { arreter(); ranger(true); },
     poser(file, ch, info) {
       if (!ch.length) return;
-      U.writeJson(trace(), Object.assign({ file, at: Date.now(), ch }, info)); // avant le fichier du jeu : une coupure ici se repare au prochain demarrage
-      ecrireIni(file, poserTout(lireIni(file), ch));
+      const cree = !U.exists(file); // fichier absent : cree pour la partie, retire apres
+      U.writeJson(trace(), Object.assign({ file, at: Date.now(), ch }, cree ? { cree } : null, info)); // avant le fichier du jeu : une coupure ici se repare au prochain demarrage
+      if (cree) fs.mkdirSync(path.dirname(file), { recursive: true });
+      ecrireIni(file, poserTout(cree ? '' : lireIni(file), ch));
       suivre();
     },
     // texte du fichier avec les valeurs du joueur, meme pendant une partie

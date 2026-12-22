@@ -70,4 +70,5 @@ function ctx() {
 
 require('../volant').init({ data: DATA, docsAc: () => CFG.docsAc, S });
 require('../graphismes').init({ data: DATA, docsAc: () => CFG.docsAc });
+require('../cameras').init({ data: DATA, docsAc: () => CFG.docsAc, acRoot: () => CFG.acRoot });
 Object.assign(module.exports, { S, CFG, DATA, store, PORT, APP, VERSION, BUILD, ROOT });
