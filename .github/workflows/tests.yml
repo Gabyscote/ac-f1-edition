@@ -18,5 +18,7 @@ jobs:
         run: |
           sudo apt-get install -y luajit >/dev/null
           for f in $(git ls-files 'lua/*.lua' 'app/extras/*.lua' 'app/assets/*.lua'); do luajit -bl "$f" >/dev/null || exit 1; done
+      - name: LuaJIT pour les courses simulees de l'ingenieur
+        run: pip install --break-system-packages lupa || pip install lupa
       - name: Tests
         run: node --test tests/*.test.js

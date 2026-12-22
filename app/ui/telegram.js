@@ -14,7 +14,7 @@ function tgPager(page, pages, set) {
 }
 
 async function renderTgFinder(srcSwitch) {
-  crumbs('Menu', 'Catégories', 'Trouver', 'Telegram');
+  crumbs('Accueil', 'Catégories', 'Trouver', 'Telegram');
   FX.setScene('showroom');
   const st = await API.get('/v2/tg/status');
   const input = h('input', { type: 'search', class: 'fdq', placeholder: 'Ex. : F1 2005, Monza 1966, Spa, Pure, filtre…', value: TGF.q });

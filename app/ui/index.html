@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="categories.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="perso.css">
+<link rel="stylesheet" href="pages.css">
+<link rel="stylesheet" href="garage.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three.module.min.js" } }</script>
 <link rel="icon" href="/paddock.png">
 </head>
@@ -20,11 +22,10 @@
     <div class="crumbs" id="crumbs"></div>
     <nav class="cats" id="cats"></nav>
     <div class="sp"></div>
-    <div class="chip" id="cmchip" title="Content Manager"><span class="dot" id="cmdot"></span><span id="cmtxt">Content Manager</span></div>
-    <button class="menub persob" id="persobtn" title="Course perso : n'importe quelle voiture, n'importe quel circuit, tes règles (P)" onclick="go('#/course-perso')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h13l-2.5 4.5L18 13H5"/></svg><span>Course perso</span></button>
+    <div class="chip" id="cmchip" title="Le launcher en a besoin pour ouvrir le jeu : clique pour voir le diagnostic" onclick="go('#/diag')" hidden><span class="dot ko"></span><span id="cmtxt">Content Manager introuvable</span></div>
+    <button class="menub persob" id="persobtn" title="Course perso : n'importe quelle voiture, n'importe quel circuit, tes règles (P)" onclick="go('#/course-perso')"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h10M18 18h2"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg><span>Course perso</span></button>
     <button class="menub" id="menubtn" title="Menu général (M ou bouton Start)" onclick="openMenu()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6.5" height="6.5"/><rect x="13.5" y="4" width="6.5" height="6.5"/><rect x="4" y="13.5" width="6.5" height="6.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5"/></svg><span>Menu</span></button>
-    <button class="icob" title="Plein écran (F11)" onclick="toggleFull()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-    <button class="icob" id="sndbtn" title="Musique du menu (activer / couper)" onclick="toggleMusic()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path id="sndwave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path id="sndx" d="M16 9.5l5 5M21 9.5l-5 5" style="display:none"/></svg></button>
+    <button class="icob" id="sndbtn" hidden title="Musique du menu (activer / couper)" onclick="toggleMusic()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path id="sndwave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path id="sndx" d="M16 9.5l5 5M21 9.5l-5 5" style="display:none"/></svg></button>
     <div class="me" id="profilechip" onclick="go('#/pilote')" title="Mon pilote"><span class="num" id="pnum">88</span><div class="who"><b id="pname">Pilote</b><span id="psub">Mon pilote</span></div></div>
   </header>
   <main id="view"></main>
@@ -35,6 +36,7 @@
 <script src="categories.js"></script>
 <script src="telegram.js"></script>
 <script src="perso.js"></script>
+<script src="garage.js"></script>
 <script src="bg.js"></script>
 <script src="shell.js"></script>
 <script src="bench.js"></script>

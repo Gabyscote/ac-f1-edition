@@ -4,8 +4,10 @@
 // ------------------------------------------------------------------ outils
 const $ = (s, r) => (r || document).querySelector(s);
 const API = {
-  async get(p) { const r = await fetch('/api' + p); const j = await r.json(); if (j && j.error) throw new Error(j.error); return j; },
-  async post(p, b) { const r = await fetch('/api' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }); const j = await r.json(); if (j && j.error) throw new Error(j.error); return j; },
+  // le moteur se relance tout seul apres une mise a jour : une phrase claire a la place de « Failed to fetch »
+  async req(p, o) { try { return await fetch('/api' + p, o); } catch (e) { throw new Error('Le moteur du launcher ne répond pas (il redémarre peut-être). Réessaie dans quelques secondes.'); } },
+  async get(p) { const r = await API.req(p); const j = await r.json(); if (j && j.error) throw new Error(j.error); return j; },
+  async post(p, b) { const r = await API.req(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }); const j = await r.json(); if (j && j.error) throw new Error(j.error); return j; },
 };
 // append(null) ecrirait « null » a l'ecran : les methodes d'insertion ignorent null, undefined et false
 for (const proto of [Element.prototype, DocumentFragment.prototype]) for (const m of ['append', 'prepend', 'replaceChildren', 'after', 'before']) {
@@ -64,6 +66,8 @@ const ICONS = {
   flag: '<path d="M5 21V4"/><path d="M5 4h13l-2.5 4.5L18 13H5"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   ai: '<rect x="5" y="7" width="14" height="12" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>',
+  perso: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h10M18 18h2"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/>',
   back: '<path d="M15 5 8 12l7 7"/>', prev: '<path d="M15 5 8 12l7 7"/>', next: '<path d="m9 5 7 7-7 7"/>',
 };
 function icon(name, size) { return h('span', { class: 'svgi', html: '<svg viewBox="0 0 24 24" width="' + (size || 24) + '" height="' + (size || 24) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>' }); }
@@ -94,7 +98,7 @@ function navEnsure() {
   if (NAVF && document.contains(NAVF) && navScope().contains(NAVF) && NAVF.offsetParent !== null) return true;
   const items = navItems();
   const inView = items.filter(el => el.closest('#view, .overlay'));
-  const pref = inView.find(el => el.matches('.overlay .btn.pri')) || inView.find(el => el.matches('.contcard, .mtile')) || inView.find(el => el.matches('.mi, .card.sel, .card, .tab.on')) || inView[0] || items[0];
+  const pref = inView.find(el => el.matches('.overlay .btn.pri')) || inView.find(el => el.matches('.contcard, .mtile, .sg-card.last, .sg-liv.on')) || inView.find(el => el.matches('.sg-card')) || inView.find(el => el.matches('.mi, .card.sel, .card, .tab.on')) || inView[0] || items[0];
   navSet(pref || null, true);
   return false;
 }
@@ -197,7 +201,7 @@ function crumbs(...parts) {
   parts.forEach((p, i) => {
     if (i) c.append(h('span', { class: 'sep' }, '/'));
     if (i === parts.length - 1) c.append(h('b', null, p));
-    else if (/^Menu/.test(p)) c.append(h('a', { onclick: () => go('#/') }, p));
+    else if (p === 'Accueil') c.append(h('a', { onclick: () => go('#/') }, p));
     else c.append(h('span', null, p));
   });
   const b = $('#backbtn');
@@ -217,8 +221,8 @@ async function loadState() {
   const p = STATE.profile;
   $('#pnum').textContent = p.number || '';
   $('#pname').textContent = p.name;
-  $('#cmdot').className = 'dot ' + (STATE.cm ? 'ok' : 'ko');
-  $('#cmtxt').textContent = STATE.cm ? 'Content Manager OK' : 'Content Manager introuvable';
+  // Content Manager : on n'en parle que s'il manque
+  $('#cmchip').hidden = !!STATE.cm;
   $('#stLeft').textContent = STATE.stats ? (STATE.stats.cars + ' voitures · ' + STATE.stats.tracks + ' circuits') : 'Analyse du contenu…';
   $('#stLeft').title = STATE.stats ? STATE.packs.length + ' saisons F1 détectées · ' + STATE.juniors.filter(j => !j.hidden).length + ' autres championnats' : '';
   const lastCareer = (STATE.saves || []).filter(x => x.type === 'career' && x.card).sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
@@ -242,7 +246,7 @@ function teamTheme(hex) {
   if (mx !== mn) { const d = mx - mn; ss = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh /= 6; }
   const hsl = (h, s2, l2) => 'hsl(' + Math.round(h * 360) + ', ' + Math.round(s2 * 100) + '%, ' + Math.round(l2 * 100) + '%)';
   const grey = ss < 0.18; // ecuries blanches / grises / noires : un gris acier lisible
-  const s1 = grey ? 0.08 : Math.max(0.6, ss), l1 = Math.min(0.5, Math.max(0.4, l));
+  const s1 = grey ? 0.08 : Math.max(0.6, ss), l1 = Math.min(hh > 0.63 && hh < 0.8 ? 0.63 : 0.5, Math.max(0.4, l)); // un violet assombri vire au bleu electrique : on le garde clair
   root.setProperty('--red', hsl(hh, s1, l1));
   root.setProperty('--red2', hsl(hh, s1, Math.min(0.62, l1 + 0.1)));
   root.setProperty('--team-glow', 'hsla(' + Math.round(hh * 360) + ', ' + Math.round(s1 * 100) + '%, ' + Math.round(l1 * 100) + '%, 0.18)');
@@ -770,80 +774,49 @@ function helmetTile(family, src, label, selected, onclick, mineFlag) {
   return el;
 }
 
-// Showroom : toutes les voitures et livrees d'une saison
-let SHOW_SEL = null;
-async function renderShowroom() {
-  crumbs('Menu', 'Showroom');
-  const packs = STATE.packs.slice().sort((a, b) => b.year - a.year);
-  if (!packs.length) { view(h('h1', null, 'Showroom'), h('div', { class: 'empty' }, 'Aucune saison détectée.')); return; }
-  const S0 = SHOW_SEL || { packId: packs[0].id };
-  let pack = await API.get('/pack/' + encodeURIComponent(S0.packId));
-  const st = teamStage(pack, { tag: 'Showroom virtuel', present: true });
-  // autres championnats : toutes les livrees installees de la voiture, pas seulement celles du plateau
-  const lvBox = h('span');
-  const lvButton = () => {
-    lvBox.innerHTML = '';
-    if (!(pack.liveries || []).length) return;
-    const colorOf = skin => { for (const t of pack.teams) if (t.drivers.some(d => d.skin === skin)) return t.color; return null; };
-    lvBox.append(h('button', { class: 'btn sm', onclick: () => {
-      const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
-      ov.append(h('div', { class: 'modal', style: { width: 'min(1100px, 94vw)', maxHeight: '88vh', overflow: 'auto' } },
-        h('div', { class: 'row' }, h('h2', { class: 'grow' }, pack.carName || pack.title), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Fermer ✕')),
-        liveryGrid(pack, null, l => { ov.remove(); st.showLivery(Object.assign({ car: pack.car, color: l.own ? '#f5c400' : colorOf(l.skin) || '#e10600' }, l)); },
-          { title: 'Toutes les livrées de cette voiture', desc: 'Clique sur une livrée pour l\'afficher dans le showroom.' })));
-      document.body.append(ov);
-    } }, '🎨 Toutes les livrées (' + pack.liveries.length + ')'));
-  };
-  lvButton();
-  const seasonBtn = acrSeasonButton(() => S0.packId, () => st.redraw());
-  // tout tient dans l'ecran (navigation au volant, sans faire defiler) : les actions sont dans la ligne du titre
-  view(h('div', { class: 'sr-page' }, h('div', { class: 'row sr-top' }, h('h1', { class: 'grow' }, 'Showroom'), lvBox,
-      h('button', { class: 'btn sm', onclick: () => { const c = st.current(); if (c && c.d) acRenderView(c.d.car, c.d.skin, (c.t.fullName || c.t.name) + ' · ' + c.d.name, c.t.color, () => st.redraw()); } }, 'Photo de cette livrée'),
-      seasonBtn, acrBatchButton(() => st.redraw())),
-    compactPicker(S0.packId, async v => { S0.packId = v; SHOW_SEL = S0; pack = await API.get('/pack/' + encodeURIComponent(v)); st.setPack(pack); lvButton(); seasonBtn.refresh(); }),
-    st));
-  SHOW_SEL = S0;
-}
+// Showroom : ui/garage.js
+let renderShowroom = null;
 // Analyse des IA : ce que les IA ont fait pendant tes courses et les reglages conseilles
 async function renderAiAnalysis() {
-  crumbs('Menu', 'Analyse IA');
+  crumbs('Accueil', 'Analyse des IA');
   const D = await API.get('/aianalysis');
   const H = D.history || [], adv = D.advice || {}, cur = D.current || {};
-  const T = D.target || {};
-  const fmt = (v, u) => v == null ? '—' : String(v).replace('.', ',') + (u || '');
+  const T = D.target || {}, A = D.auto;
+  const num = v => String(v).replace('.', ',');
+  const fmt = (v, u) => v == null ? '—' : num(v) + (u || '');
+  const gap = v => v == null ? '—' : (v > 0 ? '+' : '') + num(v) + ' %';
   const cls = (v, rg) => v == null || !rg ? '' : (v < rg[0] || v > rg[1] ? 'red' : 'okc');
   const names = { difficulty: 'Niveau des IA', spread: 'Écart entre écuries', aggression: 'Agressivité', aiAssist: 'Anti-glisse' };
   const val = (k, v) => k === 'aiAssist' ? ['Désactivé', 'Normal', 'Fort'][v] || v : v;
+  const tile = (k, v, c, sub) => h('div', { class: 'tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v ' + c }, v), h('div', { class: 'sub2' }, sub));
   const last = H[H.length - 1];
-  const A = D.auto;
-  const autoBox = A ? h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Réglage automatique des IA'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: A.on, onchange: e => safe(async () => { await API.post('/aianalysis/auto', { saveId: A.saveId, on: e.target.checked }); toast(e.target.checked ? 'Réglage automatique activé' : 'Réglage automatique désactivé', true); renderAiAnalysis(); }) }), 'Activé pour « ' + A.saveName + ' »')),
-    h('div', { class: 'muted small' }, 'Après chaque course, les réglages se corrigent seuls pour avoir des IA réalistes : peu de sorties de piste, de vrais combats, un bon rythme, des écarts raisonnables. Ton rythme ne compte que si tu as fini une course propre, et un mauvais week-end ne change rien.'),
-    A.log && A.log.length ? h('div', { class: 'mt small' }, A.log.map(l => h('div', { class: 'muted' }, new Date(l.when).toLocaleDateString('fr-FR') + ' : ' + (l.notes || []).join(' ')))) : null) : null;
-  const kids = [h('h1', null, 'Analyse des IA'), h('div', { class: 'sub' }, 'Après chaque course, le launcher mesure comment se sont comportées les IA : leur rythme par rapport au tien, l\'écart entre les voitures, les dépassements, les incidents et les abandons. Il en tire des réglages conseillés.')];
-  if (autoBox) kids.push(autoBox);
-  if (!H.length) kids.push(h('div', { class: 'empty' }, 'Aucune course analysée depuis le début de cette saison. Fais une course d\'au moins quelques tours : l\'analyse apparaîtra ici toute seule (les réglages déjà faits restent actifs).'));
-  else {
-    kids.push(h('div', { class: 'tiles' },
-      h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Ton rythme vs IA'), h('div', { class: 'v ' + (last.gapPct == null ? '' : Math.abs(last.gapPct) > 0.8 ? 'red' : 'okc') }, last.gapPct == null ? '—' : (last.gapPct > 0 ? '+' : '') + fmt(last.gapPct, ' %')), h('div', { class: 'sub' }, last.gapPct > 0 ? 'Tu es plus lent' : 'Tu es plus rapide')),
-      h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Écart entre IA'), h('div', { class: 'v ' + cls(last.spreadPct, T.spreadPct) }, fmt(last.spreadPct, ' %')), h('div', { class: 'sub' }, 'Cible : ' + (T.spreadPct || []).join(' à ').replace(/\./g, ',') + ' %')),
-      h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Dépassements'), h('div', { class: 'v ' + cls(last.overtakes, T.overtakes) }, fmt(last.overtakes)), h('div', { class: 'sub' }, 'par tour et par voiture')),
-      h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Incidents'), h('div', { class: 'v ' + cls(last.incidents, T.incidents) }, fmt(last.incidents)), h('div', { class: 'sub' }, 'pour 100 tours d\'IA')),
-      h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Abandons IA'), h('div', { class: 'v ' + cls(last.dnf, T.dnf) }, Math.round((last.dnf || 0) * 100) + ' %'), h('div', { class: 'sub' }, 'des IA'))));
-    const box = h('div', { class: 'panel mt' }, h('h3', null, 'Réglages conseillés'), adv.notes.map(n => h('p', null, n.replace(/(\d)\.(\d)/g, '$1,$2'))));
-    if (adv.propose) {
-      box.append(h('div', { class: 'kv mt' }, Object.keys(names).map(k => [h('b', null, names[k]), h('span', null, val(k, cur[k]) + (adv.propose[k] !== cur[k] ? '  →  ' + val(k, adv.propose[k]) : '  (inchangé)'))]).flat()),
-        h('button', { class: 'btn pri mt', onclick: () => safe(async () => { await API.post('/aianalysis/apply', adv.propose); toast('Réglages appliqués aux prochaines courses', true); renderAiAnalysis(); }) }, 'Appliquer ces réglages'));
-    }
-    if (adv.best) box.append(h('div', { class: 'muted small mt' }, 'Meilleur combo observé jusqu\'ici (course la plus réaliste) : niveau ' + adv.best.settings.difficulty + ', écart écuries ' + adv.best.settings.spread + ', agressivité ' + adv.best.settings.aggression + ', anti-glisse ' + val('aiAssist', adv.best.settings.aiAssist) + ' · note ' + String(adv.best.score).replace('.', ',') + ' (0 = parfait).'));
-    kids.push(box);
-    kids.push(h('h3', { class: 'mt2' }, 'Dernières courses'), h('table', { class: 'tb' }, h('tr', null, ['Course', 'Tours', 'Rythme', 'Écart IA', 'Dépass.', 'Incidents', 'Abandons', 'Réglages', 'Note'].map(x => h('th', null, x))),
-      H.slice().reverse().map(m => h('tr', null, h('td', null, (m.round || m.track || '') + ' · ' + (m.saveName || '')), h('td', null, m.laps), h('td', null, (m.gapPct > 0 ? '+' : '') + fmt(m.gapPct, ' %')), h('td', null, fmt(m.spreadPct, ' %')), h('td', null, fmt(m.overtakes)), h('td', null, fmt(m.incidents)),
-        h('td', null, Math.round((m.dnf || 0) * 100) + ' %'), h('td', { class: 'muted small' }, 'N' + m.settings.difficulty + ' · É' + m.settings.spread + ' · A' + m.settings.aggression), h('td', null, fmt(m.score))))));
-  }
-  view(...kids);
-  BACK = () => go('#/');
+  const auto = A ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: A.on, onchange: e => safe(async () => { await API.post('/aianalysis/auto', { saveId: A.saveId, on: e.target.checked }); toast(e.target.checked ? 'Réglage automatique activé' : 'Réglage automatique désactivé', true); renderAiAnalysis(); }) }), 'Réglage automatique pour « ' + A.saveName + ' »') : null;
+  const advice = () => {
+    const box = h('div', { class: 'panel' }, h('h3', null, 'Réglages conseillés'), (adv.notes || []).map(n => h('p', null, n.replace(/(\d)\.(\d)/g, '$1,$2'))));
+    if (adv.propose) box.append(h('div', { class: 'kv mt' }, Object.keys(names).map(k => [h('b', null, names[k]), h('span', null, val(k, cur[k]) + (adv.propose[k] !== cur[k] ? '  →  ' + val(k, adv.propose[k]) : '  (inchangé)'))]).flat()),
+      h('button', { class: 'btn pri mt', onclick: () => safe(async () => { await API.post('/aianalysis/apply', adv.propose); toast('Réglages appliqués aux prochaines courses', true); renderAiAnalysis(); }) }, 'Appliquer ces réglages'));
+    if (adv.best) box.append(h('div', { class: 'muted small mt' }, 'Course la plus réaliste jusqu\'ici : niveau ' + adv.best.settings.difficulty + ', écart ' + adv.best.settings.spread + ', agressivité ' + adv.best.settings.aggression + ', anti-glisse ' + val('aiAssist', adv.best.settings.aiAssist).toLowerCase() + ' (note ' + num(adv.best.score) + ', 0 = parfait).'));
+    return box;
+  };
+  const log = () => h('div', { class: 'panel' }, h('h3', null, 'Réglage automatique'),
+    h('div', { class: 'muted small mt' }, 'Après chaque course, les réglages se corrigent seuls : peu de sorties de piste, de vrais combats, un bon rythme. Ton rythme ne compte que si tu as fini une course propre.'),
+    A && A.log && A.log.length ? h('table', { class: 'tb mt ai-log' }, A.log.slice(0, 3).map(l => h('tr', null, h('td', { class: 'muted' }, new Date(l.when).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })), h('td', { class: 'small' }, (l.notes || []).join(' '))))) : h('div', { class: 'muted mt' }, 'Aucune correction pour l\'instant.'));
+  const races = () => cpPaged(H.slice().reverse(), m => h('div', { class: 'ai-r' }, h('b', null, m.round || m.track || ''), h('span', { class: 'muted' }, m.saveName || ''), h('span', null, m.laps + ' tours'), h('span', null, gap(m.gapPct)), h('span', null, fmt(m.spreadPct, ' %')),
+    h('span', null, fmt(m.overtakes)), h('span', null, fmt(m.incidents)), h('span', null, Math.round((m.dnf || 0) * 100) + ' %'), h('span', { class: 'muted' }, m.settings.difficulty + ' / ' + m.settings.spread + ' / ' + m.settings.aggression), h('b', null, fmt(m.score))),
+  { state: AI_ST, key: 'page', w: 1000, h: 42, cls: 'rows', count: n => n + ' course' + (n > 1 ? 's' : '') });
+  fullPage({ title: 'Analyse des IA', sub: 'Après chaque course, le launcher mesure le comportement des IA et en tire des réglages conseillés.', tools: auto,
+    tabs: H.length ? [['now', 'Bilan'], ['list', 'Dernières courses']] : null, st: AI_ST },
+  !H.length ? emptyBox('Aucune course analysée depuis le début de cette saison.', 'Fais une course d\'au moins quelques tours : l\'analyse apparaîtra ici toute seule.', 'Lancer une course', '#/course-perso')
+    : tab => tab === 'list' ? [h('div', { class: 'ai-r head' }, ['Course', 'Partie', 'Distance', 'Ton rythme', 'Écart IA', 'Dépass.', 'Incidents', 'Abandons', 'Niv / écart / agr.', 'Note'].map(x => h('span', null, x))), races()]
+      : [h('div', { class: 'tiles' },
+        tile('Ton rythme', gap(last.gapPct), last.gapPct == null ? '' : Math.abs(last.gapPct) > 0.8 ? 'red' : 'okc', last.gapPct == null ? 'Pas mesuré : course non terminée' : last.gapPct > 0 ? 'Plus lent que les IA' : last.gapPct < 0 ? 'Plus rapide que les IA' : 'Au niveau des IA'),
+        tile('Écart entre IA', fmt(last.spreadPct, ' %'), cls(last.spreadPct, T.spreadPct), 'Cible : ' + (T.spreadPct || []).map(num).join(' à ') + ' %'),
+        tile('Dépassements', fmt(last.overtakes), cls(last.overtakes, T.overtakes), 'par tour et par voiture'),
+        tile('Incidents', fmt(last.incidents), cls(last.incidents, T.incidents), 'pour 100 tours d\'IA'),
+        tile('Abandons', Math.round((last.dnf || 0) * 100) + ' %', cls(last.dnf, T.dnf), 'des IA')),
+      h('div', { class: 'fp-two mt' }, advice(), log())]);
 }
+const AI_ST = { tab: 'now', page: 0 };
 let KEYHOOK = null;
 
 // Vue 360° photographiee dans Assetto Corsa (toutes les voitures, protegees ou non) : fond noir, bandes aux couleurs
@@ -1338,17 +1311,14 @@ function raceSettingsForm(st, opts) {
     h('label', { class: 'f' }, 'Faux départ', selectEl([[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']], st.jumpStart != null ? st.jumpStart : 2, v => { st.jumpStart = +v; })),
     h('label', { class: 'f' }, 'Durée qualifs (min)', h('input', { type: 'number', min: 5, max: 60, value: st.qualiMin, onchange: e => { st.qualiMin = +e.target.value; } })),
     h('label', { class: 'f' }, 'DRS autorisé à partir du', selectEl([['auto', 'Auto : selon l\'année'], [2, 'Tour 2'], [3, 'Tour 3'], [1, 'Tour 1'], ['off', 'Pas de DRS']], st.drsLap == null ? 'auto' : st.drsLap, v => { st.drsLap = v === 'auto' || v === 'off' ? v : +v; })),
-    h('label', { class: 'f' }, 'Voiture de sécurité', seg([['on', 'Activée'], ['off', 'Désactivée']], st.safetyCar === 'off' || st.safetyCar === false ? 'off' : 'on', v => { st.safetyCar = v; })),
-    h('label', { class: 'f' }, 'Modèle de la voiture de sécurité', (STATE.safetyCars || []).length ? selectEl([['auto', 'Auto : celle de l\'année']].concat(STATE.safetyCars.map(x => [x.car + '/' + x.skin, x.label])), st.safetyCarModel || 'auto', v => { st.safetyCarModel = v; })
-      : h('div', { class: 'muted small' }, 'Aucune voiture de sécurité installée : la safety car est désactivée.')),
-    h('label', { class: 'f' }, 'Voiture de sécurité virtuelle (VSC)', seg([['auto', 'Auto (2015+)'], ['on', 'Oui'], ['off', 'Non']], st.vsc || 'auto', v => { st.vsc = v; })),
+    h('label', { class: 'f' }, 'Voiture de sécurité virtuelle (VSC)', seg([['auto', 'Auto (2015+)'], ['on', 'Oui'], ['off', 'Jamais']], st.vsc || 'auto', v => { st.vsc = v; })),
     h('label', { class: 'f' }, 'Anti-glisse des IA', seg([[0, 'Désactivé'], [1, 'Normal'], [2, 'Fort']], st.aiAssist != null ? st.aiAssist : 1, v => { st.aiAssist = +v; })),
     h('label', { class: 'f' }, 'Écarts de performance entre écuries', selectEl([['auto', 'Auto (packs mono-voiture)'], ['always', 'Toujours'], ['off', 'Jamais']], st.perfMode || 'auto', v => { st.perfMode = v; })),
     h('label', { class: 'f' }, 'Intensité des écarts', slider(0, 200, Math.round((st.perfScale != null ? st.perfScale : 1) * 100), v => { st.perfScale = v / 100; }, v => v + ' %' + (v === 100 ? ' · réaliste' : ''))),
     h('div', { class: 'col', style: { gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '10px 20px' } },
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.sprints !== false, onchange: e => { st.sprints = e.target.checked; } }), 'Week-ends sprint (saisons 2021+)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.specialLiveries !== false, onchange: e => { st.specialLiveries = e.target.checked; } }), 'Livrées spéciales des Grands Prix'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.applyNuzzi !== false, onchange: e => { st.applyNuzzi = e.target.checked; } }), 'Appliquer DRS, voiture de sécurité et VSC dans les apps Nuzzi'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.applyNuzzi !== false, onchange: e => { st.applyNuzzi = e.target.checked; } }), 'Appliquer le DRS et la VSC dans les apps Nuzzi'),
       h('label', { class: 'check', title: 'Pendant les essais libres, l\'ingénieur te donne des missions (tours de référence, validation, relais), mesure la voiture et règle ailerons, équilibre, freins, pressions et carrossage. Le meilleur réglage est enregistré sous « F1E Ingenieur » et rechargé la prochaine fois sur ce circuit.' }, h('input', { type: 'checkbox', checked: st.engineerSetup !== false, onchange: e => { st.engineerSetup = e.target.checked; } }), 'Ingénieur aux essais libres : missions et réglages automatiques de la voiture'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.adaptive !== false, onchange: e => { st.adaptive = e.target.checked; } }), 'Niveau des IA adaptatif (s\'ajuste à ton rythme après chaque course)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.repaintNumbers !== false, onchange: e => { st.repaintNumbers = e.target.checked; } }), 'Repeindre mon numéro sur la livrée du pilote remplacé'),
@@ -1376,28 +1346,25 @@ function customGridModal() {
     const sel = []; // { packId, teamId, year, name, color, carName, drivers }
     let cur = null, curPack = null;
     const ov = h('div', { class: 'overlay' });
-    const box = h('div', { class: 'modal', style: { maxWidth: '1100px', width: '92vw', maxHeight: '88vh', overflow: 'auto' } });
+    const box = h('div', { class: 'modal cg-m' }), PG = { a: 0, b: 0 };
     ov.append(box); document.body.append(ov);
     const done = v => { ov.remove(); resolve(v); };
     const years = (STATE.packs || []).filter(p => p.complete || p.officialTeams >= 6).sort((a, b) => b.year - a.year || String(a.label).localeCompare(String(b.label)));
     async function draw() {
       if (!cur && years[0]) { cur = years[0].id; }
       if (cur && (!curPack || curPack.id !== cur)) { curPack = await API.get('/pack/' + encodeURIComponent(cur)); }
-      box.innerHTML = '';
       const has = (pid, tid) => sel.some(x => x.packId === pid && x.teamId === tid);
-      box.append(h('h2', null, 'Plateau personnalisé'),
-        h('div', { class: 'muted small mb' }, 'Choisis les écuries (avec leurs deux pilotes et leur voiture) de n\'importe quelle saison installée : tu peux mélanger les époques. 2 à 15 écuries.'),
-        h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Saison', selectEl(years.map(p => [p.id, f1PackLabel(p, p.year)]), cur, v => { cur = v; draw(); })),
-          h('button', { class: 'btn sm', onclick: () => { for (const t of curPack.teams.filter(t => t.official)) if (!has(curPack.id, t.id)) sel.push({ packId: curPack.id, teamId: t.id, year: curPack.year, name: t.name, color: t.color, carName: t.carName, drivers: t.drivers.map(d => d.name).join(' / ') }); draw(); } }, 'Toutes les écuries de cette saison')),
-        h('div', { class: 'cards mt' }, (curPack ? curPack.teams.filter(t => t.official || t.drivers.length) : []).map(t => { const on = has(curPack.id, t.id); return h('div', { class: 'card tight' + (on ? ' sel' : ''), style: { '--tc': t.color }, onclick: () => {
-          if (on) { const i = sel.findIndex(x => x.packId === curPack.id && x.teamId === t.id); sel.splice(i, 1); }
-          else if (sel.length >= 15) return toast('15 écuries maximum');
-          else sel.push({ packId: curPack.id, teamId: t.id, year: curPack.year, name: t.name, color: t.color, carName: t.carName, drivers: t.drivers.map(d => d.name).join(' / ') });
-          draw(); } }, h('div', { class: 'ti' }, t.name), h('div', { class: 'muted small' }, t.carName), h('div', { class: 'muted small' }, t.drivers.map(d => d.name).join(' / '))); })),
-        h('h3', { class: 'mt2' }, 'Ta grille (' + sel.length + ' écurie' + (sel.length > 1 ? 's' : '') + ' · ' + sel.length * 2 + ' voitures)'),
-        h('div', { class: 'cards mt' }, sel.map((x, i) => h('div', { class: 'card tight sel', style: { '--tc': x.color }, onclick: () => { sel.splice(i, 1); draw(); } }, h('div', { class: 'ti' }, x.name), h('div', { class: 'muted small' }, x.drivers), h('div', { class: 'muted small' }, 'Cliquer pour retirer')))),
-        h('div', { class: 'footer-actions' },
-          h('button', { class: 'btn ghost', onclick: () => done(null) }, 'Annuler'),
+      const add = t => sel.push({ packId: curPack.id, teamId: t.id, year: curPack.year, name: t.name, color: t.color, carName: t.carName, drivers: t.drivers.map(d => d.name).join(' / ') });
+      const toggle = t => { if (has(curPack.id, t.id)) sel.splice(sel.findIndex(x => x.packId === curPack.id && x.teamId === t.id), 1); else if (sel.length >= 15) { toast('15 écuries maximum'); return; } else add(t); FX.play('select'); draw(); };
+      const row = (x, on, act) => h('button', { class: 'pf-b cg-r', style: { borderLeftColor: x.color || '' }, onclick: act }, h('b', null, x.name + (x.year ? ' ' + x.year : ''), h('small', null, x.drivers)), h('i', null, on));
+      const teams = (curPack ? curPack.teams.filter(t => t.official || t.drivers.length) : []);
+      box.replaceChildren(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h2', null, 'Plateau personnalisé'), h('div', { class: 'muted small' }, 'Compose ta grille avec des écuries de n\'importe quelle saison : 2 à 15 écuries, avec leurs deux pilotes et leur voiture.'))),
+        h('div', { class: 'cg-cols' },
+          h('div', null, h('div', { class: 'row' }, selectEl(years.map(p => [p.id, f1PackLabel(p, p.year)]), cur, v => { cur = v; PG.a = 0; draw(); }), h('button', { class: 'btn sm', onclick: () => { for (const t of teams.filter(t => t.official)) if (!has(curPack.id, t.id) && sel.length < 15) add(t); draw(); } }, 'Tout ajouter')),
+            cpPaged(teams, t => row({ name: t.name, color: t.color, drivers: t.carName + ' · ' + t.drivers.map(d => d.name).join(' / ') }, has(curPack.id, t.id) ? '✓' : '+', () => toggle(t)), { state: PG, key: 'a', w: 380, h: 50, cls: 'rows' })),
+          h('div', null, h('h3', null, 'Ta grille · ' + sel.length + ' écurie' + (sel.length > 1 ? 's' : '') + ', ' + sel.length * 2 + ' voitures'),
+            sel.length ? cpPaged(sel, x => row(x, '✕', () => { sel.splice(sel.indexOf(x), 1); draw(); }), { state: PG, key: 'b', w: 340, h: 50, cls: 'rows' }) : h('div', { class: 'muted' }, 'Clique sur une écurie à gauche pour l\'ajouter.'))),
+        h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => done(null) }, 'Annuler'), h('div', { class: 'grow' }),
           h('button', { class: 'btn pri', disabled: sel.length < 2, onclick: () => safe(async () => { done(await API.post('/custom-pack', { picks: sel.map(x => ({ packId: x.packId, teamId: x.teamId })) })); }) }, 'Utiliser cette grille ▸')));
     }
     draw();
@@ -1406,15 +1373,16 @@ function customGridModal() {
 
 async function renderQuick() {
   const PL = PRESET_LEVEL, PT = PL ? presetTitle(PL) : '';
-  crumbs('Menu', PT || 'Course rapide', 'Course rapide');
+  const f1 = !PL || PL === 'F1', NAME = PL === 'F1' ? 'Grand Prix' : 'Course rapide';
+  crumbs(...['Accueil', PT, NAME].filter(Boolean));
   const W = { step: 0, pack: null, team: null, seat: null, event: null, track: null, layout: '', weather: 'auto', hour: '', st: Object.assign({}, STATE.settings), sprint: false };
   let TR = null;
   async function draw() {
-    const steps = ['Saison', 'Écurie', 'Circuit', 'Réglages'];
+    const steps = [f1 ? 'Saison' : 'Voiture', 'Écurie', 'Circuit', 'Réglages'];
     const body = h('div');
-    view(h('h1', null, PL === 'F1' ? 'Grand Prix' : 'Course rapide', PT && PL !== 'F1' ? h('span', { class: 'h1cat' }, PT) : null), h('div', { class: 'sub' }, 'Choisis ' + (PL && PL !== 'F1' ? 'ta voiture' : 'l\'année') + ', ton écurie et le circuit. Content Manager lance ensuite la course avec Pure et CSP.'), wizardSteps(steps, W.step, i => { W.step = i; draw(); }), body);
-    if (W.step === 0) body.append(h('div', { class: 'panel mb' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Grille de la saison, ou ta propre grille ?'), h('div', { class: 'muted small' }, 'Choisis une saison ci-dessous (voitures et pilotes de cette année), ou compose ta grille avec des écuries de plusieurs époques.')),
-      h('button', { class: 'btn pri', onclick: () => safe(async () => { const pk = await customGridModal(); if (pk) { W.pack = pk; W.team = null; W.seat = null; W.livery = null; W.step = 1; draw(); } }) }, 'Plateau personnalisé…'))),
+    view(h('h1', null, NAME), h('div', { class: 'sub' }, 'Choisis ' + (PL && PL !== 'F1' ? 'ta voiture' : 'l\'année') + ', ton écurie et le circuit. Content Manager lance ensuite la course avec Pure et CSP.'), wizardSteps(steps, W.step, i => { W.step = i; draw(); }), body);
+    if (W.step === 0) body.append(!f1 ? null : h('div', { class: 'panel mb' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Grille de la saison, ou ta propre grille ?'), h('div', { class: 'muted small' }, 'Choisis une saison ci-dessous (voitures et pilotes de cette année), ou compose ta grille avec des écuries de plusieurs époques.')),
+      h('button', { class: 'btn', onclick: () => safe(async () => { const pk = await customGridModal(); if (pk) { W.pack = pk; W.team = null; W.seat = null; W.livery = null; W.step = 1; draw(); } }) }, 'Plateau personnalisé…'))),
       seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.st = Object.assign({}, STATE.settings); W.rules = await catRulesInto(W.st, packCat(p.id)); W.step = 1; draw(); }, { selected: W.pack && W.pack.id, only: PL }));
     if (W.step === 1) {
       body.append(h('div', { class: 'row' }, h('h2', { class: 'grow' }, W.pack.title), liveryButton(W.pack, W.livery, l => { W.team = 'own'; W.seat = 0; W.livery = l.skin; W.step = 2; draw(); })),
@@ -1442,7 +1410,7 @@ async function renderQuick() {
       h('h2', { class: 'mt2 mb' }, 'Réglages'), rulesNote(W.rules), raceSettingsForm(W.st, { noWeather: true, redraw: draw }));
     }
     const actions = h('div', { class: 'footer-actions' },
-      (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')),
+      (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),
       W.step === 3 ? h('button', { class: 'btn pri big', onclick: () => safe(async () => {
         const s = await API.post('/new/quick', { packId: W.pack.id, team: W.team, seat: W.seat, livery: W.livery, event: W.event, track: W.track, layout: W.layout, weather: W.weather === 'auto' ? null : W.weather, hour: W.hour, sprint: W.sprint, settings: W.st });
         await launch(s.id);
@@ -1454,12 +1422,12 @@ async function renderQuick() {
 
 async function renderChampionship() {
   const PL = PRESET_LEVEL, PT = PL ? presetTitle(PL) : '';
-  crumbs('Menu', PT || 'Championnat', 'Championnat');
+  crumbs(...['Accueil', PT, 'Championnat'].filter(Boolean));
   const W = { step: 0, pack: null, team: null, seat: null, rounds: null, st: Object.assign({}, STATE.settings), allTeams: false };
   function draw() {
     const body = h('div');
-    view(h('h1', null, 'Championnat', PT ? h('span', { class: 'h1cat' }, PT) : null), h('div', { class: 'sub' }, PL && PL !== 'F1' ? 'Une saison complète avec le calendrier, le barème et les règles de ce championnat.' : 'Une saison complète : en F1 avec le vrai calendrier, les vrais pilotes et le barème de l\'époque, ou dans un autre championnat de monoplaces avec ses propres règles.'),
-      wizardSteps(['Saison', 'Écurie', 'Calendrier', 'Règles & IA'], W.step, i => { W.step = i; draw(); }), body);
+    view(h('h1', null, 'Championnat'), h('div', { class: 'sub' }, PL && PL !== 'F1' ? 'Une saison complète avec le calendrier, le barème et les règles de ce championnat.' : 'Une saison complète : en F1 avec le vrai calendrier, les vrais pilotes et le barème de l\'époque, ou dans un autre championnat de monoplaces avec ses propres règles.'),
+      wizardSteps([PL && PL !== 'F1' ? 'Voiture' : 'Saison', 'Écurie', 'Calendrier', 'Règles et IA'], W.step, i => { W.step = i; draw(); }), body);
     if (W.step === 0) body.append(seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.st = Object.assign({}, STATE.settings); W.rules = await catRulesInto(W.st, packCat(p.id)); W.rounds = W.pack.calendar.filter(r => r.status !== 'missing').map(r => r.event); W.step = 1; draw(); }, { only: PL }));
     if (W.step === 1) body.append(h('div', { class: 'row' }, h('h2', { class: 'grow' }, W.pack.title), liveryButton(W.pack, W.livery, l => { W.team = 'own'; W.seat = 0; W.livery = l.skin; W.step = 2; draw(); })),
       h('div', { class: 'sub mb' }, 'Prends le baquet d\'un pilote.'), teamPicker(W.pack, W, (t, s) => { W.team = t.id; W.seat = s; W.livery = null; W.step = 2; draw(); }));
@@ -1490,7 +1458,7 @@ async function renderChampionship() {
         W.pack.series ? null : h('label', { class: 'check mt' }, h('input', { type: 'checkbox', checked: W.allTeams, onchange: e => { W.allTeams = e.target.checked; } }), 'Inclure les écuries hors saison (ex. Cadillac en 2025)'));
     }
     body.append(h('div', { class: 'footer-actions' },
-      (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')),
+      (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),
       W.step === 2 ? h('button', { class: 'btn pri', disabled: !W.rounds.length, onclick: () => { W.step = 3; draw(); } }, 'Suivant ▸') : null,
       W.step === 3 ? h('button', { class: 'btn pri big', onclick: () => safe(async () => {
         const s = await API.post('/new/championship', { packId: W.pack.id, team: W.team, seat: W.seat, livery: W.livery, rounds: W.rounds, settings: W.st, allTeams: W.allTeams });
@@ -1629,7 +1597,7 @@ function careerCats(sv) { const c = sv.card || {}; return c.cats || ['f1', (type
 function careerSavesOf(cat) { return STATE.saves.filter(x => x.type === 'career' && (!cat || careerCats(x).includes(cat))).sort((a, b) => (b.updated || 0) - (a.updated || 0)); }
 async function renderCareer() {
   const CC0 = typeof CAREER_CAT !== 'undefined' && CAREER_CAT && typeof catById === 'function' ? catById(CAREER_CAT).name : null;
-  crumbs(...['Menu', CC0, 'Carrière pilote'].filter(Boolean));
+  crumbs(...['Accueil', CC0, 'Carrière pilote'].filter(Boolean));
   await loadState();
   const CC = typeof CAREER_CAT !== 'undefined' ? CAREER_CAT : null;
   const mine = careerSavesOf(CC);
@@ -1704,7 +1672,7 @@ async function renderCareer() {
     if (W.step === 4 && W.stages && W.rulesFor !== W.stages[0].level) { W.rulesFor = W.stages[0].level; W.st = Object.assign({}, STATE.settings); W.rules = await catRulesInto(W.st, LEVEL_CAT[W.stages[0].level] || 'f1'); }
     if (W.step === 4) body.append(rulesNote(W.rules, true), raceSettingsForm(W.st), h('h2', { class: 'mt2' }, 'Aides et dégâts de cette carrière'), h('div', { class: 'muted small mb' }, 'Gardés avec la carrière : tu peux avoir des dégâts différents d\'une carrière à l\'autre. Modifiables plus tard dans l\'onglet Réglages de la carrière.'), assistsPanel(W.st));
     body.append(h('div', { class: 'footer-actions' },
-      (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')),
+      (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),
       W.step < 3 ? h('button', { class: 'btn pri', disabled: (W.step === 1 && !W.stages) || (W.step === 2 && W.target && W.rounds && W.rounds.length !== W.target), onclick: () => { if (W.step === 1) { W.firstPack = null; W.rounds = null; } W.step++; draw(); } }, 'Suivant ▸') : null,
       W.step === 4 ? h('button', { class: 'btn pri big', onclick: () => safe(async () => {
         const rounds = W.rounds && W.rounds.length && W.stages[0].level === 'F1' ? W.rounds : null;
@@ -1716,7 +1684,7 @@ async function renderCareer() {
 }
 
 async function renderMyTeam() {
-  crumbs('Menu', 'Mon Écurie');
+  crumbs('Accueil', 'Mon Écurie');
   const W = { step: 0, pack: null, name: 'Gaby Racing', color: '#00b4ff', chassis: null, livery: null, mate: null, level: 'normal', st: Object.assign({}, STATE.settings), free: null };
   async function draw() {
     const body = h('div');
@@ -1753,7 +1721,7 @@ async function renderMyTeam() {
     }
     if (W.step === 4) body.append(raceSettingsForm(W.st), h('h2', { class: 'mt2' }, 'Aides et dégâts de cette carrière'), h('div', { class: 'muted small mb' }, 'Gardés avec la carrière : tu peux avoir des dégâts différents d\'une carrière à l\'autre. Modifiables plus tard dans l\'onglet Réglages de la carrière.'), assistsPanel(W.st));
     body.append(h('div', { class: 'footer-actions' },
-      (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')),
+      (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),
       W.step > 0 && W.step < 4 ? h('button', { class: 'btn pri', disabled: (W.step === 2 && !W.livery) || (W.step === 3 && !W.mate), onclick: () => { W.step++; draw(); } }, 'Suivant ▸') : null,
       W.step === 4 ? h('button', { class: 'btn pri big', onclick: () => safe(async () => {
         const s = await API.post('/new/myteam', { packId: W.pack.id, teamName: W.name, color: W.color, chassisCar: W.chassis, liverySkin: W.livery, teammate: W.mate, level: W.level, settings: W.st });
@@ -1765,12 +1733,12 @@ async function renderMyTeam() {
 
 // ------------------------------------------------------------------ parties
 async function renderSaves() {
-  crumbs('Menu', 'Parties sauvegardées');
+  crumbs('Accueil', 'Mes parties');
   await loadState();
   const TYPES = { quick: 'Course rapide', championship: 'Championnat', career: 'Carrière', myteam: 'Mon Écurie' };
   // courses rapides creees mais jamais courues (« manche 0/1 ») : on peut les ranger d'un coup
   const unused = STATE.saves.filter(s => s.type === 'quick' && /manche 0\//.test(s.summary || ''));
-  view(h('div', { class: 'row' }, h('h1', { class: 'grow' }, 'Parties sauvegardées'),
+  view(h('div', { class: 'row' }, h('h1', { class: 'grow' }, 'Mes parties'),
     unused.length ? h('button', { class: 'btn', title: 'Les fichiers sont gardés avec l\'extension .supprime dans data\\saves (récupérables)', onclick: () => { if (confirm('Supprimer les ' + unused.length + ' courses rapides jamais courues ?')) safe(async () => { for (const s of unused) await API.post('/save/' + s.id + '/delete'); renderSaves(); }); } }, 'Ranger : ' + unused.length + ' course' + (unused.length > 1 ? 's' : '') + ' rapide' + (unused.length > 1 ? 's' : '') + ' jamais courue' + (unused.length > 1 ? 's' : '')) : null),
     STATE.saves.length ? h('div', { class: 'col mt' }, STATE.saves.map(s => h('div', { class: 'panel row', style: { cursor: 'pointer' }, onclick: () => go('#/partie/' + s.id) },
       h('span', { class: 'badge red' }, TYPES[s.type] || s.type), h('div', { class: 'grow' }, h('div', { class: 'h', style: { fontSize: '18px' } }, s.name), h('div', { class: 'muted small' }, s.summary)),
@@ -1788,15 +1756,19 @@ async function renderHub(id, tab) {
   if (s.card && s.card.color) teamTheme(s.card.color);
   if (!POLL) FX.setScene(sceneForHub(s));
   const TYPES = { quick: 'Course rapide', championship: 'Championnat', career: 'Carrière', myteam: 'Mon Écurie' };
-  crumbs('Menu', TYPES[s.type], s.name);
-  const tabs = [['next', s.seasonOver ? 'Fin de saison' : 'Prochaine course'], ['cal', 'Calendrier'], ['drivers', 'Pilotes'], ['teams', 'Constructeurs'], ['grid', 'Grille & mercato']];
-  if (s.myteam) tabs.splice(1, 0, ['team', 'Mon Écurie']);
-  if (s.career) tabs.splice(1, 0, ['career', 'Carrière']);
-  if (s.career && s.dev) tabs.splice(2, 0, ['garage', 'Garage'], ['dev', 'Développement']);
+  crumbs('Accueil', TYPES[s.type], s.name);
+  // peu d'onglets, ranges par question : quoi courir, ou j'en suis, ma voiture, les autres. Les onglets a deux volets gardent leurs adresses (drivers / teams, garage / dev).
+  const tabs = [['next', s.seasonOver ? 'Fin de saison' : 'Prochaine course'], ['cal', 'Calendrier'], ['drivers', 'Classement', [['drivers', 'Pilotes'], ['teams', 'Constructeurs']]]];
+  if (s.career) tabs.push(['career', 'Carrière']);
+  if (s.myteam) tabs.push(['team', 'Mon Écurie']);
+  if (s.career && s.dev) tabs.push(['garage', 'Voiture', [['garage', 'Garage'], ['dev', 'Développement']]]);
+  tabs.push(['grid', 'Grille & mercato']);
   if ((s.archives || []).length) tabs.push(['archives', 'Saisons passées']);
   tabs.push(['settings', 'Réglages']);
   if (s.type === 'quick') { tabs.length = 0; tabs.push(['next', s.seasonOver ? 'Résultats' : 'Course'], ['grid', 'Grille'], ['settings', 'Réglages']); }
-  if (!tabs.find(t => t[0] === HUB_TAB)) HUB_TAB = 'next';
+  const inTab = t => t[0] === HUB_TAB || (t[2] || []).some(x => x[0] === HUB_TAB);
+  if (!tabs.some(inTab)) HUB_TAB = 'next';
+  const subs = tabs.find(inTab)[2];
   const body = h('div');
   // bandeau de la partie : ton ecurie, ta voiture et tes chiffres, comme l'ecran de carriere d'un jeu
   const cd = s.card || {};
@@ -1804,10 +1776,11 @@ async function renderHub(id, tab) {
   view(h('div', { class: 'hhero', style: { '--tc': cd.color || 'var(--red)' } },
       cd.preview ? h('div', { class: 'hh-img', style: { backgroundImage: 'url("' + cd.preview + '")' } }) : null,
       h('div', { class: 'hh-l' }, h('h1', null, s.type === 'quick' ? s.season.label : (cd.team || s.season.label)), h('div', { class: 'sub' }, (s.type === 'quick' ? s.name : s.season.label + ' · ' + s.name))),
-      h('div', { class: 'hh-stats' }, hst('Classement', cd.pos ? 'P' + cd.pos : null), hst('Points', cd.points), hst('Manche', (s.seasonOver || !s.next ? s.standings.total : (s.next.round || s.next.roundIdx + 1)) + ' / ' + s.standings.total),
-        cd.money != null ? hst('Budget', cd.money + ' M€') : null, cd.rep != null ? hst('Réputation', cd.rep) : null),
+      h('div', { class: 'hh-stats' }, s.type === 'quick' ? null : hst('Classement', cd.pos ? 'P' + cd.pos : null), s.type === 'quick' ? null : hst('Points', cd.points), s.type === 'quick' ? null : hst('Manche', (s.seasonOver || !s.next ? s.standings.total : (s.next.round || s.next.roundIdx + 1)) + ' / ' + s.standings.total),
+        cd.money != null ? hst('Budget', String(Math.round(cd.money * 10) / 10).replace('.', ',') + ' M€') : null, cd.rep != null ? hst('Réputation', cd.rep) : null),
       s.pending ? h('button', { class: 'btn pri', onclick: () => raceOverlay(s.id) }, 'Reprendre la course ▸') : null),
-    h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('div', { class: 'tab' + (HUB_TAB === k ? ' on' : ''), onclick: () => { HUB_TAB = k; renderHub(id); } }, l))), body);
+    h('div', { class: 'tabs' }, tabs.map(t => h('div', { class: 'tab' + (inTab(t) ? ' on' : ''), onclick: () => { HUB_TAB = t[0]; renderHub(id); } }, t[1]))),
+    subs ? h('div', { class: 'cp-chips hubsubs' }, subs.map(([k, l]) => h('button', { class: 'cp-chip' + (HUB_TAB === k ? ' on' : ''), onclick: () => { HUB_TAB = k; FX.play('tab'); renderHub(id); } }, l))) : null, body);
   const T = { next: hubNext, cal: hubCalendar, drivers: hubDrivers, teams: hubTeams, grid: hubGrid, settings: hubSettings, team: hubMyTeam, career: hubCareer, dev: hubDev, garage: hubGarage, archives: hubArchives }[HUB_TAB];
   await T(s, body);
   if (s.career && HUB_TAB === 'next' && typeof careerStrip === 'function') body.prepend(careerStrip(s));
@@ -1852,9 +1825,9 @@ function hubNext(s, body) {
   const wx = WEATHER.find(w => w[0] === (r.weather || s.settings.weather || 'auto'));
   const stepLabel = n.step === 'sprint' ? 'Sprint' : n.step === 'qualif' ? 'Essais + qualifications (grille pénalisée ensuite)' : n.steps.includes('sprint') ? 'Grand Prix (après le sprint)' : n.steps.includes('qualif') ? 'Course (grille avec pénalités)' : 'Week-end';
   const outline = r.track ? '/img/track/' + encodeURIComponent(r.track) + '/' + encodeURIComponent(r.layout || '-') + '/outline.png' : null;
-  body.append(h('div', { class: 'next' },
+  body.append(h('div', { class: 'next', 'data-fg-title': 'Course' },
     h('div', { class: 'gpcard' }, outline ? h('img', { class: 'outline', src: outline, onerror: 'this.remove()' }) : null,
-      h('div', { class: 'rnd' }, 'Manche ' + r.round + ' / ' + s.season.calendar.length + ' · ' + stepLabel),
+      h('div', { class: 'rnd' }, (s.type === 'quick' ? '' : 'Manche ' + r.round + ' / ' + s.season.calendar.length + ' · ') + stepLabel),
       h('div', { class: 'gp' }, r.gp), h('div', { class: 'row muted' }, flag(r.flag), r.name, ' · ', fmtDate(r.date)),
       h('div', { class: 'kv mt' }, h('b', null, 'Circuit AC'), h('span', null, r.trackName || r.track, s.pending ? null : h('button', { class: 'btn sm', style: { marginLeft: '8px' }, onclick: () => safe(() => trackChoice(s, n.roundIdx)) }, 'Changer de tracé')),
         h('b', null, 'Écurie'), h('span', null, tname, mate ? ' (coéquipier : ' + mate + ')' : ''),
@@ -1868,9 +1841,9 @@ function hubNext(s, body) {
     h('div', { class: 'col' },
       s.briefing ? h('div', { class: 'panel brief' }, h('h3', null, 'Briefing'), h('div', { class: 'kv mt' }, s.briefing.items.map(it => [h('b', null, it.k), h('span', null, it.v)]))) : null,
       s.feed && s.feed.length ? h('div', { class: 'panel' }, h('h3', null, 'Dans le paddock'), h('div', { class: 'feed mt' }, s.feed.slice(0, 4).map(feedItem))) : null,
-      h('div', { class: 'panel' }, h('h3', null, 'Classement pilotes'), s.standings.drivers.length ? h('table', { class: 'tb mt' }, s.standings.drivers.slice(0, 8).map((d, i) => h('tr', { class: d.id === 'player' ? 'me' : '' },
+      s.type === 'quick' ? null : h('div', { class: 'panel', 'data-fg-title': 'Classement' }, h('h3', null, 'Classement pilotes'), s.standings.drivers.length ? h('table', { class: 'tb mt' }, s.standings.drivers.slice(0, 8).map((d, i) => h('tr', { class: d.id === 'player' ? 'me' : '' },
         h('td', { class: 'pos' }, i + 1), h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: d.color } }), d.name)), h('td', { class: 'pts' }, d.points)))) : h('div', { class: 'muted small mt' }, 'Aucune manche courue pour l\'instant.')),
-      last ? h('div', { class: 'panel' }, h('h3', null, 'Dernier résultat — ' + last.round.gp + (last.step === 'sprint' ? ' (sprint)' : '')),
+      last ? h('div', { class: 'panel', 'data-fg-title': 'Dernier résultat' }, h('h3', null, 'Dernier résultat — ' + last.round.gp + (last.step === 'sprint' ? ' (sprint)' : '')),
         h('div', { class: 'mt' }, resultTable(Object.assign({}, last.res, { order: last.res.order.slice(0, 10) }))),
         last.res.adaptive ? h('div', { class: 'small muted mt' }, adaptiveLabel(last.res.adaptive)) : null,
         last.res.report && last.res.report.me ? h('button', { class: 'btn sm mt', onclick: () => showReport(last.round.gp + (last.step === 'sprint' ? ' — sprint' : ''), last.res.report) }, 'Fiche de course ▸') : null) : null)));
@@ -2059,8 +2032,20 @@ async function nextStageRounds(s, next, teamName) {
 
 function hubSeasonEnd(s, body) {
   const hist = (s.history || [])[(s.history || []).length - 1] || {};
+  if (s.type === 'quick') { // course unique : son resultat, pas un bilan de saison
+    const last = lastResults(s);
+    const i = last ? last.res.order.findIndex(o => o.id === 'player') : -1, me = i >= 0 ? last.res.order[i] : null, g = last && last.res.quali ? last.res.quali.indexOf('player') + 1 : 0;
+    const win = last && last.res.order[0] ? (last.res.drivers[last.res.order[0].id] || {}).name : '';
+    body.append(h('div', { class: 'tiles' },
+      h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Ton résultat'), h('div', { class: 'v' }, me ? (me.dnf ? 'Abandon' : 'P' + (i + 1)) : '—'), h('div', { class: 'sub2' }, g ? 'Parti P' + g : '')),
+      h('div', { class: 'tile' }, h('div', { class: 'k' }, 'Vainqueur'), h('div', { class: 'v' }, win || '—'), h('div', { class: 'sub2' }, last ? last.round.gp : ''))),
+    last ? h('div', { class: 'mt' }, resultTable(last.res, { grid: true })) : null,
+    h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'), last && last.res.report && last.res.report.me ? h('button', { class: 'btn', onclick: () => showReport(last.round.gp, last.res.report) }, 'Fiche de course') : null,
+      h('button', { class: 'btn pri', onclick: () => go('#/rapide') }, 'Nouvelle course ▸')));
+    return;
+  }
   // podium du championnat + bilan (ecran de fin de saison)
-  if (s.type !== 'quick' && s.standings && s.standings.drivers.length >= 3) {
+  if (s.standings && s.standings.drivers.length >= 3) {
     const D = s.standings.drivers, Tm = s.standings.teams;
     const step = (d, k) => h('div', { class: 'pod p' + k, style: { '--tc': d.color } }, h('div', { class: 'pn' }, k), h('b', null, d.name), h('small', null, d.teamName + ' · ' + d.points + ' pts'), d.id === 'player' ? h('span', { class: 'badge red' }, 'TOI') : null);
     const earned = (s.career && s.career.ledger || []).filter(l => l.season === s.season.year && l.amount > 0).reduce((a, l) => a + l.amount, 0);
@@ -2080,12 +2065,6 @@ function hubSeasonEnd(s, body) {
     h('div', { class: 'gp h', style: { fontSize: '40px', fontStyle: 'italic', margin: '10px 0' } }, hist.champion ? '🏆 Champion du monde !' : 'P' + hist.pos + ' au championnat'),
     h('div', { class: 'kv' }, h('b', null, 'Champion'), h('span', null, hist.championName), h('b', null, 'Constructeurs'), h('span', null, hist.teamChampion),
       h('b', null, 'Tes points'), h('span', null, hist.points), h('b', null, 'Victoires / podiums / poles'), h('span', null, hist.wins + ' / ' + hist.podiums + ' / ' + hist.poles))));
-  if (s.type === 'quick') {
-    const last = lastResults(s);
-    if (last) body.append(h('div', { class: 'panel mt' }, h('h3', null, 'Classement'), h('div', { class: 'mt' }, resultTable(last.res, { grid: true }))));
-    body.append(h('div', { class: 'row mt' }, h('button', { class: 'btn pri', onclick: () => go('#/rapide') }, 'Nouvelle course'), h('button', { class: 'btn', onclick: () => go('#/') }, 'Menu')));
-    return;
-  }
   if (s.career) {
     const c = s.career;
     if (c.finished) body.append(h('div', { class: 'panel mt' }, h('h2', null, 'Fin de carrière'), h('div', { class: 'muted' }, c.titles + ' titre(s), ' + c.wins + ' victoire(s), ' + c.podiums + ' podium(s). Pour continuer, choisis une nouvelle saison ci-dessous.')), nextSeasonChooser(s));
@@ -2139,8 +2118,9 @@ function hubCalendar(s, body) {
   })));
   const started = cal.some(r => r.status === 'done' || (r.results && (r.results.gp || r.results.sprint)));
   if (!started && (!s.season.level || s.season.level === 'F1')) body.append(h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Saison pas encore commencée'), h('div', { class: 'muted small' }, 'Tu peux encore choisir le pourcentage de la saison et les circuits.')), h('button', { class: 'btn', style: { marginRight: '8px' }, onclick: () => safe(() => changeYear(s)) }, 'Année des voitures…'), h('button', { class: 'btn pri', onclick: () => safe(() => reconfigureSeason(s)) }, 'Format et circuits…'))));
-  body.append(h('div', { class: 'row mt2' }, h('button', { class: 'btn ghost', title: 'Efface tous les résultats : mêmes voitures, écurie, circuits et tracés choisis', onclick: () => { if (confirm('Recommencer cette saison de zéro ? Tous les résultats, pièces et développements de la saison seront effacés (voitures, écurie et circuits gardés).')) safe(async () => { await API.post('/save/' + s.id + '/restart'); toast('Saison remise à zéro', true); renderHub(s.id, 'cal'); }); } }, 'Recommencer la saison')));
-  if (s.next) body.append(h('div', { class: 'row mt2' }, h('button', { class: 'btn', onclick: () => { if (confirm('Simuler toutes les manches restantes ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate-all', {}); renderHub(s.id); }); } }, 'Simuler le reste de la saison')));
+  body.append(h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
+    h('button', { class: 'btn', title: 'Efface tous les résultats : mêmes voitures, écurie, circuits et tracés choisis', onclick: () => { if (confirm('Recommencer cette saison de zéro ? Tous les résultats, pièces et développements de la saison seront effacés (voitures, écurie et circuits gardés).')) safe(async () => { await API.post('/save/' + s.id + '/restart'); toast('Saison remise à zéro', true); renderHub(s.id, 'cal'); }); } }, 'Recommencer la saison'),
+    s.next ? h('button', { class: 'btn', onclick: () => { if (confirm('Simuler toutes les manches restantes ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate-all', {}); renderHub(s.id); }); } }, 'Simuler le reste de la saison') : null));
 }
 
 // ------------------------------------------------------------------ fiche de fin de course
@@ -2214,7 +2194,7 @@ function showRound(s, i) {
 function hubDrivers(s, body) {
   const cal = s.season.calendar;
   body.append(h('div', { style: { overflowX: 'auto' } }, h('table', { class: 'tb' },
-    h('tr', null, h('th', null, 'Pos'), h('th', null, 'Pilote'), h('th', null, 'Écurie'), cal.map(r => h('th', { title: r.gp }, flag(r.flag))), h('th', null, 'V'), h('th', null, 'Pts')),
+    h('tr', null, h('th', null, 'Pos'), h('th', null, 'Pilote'), h('th', null, 'Écurie'), cal.map(r => h('th', { title: r.gp }, flag(r.flag))), h('th', null, 'V'), h('th', { class: 'pts' }, 'Pts')),
     s.standings.drivers.map((d, i) => h('tr', { class: (d.id === 'player' ? 'me ' : '') + 'clk', title: 'Voir la fiche du pilote', onclick: () => driverCard(s, d, i + 1) }, h('td', { class: 'pos ' + (i < 3 ? 'p' + (i + 1) : '') }, i + 1),
       h('td', null, flag(d.nat), d.name), h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: d.color } }), d.teamName)),
       cal.map((r, k) => h('td', { class: 'small ' + (d.results[k] === 1 ? 'p1' : d.results[k] === 2 ? 'p2' : d.results[k] === 3 ? 'p3' : 'muted') }, d.results[k] || '')),
@@ -2245,12 +2225,12 @@ async function hubArchives(s, body) {
   const draw = () => {
     inner.innerHTML = '';
     if (sub === 'drivers') inner.append(h('div', { style: { overflowX: 'auto' } }, h('table', { class: 'tb' },
-      h('tr', null, h('th', null, 'Pos'), h('th', null, 'Pilote'), h('th', null, 'Écurie'), cal.map(r => h('th', { title: r.gp }, flag(r.flag))), h('th', null, 'V'), h('th', null, 'Pts')),
+      h('tr', null, h('th', null, 'Pos'), h('th', null, 'Pilote'), h('th', null, 'Écurie'), cal.map(r => h('th', { title: r.gp }, flag(r.flag))), h('th', null, 'V'), h('th', { class: 'pts' }, 'Pts')),
       D.map((d, i) => h('tr', { class: d.id === 'player' ? 'me' : '' }, h('td', { class: 'pos ' + (i < 3 ? 'p' + (i + 1) : '') }, i + 1),
         h('td', null, flag(d.nat), d.name), h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: d.color } }), d.teamName)),
         cal.map((r, k) => h('td', { class: 'small ' + (d.results[k] === 1 ? 'p1' : d.results[k] === 2 ? 'p2' : d.results[k] === 3 ? 'p3' : 'muted') }, d.results[k] || '')),
         h('td', null, d.wins || ''), h('td', { class: 'pts' }, d.points))))));
-    else if (sub === 'teams') inner.append(h('table', { class: 'tb' }, h('tr', null, h('th', null, 'Pos'), h('th', null, 'Écurie'), h('th', null, 'Victoires'), h('th', null, 'Points')),
+    else if (sub === 'teams') inner.append(h('table', { class: 'tb' }, h('tr', null, h('th', null, 'Pos'), h('th', null, 'Écurie'), h('th', null, 'Victoires'), h('th', { class: 'pts' }, 'Points')),
       Tm.map((t, i) => h('tr', { class: t.id === myTeam ? 'me' : '' }, h('td', { class: 'pos ' + (i < 3 ? 'p' + (i + 1) : '') }, i + 1),
         h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: t.color } }), t.name)), h('td', null, t.wins || ''), h('td', { class: 'pts' }, t.points)))));
     else inner.append(h('div', { class: 'cal' }, cal.map((r, i) => {
@@ -2279,7 +2259,7 @@ async function hubArchives(s, body) {
 }
 
 function hubTeams(s, body) {
-  body.append(h('table', { class: 'tb' }, h('tr', null, h('th', null, 'Pos'), h('th', null, 'Écurie'), h('th', null, 'Victoires'), h('th', null, 'Points')),
+  body.append(h('table', { class: 'tb' }, h('tr', null, h('th', null, 'Pos'), h('th', null, 'Écurie'), h('th', null, 'Victoires'), h('th', { class: 'pts' }, 'Points')),
     s.standings.teams.map((t, i) => h('tr', { class: t.id === s.season.cfg.player.team ? 'me' : '' }, h('td', { class: 'pos ' + (i < 3 ? 'p' + (i + 1) : '') }, i + 1),
       h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: t.color } }), t.name)), h('td', null, t.wins || ''), h('td', { class: 'pts' }, t.points)))));
 }
@@ -2293,10 +2273,15 @@ async function hubGrid(s, body) {
   for (const d of free) if (!pool[d.id]) pool[d.id] = Object.assign({ from: d.source }, d);
   for (const d of cfg.extraDrivers || []) if (!pool[d.id]) pool[d.id] = Object.assign({ from: 'espoir' }, d);
   const opts = Object.values(pool).sort((a, b) => (b.rating || 0) - (a.rating || 0));
-  if (s.perf) body.append(h('div', { class: 'panel mb' }, h('b', null, 'Performances des voitures : '), s.perf.physical ?
-    'toutes les écuries ont la même physique, alors le launcher ajoute du lest et une bride selon la hiérarchie réelle de ' + s.season.year + '. Modifie la note « Voiture » pour changer le handicap.' :
-    (s.perf.mode === 'off' ? 'écarts physiques désactivés (Réglages).' : 'les voitures de cette saison ont chacune leur propre physique : leurs écarts viennent du mod, sans lest ajouté.')));
-  body.append(h('div', { class: 'muted mb' }, 'Change un pilote d\'écurie : choisis-le dans un baquet. S\'il roulait ailleurs, les deux pilotes sont échangés. Sa livrée (avec son casque) est générée automatiquement pour la course suivante.'));
+  const others = s.type !== 'myteam' ? pack.teams.filter(t => !t.official) : [];
+  const perf = !s.perf ? '' : s.perf.physical ? 'Toutes les écuries ont la même physique : le launcher ajoute du lest et une bride selon la hiérarchie réelle de ' + s.season.year + '. La note « Voiture » change ce handicap.'
+    : s.perf.mode === 'off' ? 'Écarts physiques désactivés dans les réglages.' : 'Chaque voiture a sa propre physique : les écarts viennent du mod, sans lest ajouté.';
+  body.append(h('div', { class: 'gridbar' }, h('div', null, h('h3', null, 'Mon baquet'), h('div', { class: 'row' },
+      selectEl(pack.teams.filter(t => t.official).map(t => [t.id, t.name]).concat((cfg.extraTeams || []).map(t => [t.id, t.name])), cfg.player.team, v => safe(async () => { await API.post('/save/' + s.id + '/grid', { player: { team: v } }); renderHub(s.id); })),
+      seg([[0, 'Baquet 1'], [1, 'Baquet 2']], cfg.player.seat, v => safe(async () => { await API.post('/save/' + s.id + '/grid', { player: { seat: +v } }); renderHub(s.id); })))),
+    h('div', { class: 'muted small' }, 'Choisis un pilote dans un baquet : s\'il roulait ailleurs, les deux pilotes sont échangés, et sa livrée est prête pour la course suivante. ' + perf),
+    others.length ? h('div', null, h('h3', null, 'Écuries hors saison'), h('div', { class: 'row' }, others.map(t => h('label', { class: 'check' },
+      h('input', { type: 'checkbox', checked: !!(cfg.teams[t.id] && cfg.teams[t.id].enabled), onchange: e => safe(async () => { await API.post('/save/' + s.id + '/grid', { teams: { [t.id]: { enabled: e.target.checked } } }); renderHub(s.id); }) }), t.name)))) : null));
   const teams = pack.teams.filter(t => t.official || (cfg.teams[t.id] && cfg.teams[t.id].enabled)).map(t => Object.assign({}, t)).concat((cfg.extraTeams || []).map(t => Object.assign({ drivers: [], carName: t.car }, t)));
   body.append(h('div', { class: 'teamgrid' }, teams.map(t => {
     const seats = cfg.seats[t.id] || [];
@@ -2315,15 +2300,6 @@ async function hubGrid(s, body) {
           onchange: e => safe(async () => { await API.post('/save/' + s.id + '/grid', { ratings: { [cur]: +e.target.value } }); }) }) : null);
       }));
   })));
-  if (s.type !== 'myteam') {
-    const others = pack.teams.filter(t => !t.official);
-    if (others.length) body.append(h('div', { class: 'mt2' }, h('h3', null, 'Écuries hors saison'), h('div', { class: 'row mt' }, others.map(t => h('label', { class: 'check' },
-      h('input', { type: 'checkbox', checked: !!(cfg.teams[t.id] && cfg.teams[t.id].enabled), onchange: e => safe(async () => { await API.post('/save/' + s.id + '/grid', { teams: { [t.id]: { enabled: e.target.checked } } }); renderHub(s.id); }) }), t.name)))));
-  }
-  body.append(h('div', { class: 'mt2 panel' }, h('h3', null, 'Mon baquet'), h('div', { class: 'row mt' },
-    selectEl(pack.teams.filter(t => t.official).map(t => [t.id, t.name]).concat((cfg.extraTeams || []).map(t => [t.id, t.name])), cfg.player.team, v => safe(async () => { await API.post('/save/' + s.id + '/grid', { player: { team: v } }); renderHub(s.id); })),
-    seg([[0, 'Baquet 1'], [1, 'Baquet 2']], cfg.player.seat, v => safe(async () => { await API.post('/save/' + s.id + '/grid', { player: { seat: +v } }); renderHub(s.id); })),
-    h('span', { class: 'muted small' }, 'Le pilote du baquet choisi te laisse sa place.'))));
 }
 
 function hubSettings(s, body) {
@@ -2340,7 +2316,7 @@ function hubSettings(s, body) {
   }
   if (s.career) {
     const fut = s.career.path.map((x, i) => ({ x, i })).filter(o => o.i > s.career.stageIdx && o.x.level === 'F1');
-    if (fut.length) body.append(h('div', { class: 'panel mb' }, h('h3', null, 'Voitures des prochaines saisons de la carrière'),
+    if (fut.length) body.append(h('div', { class: 'panel mb', 'data-fg-title': 'Prochaines saisons' }, h('h3', null, 'Voitures des prochaines saisons de la carrière'),
       h('div', { class: 'col mt' }, fut.map(({ x, i }) => {
         const same = STATE.packs.filter(p => p.year === x.year);
         return h('div', { class: 'row' }, h('span', { class: 'badge' }, 'Saison ' + (i + 1) + ' · ' + x.year), selectEl(same.map(p => [p.id, packName(p)]), x.packId, v => safe(async () => { await API.post('/save/' + s.id + '/pack', { packId: v, stage: i }); toast('Saison ' + (i + 1) + ' mise à jour', true); })));
@@ -2348,9 +2324,9 @@ function hubSettings(s, body) {
   }
   body.append(raceSettingsForm(st), h('h2', { class: 'mt2' }, 'Aides et dégâts de cette partie'),
     h('div', { class: 'muted small mb' }, 'Propres à cette partie : ils remplacent les réglages généraux pour chaque course lancée ici (dégâts, usure, essence, ABS…).'),
-    assistsPanel(st), h('div', { class: 'row mt2' },
-    h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + s.id + '/settings', st); toast('Réglages de la partie enregistrés', true); }) }, 'Enregistrer'),
-    h('button', { class: 'btn', onclick: () => { if (confirm('Supprimer cette partie ?')) safe(async () => { await API.post('/save/' + s.id + '/delete'); go('#/parties'); }); } }, 'Supprimer la partie')));
+    assistsPanel(st), h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
+    h('button', { class: 'btn', onclick: () => { if (confirm('Supprimer cette partie ?')) safe(async () => { await API.post('/save/' + s.id + '/delete'); go('#/parties'); }); } }, 'Supprimer la partie'),
+    h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + s.id + '/settings', st); toast('Réglages de la partie enregistrés', true); }) }, 'Enregistrer')));
 }
 
 function hubMyTeam(s, body) {
@@ -2482,7 +2458,7 @@ function hubCareer(s, body) {
   const tot = k => (c[k] || 0) + (cur[k] || 0);
   const curTxt = k => cur[k] ? h('small', { class: 'muted' }, ' (dont ' + cur[k] + ' cette saison)') : null;
   body.append(h('div', { class: 'split' },
-    h('div', { class: 'panel' }, h('h2', null, c.title), h('div', { class: 'kv mt' }, h('b', null, 'Saison'), h('span', null, (c.stageIdx + 1) + ' / ' + c.path.length),
+    h('div', { class: 'panel', 'data-fg-title': 'Bilan' }, h('h2', null, c.title), h('div', { class: 'kv mt' }, h('b', null, 'Saison'), h('span', null, (c.stageIdx + 1) + ' / ' + c.path.length),
       h('b', null, 'Réputation'), h('span', null, h('div', { class: 'bar', style: { width: '200px', display: 'inline-block' } }, h('i', { style: { width: c.rep + '%' } })), ' ', c.rep),
       h('b', null, 'Titres'), h('span', null, c.titles || 0), h('b', null, 'Victoires'), h('span', null, tot('wins'), curTxt('wins')), h('b', null, 'Podiums'), h('span', null, tot('podiums'), curTxt('podiums')), h('b', null, 'Poles'), h('span', null, tot('poles'), curTxt('poles'))),
       s.status ? h('div', { class: 'mt' }, h('h3', null, 'Statut dans l\'écurie'), h('div', { class: 'row mt' }, h('span', { class: 'badge ' + (s.status.level === 1 ? 'ok' : s.status.level === 2 ? 'red' : '') }, s.status.label), h('span', { class: 'muted small' }, 'Duels contre ton coéquipier : ' + s.status.duels.me + ' - ' + s.status.duels.mate)), h('div', { class: 'muted small mt' }, s.status.desc)) : null,
@@ -2654,7 +2630,7 @@ function raceOverlay(id) {
 // ------------------------------------------------------------------ contre-la-montre
 let TT_LAST = null, TT_SEL = null;
 async function renderTimeTrial() {
-  crumbs('Menu', 'Contre-la-montre');
+  crumbs('Accueil', 'Contre-la-montre');
   let D = await API.get('/tt');
   if (D.pending && !POLL && !OV_DISMISSED.tt) ttOverlay();
   // reprend la derniere voiture choisie : on arrive directement au choix du circuit
@@ -2679,14 +2655,13 @@ async function renderTimeTrial() {
         })));
     }
     if (W.step >= 2 && !ci) { W.step = 0; return draw(); }
-    if (W.step >= 2) body.append(h('div', { class: 'panel row mb' }, ci.preview ? h('img', { src: ci.preview, style: { width: '180px', borderRadius: '6px' }, onerror: 'this.remove()' }) : null,
+    if (W.step >= 2) body.append(h('div', { class: 'row carbar' }, ci.preview ? h('img', { src: ci.preview, onerror: 'this.remove()' }) : null,
       h('div', { class: 'grow' }, h('div', { class: 'muted small' }, ci.year + ' · ' + ci.pack), h('div', { class: 'h', style: { fontSize: '26px', fontStyle: 'italic' } }, h('span', { class: 'tm' }, h('i', { style: { background: ci.color } }), ci.team)), h('div', { class: 'muted' }, ci.carName)),
       h('button', { class: 'btn', onclick: () => { W.step = 0; draw(); } }, 'Changer de voiture')));
     const recOf = c => (D.records[c.track + '|' + (c.layout || '') + '|' + ci.car] || []);
     if (W.step === 2) {
       const circ = D.circuits || [];
-      body.append(h('h2', { class: 'mb' }, 'Choisis le circuit'),
-        circ.length ? h('div', { class: 'cards' }, circ.map(c => {
+      body.append(circ.length ? h('div', { class: 'cards' }, circ.map(c => {
           const r = recOf(c)[0];
           return h('div', { class: 'card', onclick: () => { W.sel = c; W.step = 3; draw(); } },
             h('div', { class: 'row' }, flag(c.flag), h('div', { class: 'ti grow' }, c.gp.replace('Grand Prix ', 'GP '))), h('div', { class: 'muted small' }, c.name),
@@ -2710,7 +2685,7 @@ async function renderTimeTrial() {
           h('td', { class: 'pos ' + (i < 3 ? 'p' + (i + 1) : '') }, i + 1), h('td', { class: 'h', style: { fontSize: '18px' } }, fmtT(r.time)), h('td', { class: 'muted small' }, i ? '+' + ((r.time - recs[0].time) / 1000).toFixed(3) : ''),
           h('td', { class: 'muted small' }, r.weather || ''), h('td', { class: 'muted small' }, new Date(r.date).toLocaleDateString('fr-FR'))))) : h('div', { class: 'muted mt' }, 'Aucun tour pour l\'instant. À toi de poser le premier temps !'))));
     }
-    body.append(h('div', { class: 'footer-actions' }, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu')));
+    body.append(h('div', { class: 'footer-actions' }, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')));
   }
   draw();
 }
@@ -2772,52 +2747,48 @@ function ttOverlay() {
 }
 
 // ------------------------------------------------------------------ mon pilote
+const PROF = { tab: 'id', fam: null, page: 0, hpage: 0 };
 async function renderProfile() {
-  crumbs('Menu', 'Mon pilote');
+  crumbs('Accueil', 'Mon pilote');
   const p = Object.assign({}, STATE.profile);
   const H = await API.get('/helmets');
-  const body = h('div');
-  view(h('h1', null, 'Mon pilote'), h('div', { class: 'sub' }, 'Identité, numéro et casque : appliqués à chaque course et sur chaque livrée générée.'), body);
-  body.append(h('div', { class: 'form mt' },
-    h('label', { class: 'f' }, 'Nom affiché en course', h('input', { type: 'text', value: p.name, oninput: e => { p.name = e.target.value; } })),
-    h('label', { class: 'f' }, 'Numéro', h('input', { type: 'number', min: 0, max: 999, value: p.number, oninput: e => { p.number = +e.target.value; } })),
-    h('label', { class: 'f' }, 'Nationalité', selectEl(Object.entries(NATS).map(([k, v]) => [k, v]), p.nat, v => { p.nat = v; })),
-    h('label', { class: 'f' }, 'Mots-clés de tes livrées perso', h('input', { type: 'text', value: (p.tokens || []).join(', '), oninput: e => { p.tokens = e.target.value.split(',').map(x => x.trim()).filter(Boolean); } }))),
-    h('div', { class: 'muted small mt' }, 'Les skins dont le dossier contient un de ces mots (ou à ton nom) sont reconnues comme les tiennes : elles ne sont jamais données aux IA, et si tu cours pour cette écurie avec cette voiture, ta propre livrée est utilisée.'),
-    h('button', { class: 'btn pri mt', onclick: () => safe(async () => { await API.post('/profile', p); await loadState(); toast('Pilote enregistré', true); }) }, 'Enregistrer'));
-  body.append(h('h2', { class: 'mt2' }, 'Mon casque'),
-    h('div', { class: 'muted mb' }, 'Les voitures n\'utilisent pas toutes la même texture de casque. Pour chaque type de casque, choisis le tien : il remplacera celui du pilote dont tu prends la place.'));
-  const famList = H.families.filter(f => f.count >= 2).slice(0, 12);
-  // chaque casque = une vignette carree rendue en 3D : on voit exactement ce qu'on choisit
-  for (const f of famList) {
-    const mine = H.mine[f.family] || [];
-    const cur = H.current[f.family];
-    const seen = new Set();
-    const samples = f.samples.filter(x => { const k = x.driver; if (seen.has(k)) return false; seen.add(k); return true; });
-    let shown = 12;
-    const grid = h('div', { class: 'helm-grid' });
-    const card = h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Casque « ' + f.family.replace(/\.dds$/i, '') + ' »'), h('span', { class: 'muted small' }, f.cars.length + ' voiture(s) · ' + f.count + ' livrées')), grid);
-    function draw() {
-      grid.innerHTML = '';
-      grid.append(helmetTile(null, null, 'Garder celui du pilote remplacé', !cur, () => pick({ family: f.family, clear: true })));
-      for (const m of mine) grid.append(helmetTile(f.family, m.src, 'Ton casque', cur === m.src, () => pick({ family: f.family, src: m.src }), true));
-      if (cur && !mine.some(m => m.src === cur)) grid.append(helmetTile(f.family, cur, 'Choisi', true, () => {}));
-      for (const x of samples.slice(0, shown)) if (x.src !== cur) grid.append(helmetTile(f.family, x.src, x.driver, false, () => pick({ family: f.family, car: x.car, skin: x.skin, file: x.file })));
-      if (samples.length > shown) grid.append(h('div', { class: 'helm-tile more', onclick: () => { shown += 12; draw(); } }, h('b', null, '+ ' + Math.min(12, samples.length - shown)), h('small', null, 'Voir plus')));
+  const save = () => safe(async () => { await API.post('/profile', p); await loadState(); toast('Pilote enregistré', true); });
+  const pick = b => safe(async () => { await API.post('/helmet/pick', b); await loadState(); toast('Casque mis à jour', true); renderProfile(); });
+  const ident = () => h('div', { class: 'pf-id' },
+    h('div', { class: 'pf-card' }, h('div', { class: 'pf-n' }, p.number), h('div', null, h('div', { class: 'pf-t' }, p.name), h('div', { class: 'muted' }, flag(p.nat), NATS[p.nat] || ''))),
+    h('div', { class: 'panel form' },
+      h('label', { class: 'f' }, 'Nom affiché en course', h('input', { type: 'text', value: p.name, oninput: e => { p.name = e.target.value; document.querySelector('.pf-t').textContent = p.name; } })),
+      h('label', { class: 'f' }, 'Numéro', h('input', { type: 'number', min: 0, max: 999, value: p.number, oninput: e => { p.number = +e.target.value; document.querySelector('.pf-n').textContent = p.number; } })),
+      h('label', { class: 'f' }, 'Nationalité', selectEl(Object.entries(NATS), p.nat, v => { p.nat = v; })),
+      h('label', { class: 'f' }, 'Mots-clés de tes livrées perso', h('input', { type: 'text', value: (p.tokens || []).join(', '), oninput: e => { p.tokens = e.target.value.split(',').map(x => x.trim()).filter(Boolean); } }),
+        h('span', { class: 'muted small' }, 'Les livrées dont le dossier contient un de ces mots (ou ton nom) sont les tiennes : jamais données aux IA, et utilisées quand tu cours avec cette voiture.'))));
+  // types de casque a gauche (chaque voiture utilise l'un d'eux), choix du casque a droite
+  const nice = f => f.replace(/\.dds$/i, '').replace(/[_-]+/g, ' ');
+  const fams = H.families.filter(f => f.count >= 2).map(f => ({ id: f.family, name: nice(f.family), n: f.cars.length, f, cur: H.current[f.family] }))
+    .concat(Object.entries(H.csp || {}).map(([k, designs]) => ({ id: 'csp:' + k, name: nice(k), csp: k, designs, cur: ((H.currentCsp || {})[k] || '').split('\\').pop() })));
+  const helmets = () => {
+    if (!fams.length) return h('div', { class: 'empty' }, 'Aucun casque trouvé dans tes voitures.');
+    const F = fams.find(x => x.id === PROF.fam) || fams[0];
+    let items;
+    if (F.csp) items = [{ t: 'Celui du pilote remplacé', on: !F.cur, b: { cspFamily: F.csp, design: '' } }].concat(F.designs.map(d => ({ t: d.replace(/_/g, ' '), on: F.cur === d, b: { cspFamily: F.csp, design: d } })));
+    else {
+      const mine = H.mine[F.id] || [], seen = new Set();
+      items = [{ t: 'Celui du pilote remplacé', on: !F.cur, b: { family: F.id, clear: true } }]
+        .concat(mine.map(m => ({ t: 'Ton casque', src: m.src, on: F.cur === m.src, mine: true, b: { family: F.id, src: m.src } })))
+        .concat(F.cur && !mine.some(m => m.src === F.cur) ? [{ t: 'Choisi', src: F.cur, on: true }] : [])
+        .concat(F.f.samples.filter(x => { if (seen.has(x.driver) || x.src === F.cur) return false; seen.add(x.driver); return true; }).map(x => ({ t: x.driver, src: x.src, b: { family: F.id, car: x.car, skin: x.skin, file: x.file } })));
     }
-    draw();
-    body.append(card);
-  }
-  const cspF = Object.entries(H.csp || {});
-  if (cspF.length) {
-    body.append(h('h3', { class: 'mt2' }, 'Casques CSP (VRC et autres voitures récentes)'));
-    for (const [fam, designs] of cspF) {
-      const cur = (H.currentCsp || {})[fam] || '';
-      body.append(h('div', { class: 'panel mt row' }, h('b', { class: 'grow' }, fam),
-        selectEl([['', 'Garder celui du pilote remplacé']].concat(designs.map(d => [d, d.replace(/_/g, ' ')])), cur.split('\\').pop(), v => pick({ cspFamily: fam, design: v }))));
-    }
-  }
-  async function pick(b) { await safe(async () => { await API.post('/helmet/pick', b); await loadState(); toast('Casque mis à jour', true); renderProfile(); }); }
+    return h('div', { class: 'pf-h' },
+      h('div', { class: 'pf-f' }, h('h3', null, 'Type de casque'),
+        cpPaged(fams, x => h('button', { class: 'pf-b' + (x === F ? ' on' : ''), onclick: () => { PROF.fam = x.id; PROF.hpage = 0; FX.play('select'); draw(); } }, h('b', null, x.name), h('small', null, x.csp ? 'CSP' : x.n + ' voiture' + (x.n > 1 ? 's' : '')), x.cur ? h('i', { title: 'Casque choisi' }, '✓') : null),
+          { state: PROF, key: 'page', w: 300, h: 46, cls: 'rows' })),
+      h('div', { class: 'pf-g' }, h('div', { class: 'muted' }, 'Les voitures n\'utilisent pas toutes le même type de casque. Celui que tu choisis ici remplace le casque du pilote dont tu prends la place.'),
+        F.csp ? cpPaged(items, x => h('button', { class: 'pf-b' + (x.on ? ' on' : ''), onclick: () => pick(x.b) }, h('b', null, x.t), x.on ? h('i', null, '✓') : null), { state: PROF, key: 'hpage', w: 300, h: 46, cls: 'rows' })
+          : cpPaged(items, x => helmetTile(x.src ? F.id : null, x.src || null, x.t, x.on, () => { if (x.b) pick(x.b); }, x.mine), { state: PROF, key: 'hpage', w: 140, h: 160 })));
+  };
+  const draw = () => fullPage({ title: 'Mon pilote', sub: 'Identité, numéro et casque : appliqués à chaque course et sur chaque livrée générée.', st: PROF, tabs: [['id', 'Identité'], ['helm', 'Casque']],
+    actions: () => PROF.tab === 'id' ? [h('button', { class: 'btn pri', onclick: save }, 'Enregistrer')] : [] }, tab => tab === 'helm' ? helmets() : ident());
+  draw();
 }
 
 // Casque aux sponsors de l'ecurie : emplacements (dessines sur ta texture) et apercu pour une ecurie
@@ -2895,7 +2866,7 @@ function helmetTeamEditor() {
 
 // ------------------------------------------------------------------ reglages globaux
 function renderSettings() {
-  crumbs('Menu', 'Réglages');
+  crumbs('Accueil', 'Réglages');
   const st = Object.assign({}, STATE.settings);
   const cfg = Object.assign({}, STATE.config);
   view(h('h1', null, 'Réglages'), h('div', { class: 'sub' }, 'Valeurs par défaut des nouvelles parties.'),
@@ -3003,22 +2974,27 @@ function padPanel(st) {
 }
 
 // ------------------------------------------------------------------ contenu manquant (voitures, circuits, applis)
+const MISS = { tab: 'cars', pcars: 0, ptracks: 0, papps: 0 };
 async function renderMissing() {
-  crumbs('Menu', 'Contenu à installer');
-  const v = view(h('div', { class: 'page' }, h('h1', null, 'Contenu à installer'), h('div', { class: 'muted' }, 'Vérification…')));
+  crumbs('Accueil', 'Contenu à installer');
+  fullPage({ title: 'Contenu à installer' }, h('div', { class: 'muted' }, 'Vérification…'));
   const d = await API.get('/missing');
-  const pg = v.firstChild; pg.innerHTML = '';
-  const link = (url, txt) => h('a', { href: '#', onclick: e => { e.preventDefault(); API.post('/open-url', { url }).catch(() => window.open(url)); } }, txt || 'chercher');
-  pg.append(h('h1', null, 'Contenu à installer'),
-    h('div', { class: 'muted' }, d.missingCount ? 'Pour que le jeu marche comme chez Gabriel, installe ce qui manque ci-dessous (avec Content Manager : glisser l\'archive dans sa fenêtre). Une fois installé, relance l\'analyse dans Diagnostic.' : 'Tout le contenu utilisé par le launcher est installé.'),
-    h('h2', { class: 'mt2' }, 'Applis et mods du jeu'),
-    h('table', { class: 'tb mt' }, d.apps.map(a => h('tr', null, h('td', null, h('span', { class: 'badge ' + (a.ok ? 'ok' : 'warn') }, a.ok ? 'OK' : 'manquant')), h('td', null, h('b', null, a.name)), h('td', { class: 'muted small' }, a.ok ? '' : a.how), h('td', null, a.ok ? '' : link(a.link))))),
-    h('h2', { class: 'mt2' }, 'Voitures, par saison'),
-    h('table', { class: 'tb mt' }, d.seasons.map(s => h('tr', null, h('td', null, h('span', { class: 'badge ' + (s.missing.length ? (s.have ? 'warn' : 'red') : 'ok') }, s.have + ' / ' + s.total)), h('td', null, h('b', null, s.label)),
-      h('td', { class: 'small' }, s.missing.length ? s.missing.map(x => h('span', { style: { marginRight: '10px' } }, x.name + ' ', link(x.link))) : h('span', { class: 'muted' }, 'complet'))))),
-    h('h2', { class: 'mt2' }, 'Circuits'),
-    h('table', { class: 'tb mt' }, d.tracks.filter(t => !t.ok).map(t => h('tr', null, h('td', null, h('span', { class: 'badge warn' }, 'manquant')), h('td', null, h('b', null, t.name)), h('td', { class: 'muted small' }, (t.gp || '') + ' · ' + t.years.join(', ')), h('td', null, link(t.link)))).concat(
-      d.tracks.filter(t => !t.ok).length ? [] : [h('tr', null, h('td', { class: 'muted' }, 'Tous les circuits sont installés.'))])));
+  if ((location.hash || '') !== '#/contenu') return;
+  const find = url => h('button', { class: 'btn sm', onclick: () => API.post('/open-url', { url }).catch(() => window.open(url)) }, 'Chercher ↗');
+  const cars = d.seasons.flatMap(s => s.missing.map(x => ({ t: x.name, s: s.label + ' (' + s.have + ' / ' + s.total + ')', link: x.link })));
+  const tracks = d.tracks.filter(t => !t.ok).map(t => ({ t: t.name, s: [t.gp, t.years.join(', ')].filter(Boolean).join(' · '), link: t.link }));
+  const apps = d.apps.filter(a => !a.ok).map(a => ({ t: a.name, s: a.how, link: a.link }));
+  const L = { cars, tracks, apps };
+  const first = ['cars', 'tracks', 'apps'].find(k => L[k].length);
+  if (!L[MISS.tab].length && first) MISS.tab = first;
+  const total = cars.length + tracks.length + apps.length;
+  const lab = (k, t) => [k, t + (L[k].length ? ' · ' + L[k].length : ' ✓')];
+  const okTxt = { cars: 'Toutes les voitures des saisons détectées sont installées.', tracks: 'Tous les circuits sont installés.', apps: 'Toutes les applis utiles sont installées.' };
+  fullPage({ title: 'Contenu à installer', sub: total ? 'Ce qui manque pour profiter de toutes les saisons. Glisse l\'archive du mod dans Content Manager, puis clique sur « Ré-analyser ».' : 'Tout le contenu utilisé par le launcher est installé.',
+    st: MISS, tabs: [lab('cars', 'Voitures'), lab('tracks', 'Circuits'), lab('apps', 'Applis')],
+    actions: () => [h('button', { class: 'btn', onclick: () => go('#/trouver') }, 'Trouver des voitures'), h('button', { class: 'btn pri', onclick: () => rescan(renderMissing) }, 'Ré-analyser')] },
+  tab => L[tab].length ? cpPaged(L[tab], x => h('div', { class: 'ms-r' }, h('div', { class: 'grow' }, h('b', null, x.t), h('small', null, x.s || '')), find(x.link)), { state: MISS, key: 'p' + tab, w: 520, h: 62, cls: 'rows' })
+    : h('div', { class: 'empty' }, okTxt[tab]));
 }
 
 // bouton « Mettre a jour » en haut a droite quand une nouvelle version est publiee
@@ -3057,23 +3033,29 @@ function firstRunCheck() {
   document.body.append(ov);
 }
 
+const DIAG = { tab: 'sys', seasons: 0, tracks: 0, others: 0 };
 async function renderDiag() {
-  crumbs('Menu', 'Diagnostic');
+  crumbs('Accueil', 'Diagnostic');
   const d = STATE.diagnostic;
-  setTimeout(() => { const pg = document.querySelector('#view .page') || $('#view'); if (pg && !document.getElementById('lnkcontenu')) pg.prepend(h('div', { class: 'row mb', id: 'lnkcontenu' }, h('button', { class: 'btn pri', onclick: () => go('#/contenu') }, 'Contenu à installer (voitures, circuits, applis) ▸'))); }, 50);
   let miss = [];
   try { miss = await API.get('/missing-tracks'); } catch (e) { /* ignore */ }
-  view(h('h1', null, 'Diagnostic'), h('div', { class: 'sub' }, 'Ce que le launcher a trouvé sur ton PC.'),
-    h('div', { class: 'panel mt' }, h('div', { class: 'kv' }, h('b', null, 'Assetto Corsa'), h('span', null, STATE.config.acRoot), h('b', null, 'Documents'), h('span', null, STATE.config.docsAc),
-      h('b', null, 'Content Manager'), h('span', { class: STATE.cm ? 'okc' : 'red' }, STATE.cm || 'introuvable (le lien acmanager:// sera quand même essayé)'),
-      h('b', null, 'Contenu'), h('span', null, STATE.stats ? STATE.stats.cars + ' voitures, ' + STATE.stats.tracks + ' circuits (analyse ' + STATE.stats.scanMs + ' ms)' : '…'))),
-    h('table', { class: 'tb mt' }, d.items.map(i => h('tr', null, h('td', null, h('span', { class: 'badge ' + (i.ok && !i.warn ? 'ok' : 'warn') }, i.ok ? (i.warn ? 'à faire' : 'OK') : 'absent')), h('td', null, h('b', null, i.label)), h('td', { class: 'muted' }, i.tip)))),
-    h('h2', { class: 'mt2' }, 'Saisons détectées'), h('table', { class: 'tb mt' }, STATE.packs.map(p => h('tr', null, h('td', { class: 'pos' }, p.year), h('td', null, p.label), h('td', { class: 'muted' }, KIND[p.kind]), h('td', null, p.officialTeams + '/' + p.expectedTeams + ' écuries'), h('td', null, p.drivers + ' pilotes')))),
-    h('h2', { class: 'mt2' }, 'Circuits manquants'), h('div', { class: 'muted mt' }, miss.length ? 'Ces Grands Prix sont retirés automatiquement du calendrier tant que le circuit n\'est pas installé. Installe le mod dans content\\tracks puis clique « Ré-analyser » dans Réglages : il est reconnu quel que soit le nom du dossier.' : 'Aucun : tous les circuits des saisons détectées sont installés.'),
-    miss.length ? h('table', { class: 'tb mt' }, h('tr', null, h('th', null, 'Circuit'), h('th', null, 'Grand Prix'), h('th', null, 'Saisons concernées')), miss.map(m => h('tr', null, h('td', null, flag(m.flag), h('b', null, m.name)), h('td', { class: 'muted' }, m.gp), h('td', null, m.years.join(', '))))) : null,
-    h('h2', { class: 'mt2' }, 'Voitures de sécurité'), (STATE.safetyCars || []).length ? h('table', { class: 'tb mt' }, STATE.safetyCars.map(x => h('tr', null, h('td', null, h('b', null, x.label)), h('td', { class: 'muted' }, 'utilisée à partir de ' + x.from), h('td', { class: 'muted small' }, x.car))))
-      : h('div', { class: 'muted mt' }, 'Aucune trouvée. Installe une voiture de sécurité (ex. Mercedes-AMG GT Black Series ou Aston Martin Vantage « Safety Car ») pour avoir la safety car en course.'),
-    h('h2', { class: 'mt2' }, 'Autres championnats de monoplaces'), h('table', { class: 'tb mt' }, STATE.juniors.map(j => h('tr', null, h('td', null, j.title), h('td', null, (j.variants || []).map(v => v.carName).join(' · ') || j.carName), h('td', null, (j.variants || []).length + ' voiture(s)')))));
+  const row = (a, b, c) => h('div', { class: 'ms-r' }, h('div', { class: 'grow' }, h('b', null, a), h('small', null, b || '')), c ? h('span', { class: 'muted' }, c) : null);
+  const badge = i => h('span', { class: 'badge ' + (i.ok && !i.warn ? 'ok' : 'warn') }, i.ok ? (i.warn ? 'à faire' : 'OK') : 'absent');
+  const others = (STATE.juniors || []).map(j => [j.title, (j.variants || []).map(v => v.carName).join(' · ') || j.carName, (j.variants || []).length + ' voiture' + ((j.variants || []).length > 1 ? 's' : '')])
+    .concat((STATE.safetyCars || []).map(x => ['Voiture de sécurité · ' + x.label, x.car, 'dès ' + x.from]));
+  const T = {
+    sys: () => h('div', { class: 'dg-two' },
+      h('div', { class: 'panel' }, h('h3', null, 'Installation'), h('div', { class: 'dg-kv mt' }, [['Assetto Corsa', STATE.config.acRoot], ['Documents', STATE.config.docsAc], ['Content Manager', STATE.cm || 'introuvable', STATE.cm ? '' : 'red'],
+        ['Contenu', STATE.stats ? STATE.stats.cars + ' voitures, ' + STATE.stats.tracks + ' circuits' : '…'], ['Version', 'AC Paddock ' + (STATE.version || '')]].map(([k, v, c]) => h('div', null, h('small', null, k), h('span', { class: c || '' }, v))))),
+      h('div', { class: 'panel' }, h('h3', null, 'Applis et mods du jeu'), h('div', { class: 'dg-apps mt' }, d.items.map(i => h('div', { title: i.tip || '' }, badge(i), h('b', null, i.label), h('small', null, i.ok && !i.warn ? '' : i.tip)))))),
+    seasons: () => cpPaged(STATE.packs, p => row(p.label, KIND[p.kind] + ' · ' + p.officialTeams + ' / ' + p.expectedTeams + ' écuries', p.drivers + ' pilotes'), { state: DIAG, key: 'seasons', w: 440, h: 62, cls: 'rows' }),
+    tracks: () => miss.length ? [h('div', { class: 'muted' }, 'Ces Grands Prix sont retirés du calendrier tant que leur circuit n\'est pas installé.'),
+      cpPaged(miss, m => row(m.name, m.gp, m.years.join(', ')), { state: DIAG, key: 'tracks', w: 440, h: 62, cls: 'rows' })] : h('div', { class: 'empty' }, 'Tous les circuits des saisons détectées sont installés.'),
+    others: () => cpPaged(others, x => row(x[0], x[1], x[2]), { state: DIAG, key: 'others', w: 440, h: 62, cls: 'rows', empty: 'Rien d\'autre détecté.' }),
+  };
+  fullPage({ title: 'Diagnostic', sub: 'Ce que le launcher a trouvé sur ton PC.', st: DIAG,
+    tabs: [['sys', 'Installation'], ['seasons', 'Saisons F1 · ' + STATE.packs.length], ['tracks', 'Circuits manquants · ' + miss.length], ['others', 'Autres championnats']],
+    actions: () => [h('button', { class: 'btn', onclick: () => go('#/contenu') }, 'Contenu à installer'), h('button', { class: 'btn pri', onclick: () => rescan(renderDiag) }, 'Ré-analyser')] }, tab => T[tab]());
 }
 
 // ------------------------------------------------------------------ routeur
@@ -3133,40 +3115,42 @@ fetch('/api/ping').then(r => r.json()).then(p => { BUILD_SEEN = p.build; }).catc
   if (!ready) { try { view(h('div', { class: 'page' }, h('h1', null, 'Le moteur ne répond pas'), h('div', { class: 'muted' }, 'Ferme cette fenêtre et relance AC Paddock.'), h('button', { class: 'btn mt', onclick: () => location.reload() }, 'Réessayer'))); } catch (e) { /* */ } return; }
   route();
   updateChip(); setInterval(updateChip, 30 * 60 * 1000);
-  try { const mc = await API.get('/missing'); if (mc.missingCount && !(STATE.settings && STATE.settings.hideMissing)) toast(mc.missingCount + ' élément(s) de contenu à installer : Diagnostic > Contenu à installer'); } catch (e) { /* */ }
+  try { const mc = await API.get('/missing'); if (mc.missingCount && (location.hash || '#/') === '#/' && !document.querySelector('.overlay') && !(STATE.settings && STATE.settings.hideMissing)) toast(mc.missingCount + ' mod' + (mc.missingCount > 1 ? 's' : '') + ' à installer pour tout avoir : Menu › À installer'); } catch (e) { /* */ }
 })();
 
 // ------------------------------------------------------------------ multijoueur
-let MPTAB = 'live', MPPOLL = null;
+let MPTAB = 'join', MPPOLL = null;
 function mpCopy(txt) { try { navigator.clipboard.writeText(txt); toast('Copié', true); } catch (e) { window.prompt('Copie ce code :', txt); } }
 async function renderMulti() {
-  crumbs('Menu', 'Multijoueur');
+  crumbs('Accueil', 'Multijoueur');
   if (MPPOLL) { clearInterval(MPPOLL); MPPOLL = null; }
   const pg = h('div', { class: 'page' });
   view(pg);
   const draw = async () => {
     pg.innerHTML = '';
     pg.append(h('h1', null, 'Multijoueur'),
-      h('div', { class: 'muted' }, 'Joue avec un ami : en direct sur la même piste, ou chacun sa carrière avec un classement commun. Pour que ça marche à distance, vous devez tous les deux avoir Tailscale (même réseau privé).'),
-      h('div', { class: 'tabs mt' }, [['live', 'En direct (même serveur)'], ['duo', 'Chacun ses IA (carrière à deux)']].map(([k, l]) => h('div', { class: 'tab' + (MPTAB === k ? ' on' : ''), onclick: () => { MPTAB = k; draw(); } }, l))));
+      h('div', { class: 'sub' }, 'En direct sur la même piste, ou chacun sa carrière avec un classement commun. À distance, il vous faut Tailscale à tous les deux (même réseau privé).'),
+      h('div', { class: 'tabs mt' }, [['join', 'Rejoindre un ami'], ['live', 'Créer une course en direct'], ['duo', 'Carrière à deux']].map(([k, l]) => h('div', { class: 'tab' + (MPTAB === k ? ' on' : ''), onclick: () => { MPTAB = k; draw(); } }, l))));
     const body = h('div', { class: 'mt2' }); pg.append(body);
-    if (MPTAB === 'live') await mpLive(body); else await mpDuo(body);
+    if (MPTAB === 'duo') await mpDuo(body); else if (MPTAB === 'join') mpJoin(body); else await mpLive(body);
   };
   await draw();
+}
+
+function mpJoin(body) {
+  const code = h('input', { type: 'text', placeholder: 'Colle ici le code de ton ami (F1E-…)', style: { width: '100%', maxWidth: '520px' } });
+  body.append(h('div', { class: 'panel' }, h('h2', null, 'Rejoindre la course de mon ami'),
+    h('div', { class: 'muted small' }, 'Content Manager s\'ouvre sur sa partie. S\'il te manque une voiture ou un circuit, clique sur « Install missing content » : tout est téléchargé directement depuis son PC.'),
+    h('div', { class: 'row mt' }, code, h('button', { class: 'btn pri', onclick: () => safe(async () => { const r = await API.post('/mp/live/join', { code: code.value }); toast('Content Manager s\'ouvre…', true); }) }, 'Rejoindre ▸'))));
 }
 
 async function mpLive(body) {
   let st = await API.get('/mp/live');
   const again = () => { if (MPPOLL) clearInterval(MPPOLL); MPPOLL = setInterval(async () => { if (!location.hash.startsWith('#/multi')) { clearInterval(MPPOLL); return; } if (MPTAB !== 'live') return; const n = await API.get('/mp/live').catch(() => null); if (n && (n.state !== st.state || n.msg !== st.msg)) { st = n; body.innerHTML = ''; await mpLive(body); } else if (n) { const pb = $('#mpprog'); if (pb) pb.style.width = Math.round((n.progress || 0) * 100) + '%'; } }, 2500); };
-  // rejoindre
-  const code = h('input', { type: 'text', placeholder: 'Colle ici le code de ton ami (F1E-…)', style: { width: '100%', maxWidth: '520px' } });
-  body.append(h('div', { class: 'panel' }, h('h2', null, 'Rejoindre la course de mon ami'),
-    h('div', { class: 'muted small' }, 'Content Manager s\'ouvre sur sa partie. S\'il te manque une voiture ou un circuit, clique sur « Install missing content » : tout est téléchargé directement depuis son PC.'),
-    h('div', { class: 'row mt' }, code, h('button', { class: 'btn pri', onclick: () => safe(async () => { const r = await API.post('/mp/live/join', { code: code.value }); toast('Content Manager s\'ouvre…', true); }) }, 'Rejoindre ▸'))));
   if (st.state === 'running' && st.info) {
     const i = st.info;
     body.append(h('div', { class: 'panel mt' }, h('h2', null, 'Ta partie est en ligne'),
-      h('div', { class: 'muted' }, 'Donne ce code à ton ami (par message). Il le colle dans « Rejoindre » sur son launcher.'),
+      h('div', { class: 'muted' }, 'Donne ce code à ton ami (par message). Il le colle dans « Rejoindre un ami » sur son launcher.'),
       h('div', { class: 'row mt' }, h('code', { style: { fontSize: '15px', padding: '8px 12px', background: 'rgba(255,255,255,.08)', borderRadius: '8px', wordBreak: 'break-all' } }, i.code), h('button', { class: 'btn', onclick: () => mpCopy(i.code) }, 'Copier')),
       h('div', { class: 'muted small mt' }, 'Adresse : ' + i.ip + (i.password ? ' · mot de passe : ' + i.password : '') + ' · ' + i.ips.map(a => a.ip + (a.kind === 'tailscale' ? ' (Tailscale)' : '')).join(', ')),
       st.probe ? h('div', { class: 'muted small mt' }, 'Test du serveur → partage (port 8050) : ' + st.probe.wrapper + ' · serveur AC (port 8081) : ' + st.probe.ac) : null,
@@ -3190,7 +3174,7 @@ async function mpLive(body) {
   const F = { packId: (packs[0] || {}).id, track: '', layout: '', laps: 5, me: null, friend: null, password: '', hour: 14, preset: 'full', practiceMin: 15, qualiMin: 10, weather: '3_clear', tempAir: 22, damage: 50, abs: 1, tc: 1, fuelRate: 100, tyreWear: 100, startRule: 1, tyresOut: 2, sameCar: false };
   const prof = (STATE.profile || {}).name || 'Moi';
   let detail = null;
-  const form = h('div', { class: 'panel mt' }); body.append(form);
+  const form = h('div', { class: 'panel' }), foot = h('div', { class: 'footer-actions' }); body.append(form, foot);
   const drawForm = async () => {
     detail = detail && detail.id === F.packId ? detail : await API.get('/pack/' + encodeURIComponent(F.packId));
     const seats = [];
@@ -3199,9 +3183,8 @@ async function mpLive(body) {
     if (!F.friend) F.friend = (seats[1] || seats[0])[0];
     form.innerHTML = '';
     const friendName = h('input', { type: 'text', value: F.friendName || 'Mon ami', oninput: e => { F.friendName = e.target.value; } });
-    form.append(h('h2', null, 'Créer une course en direct'),
-      h('div', { class: 'muted small' }, 'Toi et ton ami roulez ensemble sur la même piste, avec les voitures de la saison choisie. Pas d\'IA sur un serveur en ligne : c\'est vous en piste. Pour courir chacun de votre côté contre vos IA, utilise « Chacun ses IA » (onglet Carrière à deux).'),
-      h('div', { class: 'grid2 mt' },
+    form.append(h('div', { class: 'muted small' }, 'Toi et ton ami roulez ensemble sur la même piste. Pas d\'IA sur un serveur en ligne : pour courir contre les IA chacun de votre côté, utilise « Carrière à deux ».'),
+      h('div', { class: 'grid2 g4 mt' },
         h('label', null, 'Saison', selectEl(packs.map(p => [p.id, p.label || (p.year + '')]), F.packId, v => { F.packId = v; F.me = F.friend = null; drawForm(); })),
         h('label', null, 'Circuit', selectEl([['', 'Choisir…']].concat(tracks.map(t => [t.id, t.gp ? t.gp + ' — ' + t.name : t.name])), F.circuit || '', v => { F.circuit = v; const t = tracks.find(x => x.id === v); F.track = t ? t.track : ''; F.layout = t ? t.layout : ''; })),
         h('label', null, 'Ma voiture', selectEl(seats, F.me, v => { F.me = v; })),
@@ -3209,15 +3192,14 @@ async function mpLive(body) {
         h('label', null, 'Son prénom', friendName),
         h('label', null, 'Tours de course', h('input', { type: 'number', min: 1, max: 60, value: F.laps, oninput: e => { F.laps = +e.target.value; } })),
         h('label', null, 'Mot de passe (facultatif)', h('input', { type: 'text', value: F.password, oninput: e => { F.password = e.target.value; } }))),
-      h('h3', { class: 'mt2' }, 'Ton week-end'),
-      h('div', { class: 'row mt' }, [['full', 'Week-end complet'], ['race', 'Course seule'], ['duel', 'Duel (même voiture)'], ['custom', 'Personnalisé']].map(([k, l]) => h('button', { class: 'btn' + (F.preset === k ? ' pri' : ''), onclick: () => {
+      h('div', { class: 'row mt' }, h('h3', { style: { margin: 0 } }, 'Ton week-end'), [['full', 'Week-end complet'], ['race', 'Course seule'], ['duel', 'Duel (même voiture)'], ['custom', 'Personnalisé']].map(([k, l]) => h('button', { class: 'btn' + (F.preset === k ? ' pri' : ''), onclick: () => {
         F.preset = k;
         if (k === 'full') Object.assign(F, { practiceMin: 15, qualiMin: 10, laps: 5, sameCar: false });
         if (k === 'race') Object.assign(F, { practiceMin: 0, qualiMin: 0, laps: 5, sameCar: false });
         if (k === 'duel') Object.assign(F, { practiceMin: 0, qualiMin: 3, laps: 3, sameCar: true });
         drawForm();
       } }, l))),
-      h('div', { class: 'grid2 mt' },
+      h('div', { class: 'grid2 g4 mt' },
         h('label', null, 'Essais libres (min, 0 = sans)', h('input', { type: 'number', min: 0, max: 120, value: F.practiceMin, oninput: e => { F.practiceMin = +e.target.value; F.preset = 'custom'; } })),
         h('label', null, 'Qualifications (min, 0 = sans)', h('input', { type: 'number', min: 0, max: 120, value: F.qualiMin, oninput: e => { F.qualiMin = +e.target.value; F.preset = 'custom'; } })),
         h('label', null, 'Météo', selectEl([['3_clear', 'Ensoleillé'], ['4_mid_clear', 'Peu nuageux'], ['5_light_clouds', 'Nuages épars'], ['6_mid_clouds', 'Nuageux'], ['7_heavy_clouds', 'Couvert'], ['2_light_fog', 'Brume'], ['1_heavy_fog', 'Brouillard']], F.weather, v => { F.weather = v; })),
@@ -3229,14 +3211,14 @@ async function mpLive(body) {
         h('label', null, 'ABS', selectEl([[1, 'Autorisé'], [0, 'Interdit']], F.abs, v => { F.abs = +v; })),
         h('label', null, 'Antipatinage', selectEl([[1, 'Autorisé'], [0, 'Interdit']], F.tc, v => { F.tc = +v; })),
         h('label', null, 'Départ', selectEl([[1, 'Faux départ : retour aux stands'], [2, 'Faux départ : drive-through'], [0, 'Voitures bloquées jusqu\'au départ']], F.startRule, v => { F.startRule = +v; })),
-        h('label', null, 'Roues hors piste tolérées', selectEl([[-1, 'Aucune limite'], [2, 'Deux roues max'], [0, 'Aucune roue']], F.tyresOut, v => { F.tyresOut = +v; }))),
-      h('div', { class: 'row mt2' }, h('button', { class: 'btn pri big', onclick: () => safe(async () => {
+        h('label', null, 'Roues hors piste tolérées', selectEl([[-1, 'Aucune limite'], [2, 'Deux roues max'], [0, 'Aucune roue']], F.tyresOut, v => { F.tyresOut = +v; }))));
+    foot.replaceChildren(h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'), h('button', { class: 'btn pri', onclick: () => safe(async () => {
         if (!F.track) return toast('Choisis un circuit');
         const sp = v => { const [t, k] = v.split('|'); return { team: t, seat: +k }; };
         await API.post('/mp/live/start', { packId: F.packId, track: F.track, layout: F.layout, laps: F.laps, password: F.password, hour: F.hour, practiceMin: F.practiceMin, qualiMin: F.qualiMin, weather: F.weather, tempAir: F.tempAir, damage: F.damage, abs: F.abs, tc: F.tc, fuelRate: F.fuelRate, tyreWear: F.tyreWear, startRule: F.startRule, tyresOut: F.tyresOut,
           entries: [Object.assign(sp(F.me), { name: prof }), Object.assign(sp(F.sameCar ? F.me : F.friend), { name: F.friendName || 'Mon ami' })] });
         body.innerHTML = ''; await mpLive(body);
-      }) }, 'Lancer le serveur ▸')));
+      }) }, 'Lancer le serveur ▸'));
   };
   await drawForm();
 }

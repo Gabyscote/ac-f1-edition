@@ -353,13 +353,13 @@ function gridSizeOf(save) {
 function saveView(save) {
   const dv = Modes.ensureCareerDev(save);
   const card = cardOf(save);
-  if (dv || JSON.stringify(card) !== JSON.stringify(save.card || null)) { save.card = card; store.save(save); }
+  if (dv || JSON.stringify(card) !== JSON.stringify(save.card || null)) { save.card = card; store.save(save, true); } // ouvrir une partie ne la rend pas « la plus recente »
   const out = JSON.parse(JSON.stringify(save));
   if (save.career && !save.career.contract && save.season && save.season.cfg && (!save.season.level || save.season.level === 'F1')) {
     save.career.contract = { team: save.season.cfg.player.team, teamName: save.season.cfg.player.team, years: 1, left: 0, since: save.season.year };
     try { const pk = Modes.getPack(ctx(), save.season); const t = pk && pk.teams.find(x => x.id === save.season.cfg.player.team); if (t) save.career.contract.teamName = t.name; } catch (e) { /* */ }
     out.career = JSON.parse(JSON.stringify(save.career));
-    store.save(save);
+    store.save(save, true);
   }
   if (save.career) out.dev = Modes.DEV.view(save);
   if (save.career && save.season) {
@@ -549,17 +549,20 @@ function penaltyOpts(ev) {
 }
 
 // Fiche resume d'une partie (ecran "Continuer")
+const CARD_V = 2; // a augmenter quand le contenu de la carte change : les parties existantes sont refaites
 function cardOf(save) {
   if (!save.season) return null;
   const st = Modes.standings(save.season);
   const me = st.drivers.findIndex(d => d.id === 'player');
   let team = st.teams.find(t => t.id === save.season.cfg.player.team);
+  // ecurie creee par le joueur (livree perso, Mon ecurie) : elle est dans la partie, pas dans le pack
+  if (!team) team = (save.season.cfg.extraTeams || []).find(t => t.id === save.season.cfg.player.team);
   if (!team) { try { const pk = Modes.getPack(ctx(), save.season); team = (pk && pk.teams.find(t => t.id === save.season.cfg.player.team)) || {}; } catch (e) { team = {}; } }
   const done = save.season.calendar.filter(r => r.status === 'done');
   const last = done[done.length - 1];
   const lastRes = last && last.results && last.results.gp;
   const lastPos = lastRes ? lastRes.order.findIndex(o => o.id === 'player') : -1;
-  return { season: save.season.label, year: save.season.year, team: team.name || save.season.cfg.player.team, color: team.color, pos: me >= 0 ? me + 1 : null, points: me >= 0 ? st.drivers[me].points : 0,
+  return { v: CARD_V, season: save.season.label, year: save.season.year, team: team.name || save.season.cfg.player.team, color: team.color, pos: me >= 0 ? me + 1 : null, points: me >= 0 ? st.drivers[me].points : 0,
     done: st.done, total: st.total, money: save.career ? save.career.money : null, stage: save.career ? (save.career.stageIdx + 1) + '/' + save.career.path.length : null,
     last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : null,
     level: save.season.level || 'F1', preview: playerPreview(save),
@@ -576,15 +579,17 @@ function playerPreview(save) {
     const pk = Modes.getPack(ctx(), save.season);
     const t = pk && pk.teams.find(x => x.id === pl.team);
     const d = t && (t.drivers[pl.seat || 0] || t.drivers[0]);
+    const own = !t && (save.season.cfg.extraTeams || []).find(x => x.id === pl.team);
+    if (own && own.car && own.baseSkin) return '/img/car/' + encodeURIComponent(own.car) + '/' + encodeURIComponent(own.baseSkin) + '/preview.jpg';
     return d ? '/img/car/' + encodeURIComponent(d.car) + '/' + encodeURIComponent(d.skin) + '/preview.jpg' : null;
   } catch (e) { return null; }
 }
-// cartes des parties : celles d'avant la photo de la voiture sont refaites une fois (contenu analyse)
+// cartes des parties : celles d'une ancienne version sont refaites une fois (contenu analyse)
 function savesWithCards() {
   const list = store.listSaves();
   if (!S.content) return list;
   for (const x of list) {
-    if (!x.card || (x.card.level && x.card.passed != null)) continue;
+    if (!x.card || x.card.v === CARD_V) continue;
     try { const sv = store.load(x.id); if (sv && sv.season) { sv.card = cardOf(sv); store.save(sv, true); x.card = sv.card; } } catch (e) { /* partie illisible : carte gardee */ }
   }
   return list;
@@ -694,8 +699,9 @@ function launchNext(save, opts) {
   try { Apps.writeAiConfig(CFG.acRoot, { player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: -1, // maj161 : plus de regles coequipier, il conduit comme les autres IA
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
-    voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto', enginePort: PORT, voiceVol: st.engineerVolume != null ? Math.max(0, Math.min(100, +st.engineerVolume || 0)) : 80, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
+    voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto', enginePort: PORT, voiceVol: st.engineerVolume != null ? Math.max(0, Math.min(100, +st.engineerVolume || 0)) : 80, status: (() => { try { const x = Modes.EXTRA.status(save); return x ? x.level : 0; } catch (e) { return 0; } })(), drsLap: rules && rules.drsLap, vsc: !!(rules && rules.vsc), wear: (() => { const w = parseFloat(assistsOf().TYRE_WEAR); return w > 0 ? w : 1; })(),
     gpLaps: (() => { try { return Modes.lapsFor(save.season.calendar[ev.roundIdx], st.distancePct || 100, false, save.season.level); } catch (e) { return 0; } })(),
+    pts: (() => { try { return save.season.year && CATS.ofLevel(save.season.level) === 'f1' ? RU.racePoints(save.season.year).length : ((SER.get(save.season.level) || {}).points || []).length; } catch (e) { return 0; } })(),
     mode: save.type, career: !!save.career, cat: CATS.ofLevel(save.season.level), track: ev.track, car: (ev.entries.find(e => e.isPlayer) || {}).model,
     sprint: ev.step === 'sprint', tyreRule: ev.f1eTyreRule, redFlag: false, setup: st.engineerSetup !== false, parcFerme: st.parcFerme !== false && save.type !== 'quick', trackKey: save.id + '_' + ev.roundIdx + '_' + ev.step, downforce: Apps.downforceOf((save.season.calendar[ev.roundIdx] || {}).circuit || TR.circuitOfTrack(ev.track)) }); } catch (e) { console.error('IA', e.message); }
   try { if (mpGhostIndex(save, ev) > 0) MP.ghostStart(); else MP.ghostStop(); } catch (e) { console.error('Fantome', e.message); }
@@ -959,7 +965,6 @@ function launchRender(carId, items, fast, calib, bench) {
 // Toutes les livrees utilisees par le launcher (saisons F1 + autres championnats + tes livrees), regroupees par voiture
 // livrees d'une saison (pack F1 ou autre championnat)
 function packLiveries(packId) {
-  if (require('./lib/categories/showroom').isPackId(packId)) return require('./lib/categories/showroom').liveries(S.content, packId);
   const pk = seriesOf(packId) ? seriesPack(packId) : S.packs.find(p => p.id === packId);
   if (!pk) return [];
   const out = [];
@@ -989,7 +994,9 @@ function renderQueue(scopePackId) {
 }
 function renderQueueNow(scopePackId) {
   const AR = require('./lib/acrender');
-  if (scopePackId) {
+  // voiture ou selection du showroom : memes livrees et memes couleurs que la file complete, limitees a ces voitures
+  const only = require('./lib/categories/showroom').selection(S, scopePackId);
+  if (scopePackId && !only) {
     const m = new Map();
     for (const l of packLiveries(scopePackId)) { if (!m.has(l.car)) m.set(l.car, new Map()); if (!m.get(l.car).has(l.skin)) m.get(l.car).set(l.skin, l.color); }
     const cars = []; let total = 0, done = 0;
@@ -1021,12 +1028,14 @@ function renderQueueNow(scopePackId) {
   for (const pk of S.packs) if ((pk.cars || []).length === 1) for (const l of carLiveries(pk.cars[0])) add(pk.cars[0], l.skin, l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600');
   for (const j of S.juniors) for (const v of (j.variants || [])) for (const l of (v.liveries || [])) add(v.car, l.skin, l.own ? '#f5c400' : (colorOf[v.car] || '#e10600')); // toutes les livrees installees (visibles dans le showroom)
   // endurance et GT : toutes les livrees des Hypercar, LMP et GT3 installees (memes photos que les monoplaces dans le showroom)
-  { const SH = require('./lib/categories/showroom'); for (const k of SH.CAT_CLASSES.endurance) for (const l of SH.liveries(S.content, 'endu:' + k)) add(l.car, l.skin, l.color); }
+  { const SH = require('./lib/categories/showroom'); for (const k of SH.CAT_CLASSES.endurance) for (const l of SH.liveries(S.content, k)) add(l.car, l.skin, l.color); }
   // et enfin toutes les autres voitures installees (route, GT4, drift, mods...) avec toutes leurs livrees : couleur des bandes prise sur l'apercu
   { const SH = require('./lib/categories/showroom'); for (const x of SH.allCars(S.content).sort((u, v) => String(u.car.name).localeCompare(String(v.car.name)))) for (const sk of x.skins) add(x.car.id, sk.id, null); }
   const cars = [];
   let total = 0, done = 0;
+  const wanted = only && new Set(only);
   for (const map of [first, later]) for (const [car, m] of map) {
+    if (wanted && !wanted.has(car)) continue;
     const items = [];
     for (const [skin, color] of m) { total++; if (AR.isReadyFast(DATA, car, skin)) done++; else items.push({ skin, color }); }
     if (items.length) cars.push({ car, items });
@@ -2061,6 +2070,7 @@ async function api(req, res, url) {
     }
     // micro de l'ingenieur (Whisper) : start / stop -> texte
     if (p === '/api/say' && req.method === 'POST') { const b = await readBody(req); const v = await ENG.say(String(b.text || '').slice(0, 400), !!b.mate); engLog('voix simple ' + (v ? 'ok' : 'echec')); return send(res, 200, v || { error: 'voix indisponible' }); }
+    if (p === '/api/voix/preparer' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, ENG.words(b.texts)); }
     if (p === '/api/mic/start' && req.method === 'POST') { const r = Object.assign(await MICSTT.start(), MICSTT.state()); engLog('micro start ' + JSON.stringify(r)); return send(res, 200, r); }
     if (p === '/api/mic/stop' && req.method === 'POST') { const b = await readBody(req); const r = await MICSTT.stop(b.prompt); engLog('micro stop ' + JSON.stringify(r)); return send(res, 200, r); }
     if (p === '/api/mic/state') { return send(res, 200, MICSTT.state()); }
@@ -2186,6 +2196,16 @@ function start() {
     ensureSteam();
     try { MP.resume(); } catch (e) { /* */ }
     try { setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
+    // phrases de l'ingenieur pas encore enregistrees : preparees a l'avance, hors course
+    setTimeout(() => {
+      try {
+        if (process.platform !== 'win32' || Game.isAcRunning() || (store.settings() || {}).engineerVoice === false) return;
+        const V = require('./lib/voice');
+        const idx = fs.readFileSync(path.join(V.voiceDir(CFG.acRoot), 'index.ini'), 'utf8');
+        const known = new Set((idx.match(/\|.*$/gm) || []).map(l => l.slice(1).trim()));
+        ENG.words(Object.values(V.loadPhrases(CFG.acRoot)).filter(t => !known.has(t)).concat(Array.from({ length: 60 }, (_, i) => String(i + 1)), '80'));
+      } catch (e) { /* appli absente */ }
+    }, 90000);
     try { setTimeout(() => MICSTT.init(), 8000); } catch (e) { /* */ }
     if (!process.env.F1E_NOWINDOW) openWindow(url);
     try { fs.writeFileSync(path.join(DATA, 'engine.json'), JSON.stringify({ pid: process.pid, build: BUILD, started: new Date().toISOString() })); } catch (e) { /* ignore */ }

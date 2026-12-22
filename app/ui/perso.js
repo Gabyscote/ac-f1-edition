@@ -15,7 +15,7 @@ const cpCarImg = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + en
 const cpNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 async function renderPerso() {
-  crumbs('Menu', 'Course perso');
+  crumbs('Accueil', 'Course perso');
   FX.setScene('grand_prix');
   catTheme('#e10600');
   const [cat, v] = await Promise.all([API.get('/v2/perso/catalog'), API.get('/v2/perso')]);
@@ -26,13 +26,24 @@ async function renderPerso() {
     CP = { cfg, step: 0, group: '', q: '', page: 0, pick: 'car', liv: null, livPage: 0, tq: '', tf: 'ai', tpage: 0, mixGroup: '', mq: '', mpage: 0, saveName: '' };
   }
   CP.cat = cat; CP.view = v;
+  // voiture choisie dans le showroom : il ne reste que le circuit
+  if (CP_PRESET) { Object.assign(CP.cfg, CP_PRESET); CP.group = ''; CP.pick = 'car'; CP.step = CP.cfg.track ? 0 : 1; CP_PRESET = null; }
   // voiture ou circuit desinstalles depuis : on les oublie
   if (CP.cfg.car && !cat.cars.some(c => c.id === CP.cfg.car)) { CP.cfg.car = null; CP.cfg.skin = null; }
   if (CP.cfg.track && !cat.tracks.some(t => t.track === CP.cfg.track && t.layout === (CP.cfg.layout || ''))) { CP.cfg.track = null; CP.cfg.layout = ''; }
   if (!CP.group) CP.group = (cat.cars.find(c => c.id === CP.cfg.car) || {}).group || '';
+  // arrivee depuis la bibliotheque avec une voiture ou un circuit deja choisi
+  if (CP_PRE) {
+    const car = CP_PRE.car && cat.cars.find(c => c.id === CP_PRE.car);
+    if (car) { CP.cfg.car = car.id; CP.cfg.skin = car.skin; CP.group = car.group; CP.liv = null; CP.pick = 'liv'; CP.step = 0; }
+    if (CP_PRE.track) { CP.cfg.track = CP_PRE.track; CP.cfg.layout = CP_PRE.layout || ''; CP.step = CP.cfg.car ? 2 : 0; if (+CP.cfg.grid.opponents > cpMaxOpp()) CP.cfg.grid.opponents = cpMaxOpp(); }
+    CP_PRE = null;
+  }
   cpDraw();
   if (v.pending) cpOverlay();
 }
+let CP_PRE = null;
+function persoWith(o) { CP_PRE = o; go('#/course-perso'); }
 
 function cpCar() { return CP.cfg.car ? CP.cat.cars.find(c => c.id === CP.cfg.car) : null; }
 function cpTrack() { return CP.cfg.track ? CP.cat.tracks.find(t => t.track === CP.cfg.track && t.layout === (CP.cfg.layout || '')) : null; }
@@ -45,26 +56,37 @@ function cpGridSize() {
 function cpGo(step) { CP.step = step; FX.play('tab'); cpDraw(); }
 
 // une grille qui remplit la place disponible, decoupee en pages (pas de defilement)
+// o : { key, w, h, count, empty, cls } ; state : objet qui garde la page (CP par defaut) ; start : element montre si la page vaut -1 ;
+// grow : agrandir les cartes quand il y en a peu ; next(liste) : elements de la page suivante, a precharger
 function cpPaged(items, card, o) {
   o = o || {};
+  const st = o.state || CP;
   const box = h('div', { class: 'cp-grid ' + (o.cls || ''), 'data-paged': 'skip' });
   const pager = h('div', { class: 'pager cp-pager' });
   const wrap = h('div', { class: 'cp-list' }, box, pager);
-  const page = () => CP[o.key] || 0;
+  const page = () => st[o.key] || 0;
   function fill() {
     if (!wrap.isConnected) return;
     const z = parseFloat(document.getElementById('app').style.zoom) || 1;
     const W = wrap.clientWidth, H = wrap.clientHeight - 46;
-    const cols = Math.max(1, Math.floor((W + 12) / ((o.w || 230) + 12)));
-    const rows = Math.max(1, Math.floor((H + 12) / ((o.h || 190) + 12)));
+    let cols = Math.max(1, Math.floor((W + 12) / ((o.w || 230) + 12)));
+    let rows = Math.max(1, Math.floor((H + 12) / ((o.h || 190) + 12)));
+    // peu d'elements : des cartes plus grandes, aux proportions de la photo, tant que tout tient sur une page
+    let rowH = 0;
+    if (o.grow && items.length <= cols * rows) for (let c = Math.min(3, cols); c <= cols; c++) {
+      const n = Math.max(1, Math.ceil(items.length / c)), w = (W - 12 * (c - 1)) / c, hh = Math.floor(Math.min(w / 1.7, (H + 12) / n - 12));
+      if (hh >= w / 2.1 || c === cols) { cols = c; rows = n; rowH = hh; break; }
+    }
     const per = cols * rows; void z;
     const pages = Math.max(1, Math.ceil(items.length / per));
-    if (page() >= pages) CP[o.key] = pages - 1;
+    if (st[o.key] < 0) st[o.key] = Math.floor((o.start || 0) / per);
+    if (page() >= pages) st[o.key] = pages - 1;
     box.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
-    box.style.gridTemplateRows = o.cls === 'rows' ? 'repeat(' + rows + ', ' + (o.h || 40) + 'px)' : 'repeat(' + rows + ', minmax(0, 1fr))';
+    box.style.gridTemplateRows = o.cls === 'rows' ? 'repeat(' + rows + ', ' + (o.h || 40) + 'px)' : rowH ? 'repeat(' + rows + ', ' + rowH + 'px)' : 'repeat(' + rows + ', minmax(0, 1fr))';
     box.replaceChildren(...items.slice(page() * per, (page() + 1) * per).map(card));
+    if (o.next && pages > 1) o.next(items.slice((page() + 1) * per, (page() + 2) * per));
     if (!items.length) box.replaceChildren(h('div', { class: 'muted cp-empty' }, o.empty || 'Rien ne correspond à ta recherche.'));
-    const step = d => { if (pages < 2) return; CP[o.key] = (page() + d + pages) % pages; FX.play('tab'); fill(); box.classList.remove('pg-anim'); void box.offsetWidth; box.classList.add('pg-anim'); };
+    const step = d => { if (pages < 2) return; st[o.key] = (page() + d + pages) % pages; FX.play('tab'); fill(); box.classList.remove('pg-anim'); void box.offsetWidth; box.classList.add('pg-anim'); };
     wrap.cpGo = step;
     pager.replaceChildren(h('button', { class: 'pg-b', disabled: pages < 2, onclick: () => step(-1) }, '‹'), h('span', { class: 'pg-t' }, (page() + 1) + ' / ' + pages + (o.count ? ' · ' + o.count(items.length) : '')), h('button', { class: 'pg-b', disabled: pages < 2, onclick: () => step(1) }, '›'));
   }
@@ -76,8 +98,8 @@ function cpPaged(items, card, o) {
 }
 window.addEventListener('resize', () => { document.querySelectorAll('.cp-list').forEach(w => w.cpFill && w.cpFill()); });
 window.addEventListener('keydown', e => {
-  if ((e.key !== 'PageDown' && e.key !== 'PageUp') || !location.hash.startsWith('#/course-perso')) return;
-  const w = document.querySelector('.cp-list'); if (!w || !w.cpGo) return;
+  if (e.key !== 'PageDown' && e.key !== 'PageUp') return;
+  const w = document.querySelector((document.querySelector('.overlay') ? '.overlay ' : '') + '.cp-list'); if (!w || !w.cpGo) return;
   e.preventDefault(); e.stopImmediatePropagation(); w.cpGo(e.key === 'PageDown' ? 1 : -1);
 }, true);
 
@@ -104,7 +126,7 @@ function cpDraw() {
       wizardSteps(CP_STEPS, CP.step, i => cpGo(i))),
     h('div', { class: 'cp-body' }, body, recap),
     h('div', { class: 'footer-actions' },
-      h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Menu'),
+      h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
       h('div', { class: 'grow' }),
       CP.step > 0 ? h('button', { class: 'btn ghost', onclick: () => cpGo(CP.step - 1) }, '◂ ' + CP_STEPS[CP.step - 1]) : null,
       CP.step < CP_STEPS.length - 1 ? h('button', { class: 'btn', onclick: () => cpGo(CP.step + 1) }, CP_STEPS[CP.step + 1] + ' ▸') : null));
@@ -128,8 +150,8 @@ function cpRecap(el) {
     h('div', { class: 'cp-rc-car', onclick: () => cpGo(0) },
       car ? h('div', { class: 'cp-rc-img', style: { backgroundImage: 'url("' + cpCarImg(car.id, c.skin || car.skin) + '")' } }) : h('div', { class: 'cp-rc-img none' }, 'Choisis ta voiture'),
       h('div', { class: 'cp-rc-k' }, 'TA VOITURE'), h('div', { class: 'cp-rc-v' }, car ? car.name : '—')),
-    h('div', { class: 'cp-rc-row', onclick: () => cpGo(1) },
-      t ? h('img', { class: 'cp-rc-out', src: cpOutline(t), onerror: 'this.style.visibility="hidden"' }) : h('div', { class: 'cp-rc-out' }),
+    h('div', { class: 'cp-rc-row' + (t ? '' : ' none'), onclick: () => cpGo(1) },
+      t ? h('img', { class: 'cp-rc-out', src: cpOutline(t), onerror: 'this.style.visibility="hidden"' }) : null,
       h('div', null, h('div', { class: 'cp-rc-k' }, 'CIRCUIT'), h('div', { class: 'cp-rc-v' }, t ? t.name : '—'), h('div', { class: 'muted small' }, t ? [cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ') : 'Choisis un circuit'))),
     h('div', { class: 'cp-rc-line', onclick: () => cpGo(2) }, h('span', { class: 'cp-rc-k' }, 'PLATEAU'), h('b', null, n + ' voiture' + (n > 1 ? 's' : '')), h('span', { class: 'muted' }, (CP_MODES.find(m => m[0] === g.mode) || [])[1] || '')),
     h('div', { class: 'cp-rc-line', onclick: () => cpGo(3) }, h('span', { class: 'cp-rc-k' }, 'FORMAT'), h('span', null, fmt)),
@@ -180,7 +202,7 @@ function cpStepLivery(body) {
     cpPaged(L.liveries, l => h('div', { class: 'cp-card liv' + (L.car === CP.cfg.car && l.skin === CP.cfg.skin ? ' sel' : ''), tabindex: 0, onclick: () => cpPickLivery(l.skin) },
       h('div', { class: 'cp-img', style: { backgroundImage: 'url("' + l.preview + '")' } }),
       h('div', { class: 'cp-ti' }, l.number ? h('b', { class: 'cp-num' }, '#' + l.number) : null, l.driver || l.team || l.name || l.skin),
-      h('div', { class: 'muted small' }, [l.driver ? l.team : '', l.name && l.name !== l.driver ? l.name : ''].filter(Boolean).join(' · ') || l.skin)),
+      h('div', { class: 'muted small' }, [l.driver && !String(l.name || '').includes(l.team) ? l.team : '', l.name && l.name !== l.driver ? l.name : ''].filter(Boolean).join(' · ') || l.skin)),
     { key: 'livPage', w: 230, h: 150, count: n => n + ' livrée' + (n > 1 ? 's' : '') }));
 }
 
@@ -291,6 +313,7 @@ function cpStepRules(body) {
       cpField('Faux départ', seg([[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']], r.jumpStart, v => { r.jumpStart = +v; })),
       h('div', { class: 'cp-span cp-checks' },
         cpCheck('Pénalités de coupe (tours invalidés, ralentissement)', r.penalties !== false, v => { r.penalties = v; }),
+        cpCheck('Voiture de sécurité virtuelle si la piste est bloquée', r.vsc !== false, v => { r.vsc = v; }),
         cpCheck('Couvertures chauffantes', !!+a.TYRE_BLANKETS, v => set('TYRE_BLANKETS', v ? 1 : 0)),
         cpCheck('Dégâts visibles sur la carrosserie', !!+a.VISUALDAMAGE, v => set('VISUALDAMAGE', v ? 1 : 0)))),
     h('div', { class: 'cp-panel cp-cols' },

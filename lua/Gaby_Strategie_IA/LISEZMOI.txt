@@ -28,6 +28,16 @@ Ce que fait l'appli
 - Sans donnees (premiere course sur un circuit), elle utilise des valeurs F1
   realistes, puis s'ameliore a chaque session.
 
+Direction de course (direction.lua)
+-----------------------------------
+- Une voiture arretee = drapeau jaune a cet endroit (secteur et virage), en
+  essais, en qualifs et en course.
+- VSC en course seulement, si la piste reste bouchee : une voiture arretee sur
+  la piste 12 s, deux voitures 9 s, trois voitures 6 s. Une VSC pour 25 tours
+  environ (3 au plus), jamais dans la premiere minute ni au dernier tour.
+- Les IA coincees repartent des stands (20 s en course, 25 s en essais).
+- Les seuils sont en haut du fichier.
+
 IA plus stables (version 1.2 : anti-glisse)
 -------------------------------------------
 - Des qu'une IA commence a glisser, elle recoit un peu d'adherence en plus
