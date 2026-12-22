@@ -10,6 +10,7 @@ const Game = require('../game');
 const Steam = require('../steam');
 const Apps = require('../apps');
 const Volant = require('../volant');
+const Graphismes = require('../graphismes');
 const { store, S, ctx, CFG, DATA } = require('./etat');
 const { teamPreview } = require('./vues');
 const { prepareSkins, weatherNameMapper } = require('./lancement');
@@ -71,6 +72,7 @@ function ttLaunch(b) {
   try { Apps.writeAiConfig(CFG.acRoot, { traceOnly: true, mode: 'chrono', cat: require('../categories').ofLevel('F1'), track: b.track, car: me.model }); } catch (e) { console.error('Trace', e.message); }
   const iniFile = path.join(DATA, 'courses', 'tt_' + Date.now() + '.ini');
   Volant.debut({ car: me.model });
+  Graphismes.debut({ voitures: 1, pluie: RI.isWet(built.weather) });
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher
   try { const as = store.settings().assists; if (as) Apps.enforceAssists(CFG.docsAc, as); } catch (e) { /* ignore */ }

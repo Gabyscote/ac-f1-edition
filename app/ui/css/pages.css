@@ -207,3 +207,6 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 .tiles.five { grid-template-columns: repeat(5, 1fr); }
 .prows { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
 .prows .plabel { width: 190px; }
+/* Graphismes : colonnes egales, lignes serrees pour tenir sur un ecran */
+#view .tb.gfx { table-layout: fixed; }
+#view .tb.gfx td, #view .tb.gfx th { padding-top: 6px; padding-bottom: 6px; }

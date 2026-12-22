@@ -16,6 +16,7 @@ const RI = require('../raceini');
 const Game = require('../game');
 const Apps = require('../apps');
 const Volant = require('../volant');
+const Graphismes = require('../graphismes');
 
 const START_HOUR = { sarthe: 16, spa: 13, losail: 11, bahrain: 14, imola: 13, interlagos: 12, cota: 12, fuji: 11 };
 
@@ -197,6 +198,7 @@ module.exports = function enduranceMode(o) {
     }, { weatherName: o.weatherName(), weatherController: CFG.weatherController });
     const iniFile = path.join(o.data, 'courses', 'endu_' + s.id + '_' + ri + '.ini');
     Volant.debut({ car: s.roster[0].car });
+    Graphismes.debut({ voitures: roster.length, pluie: RI.isWet(built.weather) });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
     s.pending = { roundIdx: ri, launchedAt: info.started, iniFile, sawRunning: false, order: roster.map(e => e.id), hours, timeMult: tm.timeMult, realMinutes: tm.realMin,
@@ -283,7 +285,7 @@ module.exports = function enduranceMode(o) {
     return save(s);
   }
 
-  function cancel(s) { Steam.cancel(); Volant.annuler(); s.pending = null; return save(s); }
+  function cancel(s) { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); s.pending = null; return save(s); }
 
   return { list, load, save, create, view, launch, status, apply, simulate, cancel, remove, careerInfo, nextSeason };
 };

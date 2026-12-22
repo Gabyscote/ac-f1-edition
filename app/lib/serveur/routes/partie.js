@@ -8,6 +8,7 @@ const TR = require('../../tracks');
 const Game = require('../../game');
 const Steam = require('../../steam');
 const Volant = require('../../volant');
+const Graphismes = require('../../graphismes');
 const Store = require('../../store');
 const CATS = require('../../categories');
 const CRULES = require('../../categories/rules');
@@ -190,7 +191,7 @@ module.exports = async function (req, res, url) {
       store.save(save);
       return send(res, 200, saveView(save));
     }
-    if (sub === '/event/cancel') { Steam.cancel(); Volant.annuler(); try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
+    if (sub === '/event/cancel') { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
     if (sub === '/dev') { Modes.ensureCareerDev(save); const r = Modes.DEV.buy(save, b.area); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
     if (sub === '/rd') { const r = Modes.buyRd(save, b.item); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
     if (sub === '/apply') { const r = Modes.applyTo(ctx(), save, b.team); store.save(save); return send(res, 200, Object.assign(saveView(save), { application: r })); }
