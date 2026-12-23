@@ -30,7 +30,9 @@ function yearOf(car) {
   if (F1_YEARS[car.id]) return F1_YEARS[car.id];
   const m = (car.tags || []).map(t => /^(?:f1 )?((?:19|20)\d\d)$/i.exec(String(t).trim())).find(Boolean);
   if (m) return +m[1];
-  return /\bmp4[/-]4\b/i.test(car.name || '') ? 1988 : null;
+  if (/\bmp4[/-]4\b/i.test(car.name || '')) return 1988;
+  const n = /\b(19[3-9]\d|20[1-3]\d)\b/.exec(car.name || ''); // « Porsche 919 Hybrid 2015 »
+  return n ? +n[1] : null;
 }
 
 const FIRST_MODERN_F1 = 2006; // fin des V10 : avant, c'est une F1 classique

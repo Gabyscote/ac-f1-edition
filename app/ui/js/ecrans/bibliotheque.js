@@ -2,35 +2,26 @@
 // Bibliotheque et statistiques.
 
 // ------------------------------------------------------------------ bibliotheque et statistiques
-const LIB = { tab: 'cars', cat: null, q: '', page: 0, tf: 'all', tq: '', tpage: 0, site: null, vpage: 0 };
+const LIB = { tab: 'cars', fam: null, by: {}, open: null, q: '', page: 0, tpage: 0, tf: 'all', tq: '', trkpage: 0, site: null, vpage: 0 };
 async function renderLibrary() {
   crumbs('Accueil', 'Bibliothèque');
   FX.setScene('showroom'); LIB.site = null;
-  const lib = await API.get('/v2/library');
-  const G = (lib.groups || []).filter(g => (lib.cars[g.id] || []).length);
-  if (!G.some(g => g.id === LIB.cat)) LIB.cat = (G.find(g => g.id === homeCat()) || G[0] || {}).id;
+  const [lib, cat] = await Promise.all([API.get('/v2/library'), API.get('/v2/perso/catalog')]);
+  if (LIB.fam == null) LIB.fam = ({ endurance: 'endu' })[homeCat()] || homeCat() || ''; // une categorie absente revient a « Toutes »
   const tracks = lib.tracks.flatMap(t => t.layouts.map(L => Object.assign({ track: t.id }, L))).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const slot = h('div', { class: 'fp-slot' });
-  const drawCars = () => {
-    const n = cpNorm(LIB.q), color = (G.find(g => g.id === LIB.cat) || {}).color;
-    // une recherche porte sur toutes les voitures, sinon on montre la categorie choisie
-    const list = n ? G.flatMap(g => lib.cars[g.id]).filter(c => cpNorm(c.name + ' ' + c.car + ' ' + (c.brand || '')).includes(n)) : (lib.cars[LIB.cat] || []);
-    slot.replaceChildren(cpChips(G.map(g => [g.id, g.name, g.color, lib.cars[g.id].length]), n ? null : LIB.cat, id => { LIB.cat = id; LIB.q = ''; LIB.page = 0; draw(); }),
-      cpPaged(list, c => h('div', { class: 'cp-card', tabindex: 0, onclick: () => libCar(c) }, h('div', { class: 'cp-img', style: { backgroundImage: 'url("' + (c.preview || '') + '")' } }), h('div', { class: 'cp-ti', title: c.name }, c.name),
-        h('div', { class: 'muted small' }, [c.year, c.enduClass && ECLS[c.enduClass].label, c.liveries + ' livrée' + (c.liveries > 1 ? 's' : '')].filter(Boolean).join(' · ')), h('span', { class: 'cp-bar', style: { background: c.enduClass ? ECLS[c.enduClass].color : n ? '' : color } })),
-      { state: LIB, key: 'page', w: 240, h: 190, count: x => x + ' voiture' + (x > 1 ? 's' : ''), empty: 'Aucune voiture ne correspond à ta recherche.' }));
-  };
+  const drawCars = () => slot.replaceChildren(...carBrowser({ cat, st: LIB, draw: drawCars, pick: c => libCar(c, cat) }));
   const drawTracks = () => {
     const inSite = LIB.site ? tracks.filter(t => t.site === LIB.site) : tracks;
     const F = { all: () => true, ai: t => t.ai, noai: t => !t.ai };
     const n = f => { const l = inSite.filter(f); return LIB.site ? l.length : new Set(l.map(t => t.site)).size; };
     slot.replaceChildren(...[siteHead(LIB, tracks, drawTracks),
-      cpChips([['all', 'Tous', null, n(F.all)], ['ai', 'Avec IA', null, n(F.ai)], ['noai', 'Sans IA', null, n(F.noai)]], LIB.tf, id => { LIB.tf = id; LIB.tpage = LIB.vpage = 0; drawTracks(); }),
-      sitePager({ st: LIB, key: 'tpage', tracks: inSite.filter(F[LIB.tf]), q: LIB.tq, draw: drawTracks, pick: libTrack, h: 170 })].filter(Boolean));
+      cpChips([['all', 'Tous', null, n(F.all)], ['ai', 'Avec IA', null, n(F.ai)], ['noai', 'Sans IA', null, n(F.noai)]], LIB.tf, id => { LIB.tf = id; LIB.trkpage = LIB.vpage = 0; drawTracks(); }),
+      sitePager({ st: LIB, key: 'trkpage', tracks: inSite.filter(F[LIB.tf]), q: LIB.tq, draw: drawTracks, pick: libTrack, h: 170 })].filter(Boolean));
   };
   const draw = () => fullPage({ title: 'Bibliothèque', sub: 'Tout ce qui est installé dans Assetto Corsa. Choisis une voiture ou un circuit pour lancer une course avec.', st: LIB,
-    tabs: [['cars', 'Voitures · ' + lib.counts.cars], ['tracks', 'Circuits · ' + new Set(tracks.map(t => t.site)).size]],
-    tools: LIB.tab === 'cars' ? cpSearch(LIB.q, 'Chercher parmi toutes les voitures…', v => { LIB.q = v; LIB.page = 0; drawCars(); }) : cpSearch(LIB.tq, 'Chercher un circuit…', v => { LIB.tq = v; LIB.tpage = 0; LIB.site = null; drawTracks(); }), redraw: () => draw() },
+    tabs: [['cars', 'Voitures · ' + cat.cars.length], ['tracks', 'Circuits · ' + new Set(tracks.map(t => t.site)).size]],
+    tools: LIB.tab === 'cars' ? null : cpSearch(LIB.tq, 'Chercher un circuit…', v => { LIB.tq = v; LIB.trkpage = 0; LIB.site = null; drawTracks(); }), redraw: () => draw() },
   tab => { (tab === 'tracks' ? drawTracks : drawCars)(); return slot; });
   draw();
   hintsUi();
@@ -44,7 +35,7 @@ function libSheet(img, cls, title, rows, pre) {
     h('div', { class: 'row mt2' }, h('button', { class: 'btn', onclick: () => ov.remove() }, 'Fermer'), h('div', { class: 'grow' }), h('button', { class: 'btn pri', onclick: () => { ov.remove(); persoWith(pre); } }, 'Course perso avec ' + (pre.car ? 'cette voiture' : 'ce circuit') + ' ▸'))));
   document.body.append(ov);
 }
-function libCar(c) { libSheet(c.preview || '', '', c.name, [['Marque', c.brand], ['Année', c.year], ['Classe', c.enduClass && ECLS[c.enduClass].label], ['Livrées', String(c.liveries)], ['Dossier', c.car]], { car: c.car }); }
+function libCar(c, cat) { libSheet(cpCarImg(c.id, c.skin), '', carName(c), [['Marque', c.brand], ['Année', c.years.join(', ')], ['Catégorie', (cat.families.find(f => f.id === c.fam) || {}).label], ['Livrées', String(c.liveries)], ['Dossier', c.id]], { car: c.id }); }
 function libTrack(t) { libSheet(cpOutline(t), 'trk', t.name, [['Pays', t.country], ['Longueur', cpLen(t)], ['Stands', t.pitboxes && String(t.pitboxes)], ['Adversaires IA', t.ai ? 'Oui' : 'Non, ce tracé n\'a pas de trajectoire pour les IA'], ['Dossier', t.track + (t.layout ? ' / ' + t.layout : '')]], { track: t.track, layout: t.layout }); }
 
 let STATS_TAB = 'bilan';

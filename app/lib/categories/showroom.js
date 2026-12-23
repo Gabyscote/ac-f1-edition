@@ -26,6 +26,10 @@ const isTool = car => /\b(helmet|driver) viewer\b/i.test(car.name);
 const isGenericBrand = b => /^(f1|formula (one|1)|grand prix)\b/i.test(b);
 const BRAND_ALIAS = { 'mercedes-benz': 'Mercedes', 'mercedes-amg': 'Mercedes', 'mercedes benz': 'Mercedes', 'ferrari f1': 'Ferrari', 'lotus classic cars': 'Lotus' };
 
+// createurs de mods et marques vides ; marques disparues qu'aucune fiche n'annonce
+const NOT_BRAND = new Set(['race sim studio', 'vrc', 'formule 1', 'autres']);
+const OLD_BRANDS = { jordan: 'Jordan', benetton: 'Benetton', brabham: 'Brabham', tyrrell: 'Tyrrell', dallara: 'Dallara' };
+
 let MEMO = null;
 function garage(S) {
   if (MEMO && MEMO.content === S.content && MEMO.packs === S.packs) return MEMO.v;
@@ -45,7 +49,22 @@ function garage(S) {
   const teamOf = car => { const m = teams[car.id]; return m && m.size === 1 ? Array.from(m.keys())[0] : ''; };
   const rawBrand = car => { const b = String(car.brand || '').trim(); return isGenericBrand(b) ? teamOf(car) || 'Formule 1' : BRAND_ALIAS[norm(b)] || b || 'Autres'; };
   for (const { car } of list) { const b = rawBrand(car), k = norm(b); names[k] = names[k] || {}; names[k][b] = (names[k][b] || 0) + 1; }
-  const brandOf = car => { const m = names[norm(rawBrand(car))]; return Object.keys(m).sort((a, b) => m[b] - m[a] || a.localeCompare(b))[0]; };
+  // marque cachee derriere le createur du mod ou une saison (« Mclaren_2024_S2_Chrome », « Williams FW31 » de VRC) : lue dans le nom, ou reprise de l'ecurie dont c'est une variante
+  const seasonCars = list.filter(x => teamOf(x.car)).map(x => ({ stem: x.car.id.toLowerCase().replace(/_s\d+$/, ''), team: teamOf(x.car) }));
+  const words = Object.keys(names).filter(b => b.length > 2 && !NOT_BRAND.has(b)).concat(Object.keys(OLD_BRANDS));
+  const hidden = car => {
+    const id = car.id.toLowerCase(), v = seasonCars.find(x => id.startsWith(x.stem + '_'));
+    if (v) return v.team;
+    const t = ' ' + norm(car.name).replace(/[^a-z0-9]+/g, ' ') + ' ';
+    const hit = words.map(b => [b, t.indexOf(' ' + b + ' ')]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1] || b[0].length - a[0].length)[0];
+    return hit ? hit[0] : /^(gp|f1)_20\d\d_w1\d$/.test(id) ? 'mercedes' : /^vrc_/.test(id) ? 'vrc' : /^rss_/.test(id) ? 'race sim studio' : '';
+  };
+  const brandOf = car => {
+    const k = norm(rawBrand(car)), found = NOT_BRAND.has(k) ? norm(hidden(car)) : '';
+    if (!names[found] && OLD_BRANDS[found]) return OLD_BRANDS[found];
+    const b = names[found] ? found : k;
+    return Object.keys(names[b]).sort((x, y) => names[b][y] - names[b][x] || x.localeCompare(y))[0];
+  };
   const cars = list.map(({ car, skins }) => {
     const year = yearOf(car);
     const ys = Array.from(years[car.id] || (year ? [year] : [])).sort((a, b) => b - a);
