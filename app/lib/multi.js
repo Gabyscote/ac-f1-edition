@@ -9,6 +9,7 @@ const cp = require('child_process');
 const crypto = require('crypto');
 
 const WRAP_PORT = 8050, DUO_PORT = 8798, GHOST_PORT = 8799, AC_PORT = 9600, AC_HTTP = 8081;
+const GRID_UNKNOWN = 24; // places quand le circuit ne dit pas combien il a de stands
 const dgram = require('dgram');
 const WIN = process.platform === 'win32';
 
@@ -99,7 +100,7 @@ function Multi(env) {
   }
 
   // ------------------------------------------------------------ contenu : copie pour le serveur + archives à télécharger
-  const HEAVY = /\.(kn5|dds|png|jpg|jpeg|bmp|ogg|wav|fbx|bk)$/i;
+  const HEAVY = /\.(kn5|dds|png|jpg|jpeg|bmp|ogg|wav|bank|fbx|bk)$/i;
   function copyFiltered(src, dst, filter) {
     fs.cpSync(src, dst, { recursive: true, force: true, filter: (s) => filter(s) });
   }
@@ -141,6 +142,27 @@ function Multi(env) {
     return out;
   }
 
+  // grille a la carte : { car, n } par modele, jusqu'au nombre de stands du circuit ; livrees differentes pour un meme modele
+  function gridMax(track, layout) {
+    const t = (env.content() || {}).tracks[track], L = t && t.layouts[layout || ''];
+    if (!L) throw new Error('Choisis un circuit');
+    return L.pitboxes || GRID_UNKNOWN;
+  }
+  function pickGrid(o) {
+    const max = gridMax(o.track, o.layout), cars = env.content().cars, out = [];
+    for (const it of o.grille) {
+      const c = cars[it.car], n = Math.floor(+it.n) || 0;
+      if (!c) throw new Error('Voiture introuvable : ' + it.car);
+      const skins = Object.values(c.skins || {}).filter(s => !s.generated);
+      if (!skins.length) throw new Error('Aucune livrée pour ' + c.name);
+      for (let i = skins.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [skins[i], skins[j]] = [skins[j], skins[i]]; }
+      if (n > max || out.length + n > max) throw new Error('Trop de voitures : ' + max + ' au plus sur ce circuit');
+      for (let k = 0; k < n; k++) { const s = skins[k % skins.length]; out.push({ model: c.id, skin: s.id, team: '', name: '', label: c.name, number: s.number }); }
+    }
+    if (!out.length) throw new Error('Ajoute au moins une voiture');
+    return out;
+  }
+
   function num(v, d) { const n = +v; return v === undefined || v === null || v === '' || !isFinite(n) ? d : n; }
   const WEATHER_MAP = { clear: '3_clear', clearish: '4_mid_clear', lightcloud: '5_light_clouds', cloud: '6_mid_clouds', overcast: '7_heavy_clouds', fog: '2_light_fog', heavyfog: '1_heavy_fog' };
   function writePreset(o, entries, track, layout, password) {
@@ -152,7 +174,8 @@ function Multi(env) {
     const ini = [
       '[SERVER]', 'NAME=AC Paddock', 'CARS=' + cars.join(';'), 'CONFIG_TRACK=' + (layout || ''), 'TRACK=' + track, 'SUN_ANGLE=' + sun,
       'PASSWORD=' + (password || ''), 'ADMIN_PASSWORD=' + rid(6), 'UDP_PORT=' + AC_PORT, 'TCP_PORT=' + AC_PORT, 'HTTP_PORT=' + AC_HTTP,
-      'PICKUP_MODE_ENABLED=1', 'LOOP_MODE=0', 'SLEEP_TIME=1', 'CLIENT_SEND_INTERVAL_HZ=18', 'SEND_BUFFER_SIZE=0', 'RECV_BUFFER_SIZE=0',
+      'PICKUP_MODE_ENABLED=1', 'LOOP_MODE=' + (o.grille ? 1 : 0), // grille a la carte : le serveur reste ouvert, on revient avec une autre voiture
+       'SLEEP_TIME=1', 'CLIENT_SEND_INTERVAL_HZ=18', 'SEND_BUFFER_SIZE=0', 'RECV_BUFFER_SIZE=0',
       'RACE_OVER_TIME=60', 'KICK_QUORUM=85', 'VOTING_QUORUM=80', 'VOTE_DURATION=20', 'BLACKLIST_MODE=1', 'FUEL_RATE=' + num(o.fuelRate, 100), 'DAMAGE_MULTIPLIER=' + (o.damage != null ? +o.damage : 50),
       'TYRE_WEAR_RATE=' + num(o.tyreWear, 100), 'ALLOWED_TYRES_OUT=' + num(o.tyresOut, 2), 'ABS_ALLOWED=' + (o.abs === 0 ? 0 : 1), 'TC_ALLOWED=' + (o.tc === 0 ? 0 : 1), 'STABILITY_ALLOWED=' + (o.stability === 1 ? 1 : 0), 'AUTOCLUTCH_ALLOWED=1',
       'TYRE_BLANKETS_ALLOWED=1', 'FORCE_VIRTUAL_MIRROR=0', 'REGISTER_TO_LOBBY=0', 'MAX_CLIENTS=' + Math.max(2, entries.length), 'UDP_PLUGIN_LOCAL_PORT=0', 'UDP_PLUGIN_ADDRESS=', 'AUTH_PLUGIN_ADDRESS=',
@@ -166,42 +189,60 @@ function Multi(env) {
     fs.writeFileSync(path.join(pdir, 'server_cfg.ini'), ini, 'utf8');
     const el = entries.map((e, i) => ['[CAR_' + i + ']', 'MODEL=' + e.model, 'SKIN=' + e.skin, 'SPECTATOR_MODE=0', 'DRIVERNAME=' + (e.name || ''), 'TEAM=' + (e.team || ''), 'GUID=', 'BALLAST=0', 'RESTRICTOR=0', ''].join('\r\n')).join('\r\n');
     fs.writeFileSync(path.join(pdir, 'entry_list.ini'), el, 'utf8');
-    fs.writeFileSync(path.join(pdir, 'cm_wrapper_params.json'), JSON.stringify({ description: 'AC Paddock — course à deux', port: WRAP_PORT, verboseLog: true, downloadSpeedLimit: 0, downloadPasswordOnly: false, publishPasswordChecksum: true }, null, 1));
+    fs.writeFileSync(path.join(pdir, 'cm_wrapper_params.json'), JSON.stringify({ description: o.grille ? 'AC Paddock — choisis ta voiture' : 'AC Paddock — course à deux', port: WRAP_PORT, verboseLog: true, downloadSpeedLimit: 0, downloadPasswordOnly: false, publishPasswordChecksum: true }, null, 1));
     return pdir;
   }
 
+  // empreinte d'un contenu : tant qu'elle ne change pas, son archive deja faite est gardee (une grande grille pese des Go)
+  async function stamp(paths) {
+    let n = 0, size = 0, last = 0;
+    const walk = async p => {
+      const st = await fs.promises.stat(p);
+      if (st.isDirectory()) { for (const f of await fs.promises.readdir(p)) await walk(path.join(p, f)); return; }
+      n++; size += st.size; last = Math.max(last, st.mtimeMs);
+    };
+    for (const p of paths) await walk(p);
+    return n + ':' + size + ':' + Math.round(last);
+  }
   async function prepareContent(pdir, entries, track) {
-    const cm = path.join(pdir, 'cm_content');
-    const stage = path.join(dir, 'stage');
+    const cm = path.join(pdir, 'cm_content'), memo = path.join(cm, 'archives.json');
+    const done = readJson(memo, {}), kept = {};
     const content = { cars: {} };
     const cars = [...new Set(entries.map(e => e.model))];
-    let n = 0; const total = cars.length + entries.length + 1;
+    const liveries = [...new Map(entries.map(e => [e.model + '/' + e.skin, e])).values()];
+    let n = 0; const total = cars.length + liveries.length + 1;
+    const archive = async (name, rels) => {
+      const zip = path.join(cm, name), sig = await stamp(rels.map(r => path.join(acRoot(), r)));
+      if (done[name] !== sig || !fs.existsSync(zip)) {
+        delete done[name]; writeJson(memo, done); // une archive coupee en route ne doit pas passer pour finie
+        await zipJob(zip, acRoot(), rels);
+        done[name] = sig; writeJson(memo, done);
+      }
+      kept[name] = sig;
+      return { file: name };
+    };
     for (const car of cars) {
       live.msg = 'Préparation de la voiture ' + car + '…'; live.progress = n++ / total;
       serverCar(car);
-      const zip = path.join(cm, 'car_' + car + '.zip');
       // archive de la voiture sans ses skins (les skins ont leur propre archive)
-      fs.rmSync(stage, { recursive: true, force: true });
-      const src = path.join(acRoot(), 'content', 'cars', car), dst = path.join(stage, 'content', 'cars', car);
-      copyFiltered(src, dst, s => !/^skins([\\/]|$)/i.test(path.relative(src, s)));
-      await zipJob(zip, stage, ['content']);
-      content.cars[car] = { file: path.basename(zip), skins: {} };
+      const rels = fs.readdirSync(path.join(acRoot(), 'content', 'cars', car)).filter(f => !/^skins$/i.test(f)).map(f => 'content/cars/' + car + '/' + f);
+      content.cars[car] = Object.assign(await archive('car_' + car + '.zip', rels), { skins: {} });
     }
-    for (const e of entries) {
+    for (const e of liveries) {
       live.msg = 'Préparation de la livrée ' + e.skin + '…'; live.progress = n++ / total;
-      const sdir = path.join(acRoot(), 'content', 'cars', e.model, 'skins', e.skin);
-      if (!fs.existsSync(sdir)) continue;
-      const zip = path.join(cm, 'skin_' + e.model + '_' + e.skin + '.zip');
-      await zipJob(zip, acRoot(), [path.join('content', 'cars', e.model, 'skins', e.skin).replace(/\\/g, '/')]);
-      content.cars[e.model].skins[e.skin] = { file: path.basename(zip) };
+      const rel = 'content/cars/' + e.model + '/skins/' + e.skin;
+      if (!fs.existsSync(path.join(acRoot(), rel))) continue;
+      content.cars[e.model].skins[e.skin] = await archive('skin_' + e.model + '_' + e.skin + '.zip', [rel]);
     }
     live.msg = 'Préparation du circuit ' + track + '…'; live.progress = n++ / total;
     serverTrack(track);
-    const tzip = path.join(cm, 'track_' + track + '.zip');
-    await zipJob(tzip, acRoot(), ['content/tracks/' + track]);
-    content.track = { file: path.basename(tzip) };
+    content.track = await archive('track_' + track + '.zip', ['content/tracks/' + track]);
+    // archives des grilles precedentes : retirees pour ne pas remplir le disque
+    for (const f of fs.readdirSync(cm)) if (/^(car|skin|track)_.*\.zip$/i.test(f) && !kept[f]) fs.rmSync(path.join(cm, f), { force: true });
+    writeJson(memo, kept);
     fs.writeFileSync(path.join(cm, 'content.json'), JSON.stringify(content, null, 1));
-    fs.rmSync(stage, { recursive: true, force: true });
+    const poids = f => fs.statSync(path.join(cm, f)).size;
+    return { cars: cars.length, bytes: Object.keys(kept).reduce((a, f) => a + poids(f), 0) };
   }
 
   function firewall() {
@@ -218,7 +259,8 @@ function Multi(env) {
     if (live.proc) liveStop();
     const exe = path.join(serverDir(), WIN ? 'acServer.exe' : 'acServer');
     if (!fs.existsSync(exe)) throw new Error('Le serveur Assetto Corsa est introuvable (' + exe + ').');
-    const entries = pickEntries(o);
+    const entries = o.grille ? pickGrid(o) : pickEntries(o);
+    if (o.grille) { const c = cfg(); c.grille = o; save(c); }
     const password = String(o.password || '').replace(/[^\w-]/g, '').slice(0, 20);
     live.state = 'preparing'; live.msg = 'Préparation…'; live.progress = 0; live.log = [];
     (async () => {
@@ -226,7 +268,7 @@ function Multi(env) {
         await installWrapper();
         live.state = 'preparing';
         const pdir = writePreset(o, entries, o.track, o.layout || '', password);
-        await prepareContent(pdir, entries, o.track);
+        const share = await prepareContent(pdir, entries, o.track);
         firewall();
         live.msg = 'Démarrage du serveur…';
         killLeftovers();
@@ -239,8 +281,8 @@ function Multi(env) {
         p.on('close', code => { logf('serveur arrete, code ' + code); if (live.proc === p) { live.proc = null; if (live.state === 'running') { live.state = 'stopped'; live.msg = 'Serveur arrêté (code ' + code + ')'; } } });
         const ad = addresses();
         const ip = (ad[0] || { ip: '127.0.0.1' }).ip;
-        live.info = { ip, ips: ad, code: joinCode(ip, password), password, ports: { wrapper: WRAP_PORT, ac: AC_PORT }, entries: entries.map(e => ({ car: e.model, skin: e.skin, team: e.team, name: e.name, number: e.number, color: e.color })), track: o.track, layout: o.layout || '', joinUrl: joinUrl(ip, WRAP_PORT, password) };
-        live.state = 'running'; live.msg = 'Serveur en route : donne le code à ton ami.'; live.progress = 1;
+        live.info = { ip, ips: ad, code: joinCode(ip, password), password, ports: { wrapper: WRAP_PORT, ac: AC_PORT }, entries: entries.map(e => ({ car: e.model, skin: e.skin, team: e.team, name: e.name, number: e.number, color: e.color })), grille: !!o.grille, share, track: o.track, layout: o.layout || '', joinUrl: joinUrl(ip, WRAP_PORT, password) };
+        live.state = 'running'; live.msg = 'Serveur en route : donne le code à tes amis.'; live.progress = 1;
         setTimeout(async () => {
           const a = await probe(WRAP_PORT, '/api/details'), b = await probe(AC_HTTP, '/INFO');
           live.probe = { wrapper: a, ac: b, at: Date.now() };
@@ -255,7 +297,7 @@ function Multi(env) {
     live.proc = null; live.state = 'idle'; live.msg = ''; live.info = null; live.probe = null;
     return liveStatus();
   }
-  function liveStatus() { return { state: live.state, msg: live.msg, progress: live.progress, info: live.info, log: live.log.slice(-8), probe: live.probe || null, wrapper: wrapperReady(), addresses: addresses() }; }
+  function liveStatus() { return { state: live.state, msg: live.msg, progress: live.progress, info: live.info, log: live.log.slice(-8), probe: live.probe || null, wrapper: wrapperReady(), addresses: addresses(), last: cfg().grille || null }; }
 
   function joinUrl(ip, port, pw) { return 'acmanager://race/online/join?ip=' + encodeURIComponent(ip) + '&httpPort=' + port + (pw ? '&password=' + encodeURIComponent(pw) : ''); }
   function parseCode(code) {
@@ -425,7 +467,7 @@ function Multi(env) {
   function duoSetGhost(on) { const d = duoCfg(); if (!d) throw new Error('Pas de carrière à deux'); d.ghost = !!on; duoSave(d); if (!on) ghostStop(); return duoView(); }
   function resume() { const d = duoCfg(); if (d && d.role === 'host') startRelay(); }
 
-  return { liveStart, liveStop, liveStatus, liveJoin, parseCode, installWrapper, addresses, duoHost, duoJoin, duoLeave, duoAttach, duoReport, duoSync, duoView, duoCode, resume, ghostStart, ghostStop, ghostStatus, duoSetGhost, wrapperReady, WRAP_PORT, DUO_PORT };
+  return { pickGrid, prepareContent, writePreset, liveStart, liveStop, liveStatus, liveJoin, parseCode, installWrapper, addresses, duoHost, duoJoin, duoLeave, duoAttach, duoReport, duoSync, duoView, duoCode, resume, ghostStart, ghostStop, ghostStatus, duoSetGhost, wrapperReady, WRAP_PORT, DUO_PORT };
 }
 
 module.exports = Multi;

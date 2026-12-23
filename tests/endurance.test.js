@@ -130,7 +130,7 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   assert.strictEqual(stats.json.endurance.wins, 1);
   // championnat GT : GT3 seules, calendrier GT (24 h de Spa)
   assert.ok(ec.json.gtCalendar.find(e => e.event === 'spa').installed);
-  const gt = await req('POST', '/api/v2/endurance/new', { type: 'championship', series: 'gt', counts: { HYPERCAR: 4, GT3: 3 }, player: { cls: 'GT3', car: 'ferrari_296_gt3' } });
+  const gt = await req('POST', '/api/v2/endurance/new', { type: 'championship', series: 'gt', weather: 'rain', counts: { HYPERCAR: 4, GT3: 3 }, player: { cls: 'GT3', car: 'ferrari_296_gt3' } });
   assert.strictEqual(gt.code, 200, gt.body);
   assert.strictEqual(gt.json.category, 'gt');
   assert.ok(gt.json.roster.every(e => e.cls === 'GT3'), 'pas de prototype en GT');
@@ -138,12 +138,18 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   // volant : le profil GT3 est pose au lancement, et retire si on annule
   const ctl = path.join(tmp, 'docs', 'cfg', 'controls.ini'), avant = '[HEADER]\r\nINPUT_METHOD=WHEEL\r\n[STEER]\r\nFF_GAIN=0.80\r\n';
   fs.writeFileSync(ctl, avant);
+  // graphismes : il pleut, donc plus leger le temps de la partie
+  const vid = path.join(tmp, 'docs', 'cfg', 'video.ini'), video = '[VIDEO]\r\nSHADOW_MAP_SIZE=2048\r\n[CUBEMAP]\r\nFACES_PER_FRAME=3\r\n';
+  fs.writeFileSync(vid, video);
+  assert.strictEqual((await req('POST', '/api/graphismes', { pluie: -1 })).json.lignes.length, 2);
   const vol = await req('POST', '/api/volant', { cat: 'GT3', ffb: { force: 110 } });
   assert.deepStrictEqual(vol.json.categories.find(c => c.id === 'GT3').ffb, { force: 110 }, vol.body);
   assert.strictEqual((await req('POST', '/api/v2/endurance/save/' + gt.json.id + '/launch', {})).code, 200);
   assert.match(fs.readFileSync(ctl, 'utf8'), /FF_GAIN=0\.88/);
+  assert.strictEqual(fs.readFileSync(vid, 'utf8'), video.replace('2048', '1024').replace('=3', '=2'));
   assert.strictEqual((await req('POST', '/api/v2/endurance/save/' + gt.json.id + '/cancel', {})).code, 200);
   assert.strictEqual(fs.readFileSync(ctl, 'utf8'), avant);
+  assert.strictEqual(fs.readFileSync(vid, 'utf8'), video);
   const gts = await req('GET', '/api/v2/endurance/saves?cat=gt');
   assert.deepStrictEqual(gts.json.map(x => x.id), [gt.json.id]);
   const pad = await req('GET', '/api/v2/paddock?cat=gt');

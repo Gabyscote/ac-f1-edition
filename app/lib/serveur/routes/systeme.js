@@ -1,11 +1,14 @@
 'use strict';
 // Moteur et jeu : etat, configuration, reglages, mises a jour, diagnostic, liens.
 // Une route repond puis sort ; « false » = pas pour ce fichier, on essaie le suivant.
+const TR = require('../../tracks');
 const path = require('path');
 const cp = require('child_process');
 const Game = require('../../game');
 const Apps = require('../../apps');
 const Volant = require('../../volant');
+const Cameras = require('../../cameras');
+const Graphismes = require('../../graphismes');
 const UPD = require('../../update');
 const { send, readBody, fail } = require('../../core/http');
 const { VERSION, BUILD, CFG, store, S, APP, DATA, ROOT } = require('../etat');
@@ -22,7 +25,7 @@ module.exports = async function (req, res, url) {
     heartbeat();
     return send(res, 200, {
       version: VERSION, config: CFG, profile: store.profile(), settings: store.settings(), saves: savesWithCards(), scanning: S.scanning, error: S.error,
-      stats: S.content ? { cars: Object.keys(S.content.cars).length, tracks: Object.keys(S.content.tracks).length, scanMs: S.scanMs } : null,
+      stats: S.content ? { cars: Object.keys(S.content.cars).length, tracks: TR.siteCount(S.content), scanMs: S.scanMs } : null,
       packs: S.packs.filter(p => !p.custom).map(packSummary), juniors: seriesState(),
       playerSkins: S.playerSkins, safetyCars: S.safetyCars || [], cm: Game.findContentManager(CFG), diagnostic: diagCached(), platform: process.platform,
     });
@@ -30,7 +33,11 @@ module.exports = async function (req, res, url) {
   if (p === '/api/rescan' && req.method === 'POST') { rescan(true); return send(res, 200, { ok: true, packs: S.packs.length }); }
   if (p === '/api/wheel') return require('../../winhelp').wheelStatus(CFG.docsAc, r => send(res, 200, r));
   if (p === '/api/volant' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, Volant.enregistrer(String(b.cat || ''), b.ffb)); }
-  if (p === '/api/volant') return send(res, 200, Volant.vue());
+  if (p === '/api/volant') return send(res, 200, Object.assign(Volant.vue(), { cameras: Cameras.vue() }));
+  if (p === '/api/cameras' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, Cameras.enregistrer(b.cats, b.camera)); }
+  if (p === '/api/cameras/retirer' && req.method === 'POST') return send(res, 200, Cameras.retirer());
+  if (p === '/api/graphismes' && req.method === 'POST') return send(res, 200, Graphismes.enregistrer(await readBody(req)));
+  if (p === '/api/graphismes') return send(res, 200, Graphismes.vue());
   if (p === '/api/assists') return send(res, 200, { current: Apps.readAssists(CFG.docsAc), saved: store.settings().assists || null });
   if (p === '/api/settings' && req.method === 'POST') {
     const b = await readBody(req);

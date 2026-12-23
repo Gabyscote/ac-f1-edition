@@ -4,6 +4,8 @@
 // interface legere (Reglages) : ni flou derriere les panneaux, ni fonds animes, ni animations d'entree
 function applyLite(on) { document.body.classList.toggle('lite', !!on); }
 try { applyLite(localStorage.getItem('acp_lite') === '1'); } catch (e) { /* */ }
+const directLaunch = () => !!(STATE && STATE.settings && STATE.settings.launchMethod === 'direct');
+const quiLance = () => (directLaunch() ? 'Assetto Corsa' : 'Content Manager'); // qui s'ouvre au lancement d'une course
 async function loadState() {
   STATE = await API.get('/state');
   applyLite(STATE.settings && STATE.settings.lite);
@@ -20,7 +22,7 @@ async function loadState() {
   try { FX.init(); FX.setVolumes((STATE.settings.musicVol != null ? STATE.settings.musicVol : 35) / 100, (STATE.settings.sfxVol != null ? STATE.settings.sfxVol : 60) / 100); PAD.setMaps(STATE.settings.pad || {}); } catch (e) { /* audio indisponible */ }
   refreshAcr();
   $('#stRight').textContent = 'v' + STATE.version;
-  $('#stRight').title = 'Lancement via ' + (STATE.settings.launchMethod === 'direct' ? 'acs.exe direct' : 'Content Manager (Pure + CSP)');
+  $('#stRight').title = 'Lancement ' + (directLaunch() ? 'direct, sans Content Manager' : 'par Content Manager');
   return STATE;
 }
 

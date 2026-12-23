@@ -49,7 +49,7 @@ function poser(txt, sect, key, v) { // v null : retire la ligne
   return txt.slice(0, b[0]) + out + txt.slice(b[1]);
 }
 // Content Manager arrondit au centieme quand il reecrit le fichier
-const pareil = (a, b) => a != null && b != null && Math.abs(Number(a) - Number(b)) < 0.0051;
+const pareil = (a, b) => a != null && b != null && (a === b || Math.abs(Number(a) - Number(b)) < 0.0051);
 
 // ---- profils
 const borne = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
@@ -73,8 +73,12 @@ function changements(txt, ffb) {
   return out;
 }
 const poserTout = (txt, ch) => ch.reduce((t, c) => poser(t, c.sect, c.key, c.partie), txt);
-// remet la valeur d'avant, sauf si elle a ete changee entre-temps
-const remettre = (txt, ch) => ch.reduce((t, c) => (pareil(valeur(t, c.sect, c.key), c.partie) ? poser(t, c.sect, c.key, c.base) : t), txt);
+// remet la valeur d'avant, sauf si elle a ete changee entre-temps ; c.neuve : section ajoutee par le launcher, retiree si elle est vide
+const remettre = (txt, ch) => ch.reduce((t, c) => {
+  if (!pareil(valeur(t, c.sect, c.key), c.partie)) return t;
+  const r = poser(t, c.sect, c.key, c.base), b = c.neuve && bornes(r, c.sect);
+  return b && !r.slice(b[0], b[1]).trim() ? r.replace(new RegExp('(?:^|\\r?\\n)[ \\t]*\\[' + c.sect + '\\][^\\n]*(?:\\n|$)'), '') : r;
+}, txt);
 
 // ---- etat du moteur
 let O = null; // { data, docsAc: () => dossier, S }
@@ -84,6 +88,7 @@ const trace = () => path.join(O.data, 'volant_partie.json'); // { file, cat, at,
 const lire = () => Object.assign({ profils: {}, dernier: null }, U.readJson(fichier(), {}));
 const controls = () => path.join(O.docsAc() || '', 'cfg', 'controls.ini');
 const CP = () => require('./v2/course-perso'); // au moment de l'appel : course-perso charge ce fichier
+const CAM = () => require('./cameras'); // meme profil, meme moment ; cameras.js charge ce fichier
 
 function groupes() { // categorie de chaque voiture installee
   const cars = (O.S.content || {}).cars || {}, idx = CP().groupIndex(O.S);
@@ -111,6 +116,7 @@ function debut(o) {
     arreterSuivi();
     ranger(true);
     const cat = o.cat || groupes()(o.car);
+    CAM().debut(cat);
     const p = lire().profils[cat], ffb = p && nettoyer(p.ffb);
     if (!ffb) return noter({ cat, etat: 'habituel' });
     const file = controls();
@@ -165,9 +171,9 @@ function finir() {
   repasses = REPASSES.map((ms, i) => { const t = setTimeout(() => essai(() => { if (!Game.isAcRunning()) ranger(i === REPASSES.length - 1); }), ms); t.unref(); return t; });
 }
 // lancement abandonne dans le launcher
-function annuler() { if (O && U.exists(trace()) && !Game.isAcRunning()) finir(); }
+function annuler() { CAM().annuler(); if (O && U.exists(trace()) && !Game.isAcRunning()) finir(); }
 // au demarrage du launcher : range une partie finie sans lui
-function demarrage() { if (U.exists(trace())) { if (Game.isAcRunning()) suivre(); else finir(); } }
+function demarrage() { CAM().demarrage(); if (U.exists(trace())) { if (Game.isAcRunning()) suivre(); else finir(); } }
 function init(o) { O = o; }
 
 // ---- page « Volant »
@@ -196,4 +202,4 @@ function enregistrer(cat, ffb) {
   return vue();
 }
 
-module.exports = { init, debut, debutEnLigne, annuler, demarrage, vue, enregistrer, valeur, poser, changements, poserTout, remettre, nettoyer };
+module.exports = { section: bornes, init, debut, debutEnLigne, annuler, demarrage, vue, enregistrer, valeur, pareil, poser, changements, poserTout, remettre, nettoyer };

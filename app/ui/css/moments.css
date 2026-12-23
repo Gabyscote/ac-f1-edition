@@ -1,0 +1,14 @@
+/* « Moments forts » : liste des dépassements et accrochages (js/ecrans/moments.js) */
+.mo-r { display: grid; grid-template-columns: 130px minmax(0, 2.4fr) 50px 80px minmax(0, 1.6fr) 90px 100px; gap: 16px; align-items: center; width: 100%; padding: 0 18px; text-align: left; color: inherit; font: inherit; background: rgba(14,15,21,.86); border: 1px solid rgba(255,255,255,.06); border-left: 3px solid var(--mc, rgba(255,255,255,.06)); }
+.mo-r > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-r > b { font: 700 16px/1.3 var(--cond); }
+.mo-r:not(:disabled) { cursor: pointer; }
+.mo-r:not(:disabled):hover, .mo-r:focus-visible { border-color: #fff; }
+.mo-r:disabled { opacity: 1; }
+.mo-r.race { grid-template-columns: 1.6fr 1.8fr 1.8fr .8fr 1fr; }
+.mo-r.race.top { border-left-color: var(--red); }
+.mo-k { font: 700 12px/1.3 var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--mc); }
+.mo-go { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.mo-why { margin: 0 0 12px; }
+.mo-m { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 12px; align-items: center; margin-top: 7px; padding-left: 10px; border-left: 3px solid var(--mc); }
+.tp-mini > .grow > p { margin: 4px 0 0; }

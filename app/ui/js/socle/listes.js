@@ -17,8 +17,9 @@ function cpPaged(items, card, o) {
     if (!wrap.isConnected) return;
     const z = parseFloat(document.getElementById('app').style.zoom) || 1;
     const W = wrap.clientWidth, H = wrap.clientHeight - 46;
+    const gap = o.cls === 'rows' ? 6 : 12; // comme .cp-grid.rows
     let cols = Math.max(1, Math.floor((W + 12) / ((o.w || 230) + 12)));
-    let rows = Math.max(1, Math.floor((H + 12) / ((o.h || 190) + 12)));
+    let rows = Math.max(1, Math.floor((H + gap) / ((o.h || 190) + gap)));
     // peu d'elements : des cartes plus grandes, aux proportions de la photo, tant que tout tient sur une page
     let rowH = 0;
     if (o.grow && items.length <= cols * rows) for (let c = Math.min(3, cols); c <= cols; c++) {
@@ -44,7 +45,8 @@ function cpPaged(items, card, o) {
   wrap.cpFill = fill;
   return wrap;
 }
-window.addEventListener('resize', () => { document.querySelectorAll('.cp-list').forEach(w => w.cpFill && w.cpFill()); });
+// une image plus tard : l'echelle de l'interface (fitScale) a deja suivi la nouvelle taille
+window.addEventListener('resize', () => requestAnimationFrame(() => document.querySelectorAll('.cp-list').forEach(w => w.cpFill && w.cpFill())));
 window.addEventListener('keydown', e => {
   if (e.key !== 'PageDown' && e.key !== 'PageUp') return;
   const w = document.querySelector((document.querySelector('.overlay') ? '.overlay ' : '') + '.cp-list'); if (!w || !w.cpGo) return;

@@ -27,6 +27,8 @@ local ersErrLogged = false
 -- drapeaux jaunes et VSC (globale : script.update est pres de la limite de 60 variables externes de LuaJIT)
 Direction = require('direction')
 Trace = require('trace') -- trace des tours, pour « Où je perds du temps » dans le launcher (globale : meme raison)
+Moments = require('moments') -- depassements et accrochages a revoir dans le replay (globale : meme raison)
+Moments.place = Direction.placeOf
 
 local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
@@ -78,6 +80,7 @@ end
 local function readLauncherConfig()
   launcherCfg = nil
   Trace.configure(nil)
+  Moments.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -90,6 +93,7 @@ local function readLauncherConfig()
   Trace.configure(cfg)
   if tonumber(cfg.TRACE_ONLY or 0) == 1 then noLauncherSession(); Direction.configure(nil); return end -- contre-la-montre : l'appli note les tours et rien d'autre
   Direction.configure(cfg)
+  Moments.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC) et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -695,6 +699,7 @@ end)
 
 ac.onRelease(function()
   pcall(Trace.save)
+  Moments.save()
   pcall(Radio.release)
   pcall(Duel.reset)
   Stab.reset()
@@ -1437,7 +1442,8 @@ function script.update(dt)
     ac.log(string.format('[F1E] saccade : image %.0f ms | app (image precedente) %.0f ms | plus lent : %s %.0f ms | depart=%s', dt * 1000, (errLogged.__lua or 0) * 1000, tostring(errLogged.__topName), (errLogged.__top or 0) * 1000, tostring(sim.isSessionStarted)))
   end
   errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
-  if sim.isReplayActive or sim.isOnlineRace then return end
+  if sim.isReplayActive or sim.isReplayOnlyMode then safeRun('moments', Moments.update, dt, sim); return end
+  if sim.isOnlineRace then return end
   if not data then loadData() end
 
   if sim.currentSessionIndex ~= sessionIdx then
@@ -1467,6 +1473,7 @@ function script.update(dt)
   end
 
   safeRun('trace', Trace.update, dt, sim, Direction.track.mode ~= 'green')
+  safeRun('moments', Moments.update, dt, sim)
 
   -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
   -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, duels, ERS, meteo ni radio du launcher.
@@ -1724,6 +1731,12 @@ function script.windowObjectifs(dt)
     local ok, e = pcall(Objs.draw)
     if not ok then ui.text('Erreur : ' .. tostring(e)) end
   end
+end
+
+-- aussi dans un replay ouvert sans course : pas de condition sur launcherCfg
+function script.windowMoments(dt)
+  local ok, e = pcall(Moments.draw)
+  if not ok then ui.text('Erreur : ' .. tostring(e)) end
 end
 
 function script.windowPit(dt)

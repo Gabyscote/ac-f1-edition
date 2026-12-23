@@ -157,6 +157,18 @@ body[data-page="home"] .toast { bottom: calc(370px * var(--z, 1)); } /* entre le
 
 /* multijoueur : tous les reglages sur un ecran */
 .grid2.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 18px; }
+.mp-set { display: grid; grid-template-columns: minmax(0, 3.4fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr) minmax(0, .9fr) repeat(2, minmax(0, 1.2fr)); gap: 12px 14px; align-items: end; }
+.mp-set input, .mp-set select { width: 100%; min-width: 0; height: 38px; }
+.mp-set .cp-fl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-set .row { flex-wrap: nowrap; gap: 8px; }
+.mp-set .btn { flex: none; height: 38px; padding: 0 12px; }
+.mp-set .mp-trk { display: block; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.mp-host { display: flex; align-items: center; gap: 18px; }
+.mp-host code { display: block; margin-top: 6px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; }
+.mp-host .grow { min-width: 0; }
+.mp-bar { height: 8px; margin-top: 12px; background: rgba(255,255,255,.1); }
+.mp-bar i { display: block; height: 100%; background: var(--red); transition: width .4s; }
+.mp-full { opacity: .5; cursor: not-allowed; }
 .cp-rc-img { flex: 0 1 auto; min-height: 90px; }
 .cp-go { flex: none; min-height: 40px; }
 #view > .empty { margin: 26px 0 0; }
@@ -166,6 +178,8 @@ body[data-page="home"] .toast { bottom: calc(370px * var(--z, 1)); } /* entre le
 body[data-page="home"] #persobtn { display: none; } /* la grande tuile la remplace */
 .hbot { grid-column: 1 / -1; grid-row: 2; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .hbot .modes { grid-template-columns: var(--first, ) repeat(var(--n), minmax(0, 1fr)) minmax(0, 1.5fr); height: 196px; }
+/* six tuiles sur un petit ecran (F1) : titres plus petits, sinon « Championnat » est coupe */
+@media (max-width: 1500px) and (min-width: 1181px) { .modes.six .mtile { padding-left: 14px; padding-right: 14px; } .modes.six .mtile .ic { left: 14px; } .modes.six .mtile .tt { font-size: 16px; } .modes.six .mtile.big .tt, .modes.six .mtile.perso .tt { font-size: 21px; } .modes.six .mtile .tag { display: none; } }
 .mtile.perso { background: var(--red); border-color: transparent; color: #fff; }
 .mtile.perso .tt { font-size: 28px; }
 .mtile.perso .dd { color: rgba(255,255,255,.92); }
@@ -207,3 +221,9 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 .tiles.five { grid-template-columns: repeat(5, 1fr); }
 .prows { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
 .prows .plabel { width: 190px; }
+/* Graphismes : colonnes egales, lignes serrees pour tenir sur un ecran */
+#view .tb.gfx { table-layout: fixed; }
+#view .tb.gfx td, #view .tb.gfx th { padding-top: 6px; padding-bottom: 6px; }
+/* Volant et cameras : explication sous le nom de chaque vue */
+.ppane .form > label.f > .camn { grid-column: 1 !important; grid-row: 1; } /* passe devant la regle generale de theme.css */
+.camd { display: block; margin-top: 3px; font: 400 12px/1.3 var(--body, inherit); letter-spacing: 0; text-transform: none; color: var(--mut); }

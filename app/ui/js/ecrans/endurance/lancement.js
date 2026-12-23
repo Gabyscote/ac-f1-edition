@@ -5,7 +5,7 @@
 async function enduLaunch(id) {
   document.querySelectorAll('.overlay').forEach(o => o.remove());
   const wait = h('div', { class: 'overlay' }, h('div', { class: 'modal' }, h('div', { class: 'lights on' }, h('i'), h('i'), h('i'), h('i'), h('i')),
-    h('h2', null, 'Préparation de la course…'), h('div', { class: 'muted mt' }, 'Plateau multi-classes, livrées, heure et météo, temps accéléré. Content Manager va ouvrir la course.')));
+    h('h2', null, 'Préparation de la course…'), h('div', { class: 'muted mt' }, 'Plateau multi-classes, livrées, heure et météo, temps accéléré. ' + quiLance() + ' va s\'ouvrir.')));
   document.body.append(wait);
   FX.play('launch'); FX.setScene('loading');
   try {
@@ -40,6 +40,7 @@ function enduOverlay(id) {
         h('span', { class: 'muted small' }, [ev.weatherLabel, ev.realMinutes + ' min réelles', ev.hours + ' h simulées (temps x' + ev.timeMult + ')'].filter(Boolean).join(' · '))),
       st.status === 'waiting' || st.status === 'running' ? h('div', { class: 'lights' + (st.status === 'running' ? ' go' : ' on') }, h('i'), h('i'), h('i'), h('i'), h('i')) : null,
       st.preview ? h('div', { class: 'mt' }, enduTable(st.preview, true)) : null,
+      st.status === 'finished' ? momentsCard(ev.launchedAt) : null,
       st.status === 'finished' ? lostTimeCard(ev.launchedAt) : null,
       h('div', { class: 'row mt sticky-act' },
         st.status === 'finished' ? h('button', { class: 'btn pri big', onclick: () => act('/apply') }, 'Valider les résultats ▸') : null,

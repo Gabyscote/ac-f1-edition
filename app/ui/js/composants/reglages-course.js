@@ -15,27 +15,6 @@ function selectEl(options, value, onChange) {
   const s = h('select', { onchange: e => onChange(e.target.value) }, options.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value) }, l)));
   return s;
 }
-// Choix d'un circuit : cartes avec le trace, le nom, la longueur et le nombre de stands (recherche en haut), au lieu d'une liste deroulante
-function trackModal(tracks, onPick, title) {
-  const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
-  const q = h('input', { type: 'search', class: 'trk-q', placeholder: 'Rechercher un circuit (nom, pays)…', oninput: () => draw() });
-  const grid = h('div', { class: 'lv-grid trk-grid mt' });
-  const count = h('span', { class: 'muted small' });
-  const len = t => { const n = parseFloat(String(t.length || '').replace(',', '.')); if (!n) return ''; return (n > 100 ? Math.round(n / 100) / 10 : n) + ' km'; };
-  function draw() {
-    const k = q.value.trim().toLowerCase();
-    const list = tracks.filter(t => !k || (t.name + ' ' + t.track + ' ' + (t.country || '')).toLowerCase().includes(k));
-    grid.innerHTML = ''; count.textContent = list.length + ' circuit' + (list.length > 1 ? 's' : '');
-    list.forEach(t => grid.append(h('div', { class: 'lv trk', onclick: () => { ov.remove(); onPick(t); } },
-      h('div', { class: 'lv-img trk-img', style: { backgroundImage: 'url("/img/track/' + encodeURIComponent(t.track) + '/' + encodeURIComponent(t.layout || '-') + '/outline.png")' } }),
-      h('div', { class: 'lv-t' }, h('b', null, t.name)),
-      h('div', { class: 'muted small' }, [len(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ')))));
-  }
-  ov.append(h('div', { class: 'modal', style: { width: 'min(1100px, 94vw)', maxHeight: '88vh', overflow: 'auto' } },
-    h('div', { class: 'row' }, h('h2', { class: 'grow' }, title || 'Choisis un circuit'), count, h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Fermer ✕')), q, grid));
-  document.body.append(ov); draw(); setTimeout(() => q.focus(), 50);
-}
-const trackButton = (tracks, onPick, label) => h('button', { class: 'btn', onclick: () => trackModal(tracks, onPick) }, label || 'Choisir un circuit ▸');
 // Choix du trace d'une manche : versions installees du meme circuit (annees, ancien trace) ou n'importe quel autre circuit
 async function trackChoice(s, i) {
   const r = s.season.calendar[i];

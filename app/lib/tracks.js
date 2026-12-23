@@ -129,13 +129,91 @@ function variants(content, circuitId, year, opts) {
   return Array.from(out.values()).sort((a, b) => (a.config === b.config ? 0 : a.config === 'main' ? -1 : 1) || b.score - a.score);
 }
 
+// ---------------------------------------------------------------- un seul circuit par lieu
+// Regroupe les dossiers et traces d'un meme circuit reel, meme s'ils viennent de mods differents :
+// Melbourne = fn_albertpark + melbourne, Abu Dhabi = acu_yasmarina (avec chicanes) + abu_dhabi_2021_chq + chq_abu_dhabi_2024.
+const SITE_NAMES = { abudhabi: 'Abu Dhabi', austria: 'Red Bull Ring', cota: 'Austin (COTA)', india: 'Inde (Buddh)', korea: 'Corée (Yeongam)', paulricard: 'Paul Ricard',
+  sarthe: 'Le Mans (24 Heures)', lemans: 'Le Mans (Bugatti)', nordschleife: 'Nordschleife' };
+const wordRe = (words, flags) => new RegExp('(^|[^a-z])(' + words.map(k => k.replace(/[^a-z0-9 ]/g, '')).join('|') + ')(?![a-z])', flags || '');
+const plain = s => U.stripAccents(String(s || '')).toLowerCase().replace(/[_-]+/g, ' ');
+const SITE_RES = Object.entries(KEYWORDS).map(([id, words]) => [id, wordRe(words)]);
+
+function siteKey(tr) {
+  const id = plain(tr.id), names = Object.values(tr.layouts).map(L => plain(L.name));
+  const all = re => re.test(id) || (names.length > 0 && names.every(n => re.test(n))); // tous les noms : « Brands Hatch - Indy » n'est pas Indianapolis
+  if (all(/nordschleife/)) return 'nordschleife';
+  if (all(/tormo|cheste/)) return '~ricardo tormo'; // le circuit permanent de Valence, pas celui du port
+  const known = circuitOfTrack(tr.id);
+  if (known) return known;
+  const hit = SITE_RES.find(([, re]) => re.test(id)) || SITE_RES.find(([, re]) => all(re));
+  if (hit) return hit[0];
+  // circuit inconnu : le nom du dossier sans la signature du mod, l'annee ni la version
+  return '~' + (id.replace(/^(ks|fn|rt|acu|vhe|chq|jr|sx|vrc|csp) /, '').replace(/ (chq|fnr)$/, '').replace(/\b((19|20)\d\d|v\d[\d.]*)\b/g, '').replace(/ +/g, ' ').trim() || id);
+}
+
+// debut commun a tous les noms, coupe entre deux mots
+function commonStart(list) {
+  let a = list[0].name;
+  for (const L of list) while (a && !(L.name.startsWith(a) && !/^[a-z0-9]/i.test(L.name.slice(a.length)))) a = a.slice(0, -1);
+  return a.replace(/[\s\-–:(,]+$/, '');
+}
+
+function siteName(key, list) {
+  if (SITE_NAMES[key]) return SITE_NAMES[key];
+  if (key[0] !== '~') return CI.circuit(key).name;
+  if (list.length === 1) return list[0].name;
+  const a = commonStart(list);
+  return a.length >= 4 ? a : key.slice(1).replace(/(^| )[a-z]/g, c => c.toUpperCase());
+}
+
+// « Melbourne F1 2026 (FNR) » devient « F1 2026 » sous Melbourne
+function versionName(key, site, start, L) {
+  const words = (KEYWORDS[key] || []).concat([plain(site).replace(/[^a-z0-9 ]/g, '').trim()]).sort((a, b) => b.length - a.length);
+  let n = U.stripAccents(key[0] === '~' && start ? L.name.slice(start.length) : L.name).replace(wordRe(words, 'gi'), '$1')
+    .replace(/\((FNR|CHiQuiFReaKy)\)|\bCHQ\b/gi, '').replace(/\bGP Circuit\b/gi, 'GP').replace(/\bInternational (Circuit|Autodrome|Speedway)\b|\b(Intercity|Speedway|Autodrome?|Circuit|Park)\b/gi, '').replace(/^\s*Street\b/i, '')
+    .replace(/\(\s*\)/g, '').replace(/\s+[-–]\s+/g, ' · ').replace(/\s+/g, ' ').replace(/^[\s·\-–:.]+|[\s·\-–:]+$/g, '');
+  if (/^\d\d$/.test(n)) n = '20' + n;
+  if (/^GP$/i.test(n)) n = 'Grand Prix';
+  if (!n) n = key[0] === '~' || key === 'nordschleife' ? 'Tracé principal' : 'Grand Prix';
+  // Yas Marina a perdu ses chicanes en 2021 (5,55 km avant, 5,28 km apres)
+  if (key === 'abudhabi' && L.length > 5450 && L.length < 5700) n = 'Avec chicanes';
+  return n;
+}
+
+const PLAIN = /^(Grand Prix|Tracé principal)/;
+// 'dossier|trace' -> { site, siteName, version, mod, order } ; order : le trace du Grand Prix d'abord, du plus recent au plus ancien, puis les autres configurations
+function sites(content) {
+  const by = {}, out = {};
+  for (const tr of Object.values(content.tracks || {})) {
+    const k = siteKey(tr);
+    for (const L of Object.values(tr.layouts)) (by[k] = by[k] || []).push(Object.assign({ tid: tr.id }, L));
+  }
+  for (const [k, list] of Object.entries(by)) {
+    const name = siteName(k, list), start = commonStart(list), real = k[0] !== '~' && k !== 'nordschleife' ? (CI.circuit(k).km || 0) * 1000 : 0;
+    const rows = list.map(L => ({ L, v: versionName(k, name, start, L), other: !!(real && L.length && Math.abs(L.length - real) / real > 0.08), y: layoutYear(L.name) || layoutYear(L.layout) || 0 }));
+    const n = {};
+    for (const r of rows) n[r.v] = (n[r.v] || 0) + 1;
+    rows.sort((a, b) => a.other - b.other || b.y - a.y || PLAIN.test(b.v) - PLAIN.test(a.v) || a.v.localeCompare(b.v) || a.L.tid.localeCompare(b.L.tid));
+    // deux mods donnent le meme nom : le dossier les distingue
+    rows.forEach((r, i) => { out[r.L.tid + '|' + r.L.layout] = { site: k, siteName: name, version: r.v, mod: n[r.v] > 1 ? r.L.tid : '', order: i }; });
+  }
+  return out;
+}
+
+// nombre de circuits differents (affiche en bas de l'ecran ; l'etat est relu souvent, on garde le compte)
+let _count = null;
+function siteCount(content) {
+  if (!_count || _count.tracks !== content.tracks) _count = { tracks: content.tracks, n: new Set(Object.values(sites(content)).map(x => x.site)).size };
+  return _count.n;
+}
+
 // Toutes les pistes installees (pour remplacer une manche manquante ou course libre)
 function allLayouts(content) {
-  const out = [];
+  const out = [], where = sites(content);
   for (const tr of Object.values(content.tracks)) {
     for (const L of Object.values(tr.layouts)) {
       if (!L.ai) continue;
-      out.push({ track: tr.id, layout: L.layout, name: L.name, pitboxes: L.pitboxes, length: L.length, country: L.country });
+      out.push(Object.assign({ track: tr.id, layout: L.layout, name: L.name, pitboxes: L.pitboxes, length: L.length, country: L.country }, where[tr.id + '|' + L.layout]));
     }
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -150,4 +228,4 @@ function circuitOfTrack(trackId) {
   return null;
 }
 
-module.exports = { options, resolve, variants, issueOf, allLayouts, circuitOfTrack, layoutYear };
+module.exports = { options, resolve, variants, issueOf, allLayouts, sites, siteCount, circuitOfTrack, layoutYear };
