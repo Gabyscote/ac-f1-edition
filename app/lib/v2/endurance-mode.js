@@ -198,7 +198,7 @@ module.exports = function enduranceMode(o) {
       startingPosition: grid.indexOf(0) + 1, penalties: rules.penalties !== false, jumpStart: rules.jumpStart, trackState: s.cfg.practice ? 'green' : 'fast', geo: L.geo, base,
     }, { weatherName: o.weatherName(), weatherController: CFG.weatherController });
     const iniFile = path.join(o.data, 'courses', 'endu_' + s.id + '_' + ri + '.ini');
-    Volant.debut({ car: s.roster[0].car, skin: s.roster[0].skin });
+    Volant.debut({ car: s.roster[0].car });
     Replays.debut({ voitures: roster.length, sessions, longueur: L.length });
     Graphismes.debut({ voitures: roster.length, pluie: RI.isWet(built.weather) });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });

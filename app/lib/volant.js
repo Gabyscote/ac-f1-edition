@@ -73,8 +73,12 @@ function changements(txt, ffb) {
   return out;
 }
 const poserTout = (txt, ch) => ch.reduce((t, c) => poser(t, c.sect, c.key, c.partie), txt);
-// remet la valeur d'avant, sauf si elle a ete changee entre-temps
-const remettre = (txt, ch) => ch.reduce((t, c) => (pareil(valeur(t, c.sect, c.key), c.partie) ? poser(t, c.sect, c.key, c.base) : t), txt);
+// remet la valeur d'avant, sauf si elle a ete changee entre-temps ; c.neuve : section ajoutee par le launcher, retiree si elle est vide
+const remettre = (txt, ch) => ch.reduce((t, c) => {
+  if (!pareil(valeur(t, c.sect, c.key), c.partie)) return t;
+  const r = poser(t, c.sect, c.key, c.base), b = c.neuve && bornes(r, c.sect);
+  return b && !r.slice(b[0], b[1]).trim() ? r.replace(new RegExp('(?:^|\\r?\\n)[ \\t]*\\[' + c.sect + '\\][^\\n]*(?:\\n|$)'), '') : r;
+}, txt);
 
 // ---- etat du moteur
 let O = null; // { data, docsAc: () => dossier, S }
@@ -104,7 +108,7 @@ function ranger(fini) { // fini : derniere passe, on oublie la trace
 }
 const essai = f => { try { return f(); } catch (e) { console.error('Volant', e.message); return null; } };
 
-// Debut d'une partie AC Paddock ; o : { car, skin, cat } (skin : pour le casque, cat : categorie connue du mode, sinon celle de la voiture). Ne bloque jamais un lancement.
+// Debut d'une partie AC Paddock ; o : { car, cat } (cat : categorie connue du mode, sinon celle de la voiture). Ne bloque jamais un lancement.
 function debut(o) {
   if (!O) return;
   essai(() => {
@@ -112,7 +116,7 @@ function debut(o) {
     arreterSuivi();
     ranger(true);
     const cat = o.cat || groupes()(o.car);
-    CAM().debut(cat, o);
+    CAM().debut(cat);
     const p = lire().profils[cat], ffb = p && nettoyer(p.ffb);
     if (!ffb) return noter({ cat, etat: 'habituel' });
     const file = controls();
@@ -198,4 +202,4 @@ function enregistrer(cat, ffb) {
   return vue();
 }
 
-module.exports = { init, debut, debutEnLigne, annuler, demarrage, vue, enregistrer, valeur, pareil, poser, changements, poserTout, remettre, nettoyer };
+module.exports = { section: bornes, init, debut, debutEnLigne, annuler, demarrage, vue, enregistrer, valeur, pareil, poser, changements, poserTout, remettre, nettoyer };

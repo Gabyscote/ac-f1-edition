@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const U = require('./util');
 const Game = require('./game');
-const { valeur, poserTout, remettre } = require('./volant');
+const { valeur, section, poserTout, remettre } = require('./volant');
 
 const PAS = 5000;
 const ATTENTE = 10 * 60 * 1000; // jeu jamais apparu : on range tout
@@ -66,9 +66,11 @@ function creer({ nom, trace, remplace }) {
     poser(file, ch, info) {
       if (!ch.length) return;
       const cree = !U.exists(file); // fichier absent : cree pour la partie, retire apres
+      const avant = cree ? '' : lireIni(file);
+      ch = ch.map(c => (section(avant, c.sect) ? c : Object.assign({ neuve: true }, c)));
       U.writeJson(trace(), Object.assign({ file, at: Date.now(), ch }, cree ? { cree } : null, info)); // avant le fichier du jeu : une coupure ici se repare au prochain demarrage
       if (cree) fs.mkdirSync(path.dirname(file), { recursive: true });
-      ecrireIni(file, poserTout(cree ? '' : lireIni(file), ch));
+      ecrireIni(file, poserTout(avant, ch));
       suivre();
     },
     // texte du fichier avec les valeurs du joueur, meme pendant une partie

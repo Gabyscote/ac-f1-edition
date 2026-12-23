@@ -36,7 +36,7 @@ test('tout demande : pose, puis remis ; fichier absent recree puis retire', () =
   C.enregistrer(['GT3'], TOUT); V.debut({ car: 'gt' });
   assert.strictEqual(V.valeur(j.lu(CFG + 'chaser_camera.ini'), 'BASIC', 'IMPLEMENTATION'), 'ac-paddock');
   assert.strictEqual(V.valeur(j.lu(CFG + 'chaser_camera.ini'), 'BASIC', 'ENABLED'), '1');
-  assert.strictEqual(V.valeur(j.lu(CFG + 'neck.ini'), 'HELMET', 'SHOW'), '1');
+  assert.strictEqual(j.lu(CFG + 'neck.ini'), NECK, 'casque de CSP deja coupe : rien a changer');
   assert.match(j.lu(CFG + 'rain_fx.ini'), /INTENSITY_MULT=0\.6 ; \xe9t\xe9/);
   assert.match(j.lu(TV + 'partie.ini'), /TYPE=gt\r\nSTAMP=1700000000/);
   assert.ok(j.la('ac/extension/lua/chaser-camera/ac-paddock/camera.lua'));
@@ -72,17 +72,13 @@ test('suivi : remis a la fermeture du jeu ; un texte change par un autre program
   } finally { Game.isAcRunning = r; }
 });
 
-test('casque : une livree dont le pilote est inconnu de CSP est signalee', () => {
-  const j = pc(), put = (r, t) => { fs.mkdirSync(path.dirname(j.f(r)), { recursive: true }); fs.writeFileSync(j.f(r), t); };
-  const casque = o => { V.debut(Object.assign({ car: 'gt' }, o)); return C.vue().dernier.casque; };
-  C.enregistrer(['GT3'], { casque: true });
-  assert.strictEqual(casque({ skin: 'a' }), undefined, 'liste de CSP absente : rien d\'affirme');
-  put('ac/extension/config/data_helmets.ini', '[driver_60]\r\nOFFSET=0\r\n\r\n[driver, driver_no_hans]\r\nOFFSET=0\r\n');
-  put('ac/content/cars/gt/skins/a/ext_config.ini', '[DRIVER3D_MODEL]\r\nNAME=cm_schuberth_19\r\n');
-  put('ac/content/cars/gt/skins/b/ext_config.ini', '[DRIVER3D_MODEL]\r\nNAME=Driver_no_HANS\r\n');
-  assert.strictEqual(casque({ skin: 'a' }), 'cm_schuberth_19'); assert.strictEqual(casque({ skin: 'b' }), undefined);
-  assert.strictEqual(casque({ skin: 'c' }), undefined, 'donnees chiffrees : inconnu');
-  C.enregistrer(['GT3'], { gouttes: true }); assert.strictEqual(casque({ skin: 'a' }), undefined, 'casque non demande');
+test('visiere : seule, sans TV Pod ; casque de CSP coupe le temps de la course ; section ajoutee retiree', () => {
+  const j = pc(), allume = '[BASIC]\r\nENABLED=1\r\n\r\n[HELMET]\r\nSHOW=1\r\n', chaser = '[AUTRE]\r\nA=1\r\n';
+  fs.writeFileSync(j.f(CFG + 'neck.ini'), allume); fs.writeFileSync(j.f(CFG + 'chaser_camera.ini'), chaser);
+  C.enregistrer(['GT3'], { casque: true, poursuite: true }); V.debut({ car: 'gt' });
+  assert.match(j.lu(TV + 'partie.ini'), /TV=0\r\nCASQUE=1/); assert.ok(j.la(TV + 'visiere.png'));
+  assert.strictEqual(V.valeur(j.lu(CFG + 'neck.ini'), 'HELMET', 'SHOW'), '0'); assert.match(j.lu(CFG + 'chaser_camera.ini'), /\[BASIC\]/);
+  V.annuler(); assert.strictEqual(j.lu(CFG + 'neck.ini'), allume); assert.strictEqual(j.lu(CFG + 'chaser_camera.ini'), chaser);
 });
 
 test('arreter l\'essai : le jeu redevient identique, le volant reste regle', () => {

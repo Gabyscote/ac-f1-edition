@@ -19,7 +19,7 @@ const VOL_ETAT = {
 const CAM_OPTIONS = [
   ['tv', 'TV Pod', 'Remplace la vue capot, touche F1 en course'],
   ['poursuite', 'Vue de poursuite', 'Distance selon la taille de la voiture'],
-  ['casque', 'Casque visible', 'Vue intérieure, seulement avec certains pilotes 3D'],
+  ['casque', 'Contour de visière', 'En vue intérieure, pour toutes les voitures'],
   ['gouttes', 'Gouttes sur l\'écran', 'Plus visibles sous la pluie'],
 ];
 const CAM_TYPE = { formule: 'monoplace', proto: 'prototype', gt: 'GT', route: 'voiture de route' };
@@ -28,7 +28,7 @@ const CAM_ETAT = {
   applique: c => c + ' : caméras mises en place.',
   remplace: c => c + ' : mises en place en partie, un autre programme a changé les réglages de CSP.',
   csp: c => c + ' : pas de caméras, Custom Shaders Patch est introuvable.',
-  appli: c => c + ' : pas de TV Pod, l\'appli du launcher manque dans le jeu.',
+  appli: c => c + ' : pas de TV Pod ni de visière, l\'appli du launcher manque dans le jeu.',
 };
 
 async function renderVolant() {
@@ -73,7 +73,7 @@ async function renderVolant() {
   function drawCams() {
     const c = cur(), K = D.cameras, v = camOf(c.id) || {}, type = CAM_TYPE[K.types[c.id]];
     const aide = [v.tv ? 'TV Pod : ' + (type ? 'cadrage ' + type : 'cadrage choisi selon la voiture') + ', à ajuster en jeu dans l\'appli « Cameras AC Paddock ».' : '',
-      v.casque && !K.neck ? 'Neck FX est coupé dans tes réglages CSP : le casque risque de ne pas s\'afficher.' : '',
+      v.casque ? 'Visière : ouverture et force à ajuster en jeu dans l\'appli « Cameras AC Paddock ».' : '',
       v.gouttes && (K.gouttes == null || +K.gouttes >= 0.6) ? 'Tes gouttes sont déjà réglées aussi fort : rien ne changera.' : ''].filter(Boolean).join(' ');
     cams.replaceChildren(h('div', { class: 'form' },
       CAM_OPTIONS.map(([k, t, d]) => h('label', { class: 'f' }, h('span', { class: 'camn' }, t, h('small', { class: 'camd' }, d)), seg([[false, 'Non'], [true, 'Oui']], !!v[k], on => saveCam([c.id], Object.assign({}, v, { [k]: on }))))),
@@ -89,5 +89,5 @@ async function renderVolant() {
   fullPage({ title: 'Volant et caméras', sub: 'Un profil par catégorie, mis en place quand tu lances une course d\'ici. Content Manager garde tes réglages habituels.' },
     [chips, sections('volant', [['Retour de force', pane, h('div', { class: 'muted small mt' }, H.nom ? 'Volant : ' + H.nom + '. ' : '', !H.volant ? 'Le jeu est réglé pour la manette ou le clavier : les profils ne s\'appliquent pas. ' : '',
       last && VOL_ETAT[last.etat] ? 'Dernière course, ' + VOL_ETAT[last.etat](lastCat || 'catégorie inconnue') : '')],
-    ['Caméras (essai)', cams, cam && CAM_ETAT[cam.etat] ? h('div', { class: 'muted small mt' }, 'Dernière course, ' + CAM_ETAT[cam.etat](camCat || 'catégorie inconnue'), cam.casque ? ' Casque impossible avec cette livrée : CSP ne connaît pas son pilote « ' + cam.casque + ' ».' : '') : null]])]);
+    ['Caméras (essai)', cams, cam && CAM_ETAT[cam.etat] ? h('div', { class: 'muted small mt' }, 'Dernière course, ' + CAM_ETAT[cam.etat](camCat || 'catégorie inconnue')) : null]])]);
 }

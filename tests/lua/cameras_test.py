@@ -27,7 +27,7 @@ local function f6(x) return { transform = { position = vec3(x, 1, 1), look = vec
 F6 = { [0] = f6(0.3), f6(-0.3) }
 -- vues demandees par l'appli : le jeu les applique a l'image suivante ; REFUS : il ne les applique jamais
 DEMANDE, REFUS, BASCULES = {}, false, 0
-SIM = { isInMainMenu = false, focusedCar = 0, cameraMode = 2, carCameraIndex = 0, driveableCameraMode = 2, isPaused = false, isOnlineRace = false }
+SIM = { isInMainMenu = false, focusedCar = 0, cameraMode = 2, carCameraIndex = 0, driveableCameraMode = 2, isPaused = false, isOnlineRace = false, isVRMode = false }
 PRISES, LIBEREES, TEXTES, CAM, TAGS = 0, 0, {}, nil, {}
 script = {}
 ac = { FolderID = { ACAppsLua = 1 }, CameraMode = { Cockpit = 0, Car = 1, Drivable = 2 }, DrivableCamera = { Bonnet = 2, Bumper = 3 }, Camera = {}, getSim = function() return SIM end, getCar = function() return VOITURE end,
@@ -37,7 +37,9 @@ ac = { FolderID = { ACAppsLua = 1 }, CameraMode = { Cockpit = 0, Car = 1, Drivab
   setCurrentCamera = function(m) DEMANDE.cameraMode = m end, setCurrentCarCamera = function(i) DEMANDE.carCameraIndex = i end, setCurrentDrivableCamera = function(m) DEMANDE.driveableCameraMode = m end,
   looksLeft = function() return GAUCHE end, looksRight = function() return DROITE end, looksBehind = function() return ARRIERE end, getJoystickLook = function() return nil end }
 render = { createRay = function(p) return p end }
-ui = { text = function(t) TEXTES[#TEXTES + 1] = t end, checkbox = function() end, setNextItemWidth = function() end, slider = function(_, v) return v end, button = function() end }
+function vec2(x, y) return { x = x, y = y } end function rgbm(r, g, b, m) return m end
+ui = { onExclusiveHUD = function(f) HUD = f end, windowSize = function() return vec2(1920, 1080) end, deltaTime = function() return 0.016 end,
+  drawImage = function(_, a, b, m) IMAGE = { a = a, b = b, m = m } end, text = function(t) TEXTES[#TEXTES + 1] = t end, checkbox = function() end, setNextItemWidth = function() end, slider = function(_, v) return v end, button = function() end }
 function images(n, i) for _ = 1, n do
   script.update(0.016, i)
   if DEMANDE.cameraMode and not REFUS and DEMANDE.cameraMode ~= SIM.cameraMode then BASCULES = BASCULES + 1 end
@@ -62,7 +64,7 @@ def tv(partie, cam, avant=''):
 import time
 S = str(int(time.time()))
 P = 'TRACK=spa\r\nCAR=auto_x\r\nONLINE=0\r\nSTAMP=' + S + '\r\n'
-C = lambda t='gt', s=S: 'TV=1\r\nTYPE=' + t + '\r\nSTAMP=' + s + '\r\n'
+C = lambda t='gt', s=S, o='TV=1\r\nCASQUE=0': o + '\r\nTYPE=' + t + '\r\nSTAMP=' + s + '\r\n'
 
 L = tv(P, C()); L.execute('images(300) windowMain(0)'); g = L.globals(); cam = g.F6[0]
 assert g.SIM.cameraMode == 1 and g.BASCULES == 1, g.BASCULES  # une seule bascule : pas de va-et-vient entre les vues
@@ -92,6 +94,16 @@ for p, c in ((None, C()), (P, None), (P.replace('spa', 'monza'), C()), (P.replac
     assert L.globals().BASCULES == 0 and 'veille' in L.globals().TEXTES[1]
 L = tv(P.replace('TRACK=spa\r\nCAR=auto_x\r\nONLINE=0', 'TRACK=\r\nCAR=\r\nONLINE=1'), C(), 'SIM.isOnlineRace = true'); L.execute('images(10)')
 assert L.globals().BASCULES == 1  # multijoueur rejoint depuis le launcher
+
+# visiere : en vue interieure seulement, couvre toujours l'ecran, sans toucher aux vues ni aux autres elements de l'interface
+def hud(avant, partie=P, o='TV=0\r\nCASQUE=1', mode='game'):
+    L = tv(partie, C(o=o)); L.execute('SIM.cameraMode = 0 ' + avant + ' for _ = 1, 100 do RETOUR = HUD("' + mode + '") end images(20) windowMain(0)')
+    assert L.globals().RETOUR is None; return L.globals()
+for g in ('', 'VOITURE.acceleration = vec3(9, 0, -9)', 'VOITURE.acceleration = vec3(-9, 0, 9)'):
+    i = hud(g).IMAGE; assert i.a.x < 0 and i.a.y < 0 and i.b.x > 1920 and i.b.y > 1080 and i.m == 1, g
+assert hud('', mode='replay').IMAGE and not hud('', mode='menu').IMAGE and not hud('', o='TV=1\r\nCASQUE=0').IMAGE
+for g in ('SIM.cameraMode = 2', 'SIM.focusedCar = 1', 'SIM.isInMainMenu = true', 'SIM.isVRMode = true'): assert not hud(g).IMAGE, g
+assert not hud('', partie=None).IMAGE and hud('SIM.cameraMode = 2').BASCULES == 0  # hors du launcher ; TV Pod non demandee : vue capot normale
 
 # poursuite : derriere la voiture, meme sens de regard que la camera « base » de CSP
 def poursuite(etat, i=1):

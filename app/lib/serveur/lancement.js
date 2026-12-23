@@ -149,8 +149,7 @@ function launchNext(save, opts) {
     geo: trackLay && trackLay.geo, base,
   }, { weatherName: weatherNameMapper(), weatherController: wPlan ? 'f1e_meteo' : CFG.weatherController });
   const iniFile = path.join(DATA, 'courses', ev.id + '.ini');
-  const moi = ev.entries.find(e => e.isPlayer) || {};
-  Volant.debut({ car: moi.model, skin: moi.skin, cat: CATS.ofLevel(save.season.level) }); // retour de force de la categorie
+  Volant.debut({ car: (ev.entries.find(e => e.isPlayer) || {}).model, cat: CATS.ofLevel(save.season.level) }); // retour de force de la categorie
   Replays.debut({ voitures: ev.entries.length, sessions: ev.sessions, longueur: trackLay && trackLay.length });
   Graphismes.debut({ voitures: ev.entries.length, pluie: RI.isWet(built.weather, wPlan && wPlan.phases) });
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });

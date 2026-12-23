@@ -1,4 +1,4 @@
--- Cameras AC Paddock : camera TV Pod placee selon la voiture, active seulement sur la vue capot d'AC.
+-- Cameras AC Paddock : camera TV Pod placee selon la voiture, active seulement sur la vue capot d'AC, et contour de visiere en vue interieure.
 -- Copie adaptee de « Cameras Auto » (projet Perfect Assetto corsa). Ne fait rien hors d'une course lancee par AC Paddock.
 -- La hauteur du toit ou de la prise d'air est mesuree sur le modele 3D : rien n'est modifie dans les voitures.
 local sim = ac.getSim()
@@ -19,7 +19,7 @@ end
 -- nil : course lancee ailleurs (Content Manager...), l'appli reste en veille.
 local function lirePartie()
   local p, c = lireIni('/Gaby_Strategie_IA/f1e_partie.ini'), lireIni('/AC_Paddock_Cameras/partie.ini')
-  if not p or not c or c.TV ~= '1' or not p.STAMP or c.STAMP ~= p.STAMP then return nil end
+  if not p or not c or not p.STAMP or c.STAMP ~= p.STAMP then return nil end
   if (sim.isOnlineRace == true) ~= (p.ONLINE == '1') or math.abs(os.time() - (tonumber(p.STAMP) or 0)) > 12 * 3600 then return nil end
   local function same(a, b) return a == nil or a == '' or a:lower() == tostring(b):lower() end
   return same(p.TRACK, ac.getTrackID()) and same(p.CAR, ac.getCarID(0)) and c or nil
@@ -137,7 +137,7 @@ local function infoFor(index)
   return c, stores[id]
 end
 
-local cfg = ac.storage({ actif = true }, 'general:')
+local cfg = ac.storage({ actif = true, visiere = true, taille = 0, force = 1 }, 'general:')
 -- tenue : la camera du jeu deplacee, avec ses valeurs d'origine ; attendue tant que le jeu n'a pas confirme la vue
 local tenue, seen, temps, entrees, bloque = nil, 0, 0, {}, nil
 
@@ -175,7 +175,7 @@ end
 
 -- le reglage du jeu ne porte que sur la voiture du joueur
 local function permis()
-  return PARTIE and cfg.actif and not bloque and not sim.isInMainMenu and sim.focusedCar == 0
+  return PARTIE and PARTIE.TV == '1' and cfg.actif and not bloque and not sim.isInMainMenu and sim.focusedCar == 0
 end
 
 local function entrer(c, s)
@@ -227,8 +227,34 @@ end
 
 ac.onRelease(release)
 
+-- Contour de visiere : une image dessinee avant toute l'interface, donc sous les applis et les textes du jeu.
+-- Elle depasse de l'ecran (MARGE, voir visiere.py) pour bouger un peu avec les G, comme une tete dans son casque.
+local MARGE, tete = 0.06, { x = 0, y = 0 }
+local function visiere()
+  if not PARTIE or PARTIE.CASQUE ~= '1' or not cfg.visiere or sim.isInMainMenu or sim.isVRMode
+    or sim.focusedCar ~= 0 or sim.cameraMode ~= ac.CameraMode.Cockpit then return end
+  local e, g = ui.windowSize(), ac.getCar(0).acceleration
+  if not sim.isPaused then
+    local vers = math.min(ui.deltaTime() * 6, 1)
+    tete.x = tete.x + (math.clamp(g.x / 5, -1, 1) - tete.x) * vers
+    tete.y = tete.y + (math.clamp(g.z / 5, -1, 1) - tete.y) * vers
+  end
+  local mx, my = e.x * (MARGE - cfg.taille) / 2, e.y * (MARGE - cfg.taille) / 2
+  local dx, dy = tete.x * e.x * 0.008, tete.y * e.y * 0.010
+  ui.drawImage('visiere.png', vec2(dx - mx, dy - my), vec2(e.x + dx + mx, e.y + dy + my), rgbm(1, 1, 1, cfg.force))
+end
+ui.onExclusiveHUD(function(mode)
+  if mode == 'game' or mode == 'replay' or mode == 'pause' then visiere() end
+end, true)
+
 function windowMain(dt)
-  if not PARTIE then return ui.text('En veille : TV Pod non demandee pour cette course.') end
+  if not PARTIE then return ui.text('En veille : cameras non demandees pour cette course.') end
+  if PARTIE.CASQUE == '1' then
+    if ui.checkbox('Contour de visiere (vue interieure)', cfg.visiere) then cfg.visiere = not cfg.visiere end
+    ui.setNextItemWidth(300) cfg.taille = -ui.slider('##t', -cfg.taille * 100, 0, 20, 'Ouverture : +%.0f%%') / 100
+    ui.setNextItemWidth(300) cfg.force = ui.slider('##o', cfg.force * 100, 30, 100, 'Force : %.0f%%') / 100
+  end
+  if PARTIE.TV ~= '1' then return end
   if ui.checkbox('Activer la camera TV Pod', cfg.actif) then cfg.actif = not cfg.actif end
   if bloque then return ui.text('TV Pod arretee : ' .. bloque .. '.') end
   if sim.focusedCar ~= 0 then return end

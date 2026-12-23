@@ -1,7 +1,7 @@
 'use strict';
 // Cameras par type de voiture (essai, rien de coupe ni d'installe au depart). A cote du profil de volant : data/volant.json, profils.<categorie>.camera.
-// - tv : l'appli en jeu AC_Paddock_Cameras remplace la vue capot. Elle ne s'active que dans la partie en cours du launcher (partie.ini + f1e_partie.ini).
-// - poursuite, casque, gouttes : quelques cles de CSP, posees au lancement et remises a la fermeture du jeu (va-et-vient.js).
+// - tv, casque : l'appli en jeu AC_Paddock_Cameras remplace la vue capot et dessine un contour de visiere en vue interieure. Elle ne s'active que dans la partie en cours du launcher (partie.ini + f1e_partie.ini).
+// - poursuite, gouttes : quelques cles de CSP, posees au lancement et remises a la fermeture du jeu (va-et-vient.js).
 // Tout porte un nom propre au launcher : les fichiers d'origine (Cameras_Auto, auto-par-voiture) installes a la main ne sont jamais touches.
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +11,7 @@ const { fichierPartie } = require('./partage');
 const { valeur, pareil } = require('./volant');
 
 const SOURCES = path.join(__dirname, '..', 'extras', 'cameras');
-const TV = { nom: 'AC_Paddock_Cameras', dans: ['apps', 'lua'], fichiers: ['manifest.ini', 'AC_Paddock_Cameras.lua'] };
+const TV = { nom: 'AC_Paddock_Cameras', dans: ['apps', 'lua'], fichiers: ['manifest.ini', 'visiere.png', 'AC_Paddock_Cameras.lua'] };
 const POURSUITE = { nom: 'ac-paddock', dans: ['extension', 'lua', 'chaser-camera'], fichiers: ['manifest.ini', 'camera.lua'] };
 const OPTIONS = ['tv', 'poursuite', 'casque', 'gouttes'];
 const GOUTTES = 0.6;
@@ -27,7 +27,8 @@ function nettoyer(c) { // null : rien de demande
 // valeurs voulues par fichier de CSP ; txt : texte actuel du fichier
 const VOULU = {
   chaser_camera: c => (c.poursuite ? [['BASIC', 'ENABLED', '1'], ['BASIC', 'IMPLEMENTATION', POURSUITE.nom]] : []),
-  neck: c => (c.casque ? [['HELMET', 'SHOW', '1']] : []),
+  // casque de CSP (quelques pilotes 3D seulement) coupe s'il etait allume : jamais deux casques l'un sur l'autre
+  neck: (c, txt) => (c.casque && +valeur(txt, 'HELMET', 'SHOW') ? [['HELMET', 'SHOW', '0']] : []),
   rain_fx: (c, txt) => { // valeur absente = 1 dans CSP, deja plus fort que ce qu'on demande
     const v = valeur(txt, 'SCREEN_DROPS', 'INTENSITY_MULT');
     return c.gouttes && v != null && v !== '' && +v < GOUTTES ? [['SCREEN_DROPS', 'INTENSITY_MULT', String(GOUTTES)]] : [];
@@ -39,7 +40,7 @@ const changements = (nom, txt, c) => VOULU[nom](c, txt).map(([sect, key, partie]
 let O = null; // { data, docsAc: () => dossier, acRoot: () => dossier }
 const fichier = () => path.join(O.data, 'volant.json');
 const lire = () => Object.assign({ profils: {} }, U.readJson(fichier(), {}));
-const noter = (cat, etat, casque) => U.writeJson(fichier(), Object.assign(lire(), { derniereCamera: Object.assign({ at: Date.now(), cat, etat }, casque ? { casque } : {}) }));
+const noter = (cat, etat) => U.writeJson(fichier(), Object.assign(lire(), { derniereCamera: { at: Date.now(), cat, etat } }));
 const csp = nom => path.join(O.docsAc() || '', 'cfg', 'extension', nom + '.ini');
 const cible = m => path.join(O.acRoot() || '', ...m.dans, m.nom);
 const partieTv = () => path.join(cible(TV), 'partie.ini');
@@ -57,24 +58,13 @@ function installer(m) {
     if (!U.exists(out) || !fs.readFileSync(out).equals(src)) fs.writeFileSync(out, src);
   }
 }
-// Casque : CSP ne le dessine que pour les pilotes 3D de sa liste (extension/config/data_helmets.ini, une section par groupe de modeles).
-// Rend le nom du pilote s'il n'y est pas ; null si tout va bien ou si on ne peut pas le savoir (donnees de la voiture chiffrees).
-function piloteSansCasque(car, skin) {
-  const dir = path.join(O.acRoot() || '', 'content', 'cars', String(car || '')), liste = path.join(O.acRoot() || '', 'extension', 'config', 'data_helmets.ini');
-  if (!car || !U.exists(liste)) return null;
-  const nom = (f, sect) => (U.exists(f) ? valeur(fs.readFileSync(f, 'latin1'), sect, 'NAME') : null);
-  const pilote = (skin && nom(path.join(dir, 'skins', String(skin), 'ext_config.ini'), 'DRIVER3D_MODEL')) || nom(path.join(dir, 'extension', 'ext_config.ini'), 'DRIVER3D_MODEL') || nom(path.join(dir, 'data', 'driver3d.ini'), 'MODEL');
-  if (!pilote) return null;
-  const connus = (fs.readFileSync(liste, 'latin1').match(/^\[[^\]]+\]/gm) || []).flatMap(l => l.slice(1, -1).split(',').map(x => x.trim().toLowerCase()));
-  return connus.length && !connus.includes(pilote.trim().toLowerCase()) ? pilote.trim() : null;
-}
 function ranger() { // valeurs du joueur remises, TV Pod en veille
   tous(v => v.nettoyer());
   fs.rmSync(partieTv(), { force: true });
 }
 
 // Appele par le volant au debut d'une partie, jeu ferme, categorie connue. Ne bloque jamais un lancement.
-function debut(cat, voiture) { // voiture : { car, skin }
+function debut(cat) {
   if (!O) return;
   essai(() => {
     ranger();
@@ -82,16 +72,16 @@ function debut(cat, voiture) { // voiture : { car, skin }
     if (!c) return noter(cat, 'habituel');
     if (!cspLa()) return noter(cat, 'csp');
     let etat = 'applique';
-    if (c.tv) {
+    if (c.tv || c.casque) {
       installer(TV);
       // le STAMP lie ce fichier a cette partie : reste d'une autre course, il est ignore
       const p = fichierPartie(O.acRoot()), stamp = U.exists(p) && (/^STAMP=(\d+)/m.exec(fs.readFileSync(p, 'utf8')) || [])[1];
-      if (stamp) fs.writeFileSync(partieTv(), ['TV=1', 'TYPE=' + (TYPES[cat] || ''), 'STAMP=' + stamp, ''].join('\r\n'), 'utf8');
+      if (stamp) fs.writeFileSync(partieTv(), ['TV=' + (c.tv ? 1 : 0), 'CASQUE=' + (c.casque ? 1 : 0), 'TYPE=' + (TYPES[cat] || ''), 'STAMP=' + stamp, ''].join('\r\n'), 'utf8');
       else etat = 'appli';
     }
     if (c.poursuite) installer(POURSUITE);
     tous((v, nom) => { const f = csp(nom); v.poser(f, changements(nom, U.exists(f) ? v.habituel(f) : '', c), { cat }); });
-    noter(cat, etat, c.casque && voiture ? essai(() => piloteSansCasque(voiture.car, voiture.skin)) : null);
+    noter(cat, etat);
   });
 }
 function init(o) { O = o; }
@@ -101,7 +91,7 @@ function vue() {
   const d = lire(), lu = nom => { const f = csp(nom); return U.exists(f) ? VV[nom].habituel(f) : ''; };
   return { csp: cspLa(), dernier: d.derniereCamera || null, profils: Object.fromEntries(Object.entries(d.profils).filter(([, p]) => p.camera).map(([k, p]) => [k, p.camera])),
     types: TYPES, installe: [TV, POURSUITE].some(m => U.exists(cible(m))),
-    neck: valeur(lu('neck'), 'BASIC', 'ENABLED') === '1', gouttes: valeur(lu('rain_fx'), 'SCREEN_DROPS', 'INTENSITY_MULT') };
+    gouttes: valeur(lu('rain_fx'), 'SCREEN_DROPS', 'INTENSITY_MULT') };
 }
 function enregistrer(cats, camera) {
   const ids = require('./v2/course-perso').GROUPS.map(x => x.id);
