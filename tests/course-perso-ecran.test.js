@@ -33,3 +33,21 @@ test('« Rouler avec cette voiture » (showroom) mene aussi au circuit', async (
   await e.run('renderPerso()');
   assert.deepStrictEqual([e.run('CP.cfg.car'), e.run('CP.cfg.skin'), e.run('CP.step')], ['autre', 'y', 1]);
 });
+
+test('le bouton principal avance d\'etape en etape et ne lance qu\'a la derniere', async () => {
+  for (const [free, titres] of [[false, ['Circuit ▸', 'Adversaires ▸', 'Format ▸', 'Règles et aides ▸', 'Lancer la course ▸']], [true, ['Circuit ▸', 'Durée et météo ▸', 'Règles et aides ▸', 'Prendre la piste ▸']]]) {
+    const e = ecran({ sessions: { raceMode: free ? 'none' : 'laps' }, grid: { mode: free ? 'solo' : 'same', opponents: 3 } });
+    e.run('h = (tag, a, txt) => ({ off: a.disabled, clic: a.onclick, txt }); safe = f => f(); lances = 0; cpLaunch = () => { lances++; };');
+    await e.run('API.get("/v2/perso").then(v => { v.lastFree = v.last; v.defaultsFree = {}; })');
+    await e.run('renderPerso(' + free + ')');
+    e.run('CP.cat.tracks[0].ai = true');
+    for (const titre of titres) {
+      assert.strictEqual(e.run('lances'), 0);
+      assert.deepStrictEqual([e.run('cpMainButton().txt'), !!e.run('cpMainButton().off')], [titre, false]);
+      e.run('cpMainButton().clic()');
+    }
+    assert.strictEqual(e.run('lances'), 1);
+    e.run('CP.step = 0; CP.cfg.car = null');
+    assert.deepStrictEqual([e.run('cpMainButton().txt'), e.run('cpMainButton().off')], ['Choisis ta voiture', true]);
+  }
+});
