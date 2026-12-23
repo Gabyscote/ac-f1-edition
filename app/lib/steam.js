@@ -34,6 +34,10 @@ async function ensure() {
   try { if ((await state()).running) return; const exe = await findExe(); if (exe) open(exe); } catch (e) { /* */ }
 }
 
+// identifiant Steam du compte connecte (steam64), vide s'il est inconnu
+const guidOf = reg => { const m = /\bActiveUser\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(String(reg)), id = m ? parseInt(m[1], 16) : 0; return id ? String(76561197960265728n + BigInt(id)) : ''; };
+async function guid() { return off() ? '' : guidOf(await run('reg', ['query', KEY + '\\ActiveProcess'])); }
+
 let ticket = 0, msg = '', failed = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // go() n'est appele qu'une fois Steam pret ; un nouveau lancement ou une annulation remplace celui qui attendait
@@ -69,4 +73,4 @@ function cancel() { ticket++; msg = ''; failed = false; }
 function noter(m, rate) { msg = m; failed = !!rate; }
 const jeton = () => ticket;
 
-module.exports = { parseState, ensure, whenReady, launch, cancel, noter, jeton, message: () => msg, failed: () => failed };
+module.exports = { parseState, guidOf, guid, ensure, whenReady, launch, cancel, noter, jeton, message: () => msg, failed: () => failed };

@@ -22,7 +22,7 @@ const MODES = {
   championship: { ic: 'champ', t: () => 'Championnat', d: c => c.id === 'f1' ? 'Une saison complète, l\'année de ton choix' : 'Une saison complète avec son calendrier et ses règles', href: c => '#/championnat/' + c.id },
   quick: { ic: 'flag', t: c => c.id === 'f1' ? 'Grand Prix' : 'Course rapide', d: () => 'Un week-end ou une course, tout de suite', href: c => '#/rapide/' + c.id },
   timetrial: { ic: 'clock', t: () => 'Contre-la-montre', d: () => 'Bats ton fantôme et tes records', href: () => '#/contre-la-montre' },
-  multi: { ic: 'multi', t: () => 'Multijoueur', d: () => 'En direct avec un ami, ou une carrière à deux', href: () => '#/multi' },
+  multi: { ic: 'multi', t: () => 'Multijoueur', d: () => 'En direct avec tes amis, ou une carrière à deux', href: () => '#/multi' },
   'endu-champ': { ic: 'champ', t: c => c.id === 'gt' ? 'Championnat GT' : 'Championnat du monde', d: c => c.id === 'gt' ? 'Sprints et 24 Heures de Spa, en GT3' : 'Toutes les classes ensemble, points dans la tienne', href: c => enduBase(c) + '/nouvelle/championship' },
   'endu-quick': { ic: 'flag', t: c => c.id === 'gt' ? 'Course GT' : 'Course d\'endurance', d: () => 'Un circuit, de 20 minutes à 24 heures accélérées', href: c => enduBase(c) + '/nouvelle/quick' },
   saves: { ic: 'saves', t: () => 'Mes parties', d: () => 'Reprendre une course ou un championnat', href: c => enduBase(c) + '/parties' },

@@ -54,6 +54,9 @@ CMRT HUD
 
 --- 123 : MULTIJOUEUR (1.3.0) ---
 Menu > Multijoueur.
+- Grille à la carte : choisis un circuit, remplis le serveur jusqu'à son nombre de stands avec les voitures que tu veux (2 F1 de 2014,
+  4 GT3…) ou au hasard. Chacun clique sur une voiture libre pour rouler. Pour en essayer une autre : quitte la piste, clique sur une
+  autre voiture dans le launcher, et tu reviens sur le même serveur.
 - Course en direct : « Créer » prépare un serveur Assetto Corsa sur ton PC (une seule fois, il installe l'outil de partage via npm),
   met les voitures et le circuit en archive et affiche un code. Ton ami colle le code dans « Rejoindre » : Content Manager s'ouvre
   et propose « Install missing content » (téléchargement direct depuis ton PC). Fonctionne dans les deux sens.
