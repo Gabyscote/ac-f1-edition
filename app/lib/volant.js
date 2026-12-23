@@ -104,7 +104,7 @@ function ranger(fini) { // fini : derniere passe, on oublie la trace
 }
 const essai = f => { try { return f(); } catch (e) { console.error('Volant', e.message); return null; } };
 
-// Debut d'une partie AC Paddock ; o : { car, cat } (cat : categorie connue du mode, sinon celle de la voiture). Ne bloque jamais un lancement.
+// Debut d'une partie AC Paddock ; o : { car, skin, cat } (skin : pour le casque, cat : categorie connue du mode, sinon celle de la voiture). Ne bloque jamais un lancement.
 function debut(o) {
   if (!O) return;
   essai(() => {
@@ -112,7 +112,7 @@ function debut(o) {
     arreterSuivi();
     ranger(true);
     const cat = o.cat || groupes()(o.car);
-    CAM().debut(cat);
+    CAM().debut(cat, o);
     const p = lire().profils[cat], ffb = p && nettoyer(p.ffb);
     if (!ffb) return noter({ cat, etat: 'habituel' });
     const file = controls();

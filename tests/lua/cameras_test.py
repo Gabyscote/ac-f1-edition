@@ -21,18 +21,29 @@ function math.applyLag(v, t, lag, dt) return v + (t - v) * (1 - lag) end
 local T = { transformPoint = function(_, p) return p:clone() end, transformVector = function(_, p) return p:clone() end }
 -- toit : bosse a 1,1 m au-dessus du pilote ; strict : lire un champ inconnu de CSP est une erreur, comme dans le jeu
 VOITURE = setmetatable({ index = 0, driverEyesPosition = vec3(0, 0.8, 0), bodyTransform = T, speedMs = 0, up = vec3(0, 1, 0), look = vec3(0, 0, 1), velocity = vec3(), localVelocity = vec3(),
-  acceleration = vec3(), aabbSize = vec3(2, 1.1, 5), aabbCenter = vec3(), carCamerasCount = 0 }, { __index = function(_, k) error('champ inconnu ' .. k) end })
-SIM = { isInMainMenu = false, focusedCar = 0, cameraMode = 1, driveableCameraMode = 2, isPaused = false, isOnlineRace = false }
+  acceleration = vec3(), aabbSize = vec3(2, 1.1, 5), aabbCenter = vec3(), carCamerasCount = 2 }, { __index = function(_, k) error('champ inconnu ' .. k) end })
+-- cameras F6 : regard range a l'envers, comme dans CSP
+local function f6(x) return { transform = { position = vec3(x, 1, 1), look = vec3(0, 0, -1), up = vec3(0, 1, 0), side = vec3(1, 0, 0) }, fov = 42, exposure = 20, externalSound = true } end
+F6 = { [0] = f6(0.3), f6(-0.3) }
+-- vues demandees par l'appli : le jeu les applique a l'image suivante ; REFUS : il ne les applique jamais
+DEMANDE, REFUS, BASCULES = {}, false, 0
+SIM = { isInMainMenu = false, focusedCar = 0, cameraMode = 2, carCameraIndex = 0, driveableCameraMode = 2, isPaused = false, isOnlineRace = false }
 PRISES, LIBEREES, TEXTES, CAM, TAGS = 0, 0, {}, nil, {}
 script = {}
-ac = { FolderID = { ACAppsLua = 1 }, CameraMode = { Drivable = 1 }, DrivableCamera = { Bonnet = 2 }, Camera = {}, getSim = function() return SIM end, getCar = function() return VOITURE end,
-  getFolder = function() return DOSSIER end, getTrackID = function() return 'spa' end, getCarID = function() return 'auto_x' end, getCarTags = function() return TAGS end, log = function(t) error(t) end,
+ac = { FolderID = { ACAppsLua = 1 }, CameraMode = { Cockpit = 0, Car = 1, Drivable = 2 }, DrivableCamera = { Bonnet = 2, Bumper = 3 }, Camera = {}, getSim = function() return SIM end, getCar = function() return VOITURE end,
+  getFolder = function() return DOSSIER end, getTrackID = function() return 'spa' end, getCarID = function() return 'auto_x' end, getCarTags = function() return TAGS end, log = function(t) if not JOURNAL then error(t) end JOURNAL = t end,
   onRelease = function() end, storage = function(t) return t end, findNodes = function() return { raycast = function(_, r) local h = r.z > 0.4 and 0.9 or 1.1 return 3 - h end } end,
-  grabCamera = function() PRISES = PRISES + 1 CAM = { transform = { position = vec3(), look = vec3(), up = vec3() }, exposureOriginal = 1, dispose = function() LIBEREES = LIBEREES + 1 end } return CAM end,
+  grabCamera = function() error('prise de camera interdite') end, accessCarCamera = function(i) return F6[i] end,
+  setCurrentCamera = function(m) DEMANDE.cameraMode = m end, setCurrentCarCamera = function(i) DEMANDE.carCameraIndex = i end, setCurrentDrivableCamera = function(m) DEMANDE.driveableCameraMode = m end,
   looksLeft = function() return GAUCHE end, looksRight = function() return DROITE end, looksBehind = function() return ARRIERE end, getJoystickLook = function() return nil end }
 render = { createRay = function(p) return p end }
 ui = { text = function(t) TEXTES[#TEXTES + 1] = t end, checkbox = function() end, setNextItemWidth = function() end, slider = function(_, v) return v end, button = function() end }
-function images(n, i) for _ = 1, n do script.update(0.016, i) end end
+function images(n, i) for _ = 1, n do
+  script.update(0.016, i)
+  if DEMANDE.cameraMode and not REFUS and DEMANDE.cameraMode ~= SIM.cameraMode then BASCULES = BASCULES + 1 end
+  if not REFUS then for k, v in pairs(DEMANDE) do SIM[k] = v end end
+  DEMANDE = {}
+end end
 '''
 def jeu(fichier, avant='', **g):
     L = lupa.LuaRuntime()
@@ -53,20 +64,34 @@ S = str(int(time.time()))
 P = 'TRACK=spa\r\nCAR=auto_x\r\nONLINE=0\r\nSTAMP=' + S + '\r\n'
 C = lambda t='gt', s=S: 'TV=1\r\nTYPE=' + t + '\r\nSTAMP=' + s + '\r\n'
 
-L = tv(P, C()); L.execute('images(10) windowMain(0)'); g = L.globals()
-assert g.PRISES == 1 and abs(g.CAM.transform.position.y - 1.23) < 1e-6, g.CAM.transform.position.y  # toit 1,10 + 13 cm
-assert g.CAM.transform.look.z > 0.9 and g.CAM.transform.look.y < 0 and g.CAM.fov == 54 and g.CAM.ownShare < 1
-L.execute('SIM.driveableCameraMode = 0 images(1)'); assert g.LIBEREES == 1  # autre vue : camera rendue
-L.execute('SIM.driveableCameraMode = 2 images(5)'); assert g.PRISES == 2
-fov = lambda t, tags='{}': (lambda L: (L.execute('TAGS = ' + tags + ' images(5)'), L.globals().CAM.transform.look.y)[1])(tv(P, C(t)))
+L = tv(P, C()); L.execute('images(300) windowMain(0)'); g = L.globals(); cam = g.F6[0]
+assert g.SIM.cameraMode == 1 and g.BASCULES == 1, g.BASCULES  # une seule bascule : pas de va-et-vient entre les vues
+assert abs(cam.transform.position.y - 1.23) < 1e-6, cam.transform.position.y  # toit 1,10 + 13 cm
+assert cam.transform.look.z < -0.9 and cam.transform.look.y > 0 and cam.fov == 54 and cam.externalSound is False  # vers l'avant et le bas, son embarque
+assert cam.transform.side.x == 1 and cam.transform.up.y > 0.9 and cam.transform.up.z > 0
+def origine(c, x): return (c.transform.position.x, c.transform.position.y, c.transform.look.z, c.transform.up.y, c.fov, c.externalSound) == (x, 1, -1, 1, 42, True)
+assert origine(g.F6[1], -0.3)  # l'autre camera du jeu n'est pas touchee
+# bouton de vue : la camera du jeu est remise, et on n'est jamais ramene de force dans TV Pod
+L.execute('SIM.cameraMode = 0 images(50)'); assert g.SIM.cameraMode == 0 and origine(g.F6[0], 0.3)
+L.execute('SIM.cameraMode = 2 SIM.driveableCameraMode = 0 images(50)'); assert g.SIM.driveableCameraMode == 0 and g.BASCULES == 1
+L.execute('SIM.driveableCameraMode = 2 images(50)'); assert g.SIM.cameraMode == 1 and g.BASCULES == 2
+L.execute('SIM.cameraMode = 2 images(50)'); assert (g.SIM.cameraMode, g.SIM.driveableCameraMode) == (2, 3)  # le jeu revient sur la vue capot : vue suivante
+L.execute('SIM.driveableCameraMode = 2 images(50) SIM.carCameraIndex = 1 images(50)'); assert g.SIM.carCameraIndex == 1 and origine(g.F6[0], 0.3)  # F6
+L.execute('SIM.cameraMode = 2 SIM.driveableCameraMode = 2 images(50) SIM.isInMainMenu = true images(5)'); assert origine(g.F6[0], 0.3)
+# un autre programme se bat pour la vue, le jeu refuse, ou la voiture n'a pas de camera : l'appli s'arrete seule et le dit
+L = tv(P, C(), 'JOURNAL = ""'); L.execute('for _ = 1, 100 do SIM.cameraMode, SIM.driveableCameraMode = 2, 2 images(5) end windowMain(0)'); g = L.globals()
+assert g.BASCULES <= 5 and 'trop de changements' in g.JOURNAL and 'arretee' in g.TEXTES[1] and origine(g.F6[0], 0.3)
+L = tv(P, C(), 'JOURNAL = "" REFUS = true'); L.execute('images(100)'); assert 'refuse' in L.globals().JOURNAL and origine(L.globals().F6[0], 0.3)
+L = tv(P, C(), 'JOURNAL = ""'); L.execute('VOITURE.carCamerasCount = 0 images(50)'); assert 'pas de camera' in L.globals().JOURNAL and L.globals().SIM.cameraMode == 2
+fov = lambda t, tags='{}': (lambda L: (L.execute('TAGS = ' + tags + ' VOITURE.carCamerasCount = 1 images(5)'), -L.globals().F6[0].transform.look.y)[1])(tv(P, C(t)))
 assert fov('formule') < fov('proto') < fov('route')
 assert fov('', "{ '#F1' }") == fov('formule') and fov('', "{ 'LMP2' }") == fov('proto') and fov('') == fov('route')  # sans type : etiquettes, sans planter
 # Content Manager, autre circuit, vieux fichier, en ligne : en veille
 for p, c in ((None, C()), (P, None), (P.replace('spa', 'monza'), C()), (P.replace('auto_x', 'autre'), C()), (P, C(s='123')), (P.replace(S, '123'), C(s='123')), (P.replace('ONLINE=0', 'ONLINE=1'), C())):
     L = tv(p, c); L.execute('images(10) windowMain(0)')
-    assert L.globals().PRISES == 0 and 'veille' in L.globals().TEXTES[1]
+    assert L.globals().BASCULES == 0 and 'veille' in L.globals().TEXTES[1]
 L = tv(P.replace('TRACK=spa\r\nCAR=auto_x\r\nONLINE=0', 'TRACK=\r\nCAR=\r\nONLINE=1'), C(), 'SIM.isOnlineRace = true'); L.execute('images(10)')
-assert L.globals().PRISES == 1  # multijoueur rejoint depuis le launcher
+assert L.globals().BASCULES == 1  # multijoueur rejoint depuis le launcher
 
 # poursuite : derriere la voiture, meme sens de regard que la camera « base » de CSP
 def poursuite(etat, i=1):

@@ -39,7 +39,7 @@ const changements = (nom, txt, c) => VOULU[nom](c, txt).map(([sect, key, partie]
 let O = null; // { data, docsAc: () => dossier, acRoot: () => dossier }
 const fichier = () => path.join(O.data, 'volant.json');
 const lire = () => Object.assign({ profils: {} }, U.readJson(fichier(), {}));
-const noter = (cat, etat) => U.writeJson(fichier(), Object.assign(lire(), { derniereCamera: { at: Date.now(), cat, etat } }));
+const noter = (cat, etat, casque) => U.writeJson(fichier(), Object.assign(lire(), { derniereCamera: Object.assign({ at: Date.now(), cat, etat }, casque ? { casque } : {}) }));
 const csp = nom => path.join(O.docsAc() || '', 'cfg', 'extension', nom + '.ini');
 const cible = m => path.join(O.acRoot() || '', ...m.dans, m.nom);
 const partieTv = () => path.join(cible(TV), 'partie.ini');
@@ -57,13 +57,24 @@ function installer(m) {
     if (!U.exists(out) || !fs.readFileSync(out).equals(src)) fs.writeFileSync(out, src);
   }
 }
+// Casque : CSP ne le dessine que pour les pilotes 3D de sa liste (extension/config/data_helmets.ini, une section par groupe de modeles).
+// Rend le nom du pilote s'il n'y est pas ; null si tout va bien ou si on ne peut pas le savoir (donnees de la voiture chiffrees).
+function piloteSansCasque(car, skin) {
+  const dir = path.join(O.acRoot() || '', 'content', 'cars', String(car || '')), liste = path.join(O.acRoot() || '', 'extension', 'config', 'data_helmets.ini');
+  if (!car || !U.exists(liste)) return null;
+  const nom = (f, sect) => (U.exists(f) ? valeur(fs.readFileSync(f, 'latin1'), sect, 'NAME') : null);
+  const pilote = (skin && nom(path.join(dir, 'skins', String(skin), 'ext_config.ini'), 'DRIVER3D_MODEL')) || nom(path.join(dir, 'extension', 'ext_config.ini'), 'DRIVER3D_MODEL') || nom(path.join(dir, 'data', 'driver3d.ini'), 'MODEL');
+  if (!pilote) return null;
+  const connus = (fs.readFileSync(liste, 'latin1').match(/^\[[^\]]+\]/gm) || []).flatMap(l => l.slice(1, -1).split(',').map(x => x.trim().toLowerCase()));
+  return connus.length && !connus.includes(pilote.trim().toLowerCase()) ? pilote.trim() : null;
+}
 function ranger() { // valeurs du joueur remises, TV Pod en veille
   tous(v => v.nettoyer());
   fs.rmSync(partieTv(), { force: true });
 }
 
 // Appele par le volant au debut d'une partie, jeu ferme, categorie connue. Ne bloque jamais un lancement.
-function debut(cat) {
+function debut(cat, voiture) { // voiture : { car, skin }
   if (!O) return;
   essai(() => {
     ranger();
@@ -80,7 +91,7 @@ function debut(cat) {
     }
     if (c.poursuite) installer(POURSUITE);
     tous((v, nom) => { const f = csp(nom); v.poser(f, changements(nom, U.exists(f) ? v.habituel(f) : '', c), { cat }); });
-    noter(cat, etat);
+    noter(cat, etat, c.casque && voiture ? essai(() => piloteSansCasque(voiture.car, voiture.skin)) : null);
   });
 }
 function init(o) { O = o; }

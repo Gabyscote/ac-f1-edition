@@ -19,7 +19,7 @@ const VOL_ETAT = {
 const CAM_OPTIONS = [
   ['tv', 'TV Pod', 'Remplace la vue capot, touche F1 en course'],
   ['poursuite', 'Vue de poursuite', 'Distance selon la taille de la voiture'],
-  ['casque', 'Casque visible', 'Vue intérieure, selon le pilote de la voiture'],
+  ['casque', 'Casque visible', 'Vue intérieure, seulement avec certains pilotes 3D'],
   ['gouttes', 'Gouttes sur l\'écran', 'Plus visibles sous la pluie'],
 ];
 const CAM_TYPE = { formule: 'monoplace', proto: 'prototype', gt: 'GT', route: 'voiture de route' };
@@ -89,5 +89,5 @@ async function renderVolant() {
   fullPage({ title: 'Volant et caméras', sub: 'Un profil par catégorie, mis en place quand tu lances une course d\'ici. Content Manager garde tes réglages habituels.' },
     [chips, sections('volant', [['Retour de force', pane, h('div', { class: 'muted small mt' }, H.nom ? 'Volant : ' + H.nom + '. ' : '', !H.volant ? 'Le jeu est réglé pour la manette ou le clavier : les profils ne s\'appliquent pas. ' : '',
       last && VOL_ETAT[last.etat] ? 'Dernière course, ' + VOL_ETAT[last.etat](lastCat || 'catégorie inconnue') : '')],
-    ['Caméras (essai)', cams, cam && CAM_ETAT[cam.etat] ? h('div', { class: 'muted small mt' }, 'Dernière course, ' + CAM_ETAT[cam.etat](camCat || 'catégorie inconnue')) : null]])]);
+    ['Caméras (essai)', cams, cam && CAM_ETAT[cam.etat] ? h('div', { class: 'muted small mt' }, 'Dernière course, ' + CAM_ETAT[cam.etat](camCat || 'catégorie inconnue'), cam.casque ? ' Casque impossible avec cette livrée : CSP ne connaît pas son pilote « ' + cam.casque + ' ».' : '') : null]])]);
 }

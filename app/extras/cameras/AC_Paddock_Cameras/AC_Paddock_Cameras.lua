@@ -3,8 +3,8 @@
 -- La hauteur du toit ou de la prise d'air est mesuree sur le modele 3D : rien n'est modifie dans les voitures.
 local sim = ac.getSim()
 
--- ownShare reste sous 1 : a 1, CSP passerait en camera libre et changerait le son et la pluie.
-local SHARE = 0.9999
+-- Pas de ac.grabCamera : pendant la prise, CSP peut annoncer une autre vue que la vue capot, et l'appli prenait et rendait
+-- la camera en boucle (vues et son saccades). A la place : une camera embarquee du jeu (F6), deplacee en memoire le temps de la vue.
 
 local function lireIni(rel)
   local f = io.open(ac.getFolder(ac.FolderID.ACAppsLua) .. rel, 'r')
@@ -28,10 +28,10 @@ local lu, PARTIE = pcall(lirePartie)
 if not lu then ac.log('Cameras AC Paddock : ' .. tostring(PARTIE)) PARTIE = nil end
 
 local PRESETS = {
-  formule = { nom = 'Formule', x = 0.10, haut = 0.07, pitch = -15, fov = 54, gyro = 0.5 },
-  proto   = { nom = 'Endurance', x = 0, haut = 0.13, pitch = -9, fov = 56, gyro = 0.25 },
-  gt      = { nom = 'GT / tourisme', x = 0, haut = 0.13, pitch = -9, fov = 54, gyro = 0.25 },
-  route   = { nom = 'Route', x = 0, haut = 0.12, pitch = -8, fov = 56, gyro = 0.2 },
+  formule = { nom = 'Formule', x = 0.10, haut = 0.07, pitch = -15, fov = 54 },
+  proto   = { nom = 'Endurance', x = 0, haut = 0.13, pitch = -9, fov = 56 },
+  gt      = { nom = 'GT / tourisme', x = 0, haut = 0.13, pitch = -9, fov = 54 },
+  route   = { nom = 'Route', x = 0, haut = 0.12, pitch = -8, fov = 56 },
 }
 
 local TAGS = {
@@ -78,7 +78,7 @@ local function authorTcam(index, car)
       if f.z > 0.9 and math.abs(p.x) < 0.3 and p.y > e.y + 0.15 and p.y < e.y + 0.6
         and p.z > e.z - 0.9 and p.z < e.z + 0.2 and c.fov >= 35 and c.fov <= 75
         and (not best or p.y > best.pos.y) then
-        best = { pos = p:clone(), pitch = math.deg(math.asin(math.clamp(f.y, -1, 1))), yaw = math.deg(math.atan2(f.x, f.z)), fov = c.fov }
+        best = { cam = i, pos = p:clone(), pitch = math.deg(math.asin(math.clamp(f.y, -1, 1))), yaw = math.deg(math.atan2(f.x, f.z)), fov = c.fov }
       end
     end
   end
@@ -88,12 +88,12 @@ end
 local function place(index, car)
   local class = classOf(index, car)
   local P, e = PRESETS[class], car.driverEyesPosition
-  local out = { class = class, preset = P, pitch = P.pitch, yaw = 0, fov = P.fov, gyro = P.gyro }
+  local out = { class = class, preset = P, pitch = P.pitch, yaw = 0, fov = P.fov, cam = 0 }
   local root = ac.findNodes('carRoot:' .. index)
   if class == 'formule' then
     local own = authorTcam(index, car)
     if own then
-      out.pos, out.pitch, out.yaw, out.fov, out.source = own.pos, own.pitch, own.yaw, own.fov, 'T-cam de la voiture'
+      out.cam, out.pos, out.pitch, out.yaw, out.fov, out.source = own.cam, own.pos, own.pitch, own.yaw, own.fov, 'T-cam de la voiture'
       return out
     end
     local y, z = -1, e.z - 0.4
@@ -137,46 +137,92 @@ local function infoFor(index)
   return c, stores[id]
 end
 
-local cfg = ac.storage({ actif = true, vibration = 0.3 }, 'general:')
-local cam, retry, time, seen = nil, 0, 0, 0
+local cfg = ac.storage({ actif = true }, 'general:')
+-- tenue : la camera du jeu deplacee, avec ses valeurs d'origine ; attendue tant que le jeu n'a pas confirme la vue
+local tenue, seen, temps, entrees, bloque = nil, 0, 0, {}, nil
 
 local function release()
-  if cam then cam:dispose() cam = nil end
+  if not tenue then return end
+  local c, o = tenue.cam, tenue.origine
+  c.transform.position:set(o.position) c.transform.look:set(o.look) c.transform.up:set(o.up) c.transform.side:set(o.side)
+  c.fov, c.externalSound = o.fov, o.son
+  tenue = nil
 end
 
-local function wanted()
-  return PARTIE and cfg.actif and not sim.isInMainMenu and sim.focusedCar >= 0
-    and sim.cameraMode == ac.CameraMode.Drivable and sim.driveableCameraMode == ac.DrivableCamera.Bonnet
+local function arreter(raison)
+  bloque = raison
+  ac.log('Cameras AC Paddock : ' .. raison)
+  release()
+end
+
+local function surCapot()
+  return sim.cameraMode == ac.CameraMode.Drivable and sim.driveableCameraMode == ac.DrivableCamera.Bonnet
+end
+
+local function regler(c, s)
+  local t, o = tenue.cam.transform, tenue.origine
+  local pitch, yaw = math.rad(c.pitch + s.pitch), math.rad(c.yaw)
+  local av = vec3(math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch))
+  local droite = vec3(av.z, 0, -av.x):normalize() -- horizontale
+  local haut = vec3(av.y * droite.z - av.z * droite.y, av.z * droite.x - av.x * droite.z, av.x * droite.y - av.y * droite.x):normalize()
+  t.position:set(vec3(c.pos.x + s.x, c.pos.y + s.y, c.pos.z + s.z))
+  t.look:set(av * -1) -- le jeu range cette direction a l'envers
+  t.up:set(haut)
+  t.side:set(droite * (math.dot(o.side, vec3(-o.look.z, 0, o.look.x)) < 0 and -1 or 1)) -- meme cote que la camera d'origine
+  tenue.cam.fov = c.fov + s.fov
+  tenue.cam.externalSound = false -- son embarque
+end
+
+-- le reglage du jeu ne porte que sur la voiture du joueur
+local function permis()
+  return PARTIE and cfg.actif and not bloque and not sim.isInMainMenu and sim.focusedCar == 0
+end
+
+local function entrer(c, s)
+  local cam = (ac.getCar(0).carCamerasCount or 0) > c.cam and ac.accessCarCamera(c.cam)
+  if not cam then return arreter('cette voiture n\'a pas de camera embarquee, vue capot gardee') end
+  -- garde-fou : jamais de va-et-vient entre deux vues
+  while entrees[1] and temps - entrees[1] > 5 do table.remove(entrees, 1) end
+  entrees[#entrees + 1] = temps
+  if #entrees > 5 then return arreter('trop de changements de vue, TV Pod coupee pour cette course') end
+  local t = cam.transform
+  tenue = { cam = cam, index = c.cam, attente = 0, origine = { position = t.position:clone(), look = t.look:clone(), up = t.up:clone(), side = t.side:clone(), fov = cam.fov, son = cam.externalSound } }
+  regler(c, s)
+  ac.setCurrentCarCamera(c.cam)
+  ac.setCurrentCamera(ac.CameraMode.Car)
 end
 
 function script.update(dt)
-  retry = retry - dt
-  if not wanted() then seen = 0 return release() end
+  temps = temps + dt
+  if tenue then
+    local la = sim.cameraMode == ac.CameraMode.Car and sim.carCameraIndex == tenue.index
+    if not permis() then
+      release()
+      if la and not sim.isInMainMenu then ac.setCurrentCamera(ac.CameraMode.Drivable) end
+      return
+    end
+    if la then
+      tenue.attente = nil
+      return regler(infoFor(0))
+    end
+    if tenue.attente then
+      tenue.attente = tenue.attente + 1
+      if tenue.attente > 30 then arreter('le jeu a refuse la vue TV Pod') end
+      return
+    end
+    -- le joueur a change de vue ; si le jeu le ramene sur la vue capot, passer a la suivante au lieu de l'enfermer
+    release()
+    seen = 0
+    if surCapot() then ac.setCurrentDrivableCamera(ac.DrivableCamera.Bumper) end
+    return
+  end
+  if not permis() or not surCapot() then seen = 0 return end
   seen = seen + 1
   if seen < 3 then return end -- laisse AC finir son propre changement de camera
-  local car = ac.getCar(sim.focusedCar)
-  local c, s = infoFor(sim.focusedCar)
-  if not car or c.failed then return release() end
-  if not cam then
-    if retry > 0 then return end
-    cam = ac.grabCamera('Cameras AC Paddock : TV Pod')
-    if not cam then retry = 1 return end
-  end
-  if not sim.isPaused then time = time + dt end
-  local T = car.bodyTransform
-  local pitch, yaw = math.rad(c.pitch + s.pitch), math.rad(c.yaw)
-  local v = cfg.vibration * math.min(car.speedMs / 80, 1) * 0.0008
-  pitch = pitch + v * (math.sin(time * 71) + math.sin(time * 113 + 1.3)) * 0.5
-  yaw = yaw + v * math.sin(time * 89 + 0.7) * 0.5
-  local look = T:transformVector(vec3(math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch)))
-  local up = math.lerp(car.up, vec3(0, 1, 0), car.up.y > 0.7 and c.gyro or 0)
-  cam.transform.position:set(T:transformPoint(vec3(c.pos.x + s.x, c.pos.y + s.y, c.pos.z + s.z)))
-  cam.transform.look:set(look)
-  cam.transform.up:set(up:normalize())
-  cam.fov = c.fov + s.fov
-  cam.exposure = cam.exposureOriginal
-  cam.dofFactor = 0
-  cam.ownShare = SHARE
+  seen = 0
+  local c, s = infoFor(0)
+  if c.failed then return arreter('voiture non reconnue, vue capot gardee') end
+  entrer(c, s)
 end
 
 ac.onRelease(release)
@@ -184,8 +230,9 @@ ac.onRelease(release)
 function windowMain(dt)
   if not PARTIE then return ui.text('En veille : TV Pod non demandee pour cette course.') end
   if ui.checkbox('Activer la camera TV Pod', cfg.actif) then cfg.actif = not cfg.actif end
-  if sim.focusedCar < 0 then return end
-  local c, s = infoFor(sim.focusedCar)
+  if bloque then return ui.text('TV Pod arretee : ' .. bloque .. '.') end
+  if sim.focusedCar ~= 0 then return end
+  local c, s = infoFor(0)
   if c.failed then return ui.text('Voiture non reconnue, vue d\'origine gardee.') end
   ui.text('Type : ' .. c.preset.nom)
   ui.text('Position : ' .. c.source)
@@ -194,6 +241,5 @@ function windowMain(dt)
   ui.setNextItemWidth(300) s.x = ui.slider('##x', s.x * 100, -40, 40, 'Cote : %.0f cm') / 100
   ui.setNextItemWidth(300) s.pitch = ui.slider('##p', s.pitch, -15, 15, 'Inclinaison : %.1f')
   ui.setNextItemWidth(300) s.fov = ui.slider('##f', s.fov, -20, 20, 'Champ de vision : %.0f')
-  ui.setNextItemWidth(300) cfg.vibration = ui.slider('##v', cfg.vibration * 100, 0, 200, 'Vibrations : %.0f%%') / 100
   if ui.button('Remettre cette voiture par defaut') then s.x, s.y, s.z, s.pitch, s.fov = 0, 0, 0, 0, 0 end
 end

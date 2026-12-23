@@ -266,7 +266,7 @@ module.exports = function coursePerso(o) {
       built.text = U.writeIni(built.ini); built.ambient = Math.round(amb); built.road = built.ini.TEMPERATURE.ROAD;
     }
     const iniFile = path.join(o.data, 'courses', 'perso_' + Date.now() + '.ini');
-    Volant.debut({ car: cfg.car });
+    Volant.debut({ car: cfg.car, skin: (entries.find(e => e.isPlayer) || {}).skin });
     Replays.debut({ voitures: entries.length, sessions, longueur: L.length });
     Graphismes.debut({ voitures: entries.length, pluie: RI.isWet(built.weather) });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });

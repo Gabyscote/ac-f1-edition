@@ -72,6 +72,19 @@ test('suivi : remis a la fermeture du jeu ; un texte change par un autre program
   } finally { Game.isAcRunning = r; }
 });
 
+test('casque : une livree dont le pilote est inconnu de CSP est signalee', () => {
+  const j = pc(), put = (r, t) => { fs.mkdirSync(path.dirname(j.f(r)), { recursive: true }); fs.writeFileSync(j.f(r), t); };
+  const casque = o => { V.debut(Object.assign({ car: 'gt' }, o)); return C.vue().dernier.casque; };
+  C.enregistrer(['GT3'], { casque: true });
+  assert.strictEqual(casque({ skin: 'a' }), undefined, 'liste de CSP absente : rien d\'affirme');
+  put('ac/extension/config/data_helmets.ini', '[driver_60]\r\nOFFSET=0\r\n\r\n[driver, driver_no_hans]\r\nOFFSET=0\r\n');
+  put('ac/content/cars/gt/skins/a/ext_config.ini', '[DRIVER3D_MODEL]\r\nNAME=cm_schuberth_19\r\n');
+  put('ac/content/cars/gt/skins/b/ext_config.ini', '[DRIVER3D_MODEL]\r\nNAME=Driver_no_HANS\r\n');
+  assert.strictEqual(casque({ skin: 'a' }), 'cm_schuberth_19'); assert.strictEqual(casque({ skin: 'b' }), undefined);
+  assert.strictEqual(casque({ skin: 'c' }), undefined, 'donnees chiffrees : inconnu');
+  C.enregistrer(['GT3'], { gouttes: true }); assert.strictEqual(casque({ skin: 'a' }), undefined, 'casque non demande');
+});
+
 test('arreter l\'essai : le jeu redevient identique, le volant reste regle', () => {
   const j = pc(), avant = j.tous();
   V.enregistrer('GT3', { force: 120 }); C.enregistrer(['GT3', 'f1'], TOUT); V.debut({ car: 'gt' });
