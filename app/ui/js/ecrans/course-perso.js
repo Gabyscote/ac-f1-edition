@@ -1,7 +1,7 @@
 'use strict';
 // Course perso : n'importe quelle voiture installee, n'importe quel circuit, ses propres regles.
 // Un seul ecran, sans defilement : etapes a gauche, recapitulatif et bouton de lancement toujours visibles a droite.
-// Les listes longues (540 voitures, 245 traces) sont decoupees en pages ‹ 1/N › a la taille de l'ecran.
+// La voiture se choisit par categorie, puis annee ou marque (composants/voitures.js). Les listes longues sont decoupees en pages ‹ 1/N › a la taille de l'ecran.
 
 let CP_PRE = null; // voiture, livree ou circuit choisis sur un autre ecran (persoWith)
 // etapes : [cle, titre, contenu]. Course libre : meme ecran, seul en piste, donc ni adversaires ni format de course
@@ -31,23 +31,23 @@ async function renderPerso(free) {
     const cfg = JSON.parse(JSON.stringify((free ? v.lastFree : v.last) || defs));
     // reglages ajoutes depuis la derniere course : valeurs par defaut
     for (const k of Object.keys(defs)) if (defs[k] && typeof defs[k] === 'object' && !Array.isArray(defs[k])) cfg[k] = Object.assign({}, defs[k], cfg[k] || {});
-    CP = CP_KEEP[free ? 'free' : 'race'] = { free, cfg, step: 0, group: '', q: '', page: 0, pick: 'car', liv: null, livPage: 0, tq: '', tf: free ? 'all' : 'ai', tpage: 0, mixGroup: '', mq: '', mpage: 0, saveName: '' };
+    CP = CP_KEEP[free ? 'free' : 'race'] = { free, cfg, step: 0, fam: null, by: {}, open: null, q: '', page: 0, pick: 'car', liv: null, livPage: 0, tq: '', tf: free ? 'all' : 'ai', tpage: 0, trkpage: 0, mixFam: '', mixBrand: '', mixYear: '', mq: '', mpage: 0, saveName: '' };
   }
   CP.cat = cat; CP.view = v;
   if (CP_SWAP) {
-    if (CP_SWAP.car) { CP.cfg.car = CP_SWAP.car; CP.cfg.skin = CP_SWAP.skin; CP.group = ''; }
+    if (CP_SWAP.car) { CP.cfg.car = CP_SWAP.car; CP.cfg.skin = CP_SWAP.skin; CP.fam = CP.open = null; }
     if (CP_SWAP.track) { CP.cfg.track = CP_SWAP.track; CP.cfg.layout = CP_SWAP.layout; }
     CP.pick = 'car'; CP_SWAP = null;
   }
   // voiture ou circuit desinstalles depuis : on les oublie
   if (CP.cfg.car && !cat.cars.some(c => c.id === CP.cfg.car)) { CP.cfg.car = null; CP.cfg.skin = null; }
   if (CP.cfg.track && !cat.tracks.some(t => t.track === CP.cfg.track && t.layout === (CP.cfg.layout || ''))) { CP.cfg.track = null; CP.cfg.layout = ''; }
-  if (!CP.group) CP.group = (cat.cars.find(c => c.id === CP.cfg.car) || {}).group || '';
+  if (CP.fam == null) CP.fam = (cat.cars.find(c => c.id === CP.cfg.car) || {}).fam || '';
   // arrivee depuis le showroom ou la bibliotheque avec une voiture ou un circuit deja choisi
   if (CP_PRE) {
     const car = CP_PRE.car && cat.cars.find(c => c.id === CP_PRE.car);
     if (car) {
-      CP.cfg.car = car.id; CP.cfg.skin = CP_PRE.skin || car.skin; CP.group = car.group; CP.liv = null;
+      CP.cfg.car = car.id; CP.cfg.skin = CP_PRE.skin || car.skin; CP.fam = car.fam; CP.open = null; CP.liv = null;
       // livree deja choisie (showroom) : on passe au circuit
       CP.pick = CP_PRE.skin ? 'car' : 'liv'; CP.step = CP_PRE.skin ? 1 : 0;
     }
@@ -93,7 +93,7 @@ function cpDraw() {
   view(root);
   steps[CP.step][2](body);
   cpRecap(recap);
-  BACK = CP.step === 0 && CP.pick === 'liv' ? () => { CP.pick = 'car'; cpDraw(); } : CP.step === 1 && CP.site ? () => { CP.site = null; cpDraw(); } : CP.step > 0 ? () => cpGo(CP.step - 1) : null;
+  BACK = CP.step === 0 && CP.pick === 'liv' ? () => { CP.pick = 'car'; cpDraw(); } : CP.step === 0 && CP.open ? () => { CP.open = null; cpDraw(); } : CP.step === 1 && CP.site ? () => { CP.site = null; cpDraw(); } : CP.step > 0 ? () => cpGo(CP.step - 1) : null;
   hintsUi();
 }
 
@@ -117,7 +117,7 @@ function cpRecap(el) {
   el.replaceChildren(
     h('div', { class: 'cp-rc-car', onclick: () => cpAt('car') },
       car ? h('div', { class: 'cp-rc-img', style: { backgroundImage: 'url("' + cpCarImg(car.id, c.skin || car.skin) + '")' } }) : h('div', { class: 'cp-rc-img none' }, 'Choisis ta voiture'),
-      h('div', { class: 'cp-rc-k' }, 'TA VOITURE'), h('div', { class: 'cp-rc-v' }, car ? car.name : '—')),
+      h('div', { class: 'cp-rc-k' }, 'TA VOITURE'), h('div', { class: 'cp-rc-v' }, car ? carName(car) : '—')),
     h('div', { class: 'cp-rc-row' + (t ? '' : ' none'), onclick: () => cpAt('track') },
       t ? h('img', { class: 'cp-rc-out', src: cpOutline(t), onerror: 'this.style.visibility="hidden"' }) : null,
       h('div', null, h('div', { class: 'cp-rc-k' }, 'CIRCUIT'), h('div', { class: 'cp-rc-v' }, t ? trackTitle(t) : '—'), h('div', { class: 'muted small' }, t ? [t.version, t.mod, cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ') : 'Choisis un circuit'))),
@@ -135,18 +135,7 @@ function cpRecap(el) {
 function cpStepCar(body) {
   const cat = CP.cat;
   if (CP.pick === 'liv' && CP.liv) return cpStepLivery(body);
-  const q = cpNorm(CP.q);
-  const list = cat.cars.filter(c => (!CP.group || c.group === CP.group) && (!q || cpNorm(c.name + ' ' + c.brand + ' ' + c.id + ' ' + (c.year || '')).includes(q)));
-  const chips = [['', 'Toutes', null, cat.cars.length]].concat(cat.groups.map(g => [g.id, g.label, g.color, g.cars]));
-  body.append(
-    h('div', { class: 'cp-tools' }, cpSearch(CP.q, 'Rechercher une voiture (nom, marque, année)…', v => { CP.q = v; CP.page = 0; cpDraw(); setTimeout(() => { const i = document.querySelector('.cp-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); })),
-    cpChips(chips, CP.group, id => { CP.group = id; CP.page = 0; cpDraw(); }),
-    cpPaged(list, c => h('div', { class: 'cp-card' + (c.id === CP.cfg.car ? ' sel' : ''), tabindex: 0, onclick: () => safe(() => cpOpenCar(c.id)) },
-      h('div', { class: 'cp-img', style: { backgroundImage: 'url("' + cpCarImg(c.id, c.id === CP.cfg.car && CP.cfg.skin ? CP.cfg.skin : c.skin) + '")' } }),
-      h('div', { class: 'cp-ti' }, c.name),
-      h('div', { class: 'muted small' }, [c.brand, c.year, c.liveries + ' livrée' + (c.liveries > 1 ? 's' : '')].filter(Boolean).join(' · ')),
-      h('i', { class: 'cp-bar', style: { background: ((cat.groups.find(g => g.id === c.group) || {}).color) } })),
-    { key: 'page', w: 230, h: 150, count: n => n + ' voiture' + (n > 1 ? 's' : '') }));
+  body.append(...carBrowser({ cat, st: CP, draw: cpDraw, on: c => c.id === CP.cfg.car, img: c => cpCarImg(c.id, c.id === CP.cfg.car && CP.cfg.skin ? CP.cfg.skin : c.skin), pick: c => safe(() => cpOpenCar(c.id)) }));
 }
 async function cpOpenCar(id) {
   CP.liv = await API.get('/v2/perso/car?id=' + encodeURIComponent(id));
@@ -182,10 +171,10 @@ function cpStepTrack(body) {
   // compte ce qui s'affiche : des circuits, ou les versions du circuit ouvert
   const n = f => { const l = inSite.filter(f); return CP.site ? l.length : new Set(l.map(t => t.site)).size; };
   body.append(
-    siteHead(CP, all, cpDraw) || h('div', { class: 'cp-tools' }, cpSearch(CP.tq, 'Rechercher un circuit (nom, pays, année)…', v => { CP.tq = v; CP.tpage = 0; cpDraw(); setTimeout(() => { const i = document.querySelector('.cp-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); })),
-    cpChips((CP.free ? [] : [['ai', 'Avec IA', null, n(F.ai)]]).concat([['big', '20 stands et plus', null, n(F.big)], ['all', CP.site ? 'Toutes les versions' : 'Tous les circuits', null, n(F.all)]]), CP.tf, id => { CP.tf = id; CP.tpage = CP.vpage = 0; cpDraw(); }),
+    siteHead(CP, all, cpDraw) || h('div', { class: 'cp-tools' }, cpSearch(CP.tq, 'Rechercher un circuit (nom, pays, année)…', v => { CP.tq = v; CP.trkpage = 0; cpDraw(); cpRefocus('.cp-q'); })),
+    cpChips((CP.free ? [] : [['ai', 'Avec IA', null, n(F.ai)]]).concat([['big', '20 stands et plus', null, n(F.big)], ['all', CP.site ? 'Toutes les versions' : 'Tous les circuits', null, n(F.all)]]), CP.tf, id => { CP.tf = id; CP.trkpage = CP.vpage = 0; cpDraw(); }),
     // un circuit ouvert sans version pour ce filtre : liste vide, pas un retour a tous les circuits
-    sitePager({ st: CP, key: 'tpage', tracks: inSite.filter(F[CP.tf]), q: CP.tq, free: CP.free, draw: cpDraw, on: t => t.track === CP.cfg.track && t.layout === (CP.cfg.layout || ''), pick: t => {
+    sitePager({ st: CP, key: 'trkpage', tracks: inSite.filter(F[CP.tf]), q: CP.tq, free: CP.free, draw: cpDraw, on: t => t.track === CP.cfg.track && t.layout === (CP.cfg.layout || ''), pick: t => {
       CP.cfg.track = t.track; CP.cfg.layout = t.layout; CP.site = null; FX.play('ok');
       if (+CP.cfg.grid.opponents > cpMaxOpp()) CP.cfg.grid.opponents = cpMaxOpp();
       CP.step = 2; cpDraw();
@@ -197,10 +186,10 @@ function cpStepGrid(body) {
   const g = CP.cfg.grid, max = cpMaxOpp();
   const car = cpCar();
   const grp = car ? (CP.cat.groups.find(x => x.id === car.group) || {}) : {};
-  const desc = { solo: 'Toi seul sur la piste : essais, réglages, chrono.', same: 'Tout le plateau sur ta voiture, chacun avec une autre livrée.', group: 'Des voitures de la même catégorie que la tienne' + (grp.label ? ' (' + grp.label + ', ' + grp.cars + ' modèles)' : '') + ', livrées variées.', mix: 'Compose ton plateau : ajoute les voitures que tu veux, autant que tu veux de chaque.' };
+  const desc = { solo: 'Toi seul sur la piste : essais, réglages, chrono.', same: 'Tout le plateau sur ta voiture, chacun avec une autre livrée.', group: 'Des voitures de la même catégorie que la tienne' + (grp.label ? ' (' + grp.label + ', ' + grp.cars + ' modèles)' : '') + ', livrées variées.' };
   const top = h('div', { class: 'cp-panel' },
     cpField('Adversaires', seg(CP_MODES, g.mode, v => { g.mode = v; if (v === 'mix' && !(g.list || []).length && CP.cfg.car) g.list = [{ car: CP.cfg.car, n: 5 }]; cpDraw(); })),
-    h('div', { class: 'muted' }, desc[g.mode]));
+    g.mode === 'mix' ? null : h('div', { class: 'muted' }, desc[g.mode]));
   body.append(top);
   if (g.mode === 'solo') { body.append(h('div', { class: 'cp-panel' }, h('div', { class: 'muted' }, 'Aucune IA. Pour rouler sans course du tout, choisis « Sans course » à l\'étape Format, ou passe en Course libre.'), h('button', { class: 'btn mt', onclick: () => go('#/course-libre') }, 'Course libre ▸'))); return; }
   const levels = h('div', { class: 'cp-panel cp-cols' + (g.mode === 'mix' ? ' three' : '') },
@@ -216,8 +205,7 @@ function cpStepGrid(body) {
 function carMix(o) {
   const g = o.g, st = o.st, cat = o.cat, max = o.max; g.list = g.list || [];
   const total = () => g.list.reduce((a, x) => a + (+x.n || 0), 0);
-  const q = cpNorm(st.mq);
-  const list = cat.cars.filter(c => (!st.mixGroup || c.group === st.mixGroup) && (!q || cpNorm(c.name + ' ' + c.brand + ' ' + c.id + ' ' + (c.year || '')).includes(q)));
+  const list = carSort(mixCars(cat, st), st.mixYear ? 'year' : st.mixBrand ? 'brand' : '');
   const add = (id, d) => {
     let it = g.list.find(x => x.car === id);
     if (d > 0 && total() >= max) { FX.play('error'); toast(o.full); return; }
@@ -227,16 +215,16 @@ function carMix(o) {
     FX.play('select'); o.draw();
   };
   const left = h('div', { class: 'cp-panel cp-mixl' },
-    h('div', { class: 'cp-tools' }, cpSearch(st.mq, 'Ajouter une voiture…', v => { st.mq = v; st.mpage = 0; o.draw(); setTimeout(() => { const i = document.querySelector('.cp-mixl .cp-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }),
-      selectEl([['', 'Toutes catégories']].concat(cat.groups.map(x => [x.id, x.label + ' (' + x.cars + ')'])), st.mixGroup, v => { st.mixGroup = v; st.mpage = 0; o.draw(); })),
-    cpPaged(list, c => h('div', { class: 'cp-mrow' }, h('i', { class: 'cdot', style: { background: (cat.groups.find(x => x.id === c.group) || {}).color } }),
-      h('span', { class: 'grow' }, c.name, h('span', { class: 'muted small' }, ' · ' + (o.years && c.year ? c.year + ' · ' : '') + c.liveries + ' livrée' + (c.liveries > 1 ? 's' : ''))), h('button', { class: 'cp-plus', onclick: () => add(c.id, 1) }, '+')),
-    { state: st, key: 'mpage', w: 360, h: 40, cls: 'rows', count: n => n + ' voitures' }));
+    h('div', { class: 'cp-tools' }, cpSearch(st.mq, 'Ajouter une voiture…', v => { st.mq = v; st.mpage = 0; o.draw(); cpRefocus('.cp-mixl .cp-q'); })),
+    mixPicks(cat, st, o.draw),
+    cpPaged(list, c => h('div', { class: 'cp-mrow' }, h('i', { class: 'cdot', style: { background: (cat.families.find(x => x.id === c.fam) || {}).color } }),
+      h('span', { class: 'grow', title: carName(c) }, carName(c), h('span', { class: 'muted small' }, ' · ' + (c.years.length ? c.years[0] + ' · ' : '') + carLiv(c))), h('button', { class: 'cp-plus', onclick: () => add(c.id, 1) }, '+')),
+    { state: st, key: 'mpage', w: 360, h: 40, cls: 'rows', count: carCount }));
   const right = h('div', { class: 'cp-panel cp-mixr' },
     h('div', { class: 'row' }, h('h3', { class: 'grow', style: { margin: 0 } }, o.title), h('b', null, total() + ' / ' + max)),
     o.tools || null,
     g.list.length ? cpPaged(g.list, it => { const c = cat.cars.find(x => x.id === it.car) || { name: it.car };
-      return h('div', { class: 'cp-mrow' }, h('span', { class: 'grow' }, c.name), h('button', { class: 'cp-plus', onclick: () => add(it.car, -1) }, '−'), h('b', { class: 'cp-n' }, String(it.n)), h('button', { class: 'cp-plus', onclick: () => add(it.car, 1) }, '+')); },
+      return h('div', { class: 'cp-mrow' }, h('span', { class: 'grow' }, carName(c)), h('button', { class: 'cp-plus', onclick: () => add(it.car, -1) }, '−'), h('b', { class: 'cp-n' }, String(it.n)), h('button', { class: 'cp-plus', onclick: () => add(it.car, 1) }, '+')); },
     { state: st, key: 'mrpage', w: o.wide || 340, h: 40, cls: 'rows' }) : h('div', { class: 'muted mt' }, 'Ajoute des voitures avec « + » dans la liste de gauche.'));
   return h('div', { class: 'cp-mix' }, left, right);
 }

@@ -99,13 +99,16 @@ module.exports = function coursePerso(o) {
     const idx = groupIndex(S);
     const counts = {};
     const cars = [];
+    // rangement du showroom : categorie, serie, marque, saisons et ecurie (require ici : showroom.js charge ce fichier)
+    const show = require('../categories/showroom').garage(S), sorted = new Map(show.cars.map(c => [c.id, c]));
     for (const car of Object.values(content.cars || {})) {
       const skins = Object.values(car.skins || {}).filter(s => !s.generated && !isGenerated(s.id));
-      if (!skins.length) continue;
+      const s = sorted.get(car.id);
+      if (!skins.length || !s) continue; // sans livree, ou un outil (visionneuse de casque)
       const g = groupOf(car, idx);
       counts[g] = (counts[g] || 0) + 1;
       skins.sort((a, b) => (a.priority == null ? 1e9 : a.priority) - (b.priority == null ? 1e9 : b.priority) || a.id.localeCompare(b.id));
-      cars.push({ id: car.id, name: car.name, brand: car.brand, year: car.year, group: g, liveries: skins.length, skin: skins[0].id });
+      cars.push({ id: car.id, name: car.name, brand: s.brand, year: car.year, group: g, fam: s.fam, series: s.group, years: s.years, team: s.team, rank: s.rank, liveries: skins.length, skin: skins.some(x => x.id === s.skin) ? s.skin : skins[0].id });
     }
     cars.sort((a, b) => GROUPS.findIndex(g => g.id === a.group) - GROUPS.findIndex(g => g.id === b.group) || (b.year || 0) - (a.year || 0) || a.name.localeCompare(b.name));
     const tracks = [], where = TR.sites(content);
@@ -113,7 +116,7 @@ module.exports = function coursePerso(o) {
       tracks.push(Object.assign({ track: t.id, layout: L.layout || '', name: L.name, country: L.country, km: L.length ? Math.round(L.length / 100) / 10 : null, pitboxes: L.pitboxes || 0, ai: !!L.ai, outline: !!L.outline, preview: !!L.preview }, where[t.id + '|' + L.layout]));
     }
     tracks.sort((a, b) => a.name.localeCompare(b.name));
-    const v = { groups: GROUPS.filter(g => counts[g.id]).map(g => ({ id: g.id, label: g.label, color: g.color, cars: counts[g.id] })), cars, tracks };
+    const v = { groups: GROUPS.filter(g => counts[g.id]).map(g => ({ id: g.id, label: g.label, color: g.color, cars: counts[g.id] })), families: show.families, cars, tracks };
     _cat = { at: content.scannedAt, packs: (S.packs || []).length, v };
     return v;
   }

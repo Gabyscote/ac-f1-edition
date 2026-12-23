@@ -88,7 +88,7 @@ function mpSetTrack(t) {
 // complete avec des modeles differents, pris dans la categorie affichee ; tous deja la : on en remet un de plus
 function mpHasard() {
   const f = MPG.f, max = mpMax(), mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const pool = MPG.cat.cars.filter(c => !MPG.mixGroup || c.group === MPG.mixGroup).map(c => c.id);
+  const pool = mixCars(MPG.cat, MPG).map(c => c.id);
   if (!pool.length) return;
   let left = max - mpTotal();
   if (left <= 0) return toast('Grille complète : ' + max + ' voitures au plus sur ce circuit');
@@ -106,6 +106,7 @@ async function mpGrille(st) {
   }
   const f = MPG.f, t = mpTrack(), max = mpMax();
   const nb = (k, hi) => h('input', { type: 'number', min: k === 'laps' ? 1 : 0, max: hi, value: f[k], oninput: e => { f[k] = +e.target.value; } });
+  const mixLabel = [(cat.families.find(x => x.id === MPG.mixFam) || {}).label, MPG.mixBrand, MPG.mixYear].filter(Boolean).join(' · ');
   const boxed = cat.tracks.filter(x => x.pitboxes >= 10);
   return [
     st.state === 'error' || st.state === 'stopped' ? h('div', { class: 'cp-warn' }, st.msg) : null,
@@ -117,8 +118,8 @@ async function mpGrille(st) {
       cpField('Météo', selectEl(MP_WX, f.weather, v => { f.weather = v; })), cpField('Heure', selectEl(Array.from({ length: 14 }, (_, i) => [i + 7, (i + 7) + ' h']), f.hour, v => { f.hour = +v; })),
       cpField('Dégâts', selectEl([[0, 'Aucun'], [50, 'Réduits'], [100, 'Réalistes']], f.damage, v => { f.damage = +v; })),
       cpField('Mot de passe', h('input', { type: 'text', value: f.password, placeholder: 'facultatif', oninput: e => { f.password = e.target.value; } }))),
-    carMix({ cat, st: MPG, g: f, max, years: true, wide: 250, full: 'Grille complète : ' + max + ' voitures au plus sur ce circuit', title: 'VOITURES SUR LE SERVEUR', draw: () => renderMulti(),
-      tools: h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: mpHasard }, 'Compléter au hasard' + (MPG.mixGroup ? ' (' + (cat.groups.find(g => g.id === MPG.mixGroup) || {}).label + ')' : '')),
+    carMix({ cat, st: MPG, g: f, max, wide: 250, full: 'Grille complète : ' + max + ' voitures au plus sur ce circuit', title: 'VOITURES SUR LE SERVEUR', draw: () => renderMulti(),
+      tools: h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: mpHasard }, 'Compléter au hasard' + (mixLabel ? ' (' + mixLabel + ')' : '')),
         f.list.length ? h('button', { class: 'btn sm ghost', onclick: () => { f.list = []; renderMulti(); } }, 'Vider') : null) }),
     h('div', { class: 'muted small' }, 'Chacun choisit une voiture libre. Pour en essayer une autre : quitte la piste, prends-la ici, et tu reviens sur le même serveur. Pas d\'IA en ligne : une place libre reste vide.')];
 }

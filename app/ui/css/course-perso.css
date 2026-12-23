@@ -102,3 +102,17 @@
 /* circuits : versions listees sous le nom */
 .cp-badge.trk-n { background: rgba(255,255,255,.14); color: #fff; }
 .trk-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* voitures : tuiles d'annees, de marques ou de series */
+.cv-tile { padding: 0; }
+.cv-tile .cp-img { position: absolute; inset: 0; opacity: .5; transition: opacity .15s; }
+.cv-tile:hover .cp-img, .cv-tile:focus-visible .cp-img, .cv-tile.sel .cp-img { opacity: .8; }
+.cv-in { position: relative; margin-top: auto; display: flex; flex-direction: column; padding: 18px 12px 10px; background: linear-gradient(0deg, rgba(8,9,14,.94), rgba(8,9,14,.6) 60%, transparent); }
+.cv-t { font: 800 24px/1.1 var(--cond); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-t.long { font-size: 17px; }
+.cv-t.xl { font-size: 14px; }
+.cv-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: none; }
+.cv-picks select { width: 100%; min-width: 0; }
+.cp-mix .cp-panel { padding: 12px 16px; }
+.cp-mix .cp-q, .cp-mix .cv-picks select { height: 34px; padding-top: 0; padding-bottom: 0; }
+/* annee lisible sur une photo claire */
+.cp-card:not(.trk) .cp-badge.trk-n { background: rgba(8,9,14,.8); }
