@@ -29,7 +29,7 @@ async function renderCatHome(id) {
       cont),
     pad,
     h('section', { class: 'hbot' },
-      h('div', { class: 'modes', style: { '--n': own.length - (own.includes('career') ? 1 : 0), '--first': own.includes('career') ? '1.5fr' : '' } }, own.map((k, i) => modeTile(c, k, i)), persoTile(own.length)),
+      h('div', { class: 'modes' + (own.length > 3 ? ' six' : ''), style: { '--n': own.length + 1 - (own.includes('career') ? 1 : 0), '--first': own.includes('career') ? '1.5fr' : '' } }, own.map((k, i) => modeTile(c, k, i)), freeTile(own.length), persoTile(own.length + 1)),
       h('nav', { class: 'hlinks' }, HOME_LINKS.map(([ic, t, href]) => h('button', { onclick: () => { FX.play('select'); go(href); } }, icon(ic, 19), h('span', null, t))),
         h('button', { class: 'all', onclick: openMenu }, icon('menu', 19), h('span', null, 'Tout le menu'))))));
   setCatBg(c.id);

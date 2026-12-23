@@ -36,6 +36,12 @@ function persoTile(i) {
     h('div', { class: 'tt' }, 'Course perso'), h('div', { class: 'dd' }, 'N\'importe quelle voiture, n\'importe quel circuit, tes règles'));
 }
 
+// seul en piste, sans course : la meme pour toutes les categories
+function freeTile(i) {
+  return h('div', { class: 'mtile', style: { animationDelay: (0.04 * i + 0.05) + 's' }, onclick: () => { FX.play('select'); go('#/course-libre'); } },
+    h('span', { class: 'ic' }, icon('wheel', 32)), h('div', { class: 'tt' }, 'Course libre'), h('div', { class: 'dd' }, 'Seul en piste, sans adversaire : roule autant que tu veux'), h('i', { class: 'bar' }));
+}
+
 function modeTile(c, key, i) {
   const M = MODES[key];
   const big = key === 'career';

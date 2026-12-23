@@ -1,6 +1,7 @@
 'use strict';
 // Course perso : n'importe quelle voiture installee, n'importe quel circuit, ses propres regles (comme Content Manager,
-// dans l'interface d'AC Paddock). Etat garde dans data/course_perso.json : { last, presets[], pending, history[] }.
+// dans l'interface d'AC Paddock). Etat garde dans data/course_perso.json : { last, lastFree, presets[], pending, history[] }.
+// Course libre (cfg.free) : le meme ecran, seul en piste, une seule seance d'essais, sans course ni qualifications.
 // Le lancement passe par Game.launch, qui attend Steam (lib/steam.js) avant d'ouvrir la course.
 const path = require('path');
 const U = require('../util');
@@ -40,6 +41,8 @@ const GROUP_BY_ID = Object.fromEntries(GROUPS.map(g => [g.id, g]));
 
 const ASSIST_KEYS = ['DAMAGE', 'VISUALDAMAGE', 'TYRE_WEAR', 'FUEL_RATE', 'TYRE_BLANKETS', 'SLIPSTREAM', 'ABS', 'TRACTION_CONTROL', 'STABILITY_CONTROL', 'AUTO_CLUTCH', 'AUTO_SHIFTER', 'AUTO_BLIP', 'AUTO_BRAKE', 'IDEAL_LINE'];
 const DEFAULT_ASSISTS = { DAMAGE: 100, VISUALDAMAGE: 1, TYRE_WEAR: 1, FUEL_RATE: 1, TYRE_BLANKETS: 1, SLIPSTREAM: 1, ABS: 1, TRACTION_CONTROL: 1, STABILITY_CONTROL: 0, AUTO_CLUTCH: 1, AUTO_SHIFTER: 0, AUTO_BLIP: 1, AUTO_BRAKE: 0, IDEAL_LINE: 0 };
+
+const FREE_MINUTES = 600; // course libre « sans limite » : AC exige une duree
 
 const isGenerated = id => /^zz_f1e_/i.test(id);
 const preview = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
@@ -137,6 +140,12 @@ module.exports = function coursePerso(o) {
     };
   }
 
+  // course libre : seul, sans limite de temps, coupes de piste sans penalite
+  function defaultsFree() {
+    const d = defaults();
+    return Object.assign(d, { free: true, grid: Object.assign(d.grid, { mode: 'solo', opponents: 0 }), sessions: { practice: 0, quali: 0, raceMode: 'none' }, rules: { penalties: false, vsc: false, jumpStart: 0 } });
+  }
+
   // ---------------------------------------------------------------- plateau
   function buildEntries(cfg) {
     const content = S.content;
@@ -191,7 +200,9 @@ module.exports = function coursePerso(o) {
   function launch(body) {
     const d = load();
     if (d.pending && d.pending.status !== 'done' && Game.isAcRunning()) throw new Error('Assetto Corsa est encore ouvert : ferme-le avant de relancer.');
-    const cfg = Object.assign(defaults(), body || {});
+    const free = !!(body && body.free);
+    const cfg = Object.assign(free ? defaultsFree() : defaults(), body || {});
+    if (free) { cfg.grid = Object.assign({}, cfg.grid, { mode: 'solo' }); cfg.sessions = Object.assign({}, cfg.sessions, { quali: 0, raceMode: 'none' }); }
     const content = S.content;
     if (!content) throw new Error('Contenu pas encore chargé');
     const tr = content.tracks[cfg.track];
@@ -204,12 +215,14 @@ module.exports = function coursePerso(o) {
     if (boxes && entries.length > boxes) entries = entries.slice(0, boxes); // AC ne place pas plus de voitures que de stands
     const se = cfg.sessions || {};
     const sessions = [];
-    const pMin = num(se.practice, 0, 0, 180), qMin = num(se.quali, 0, 0, 120);
-    if (pMin) sessions.push({ type: 'P', minutes: pMin, name: 'Essais libres' });
+    const alone = entries.length === 1;
+    // seul en piste : pas de qualifications (l'ecran ne les propose pas)
+    const pMin = num(se.practice, 0, 0, 180) || (free ? FREE_MINUTES : 0), qMin = alone ? 0 : num(se.quali, 0, 0, 120);
+    if (pMin) sessions.push({ type: 'P', minutes: pMin, name: free ? 'Course libre' : 'Essais libres' });
     if (qMin) sessions.push({ type: 'Q', minutes: qMin, name: 'Qualifications' });
     const timed = se.raceMode === 'time';
     const laps = timed ? 0 : num(se.laps, 10, 1, 200), minutes = timed ? num(se.minutes, 20, 2, 1440) : 0;
-    if (!(entries.length === 1 && se.raceMode === 'none')) sessions.push(timed ? { type: 'R', minutes, name: 'Course' } : { type: 'R', laps, name: 'Course' });
+    if (!(alone && se.raceMode === 'none')) sessions.push(timed ? { type: 'R', minutes, name: 'Course' } : { type: 'R', laps, name: 'Course' });
     if (!sessions.length) sessions.push({ type: 'P', minutes: 30, name: 'Essais libres' });
     // position de depart (sans qualifications) : AC place le joueur, les IA gardent leur ordre
     let startingPosition = null;
@@ -260,8 +273,8 @@ module.exports = function coursePerso(o) {
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
     try { if (Object.keys(assists).length) Apps.enforceAssists(CFG.docsAc, assists); } catch (e) { /* */ }
     const carName = id => (content.cars[id] || {}).name || id;
-    d.last = cfg;
-    d.pending = { status: 'launched', launchedAt: info.started, simulated: !!info.simulated, iniFile, title: 'Course perso — ' + L.name, trackName: L.name, track: cfg.track, layout: cfg.layout || '',
+    if (free) d.lastFree = cfg; else d.last = cfg;
+    d.pending = { status: 'launched', free, launchedAt: info.started, simulated: !!info.simulated, iniFile, title: (free ? 'Course libre — ' : 'Course perso — ') + L.name, trackName: L.name, track: cfg.track, layout: cfg.layout || '',
       carName: carName(cfg.car), sessions, laps, minutes, weatherLabel: built.weatherLabel, wet: RI.isWet(built.weather), ambient: built.ambient, road: built.road, startHour: built.startHour, sawRunning: false,
       entries: entries.map(e => ({ name: e.name, car: carName(e.model), model: e.model, skin: e.skin, isPlayer: !!e.isPlayer })) };
     persist(d);
@@ -318,7 +331,7 @@ module.exports = function coursePerso(o) {
 
   function view() {
     const d = load();
-    return { last: d.last, defaults: defaults(), presets: d.presets || [], history: d.history || [], pending: d.pending ? { title: d.pending.title, status: d.pending.status } : null };
+    return { last: d.last, defaults: defaults(), lastFree: d.lastFree || null, defaultsFree: defaultsFree(), presets: d.presets || [], history: d.history || [], pending: d.pending ? { title: d.pending.title, status: d.pending.status } : null };
   }
 
   function savePreset(b) {
