@@ -184,32 +184,38 @@ function cpStepGrid(body) {
   body.append(levels);
   if (g.mode === 'mix') body.append(cpMix());
 }
-function cpMix() {
-  const g = CP.cfg.grid; g.list = g.list || [];
-  const cat = CP.cat, max = cpMaxOpp();
+// Plateau a la carte, commun a Course perso et au multijoueur : liste des voitures a gauche, plateau compose a droite.
+// o : { cat, st (recherche, categorie, pages), g: { list: [{ car, n }] }, max, full (message quand c'est plein), title, draw, tools, wide (largeur mini d'une ligne du plateau) }
+function carMix(o) {
+  const g = o.g, st = o.st, cat = o.cat, max = o.max; g.list = g.list || [];
   const total = () => g.list.reduce((a, x) => a + (+x.n || 0), 0);
-  const q = cpNorm(CP.mq);
-  const list = cat.cars.filter(c => (!CP.mixGroup || c.group === CP.mixGroup) && (!q || cpNorm(c.name + ' ' + c.brand + ' ' + c.id).includes(q)));
+  const q = cpNorm(st.mq);
+  const list = cat.cars.filter(c => (!st.mixGroup || c.group === st.mixGroup) && (!q || cpNorm(c.name + ' ' + c.brand + ' ' + c.id + ' ' + (c.year || '')).includes(q)));
   const add = (id, d) => {
     let it = g.list.find(x => x.car === id);
-    if (d > 0 && total() >= max) { FX.play('error'); toast('Plateau complet : ' + max + ' adversaires au plus sur ce tracé'); return; }
+    if (d > 0 && total() >= max) { FX.play('error'); toast(o.full); return; }
     if (!it) { if (d < 0) return; it = { car: id, n: 0 }; g.list.push(it); }
     it.n = Math.max(0, (+it.n || 0) + d);
     if (!it.n) g.list = g.list.filter(x => x !== it);
-    FX.play('select'); cpDraw();
+    FX.play('select'); o.draw();
   };
   const left = h('div', { class: 'cp-panel cp-mixl' },
-    h('div', { class: 'cp-tools' }, cpSearch(CP.mq, 'Ajouter une voiture…', v => { CP.mq = v; CP.mpage = 0; cpDraw(); setTimeout(() => { const i = document.querySelector('.cp-mixl .cp-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }),
-      selectEl([['', 'Toutes catégories']].concat(cat.groups.map(x => [x.id, x.label + ' (' + x.cars + ')'])), CP.mixGroup, v => { CP.mixGroup = v; CP.mpage = 0; cpDraw(); })),
+    h('div', { class: 'cp-tools' }, cpSearch(st.mq, 'Ajouter une voiture…', v => { st.mq = v; st.mpage = 0; o.draw(); setTimeout(() => { const i = document.querySelector('.cp-mixl .cp-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }),
+      selectEl([['', 'Toutes catégories']].concat(cat.groups.map(x => [x.id, x.label + ' (' + x.cars + ')'])), st.mixGroup, v => { st.mixGroup = v; st.mpage = 0; o.draw(); })),
     cpPaged(list, c => h('div', { class: 'cp-mrow' }, h('i', { class: 'cdot', style: { background: (cat.groups.find(x => x.id === c.group) || {}).color } }),
-      h('span', { class: 'grow' }, c.name, h('span', { class: 'muted small' }, ' · ' + c.liveries + ' livrée' + (c.liveries > 1 ? 's' : ''))), h('button', { class: 'cp-plus', onclick: () => add(c.id, 1) }, '+')),
-    { key: 'mpage', w: 360, h: 40, cls: 'rows', count: n => n + ' voitures' }));
+      h('span', { class: 'grow' }, c.name, h('span', { class: 'muted small' }, ' · ' + (o.years && c.year ? c.year + ' · ' : '') + c.liveries + ' livrée' + (c.liveries > 1 ? 's' : ''))), h('button', { class: 'cp-plus', onclick: () => add(c.id, 1) }, '+')),
+    { state: st, key: 'mpage', w: 360, h: 40, cls: 'rows', count: n => n + ' voitures' }));
   const right = h('div', { class: 'cp-panel cp-mixr' },
-    h('div', { class: 'row' }, h('h3', { class: 'grow', style: { margin: 0 } }, 'TON PLATEAU'), h('b', null, total() + ' / ' + max)),
+    h('div', { class: 'row' }, h('h3', { class: 'grow', style: { margin: 0 } }, o.title), h('b', null, total() + ' / ' + max)),
+    o.tools || null,
     g.list.length ? cpPaged(g.list, it => { const c = cat.cars.find(x => x.id === it.car) || { name: it.car };
       return h('div', { class: 'cp-mrow' }, h('span', { class: 'grow' }, c.name), h('button', { class: 'cp-plus', onclick: () => add(it.car, -1) }, '−'), h('b', { class: 'cp-n' }, String(it.n)), h('button', { class: 'cp-plus', onclick: () => add(it.car, 1) }, '+')); },
-    { key: 'mrpage', w: 340, h: 40, cls: 'rows' }) : h('div', { class: 'muted mt' }, 'Ajoute des voitures avec « + » dans la liste de gauche.'));
+    { state: st, key: 'mrpage', w: o.wide || 340, h: 40, cls: 'rows' }) : h('div', { class: 'muted mt' }, 'Ajoute des voitures avec « + » dans la liste de gauche.'));
   return h('div', { class: 'cp-mix' }, left, right);
+}
+function cpMix() {
+  const max = cpMaxOpp();
+  return carMix({ cat: CP.cat, st: CP, g: CP.cfg.grid, max, full: 'Plateau complet : ' + max + ' adversaires au plus sur ce tracé', title: 'TON PLATEAU', draw: cpDraw });
 }
 
 // ------------------------------------------------------------------ 4. format et conditions

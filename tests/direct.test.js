@@ -14,8 +14,9 @@ function pc() {
   return { acRoot, docsAc, ini: path.join(docsAc, 'cfg', 'race.ini'), out: path.join(docsAc, 'out', 'race_out.json'), rep: path.join(docsAc, 'replay') };
 }
 // parties : durees d'ouverture du jeu a chaque lancement (0 : il ne s'ouvre pas) ; fin(n) : ce que le jeu ecrit en se fermant
+// (50 ms plus tot : l'horloge des fichiers retarde de quelques ms sur Date.now())
 function faux(parties, fin) {
-  const base = Date.now(); let t = 0, jusqua = -1, ouvert = false;
+  const base = Date.now() - 50; let t = 0, jusqua = -1, ouvert = false;
   const io = { n: 0, now: () => base + t, sleep: async ms => { t += ms; }, ouvrir: () => { const d = parties[io.n++] || 0; ouvert = d > 0; jusqua = t + d; },
     running: async () => { if (ouvert && t >= jusqua) { ouvert = false; if (fin) fin(io.n); } return ouvert; } };
   return io;
