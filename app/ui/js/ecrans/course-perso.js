@@ -70,7 +70,8 @@ function cpGridSize() {
 // seul en piste : choisi (« Seul en piste », course libre) ou aucun adversaire dans le plateau
 function cpSolo() { return cpGridSize() === 1; }
 const cpSteps = () => CP.free ? CP_FREE_STEPS : CP_STEPS;
-const cpAt = key => cpGo(cpSteps().findIndex(s => s[0] === key));
+// lignes du recapitulatif : on revient a une etape deja passee, on n'en saute pas
+const cpAt = key => { const i = cpSteps().findIndex(s => s[0] === key); if (i >= 0 && i <= CP.step) cpGo(i); };
 function cpGo(step) { CP.step = step; CP.site = null; FX.play('tab'); cpDraw(); }
 
 // ------------------------------------------------------------------ ecran
@@ -88,8 +89,7 @@ function cpDraw() {
     h('div', { class: 'footer-actions' },
       h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
       h('div', { class: 'grow' }),
-      CP.step > 0 ? h('button', { class: 'btn ghost', onclick: () => cpGo(CP.step - 1) }, '◂ ' + steps[CP.step - 1][1]) : null,
-      CP.step < steps.length - 1 ? h('button', { class: 'btn', onclick: () => cpGo(CP.step + 1) }, steps[CP.step + 1][1] + ' ▸') : null));
+      CP.step > 0 ? h('button', { class: 'btn ghost', onclick: () => cpGo(CP.step - 1) }, '◂ ' + steps[CP.step - 1][1]) : null));
   view(root);
   steps[CP.step][2](body);
   cpRecap(recap);
@@ -97,29 +97,37 @@ function cpDraw() {
   hintsUi();
 }
 
+// bouton principal : l'etape suivante tant qu'il en reste, le lancement seulement a la derniere
+function cpMainButton() {
+  const steps = cpSteps(), key = steps[CP.step][0], next = steps[CP.step + 1], t = cpTrack();
+  const miss = !cpCar() ? 'Choisis ta voiture' : key === 'car' ? (CP.pick === 'liv' ? 'Choisis ta livrée' : '') : !t ? 'Choisis un circuit' : '';
+  const noAi = t && !t.ai && !cpSolo() && key !== 'car' && key !== 'track'; // corrigeable a l'etape Adversaires
+  const go = next ? next[1] + ' ▸' : cpSolo() && CP.cfg.sessions.raceMode === 'none' ? 'Prendre la piste ▸' : 'Lancer la course ▸';
+  return h('button', { class: 'btn pri big cp-go', disabled: !!miss || noAi, onclick: () => next ? cpGo(CP.step + 1) : safe(cpLaunch) }, miss || go);
+}
+
 function cpRecap(el) {
   el = el || document.querySelector('.cp-recap'); if (!el) return;
   const car = cpCar(), t = cpTrack(), c = CP.cfg, g = c.grid, se = c.sessions, co = c.conditions;
-  const ready = !!(car && t);
   const n = cpGridSize(), solo = cpSolo(), noRace = solo && se.raceMode === 'none';
   const fmt = CP.free ? (se.practice ? se.practice + ' min' : 'Sans limite de temps') : [se.practice || noRace ? 'Essais ' + (se.practice || 30) + ' min' : '', se.quali && !solo ? 'Qualifs ' + se.quali + ' min' : '', noRace ? '' : se.raceMode === 'time' ? 'Course ' + se.minutes + ' min' : 'Course ' + se.laps + ' tour' + (se.laps > 1 ? 's' : '')].filter(Boolean).join(' · ');
   const wx = (CP_WX.find(x => x[0] === co.weather) || CP_WX[0])[1];
   const noAi = t && !t.ai && n > 1;
   const presets = (CP.view.presets || []).filter(p => !!p.cfg.free === CP.free).slice(0, 4);
   el.replaceChildren(
-    h('div', { class: 'cp-rc-car', onclick: () => cpGo(0) },
+    h('div', { class: 'cp-rc-car', onclick: () => cpAt('car') },
       car ? h('div', { class: 'cp-rc-img', style: { backgroundImage: 'url("' + cpCarImg(car.id, c.skin || car.skin) + '")' } }) : h('div', { class: 'cp-rc-img none' }, 'Choisis ta voiture'),
       h('div', { class: 'cp-rc-k' }, 'TA VOITURE'), h('div', { class: 'cp-rc-v' }, car ? car.name : '—')),
-    h('div', { class: 'cp-rc-row' + (t ? '' : ' none'), onclick: () => cpGo(1) },
+    h('div', { class: 'cp-rc-row' + (t ? '' : ' none'), onclick: () => cpAt('track') },
       t ? h('img', { class: 'cp-rc-out', src: cpOutline(t), onerror: 'this.style.visibility="hidden"' }) : null,
       h('div', null, h('div', { class: 'cp-rc-k' }, 'CIRCUIT'), h('div', { class: 'cp-rc-v' }, t ? trackTitle(t) : '—'), h('div', { class: 'muted small' }, t ? [t.version, t.mod, cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ') : 'Choisis un circuit'))),
-    h('div', { class: 'cp-rc-line', onclick: () => CP.free ? null : cpAt('grid') }, h('span', { class: 'cp-rc-k' }, 'PLATEAU'), solo ? h('b', null, 'Seul en piste') : [h('b', null, n + ' voitures'), h('span', { class: 'muted' }, (CP_MODES.find(m => m[0] === g.mode) || [])[1] || '')]),
+    h('div', { class: 'cp-rc-line', onclick: () => cpAt('grid') }, h('span', { class: 'cp-rc-k' }, 'PLATEAU'), solo ? h('b', null, 'Seul en piste') : [h('b', null, n + ' voitures'), h('span', { class: 'muted' }, (CP_MODES.find(m => m[0] === g.mode) || [])[1] || '')]),
     h('div', { class: 'cp-rc-line', onclick: () => cpAt('format') }, h('span', { class: 'cp-rc-k' }, CP.free ? 'DURÉE' : 'FORMAT'), h('span', null, fmt)),
     h('div', { class: 'cp-rc-line', onclick: () => cpAt('format') }, h('span', { class: 'cp-rc-k' }, 'CONDITIONS'), h('span', null, wx + ' · ' + co.hour + ' h' + (+co.timeMult > 1 ? ' · temps x' + co.timeMult : ''))),
     noAi ? h('div', { class: 'cp-warn' }, 'Ce tracé n\'a pas de trajectoire pour les IA : choisis « Seul en piste » ou un autre circuit.') : null,
-    h('button', { class: 'btn pri big cp-go', disabled: !ready || noAi, onclick: () => safe(cpLaunch) }, ready ? (noRace ? 'Prendre la piste ▸' : 'Lancer la course ▸') : car ? 'Choisis un circuit' : 'Choisis ta voiture'),
+    cpMainButton(),
     presets.length ? h('div', { class: 'cp-presets' }, h('div', { class: 'cp-rc-k' }, CP.free ? 'MES SÉANCES' : 'MES COURSES'),
-      presets.map(p => h('div', { class: 'cp-pr' }, h('button', { class: 'cp-pr-b', title: 'Charger cette course', onclick: () => { CP.cfg = JSON.parse(JSON.stringify(p.cfg)); FX.play('ok'); toast('« ' + p.name + ' » : réglages chargés', true); cpAt('format'); } }, p.name),
+      presets.map(p => h('div', { class: 'cp-pr' }, h('button', { class: 'cp-pr-b', title: 'Charger cette course', onclick: () => { CP.cfg = JSON.parse(JSON.stringify(p.cfg)); FX.play('ok'); toast('« ' + p.name + ' » : réglages chargés', true); cpGo(cpSteps().length - 1); } }, p.name),
         h('button', { class: 'cp-pr-x', title: 'Supprimer', onclick: () => safe(async () => { CP.view = await API.post('/v2/perso/preset/delete', { id: p.id }); cpRecap(); }) }, '✕')))) : null);
 }
 
