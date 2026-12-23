@@ -54,7 +54,7 @@ function cpGridSize() {
   const n = g.mode === 'solo' ? 0 : g.mode === 'mix' ? (g.list || []).reduce((a, x) => a + (+x.n || 0), 0) : +g.opponents || 0;
   return Math.min(n, cpMaxOpp()) + 1;
 }
-function cpGo(step) { CP.step = step; FX.play('tab'); cpDraw(); }
+function cpGo(step) { CP.step = step; CP.site = null; FX.play('tab'); cpDraw(); }
 
 // ------------------------------------------------------------------ ecran
 function cpDraw() {
@@ -73,7 +73,7 @@ function cpDraw() {
   view(root);
   [cpStepCar, cpStepTrack, cpStepGrid, cpStepFormat, cpStepRules][CP.step](body);
   cpRecap(recap);
-  BACK = CP.step === 0 && CP.pick === 'liv' ? () => { CP.pick = 'car'; cpDraw(); } : CP.step > 0 ? () => cpGo(CP.step - 1) : null;
+  BACK = CP.step === 0 && CP.pick === 'liv' ? () => { CP.pick = 'car'; cpDraw(); } : CP.step === 1 && CP.site ? () => { CP.site = null; cpDraw(); } : CP.step > 0 ? () => cpGo(CP.step - 1) : null;
   hintsUi();
 }
 
@@ -92,7 +92,7 @@ function cpRecap(el) {
       h('div', { class: 'cp-rc-k' }, 'TA VOITURE'), h('div', { class: 'cp-rc-v' }, car ? car.name : '—')),
     h('div', { class: 'cp-rc-row' + (t ? '' : ' none'), onclick: () => cpGo(1) },
       t ? h('img', { class: 'cp-rc-out', src: cpOutline(t), onerror: 'this.style.visibility="hidden"' }) : null,
-      h('div', null, h('div', { class: 'cp-rc-k' }, 'CIRCUIT'), h('div', { class: 'cp-rc-v' }, t ? t.name : '—'), h('div', { class: 'muted small' }, t ? [cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ') : 'Choisis un circuit'))),
+      h('div', null, h('div', { class: 'cp-rc-k' }, 'CIRCUIT'), h('div', { class: 'cp-rc-v' }, t ? trackTitle(t) : '—'), h('div', { class: 'muted small' }, t ? [t.version, t.mod, cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ') : 'Choisis un circuit'))),
     h('div', { class: 'cp-rc-line', onclick: () => cpGo(2) }, h('span', { class: 'cp-rc-k' }, 'PLATEAU'), h('b', null, n + ' voiture' + (n > 1 ? 's' : '')), h('span', { class: 'muted' }, (CP_MODES.find(m => m[0] === g.mode) || [])[1] || '')),
     h('div', { class: 'cp-rc-line', onclick: () => cpGo(3) }, h('span', { class: 'cp-rc-k' }, 'FORMAT'), h('span', null, fmt)),
     h('div', { class: 'cp-rc-line', onclick: () => cpGo(3) }, h('span', { class: 'cp-rc-k' }, 'CONDITIONS'), h('span', null, wx + ' · ' + co.hour + ' h' + (+co.timeMult > 1 ? ' · temps x' + co.timeMult : ''))),
@@ -149,21 +149,19 @@ function cpStepLivery(body) {
 
 // ------------------------------------------------------------------ 2. circuit
 function cpStepTrack(body) {
-  const q = cpNorm(CP.tq);
-  const list = CP.cat.tracks.filter(t => (CP.tf !== 'ai' || t.ai) && (CP.tf !== 'big' || t.pitboxes >= 20) && (!q || cpNorm(t.name + ' ' + t.track + ' ' + (t.country || '')).includes(q)));
+  const all = CP.cat.tracks, inSite = CP.site ? all.filter(t => t.site === CP.site) : all;
+  const F = { ai: t => t.ai, big: t => t.pitboxes >= 20, all: () => true };
+  // compte ce qui s'affiche : des circuits, ou les versions du circuit ouvert
+  const n = f => { const l = inSite.filter(f); return CP.site ? l.length : new Set(l.map(t => t.site)).size; };
   body.append(
-    h('div', { class: 'cp-tools' }, cpSearch(CP.tq, 'Rechercher un circuit (nom, pays)…', v => { CP.tq = v; CP.tpage = 0; cpDraw(); setTimeout(() => { const i = document.querySelector('.cp-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); })),
-    cpChips([['ai', 'Avec IA', null, CP.cat.tracks.filter(t => t.ai).length], ['big', '20 stands et plus', null, CP.cat.tracks.filter(t => t.pitboxes >= 20).length], ['all', 'Tous les tracés', null, CP.cat.tracks.length]], CP.tf, id => { CP.tf = id; CP.tpage = 0; cpDraw(); }),
-    cpPaged(list, t => h('div', { class: 'cp-card trk' + (t.track === CP.cfg.track && t.layout === (CP.cfg.layout || '') ? ' sel' : ''), tabindex: 0, onclick: () => {
-      CP.cfg.track = t.track; CP.cfg.layout = t.layout; FX.play('ok');
+    siteHead(CP, all, cpDraw) || h('div', { class: 'cp-tools' }, cpSearch(CP.tq, 'Rechercher un circuit (nom, pays, année)…', v => { CP.tq = v; CP.tpage = 0; cpDraw(); setTimeout(() => { const i = document.querySelector('.cp-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); })),
+    cpChips([['ai', 'Avec IA', null, n(F.ai)], ['big', '20 stands et plus', null, n(F.big)], ['all', CP.site ? 'Toutes les versions' : 'Tous les circuits', null, n(F.all)]], CP.tf, id => { CP.tf = id; CP.tpage = CP.vpage = 0; cpDraw(); }),
+    // un circuit ouvert sans version pour ce filtre : liste vide, pas un retour a tous les circuits
+    sitePager({ st: CP, key: 'tpage', tracks: inSite.filter(F[CP.tf]), q: CP.tq, draw: cpDraw, on: t => t.track === CP.cfg.track && t.layout === (CP.cfg.layout || ''), pick: t => {
+      CP.cfg.track = t.track; CP.cfg.layout = t.layout; CP.site = null; FX.play('ok');
       if (+CP.cfg.grid.opponents > cpMaxOpp()) CP.cfg.grid.opponents = cpMaxOpp();
       CP.step = 2; cpDraw();
-    } },
-      h('div', { class: 'cp-img trk', style: { backgroundImage: 'url("' + cpOutline(t) + '")' } }),
-      h('div', { class: 'cp-ti' }, t.name),
-      h('div', { class: 'muted small' }, [t.country, cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ')),
-      t.ai ? null : h('span', { class: 'cp-badge' }, 'SANS IA')),
-    { key: 'tpage', w: 220, h: 150, count: n => n + ' tracé' + (n > 1 ? 's' : ''), empty: 'Aucun circuit ne correspond.' }));
+    } }));
 }
 
 // ------------------------------------------------------------------ 3. adversaires

@@ -105,9 +105,9 @@ module.exports = function coursePerso(o) {
       cars.push({ id: car.id, name: car.name, brand: car.brand, year: car.year, group: g, liveries: skins.length, skin: skins[0].id });
     }
     cars.sort((a, b) => GROUPS.findIndex(g => g.id === a.group) - GROUPS.findIndex(g => g.id === b.group) || (b.year || 0) - (a.year || 0) || a.name.localeCompare(b.name));
-    const tracks = [];
+    const tracks = [], where = TR.sites(content);
     for (const t of Object.values(content.tracks || {})) for (const L of Object.values(t.layouts || {})) {
-      tracks.push({ track: t.id, layout: L.layout || '', name: L.name, country: L.country, km: L.length ? Math.round(L.length / 100) / 10 : null, pitboxes: L.pitboxes || 0, ai: !!L.ai, outline: !!L.outline, preview: !!L.preview });
+      tracks.push(Object.assign({ track: t.id, layout: L.layout || '', name: L.name, country: L.country, km: L.length ? Math.round(L.length / 100) / 10 : null, pitboxes: L.pitboxes || 0, ai: !!L.ai, outline: !!L.outline, preview: !!L.preview }, where[t.id + '|' + L.layout]));
     }
     tracks.sort((a, b) => a.name.localeCompare(b.name));
     const v = { groups: GROUPS.filter(g => counts[g.id]).map(g => ({ id: g.id, label: g.label, color: g.color, cars: counts[g.id] })), cars, tracks };

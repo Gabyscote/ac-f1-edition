@@ -96,10 +96,9 @@ async function renderEnduNew(type, series) {
             h('div', { class: 'muted small' }, e.installed ? (e.trackName || e.circuit) : 'Circuit non installé (' + e.circuit + ')'));
         })));
       if (!champ) {
-        const tr = ec.tracks.filter(t => !t.pitboxes || t.pitboxes >= 20);
+        const tr = ec.tracks.filter(t => !t.pitboxes || t.pitboxes >= 20), cur = W.track && tr.find(t => t.track === W.track && t.layout === W.layout);
         body.append(h('h2', { class: 'mt2' }, 'Ou un autre circuit installé'), h('div', { class: 'row mt' },
-          h('label', { class: 'f', style: { minWidth: '420px' } }, 'Circuit', selectEl([['', 'Choisir…']].concat(tr.map(t => [t.track + '|' + t.layout, t.name + (t.km ? ' · ' + t.km + ' km' : '') + (t.pitboxes ? ' · ' + t.pitboxes + ' stands' : '')])),
-            W.track ? W.track + '|' + W.layout : '', v => { const [t, l] = v.split('|'); W.track = t || ''; W.layout = l || ''; if (t) W.event = ''; draw(); }))));
+          trackButton(tr, t => { W.track = t.track; W.layout = t.layout; W.event = ''; draw(); }, cur ? cur.siteName + ' · ' + cur.version + ' ▸' : 'Choisir un circuit ▸')));
       }
     }
 
