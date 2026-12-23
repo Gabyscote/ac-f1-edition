@@ -69,3 +69,30 @@ test('un seul circuit par lieu, avec ses versions', () => {
   // chaque trace reste joignable et reconnaissable
   assert.strictEqual(new Set(Object.values(S).map(x => x.siteName + '|' + x.version + '|' + x.mod)).size, Object.keys(S).length);
 });
+
+test('course libre : seul, une seule seance, sans course', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-libre-'));
+  const data = path.join(root, 'data'), docsAc = path.join(root, 'docs'), acRoot = path.join(root, 'ac');
+  for (const d of [data, path.join(docsAc, 'cfg'), acRoot]) fs.mkdirSync(d, { recursive: true });
+  const S = { content: { cars: { gt_a: car('gt_a', 'GT A', { tags: ['gt3'], skins: skins('s1', 's2') }) },
+    tracks: { piste: { id: 'piste', layouts: { '': { layout: '', name: 'Piste', pitboxes: 10, ai: false, length: 4000 } } } } }, packs: [] };
+  const CP = CPmod({ S, data, cfg: () => ({ acRoot, docsAc }), profile: () => ({ name: 'Gaby Test' }), settings: () => ({}), weatherName: () => n => n });
+  const go = b => { const ev = CP.launch(Object.assign({ car: 'gt_a', skin: 's1', track: 'piste', layout: '' }, b)); return { ev, ini: fs.readFileSync(ev.iniFile, 'latin1') }; };
+  try {
+    // reglages d'une course laisses par erreur : la course libre les ignore ; un trace sans trajectoire d'IA convient
+    const libre = go({ free: true, grid: { mode: 'same', opponents: 9 }, sessions: { practice: 0, quali: 10, raceMode: 'laps', laps: 5 } });
+    assert.strictEqual(libre.ev.entries.length, 1);
+    assert.deepStrictEqual(libre.ev.sessions.map(s => s.type), ['P']);
+    assert.strictEqual(libre.ev.sessions[0].minutes, 600);
+    assert.match(libre.ini, /CARS=1\b/);
+    assert.match(libre.ini, /PENALTIES=0/);
+    assert.ok(!/SESSION_1\]/.test(libre.ini));
+    assert.strictEqual(CP.view().last, null, 'la derniere course perso reste a part');
+    assert.ok(CP.view().lastFree.free);
+    assert.strictEqual(go({ free: true, sessions: { practice: 30 } }).ev.sessions[0].minutes, 30);
+    // course perso, seul : les qualifications que l'ecran cache ne se lancent plus, et « Sans course » est respecte
+    const types = s => go({ grid: { mode: 'solo' }, sessions: Object.assign({ practice: 20, quali: 10, laps: 5 }, s) }).ev.sessions.map(x => x.type);
+    assert.deepStrictEqual(types({ raceMode: 'laps' }), ['P', 'R']);
+    assert.deepStrictEqual(types({ raceMode: 'none' }), ['P']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

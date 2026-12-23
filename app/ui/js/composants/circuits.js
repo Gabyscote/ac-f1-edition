@@ -18,13 +18,13 @@ const versionCount = n => n + ' version' + (n > 1 ? 's' : '');
 const sitePick = (s, open, pick) => { if (s.list.length > 1) open(s); else pick(s.list[0]); };
 const siteSub = s => s.list.length > 1 ? [...new Set(s.list.map(t => t.version))].join(' · ') : '';
 
-// liste en pages (Course perso, Bibliotheque). o : { st (garde st.site et st.vpage), key, tracks, q, on(t) : trace choisi, pick, draw, h }
+// liste en pages (Course perso, Bibliotheque). o : { st (garde st.site et st.vpage), key, tracks, q, on(t) : trace choisi, pick, draw, h, free : seul en piste, l'absence d'IA n'importe pas }
 function sitePager(o) {
   const st = o.st, on = o.on || (() => false), all = trackSites(o.tracks, st.site ? '' : o.q);
   const open = st.site && all.find(s => s.id === st.site);
   const img = t => h('div', { class: 'cp-img trk', style: { backgroundImage: 'url("' + cpOutline(t) + '")' } });
   const info = t => h('div', { class: 'muted small' }, [open ? t.mod : t.country, cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · '));
-  const noAi = t => t.ai ? null : h('span', { class: 'cp-badge' }, 'SANS IA');
+  const noAi = t => t.ai || o.free ? null : h('span', { class: 'cp-badge' }, 'SANS IA');
   if (open) return cpPaged(open.list, t => h('div', { class: 'cp-card trk' + (on(t) ? ' sel' : ''), tabindex: 0, title: t.name + ' (' + t.track + ')', onclick: () => o.pick(t) }, img(t), h('div', { class: 'cp-ti' }, t.version), info(t), noAi(t)),
     { state: st, key: 'vpage', w: 220, h: 108, count: versionCount });
   return cpPaged(all, s => {

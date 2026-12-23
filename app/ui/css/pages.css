@@ -178,6 +178,8 @@ body[data-page="home"] .toast { bottom: calc(370px * var(--z, 1)); } /* entre le
 body[data-page="home"] #persobtn { display: none; } /* la grande tuile la remplace */
 .hbot { grid-column: 1 / -1; grid-row: 2; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .hbot .modes { grid-template-columns: var(--first, ) repeat(var(--n), minmax(0, 1fr)) minmax(0, 1.5fr); height: 196px; }
+/* six tuiles sur un petit ecran (F1) : titres plus petits, sinon « Championnat » est coupe */
+@media (max-width: 1500px) and (min-width: 1181px) { .modes.six .mtile { padding-left: 14px; padding-right: 14px; } .modes.six .mtile .ic { left: 14px; } .modes.six .mtile .tt { font-size: 16px; } .modes.six .mtile.big .tt, .modes.six .mtile.perso .tt { font-size: 21px; } .modes.six .mtile .tag { display: none; } }
 .mtile.perso { background: var(--red); border-color: transparent; color: #fff; }
 .mtile.perso .tt { font-size: 28px; }
 .mtile.perso .dd { color: rgba(255,255,255,.92); }
