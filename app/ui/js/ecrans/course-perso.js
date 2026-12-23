@@ -35,8 +35,8 @@ async function renderPerso() {
     const car = CP_PRE.car && cat.cars.find(c => c.id === CP_PRE.car);
     if (car) {
       CP.cfg.car = car.id; CP.cfg.skin = CP_PRE.skin || car.skin; CP.group = car.group; CP.liv = null;
-      // livree deja choisie (showroom) : il ne reste que le circuit
-      CP.pick = CP_PRE.skin ? 'car' : 'liv'; CP.step = CP_PRE.skin && !CP.cfg.track ? 1 : 0;
+      // livree deja choisie (showroom) : on passe au circuit
+      CP.pick = CP_PRE.skin ? 'car' : 'liv'; CP.step = CP_PRE.skin ? 1 : 0;
     }
     if (CP_PRE.track) { CP.cfg.track = CP_PRE.track; CP.cfg.layout = CP_PRE.layout || ''; CP.step = CP.cfg.car ? 2 : 0; if (+CP.cfg.grid.opponents > cpMaxOpp()) CP.cfg.grid.opponents = cpMaxOpp(); }
     CP_PRE = null;
@@ -132,7 +132,8 @@ function cpPickLivery(skin) {
   FX.play('ok');
   // a la carte : le plateau commence avec ta voiture
   if (changed && CP.cfg.grid.mode === 'mix' && !(CP.cfg.grid.list || []).length) CP.cfg.grid.list = [{ car: CP.liv.car, n: 5 }];
-  CP.step = CP.cfg.track ? 0 : 1; cpDraw();
+  // toujours au circuit : revenir a la liste des voitures faisait tourner en rond quand un circuit etait deja retenu
+  CP.step = 1; cpDraw();
 }
 function cpStepLivery(body) {
   const L = CP.liv;
