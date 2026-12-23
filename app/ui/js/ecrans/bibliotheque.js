@@ -2,10 +2,10 @@
 // Bibliotheque et statistiques.
 
 // ------------------------------------------------------------------ bibliotheque et statistiques
-const LIB = { tab: 'cars', cat: null, q: '', page: 0, tf: 'all', tq: '', tpage: 0 };
+const LIB = { tab: 'cars', cat: null, q: '', page: 0, tf: 'all', tq: '', tpage: 0, site: null, vpage: 0 };
 async function renderLibrary() {
   crumbs('Accueil', 'Bibliothèque');
-  FX.setScene('showroom');
+  FX.setScene('showroom'); LIB.site = null;
   const lib = await API.get('/v2/library');
   const G = (lib.groups || []).filter(g => (lib.cars[g.id] || []).length);
   if (!G.some(g => g.id === LIB.cat)) LIB.cat = (G.find(g => g.id === homeCat()) || G[0] || {}).id;
@@ -21,16 +21,16 @@ async function renderLibrary() {
       { state: LIB, key: 'page', w: 240, h: 190, count: x => x + ' voiture' + (x > 1 ? 's' : ''), empty: 'Aucune voiture ne correspond à ta recherche.' }));
   };
   const drawTracks = () => {
-    const n = cpNorm(LIB.tq);
-    const list = tracks.filter(t => (LIB.tf === 'all' || (LIB.tf === 'ai') === t.ai) && (!n || cpNorm(t.name + ' ' + t.track + ' ' + (t.country || '')).includes(n)));
-    slot.replaceChildren(cpChips([['all', 'Tous', null, tracks.length], ['ai', 'Avec IA', null, tracks.filter(t => t.ai).length], ['noai', 'Sans IA', null, tracks.filter(t => !t.ai).length]], LIB.tf, id => { LIB.tf = id; LIB.tpage = 0; draw(); }),
-      cpPaged(list, t => h('div', { class: 'cp-card', tabindex: 0, title: t.name, onclick: () => libTrack(t) }, h('div', { class: 'cp-img trk', style: { backgroundImage: 'url("' + cpOutline(t) + '")' } }), h('div', { class: 'cp-ti' }, t.name),
-        h('div', { class: 'muted small' }, [t.country, cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ')), t.ai ? null : h('span', { class: 'cp-badge' }, 'SANS IA')),
-      { state: LIB, key: 'tpage', w: 220, h: 170, count: x => x + ' tracé' + (x > 1 ? 's' : ''), empty: 'Aucun circuit ne correspond à ta recherche.' }));
+    const inSite = LIB.site ? tracks.filter(t => t.site === LIB.site) : tracks;
+    const F = { all: () => true, ai: t => t.ai, noai: t => !t.ai };
+    const n = f => { const l = inSite.filter(f); return LIB.site ? l.length : new Set(l.map(t => t.site)).size; };
+    slot.replaceChildren(...[siteHead(LIB, tracks, drawTracks),
+      cpChips([['all', 'Tous', null, n(F.all)], ['ai', 'Avec IA', null, n(F.ai)], ['noai', 'Sans IA', null, n(F.noai)]], LIB.tf, id => { LIB.tf = id; LIB.tpage = LIB.vpage = 0; drawTracks(); }),
+      sitePager({ st: LIB, key: 'tpage', tracks: inSite.filter(F[LIB.tf]), q: LIB.tq, draw: drawTracks, pick: libTrack, h: 170 })].filter(Boolean));
   };
   const draw = () => fullPage({ title: 'Bibliothèque', sub: 'Tout ce qui est installé dans Assetto Corsa. Choisis une voiture ou un circuit pour lancer une course avec.', st: LIB,
-    tabs: [['cars', 'Voitures · ' + lib.counts.cars], ['tracks', 'Circuits · ' + lib.counts.tracks]],
-    tools: LIB.tab === 'cars' ? cpSearch(LIB.q, 'Chercher parmi toutes les voitures…', v => { LIB.q = v; LIB.page = 0; drawCars(); }) : cpSearch(LIB.tq, 'Chercher un circuit…', v => { LIB.tq = v; LIB.tpage = 0; drawTracks(); }), redraw: () => draw() },
+    tabs: [['cars', 'Voitures · ' + lib.counts.cars], ['tracks', 'Circuits · ' + new Set(tracks.map(t => t.site)).size]],
+    tools: LIB.tab === 'cars' ? cpSearch(LIB.q, 'Chercher parmi toutes les voitures…', v => { LIB.q = v; LIB.page = 0; drawCars(); }) : cpSearch(LIB.tq, 'Chercher un circuit…', v => { LIB.tq = v; LIB.tpage = 0; LIB.site = null; drawTracks(); }), redraw: () => draw() },
   tab => { (tab === 'tracks' ? drawTracks : drawCars)(); return slot; });
   draw();
   hintsUi();

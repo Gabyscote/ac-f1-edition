@@ -155,7 +155,7 @@ module.exports = function v2(o) {
         cars: (det[c.id] || []).map(x => ({ car: x.car, name: x.name, brand: x.brand, year: x.year, liveries: x.skins.map(s => ({ skin: s.skin, team: s.team, number: s.number, driver: s.driver, preview: preview(x.car, s.skin) })) })) })),
       calendar: ENDU.CALENDAR.map(cal),
       gtCalendar: ENDU.GT_CALENDAR.map(cal),
-      tracks: S.content ? TR.allLayouts(S.content).map(t => ({ track: t.track, layout: t.layout || '', name: t.name, pitboxes: t.pitboxes, km: t.length ? Math.round(t.length / 100) / 10 : null })).sort((a, b) => a.name.localeCompare(b.name)) : [],
+      tracks: S.content ? TR.allLayouts(S.content).map(t => Object.assign({}, t, { track: t.track, layout: t.layout || '', name: t.name, pitboxes: t.pitboxes, km: t.length ? Math.round(t.length / 100) / 10 : null })).sort((a, b) => a.name.localeCompare(b.name)) : [],
       points: ENDU.POINTS,
     };
   }
@@ -213,7 +213,8 @@ module.exports = function v2(o) {
     }
     for (const k of Object.keys(out)) out[k].sort((a, b) => (b.year || 0) - (a.year || 0) || String(a.name).localeCompare(String(b.name)));
     const groups = CATS.CATEGORIES.map(C => ({ id: C.id, name: C.name, color: C.color })).concat([{ id: 'autres', name: 'Autres voitures', color: '#777' }]);
-    const tracks = Object.values((S.content && S.content.tracks) || {}).map(t => ({ id: t.id, layouts: Object.values(t.layouts).map(L => ({ layout: L.layout || '', name: L.name, km: L.length ? Math.round(L.length / 100) / 10 : null, pitboxes: L.pitboxes, ai: !!L.ai, country: L.country })) }));
+    const where = S.content && S.content.tracks ? require('../tracks').sites(S.content) : {};
+    const tracks = Object.values((S.content && S.content.tracks) || {}).map(t => ({ id: t.id, layouts: Object.values(t.layouts).map(L => Object.assign({ layout: L.layout || '', name: L.name, km: L.length ? Math.round(L.length / 100) / 10 : null, pitboxes: L.pitboxes, ai: !!L.ai, country: L.country }, where[t.id + '|' + L.layout])) }));
     return { cars: out, groups, tracks, counts: { cars: cars.length, tracks: tracks.length } };
   }
 

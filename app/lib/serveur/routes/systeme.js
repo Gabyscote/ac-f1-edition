@@ -1,6 +1,7 @@
 'use strict';
 // Moteur et jeu : etat, configuration, reglages, mises a jour, diagnostic, liens.
 // Une route repond puis sort ; « false » = pas pour ce fichier, on essaie le suivant.
+const TR = require('../../tracks');
 const path = require('path');
 const cp = require('child_process');
 const Game = require('../../game');
@@ -24,7 +25,7 @@ module.exports = async function (req, res, url) {
     heartbeat();
     return send(res, 200, {
       version: VERSION, config: CFG, profile: store.profile(), settings: store.settings(), saves: savesWithCards(), scanning: S.scanning, error: S.error,
-      stats: S.content ? { cars: Object.keys(S.content.cars).length, tracks: Object.keys(S.content.tracks).length, scanMs: S.scanMs } : null,
+      stats: S.content ? { cars: Object.keys(S.content.cars).length, tracks: TR.siteCount(S.content), scanMs: S.scanMs } : null,
       packs: S.packs.filter(p => !p.custom).map(packSummary), juniors: seriesState(),
       playerSkins: S.playerSkins, safetyCars: S.safetyCars || [], cm: Game.findContentManager(CFG), diagnostic: diagCached(), platform: process.platform,
     });
