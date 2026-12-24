@@ -424,8 +424,11 @@ function detectJuniors(content, opts) {
       // voiture avec peu de livrees (ex. une seule) : plateau complete par des pilotes fictifs qui partagent les livrees
       if (drivers.length < 16) {
         const base = drivers.length;
+        // jamais les livrees de l'ecurie du joueur (celles de son coequipier) tant qu'une autre existe
+        const teams = new Set(Object.values(car.skins).filter(s => isPlayerSkin(s, playerTokens) && s.team).map(s => D.norm(s.team)));
+        const open = skins.filter(s => !teams.has(D.norm(s.team || ''))), share = open.length ? open : skins;
         for (let k = base; k < 20; k++) {
-          const sk = skins[k % skins.length];
+          const sk = share[k % share.length];
           let f = fictionalDriver(id + '_pad_' + k), n = 0;
           while (usedNames.has(f.name) && n < 20) f = fictionalDriver(id + '_pad_' + k + '_' + (++n));
           usedNames.add(f.name);
@@ -451,4 +454,4 @@ function detectJuniors(content, opts) {
   return out;
 }
 
-module.exports = { buildDrivers, detectSeasons, detectJuniors, circuitOfName, skinDriver, isF1Like, familyOf, isPlayerSkin, CIRCUIT_TOKENS, tokens };
+module.exports = { buildDrivers, detectSeasons, detectJuniors, circuitOfName, skinDriver, isF1Like, familyOf, isPlayerSkin, fictionalDriver, CIRCUIT_TOKENS, tokens };

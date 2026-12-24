@@ -37,11 +37,12 @@ async function renderProfile() {
       h('div', { class: 'pf-f' }, h('h3', null, 'Type de casque'),
         cpPaged(fams, x => h('button', { class: 'pf-b' + (x === F ? ' on' : ''), onclick: () => { PROF.fam = x.id; PROF.hpage = 0; FX.play('select'); draw(); } }, h('b', null, x.name), h('small', null, x.csp ? 'CSP' : x.n + ' voiture' + (x.n > 1 ? 's' : '')), x.cur ? h('i', { title: 'Casque choisi' }, '✓') : null),
           { state: PROF, key: 'page', w: 300, h: 46, cls: 'rows' })),
-      h('div', { class: 'pf-g' }, h('div', { class: 'muted' }, 'Les voitures n\'utilisent pas toutes le même type de casque. Celui que tu choisis ici remplace le casque du pilote dont tu prends la place.'),
+      h('div', { class: 'pf-g' }, H.pending ? h('div', { class: 'small' }, 'Je cherche les casques de tes livrées, ils arrivent dans un instant…') : null, h('div', { class: 'muted' }, 'Les voitures n\'utilisent pas toutes le même type de casque. Celui que tu choisis ici remplace le casque du pilote dont tu prends la place.'),
         F.csp ? cpPaged(items, x => h('button', { class: 'pf-b' + (x.on ? ' on' : ''), onclick: () => pick(x.b) }, h('b', null, x.t), x.on ? h('i', null, '✓') : null), { state: PROF, key: 'hpage', w: 300, h: 46, cls: 'rows' })
           : cpPaged(items, x => helmetTile(x.src ? F.id : null, x.src || null, x.t, x.on, () => { if (x.b) pick(x.b); }, x.mine), { state: PROF, key: 'hpage', w: 140, h: 160 })));
   };
   const draw = () => fullPage({ title: 'Mon pilote', sub: 'Ton identité et ton casque, appliqués à chaque course, et tout ce que tu as gagné.', st: PROF, tabs: [['id', 'Identité'], ['helm', 'Casque'], ['tro', 'Trophées'], ['sea', 'Mes saisons']],
     actions: () => PROF.tab === 'id' ? [h('button', { class: 'btn pri', onclick: save }, 'Enregistrer')] : [] }, tab => tab === 'helm' ? helmets() : tab === 'tro' ? trophyCase(PROF) : tab === 'sea' ? seasonWall(PROF) : ident());
   draw();
+  if (H.pending) API.get('/helmets?attendre=1').then(r => { Object.assign(H, r); if ((location.hash || '') === '#/pilote' && PROF.tab === 'helm') draw(); }).catch(() => {});
 }

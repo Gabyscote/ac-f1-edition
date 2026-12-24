@@ -120,6 +120,38 @@ function forRound(ctx, save, team, round, on) {
   return out;
 }
 
+// autre championnat : le plateau est fait des livrees installees, donc aussi des notres. Le coequipier roule deja avec toi :
+// son double devient un pilote invente, et aucun adversaire ne garde une livree de l'ecurie (les identifiants restent, pour les parties commencees)
+function withoutOurs(ctx, pack, cfg) {
+  const own = pack && ((cfg || {}).extraTeams || []).find(t => t.id === 'own'), mateId = own && ((cfg.seats || {}).own || [])[1];
+  const mate = mateId && (cfg.extraDrivers || []).find(d => d.id === mateId), car = own && ctx.content && ctx.content.cars[own.car];
+  if (!car || !mate) return pack;
+  const liv = liveries(car, own.name, ownOn(ctx, own.car), own.baseSkin), g = matesLivery(liv, mate);
+  const ours = new Set([liv.player, g].filter(Boolean).flatMap(x => x.all.map(k => k.skin)));
+  const all = pack.teams.flatMap(t => t.drivers), who = Seasons.tokens(mate.name).join(' '), same = d => Seasons.tokens(d.name).join(' ') === who;
+  if (!all.some(d => ours.has(d.skin) || same(d))) return pack;
+  const spare = Array.from(new Set(all.map(d => d.skin).filter(s => !ours.has(s))));
+  if (!spare.length) spare.push(...standIns(car).filter(s => !ours.has(s)));
+  const names = new Set(all.map(d => d.name)), nums = new Set(all.map(d => String(+d.number || '')).concat(String(+mate.number || '')));
+  let n = 0;
+  const swap = d => {
+    if (!ours.has(d.skin) && !same(d)) return d;
+    const out = Object.assign({}, d);
+    if (ours.has(d.skin) && spare.length) out.skin = spare[n++ % spare.length];
+    if (same(d)) {
+      let f, k = 0; do { f = Seasons.fictionalDriver('double_' + d.id + '_' + k); } while (names.has(f.name) && ++k < 30);
+      let num = 2; while (nums.has(String(num))) num++;
+      names.add(f.name); nums.add(String(num));
+      Object.assign(out, { name: f.name, nat: f.nat, number: String(num) });
+    }
+    return out;
+  };
+  return Object.assign({}, pack, { teams: pack.teams.map(t => {
+    const drivers = t.drivers.map(swap);
+    return drivers.every((d, i) => d === t.drivers[i]) ? t : Object.assign({}, t, { drivers }, t.name.toLowerCase() === own.name.toLowerCase() ? { name: 'Écurie privée', fullName: 'Écurie privée' } : {});
+  }) });
+}
+
 // avant de construire la grille : livrees de la manche sur l'ecurie creee par le joueur
 function dress(ctx, save, cfg, round, specialOn) {
   if (!(cfg.extraTeams || []).length) return cfg;
@@ -462,4 +494,4 @@ function view(ctx, save, pack) {
   };
 }
 
-module.exports = { AREAS, BUILDINGS, SPONSORS, MAX, CAP, liveries, circuitOf, special, forRound, dress, proposal, packsFor, seasonSetup, found, changeCar, startSeason, restart, nextSeason, ensure, syncMate, apply, perfOf, partsRating, buy, build, sign, setLivery, sideIncome, matesLivery, standIns, afterRound, finish, view, teamOf };
+module.exports = { AREAS, BUILDINGS, SPONSORS, MAX, CAP, liveries, circuitOf, special, forRound, dress, proposal, packsFor, seasonSetup, found, changeCar, startSeason, restart, nextSeason, ensure, syncMate, apply, perfOf, partsRating, buy, build, sign, setLivery, sideIncome, matesLivery, withoutOurs, standIns, afterRound, finish, view, teamOf };

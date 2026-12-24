@@ -1,6 +1,6 @@
 'use strict';
 // Contenu du jeu : lecture des voitures et circuits, saisons detectees, plateaux personnalises.
-module.exports = { playerTokens, applyContent, refreshContent, rescan, customPack, initHelmets }; // avant les require : les modules s'appellent entre eux
+module.exports = { playerTokens, applyContent, refreshContent, rescan, customPack, initHelmets, playerHelmets }; // avant les require : les modules s'appellent entre eux
 const path = require('path');
 const U = require('../util');
 const Content = require('../content');
@@ -67,11 +67,21 @@ function rescan(force, quick) {
   S.scanning = false;
 }
 
+// casques perso du joueur : une seule recherche a la fois, en arriere-plan
+let _find = null;
+function playerHelmets(toks) {
+  const key = toks.join('|');
+  if (_find && _find.content === S.content && _find.key === key) return _find.p;
+  const mine = { content: S.content, key };
+  mine.p = Liv.findPlayerHelmets(CFG.acRoot, S.content, sk => Seasons.isPlayerSkin(sk, toks), path.join(DATA, 'empreintes_casques.json')).finally(() => { if (_find === mine) _find = null; });
+  return (_find = mine).p;
+}
 // Au premier lancement : on equipe automatiquement les casques perso trouves dans les skins du joueur
-function initHelmets(prof, toks) {
+async function initHelmets(prof, toks) {
   if (prof.helmetsInit) return;
   try {
-    const mine = Liv.findPlayerHelmets(CFG.acRoot, S.content, sk => Seasons.isPlayerSkin(sk, toks));
+    const mine = await playerHelmets(toks);
+    prof = store.profile(); // le profil a pu changer pendant la recherche
     prof.helmets = prof.helmets || {};
     for (const [fam, list] of Object.entries(mine)) {
       if (prof.helmets[fam] || !list.length) continue;

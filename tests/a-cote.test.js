@@ -66,12 +66,16 @@ test('Mon Ecurie : F1, GT, Hypercar, Formula E et Supreme dans une saison, avec 
     if (p.engine === 'endu') {
       const e = await get('/api/v2/endurance/save/' + p.id), mate = e.roster.filter(x => x.mate);
       assert.strictEqual(e.roster[0].team, 'Porsche');
+      assert.strictEqual(e.roster.filter(x => /V[ée]rel/.test(x.name)).length, 1);
       assert.strictEqual(mate.length, 1); assert.strictEqual(mate[0].name, 'Samuel Vérel'); assert.strictEqual(mate[0].car, e.roster[0].car);
       if (p.category === 'gt') { assert.strictEqual(e.roster[0].skin, '88_Gabriel_Roger_Porsche'); assert.strictEqual(mate[0].skin, '08_Samuel_Verel_Porsche'); }
       assert.strictEqual(e.roster.filter(x => /Porsche$/.test(x.skin)).length, p.category === 'gt' ? 2 : 0, 'aucun adversaire avec tes livrees');
     } else {
       const ev = (await post('/api/save/' + p.id + '/launch')).event, me = ev.entries.find(x => x.isPlayer), mate = ev.entries.find(x => x.name === 'Samuel Vérel');
       assert.strictEqual(me.skin, '88_Gabriel_Roger_Porsche'); assert.strictEqual(mate.skin, '08_Samuel_Verel_Porsche');
+      assert.strictEqual(ev.entries.filter(x => /V[ée]rel/.test(x.name)).length, 1, p.category + ' : Samuel une seule fois');
+      assert.deepStrictEqual(ev.entries.filter(x => /Porsche/.test(x.skin) && !x.isPlayer && x !== mate).map(x => x.name), [], p.category + ' : ses livrees pour lui seul');
+      assert.ok(ev.entries.length > 10); assert.strictEqual(new Set(ev.entries.map(x => x.name)).size, ev.entries.length);
       await post('/api/save/' + p.id + '/event/cancel');
     }
   }

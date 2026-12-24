@@ -3,6 +3,7 @@
 // Les fichiers sont des liens physiques (pas de copie, pas de place perdue) ; les fichiers modifies sont ecrits a part.
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const U = require('./util');
 const C = require('./content');
 const NUM = require('./tex/numbers');
@@ -161,8 +162,23 @@ function hasOwnHelmet(acRoot, car, skin, isPlayer) {
   });
 }
 
+// Empreinte d'un fichier de casque, gardee tant que le fichier ne change pas (taille et date). Lecture par morceaux :
+// des centaines de textures de 40 Mo ne doivent pas bloquer le launcher.
+const prints = { file: null, map: {}, dirty: false };
+function openPrints(file) { if (file && prints.file !== file) { prints.file = file; prints.map = U.readJson(file, {}) || {}; prints.dirty = false; } }
+function savePrints() { if (prints.file && prints.dirty) { prints.dirty = false; try { U.writeJson(prints.file, prints.map); } catch (e) { /* recalculees la prochaine fois */ } } }
+const sizeOf = async f => { try { return await fs.promises.stat(f); } catch (e) { return null; } };
+async function printOf(f, st) {
+  const old = prints.map[f];
+  if (old && old[0] === st.size && old[1] === st.mtimeMs) return old[2];
+  const h = await new Promise(ok => { const m = crypto.createHash('md5'); fs.createReadStream(f, { highWaterMark: 1 << 20 }).on('data', d => m.update(d)).on('error', () => ok(null)).on('end', () => ok(m.digest('hex'))); });
+  if (h) { prints.map[f] = [st.size, st.mtimeMs, h]; prints.dirty = true; }
+  return h;
+}
+
 // Casques personnalises du joueur : fichiers casque de ses propres skins qui different des autres skins de la meme voiture
-function findPlayerHelmets(acRoot, content, isPlayerSkin) {
+async function findPlayerHelmets(acRoot, content, isPlayerSkin, cacheFile) {
+  openPrints(cacheFile);
   const found = {}; // famille -> [{src, car, skin, label}]
   for (const car of Object.values(content.cars)) {
     const mine = Object.values(car.skins).filter(s => !s.generated && isPlayerSkin(s));
@@ -172,15 +188,19 @@ function findPlayerHelmets(acRoot, content, isPlayerSkin) {
       for (const f of s.helmets) {
         const lf = f.toLowerCase();
         const src = path.join(carSkinsDir(acRoot, car.id), s.id, f);
-        const h = C.md5File(src);
+        const st = await sizeOf(src), h = st && await printOf(src, st);
         if (!h) continue;
-        const cmp = others.filter(o => o.helmets.some(x => x.toLowerCase() === lf)).slice(0, 4);
-        const same = cmp.some(o => C.md5File(path.join(carSkinsDir(acRoot, car.id), o.id, o.helmets.find(x => x.toLowerCase() === lf))) === h);
+        let same = false;
+        for (const o of others.filter(o => o.helmets.some(x => x.toLowerCase() === lf)).slice(0, 4)) {
+          const p = path.join(carSkinsDir(acRoot, car.id), o.id, o.helmets.find(x => x.toLowerCase() === lf)), so = await sizeOf(p);
+          if (so && so.size === st.size && await printOf(p, so) === h) { same = true; break; }
+        }
         if (same) continue;
         (found[lf] = found[lf] || []).push({ src, car: car.id, skin: s.id, label: car.name + ' — ' + s.id, hash: h });
       }
     }
   }
+  savePrints();
   // dedoublonnage par contenu
   for (const lf of Object.keys(found)) {
     const seen = new Set();

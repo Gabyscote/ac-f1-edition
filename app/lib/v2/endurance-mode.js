@@ -19,6 +19,7 @@ const Volant = require('../volant');
 const Graphismes = require('../graphismes');
 const Replays = require('../replays');
 const ECURIE = require('../ecurie');
+const Seasons = require('../seasons');
 
 const START_HOUR = { sarthe: 16, spa: 13, losail: 11, bahrain: 14, imola: 13, interlagos: 12, cota: 12, fuji: 11 };
 
@@ -51,6 +52,8 @@ module.exports = function enduranceMode(o) {
       if (mate && !g) { const used = new Set(s.roster.filter(e => e !== mate && e.car === me.car).map(e => e.skin)), all = ECURIE.standIns(car); mate.skin = all.find(k => !used.has(k)) || all[0]; }
     }
     if (mate && g) mate.skin = (on && ECURIE.special(g, round)) || g.base;
+    // un double du coequipier (sa livree sur une voiture d'une autre classe) devient un pilote invente
+    if (s.team.mate) { const who = Seasons.tokens(s.team.mate.name).join(' '); for (const e of s.roster) if (!e.isPlayer && !e.mate && Seasons.tokens(e.name).join(' ') === who) Object.assign(e, Seasons.fictionalDriver('double_' + s.id + e.id)); }
     // aucun adversaire ne roule avec tes livrees
     for (const id of new Set(s.roster.map(e => e.car))) {
       const c = content.cars[id]; if (!c) continue;

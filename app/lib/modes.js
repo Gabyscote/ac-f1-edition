@@ -56,7 +56,7 @@ function juniorPack(ctx, level, year, car) {
 }
 
 function getPack(ctx, season) {
-  if (season.level && season.level !== 'F1') return juniorPack(ctx, season.level, season.year, season.car);
+  if (season.level && season.level !== 'F1') return ECURIE.withoutOurs(ctx, juniorPack(ctx, season.level, season.year, season.car), season.cfg);
   return (ctx.packs || []).find(p => p.id === season.packId) || null;
 }
 
