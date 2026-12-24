@@ -20,7 +20,7 @@ async function renderMyTeam() {
   }
   async function loadOwn() {
     W.own = await API.get('/ecurie/livrees?car=' + encodeURIComponent(W.chassis) + '&nom=' + encodeURIComponent(W.name)).catch(() => null);
-    const m = W.own && W.own.mates[0];
+    const m = (idea && W.name === idea.name && W.own && W.own.player && idea.mate) || (W.own && W.own.mates[0]);
     if (m && !W.mate) { W.friend = { name: m.name, number: m.number }; W.mate = 'ami'; }
   }
 

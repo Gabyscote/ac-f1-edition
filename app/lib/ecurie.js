@@ -137,7 +137,14 @@ function proposal(ctx) {
   const best = Object.entries(seen).sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]))[0];
   if (!best) return null;
   const name = best[0][0].toUpperCase() + best[0].slice(1);
-  return { name, color: best[0] === 'porsche' ? '#d5001c' : '#00b4ff', packs: packsFor(ctx, name) };
+  // coequipier habituel : celui qui a sa livree sur le plus de voitures, meme s'il n'en a pas sur la saison choisie
+  const pals = {};
+  for (const id of best[1]) for (const m of liveries(ctx.content.cars[id], name, ownOn(ctx, id)).mates) {
+    const p = pals[surname(m.name)] = pals[surname(m.name)] || { name: m.name, number: m.number, n: 0 };
+    p.n++;
+  }
+  const pal = Object.values(pals).sort((a, b) => b.n - a.n)[0];
+  return { name, color: best[0] === 'porsche' ? '#d5001c' : '#00b4ff', mate: pal ? { name: pal.name, number: pal.number } : null, packs: packsFor(ctx, name) };
 }
 // Saisons jouables, avec les livrees de l'ecurie trouvees dessus
 function packsFor(ctx, name, from) {

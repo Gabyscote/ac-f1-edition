@@ -60,11 +60,22 @@ test.before(async () => {
     env: Object.assign({}, process.env, { F1E_DATA: path.join(tmp, 'data'), F1E_AC: path.join(tmp, 'ac'), F1E_DOCS: path.join(tmp, 'docs'), F1E_PORT: String(PORT), F1E_NO_BROWSER: '1', F1E_NO_AUTOQUIT: '1', F1E_NO_STEAM: '1', F1E_NO_LAUNCH: '1' }) });
   for (let i = 0; i < 60; i++) { try { const r = await req('GET', '/api/v2/home'); if (r.code === 200 && !r.json.scanning) break; } catch (e) { /* */ } await new Promise(r => setTimeout(r, 200)); }
 });
+// saison 2026 du PC : seul un autre pilote (Da Costa) y a une livree Porsche, Samuel reste propose
+test('coequipier habituel : le plus frequent, pas celui de la premiere voiture', () => {
+  const E = require('../app/lib/ecurie');
+  const car = (id, mate, n) => ({ id, skins: { me: { id: '88_Porsche', team: 'Porsche', driver: 'Gabriel Roger', number: '88' }, m: { id: n + '_Porsche', team: 'Porsche', driver: mate, number: n } } });
+  const cars = { x: car('x', 'Antonio Da Costa', '13'), a: car('a', 'Samuel Vérel', '8'), b: car('b', 'Samuel Vérel', '8') };
+  for (const c of Object.values(cars)) c.skins = Object.fromEntries(Object.values(c.skins).map(s => [s.id, s]));
+  const idea = E.proposal({ content: { cars }, profile: { name: 'Gabriel Roger' }, packs: Object.keys(cars).map((c, i) => ({ id: c, year: 2026 - i, cars: [c], teams: [] })), playerSkins: Object.keys(cars).map(c => ({ car: c, skin: '88_Porsche', team: 'Porsche' })) });
+  assert.deepStrictEqual(idea.mate, { name: 'Samuel Vérel', number: '8' });
+});
+
 test.after(() => { try { srv.kill(); } catch (e) { /* */ } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* */ } });
 
 test('Mon Ecurie Porsche : deux saisons d\'affilee', async () => {
   const idea = (await req('GET', '/api/ecurie/proposition')).json;
   assert.strictEqual(idea.name, 'Porsche');
+  assert.deepStrictEqual(idea.mate, { name: 'Samuel Vérel', number: '8' });
   assert.deepStrictEqual(idea.packs.map(p => [p.year, p.ready]), [[2019, true], [2020, true]]);
   const pk = idea.packs[0];
   let s = await post('/api/new/myteam', { packId: pk.id, teamName: 'Porsche', color: '#d5001c', chassisCar: pk.livery.car, liverySkin: pk.livery.skin, customMate: { name: 'Samuel Vérel', number: '8' }, level: 'normal', settings: { format: 'race' } });
