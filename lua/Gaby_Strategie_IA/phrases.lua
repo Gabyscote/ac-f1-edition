@@ -83,11 +83,11 @@ return {
   q_two_1 = "Il reste deux minutes. Passe la ligne à temps et tu as encore un tour.",
   pole_1 = "Meilleur temps, tu es provisoirement en pole !",
   nobetter_1 = "Pas d'amélioration, tu perds",
-  fast_behind_1 = "Voiture rapide derrière, laisse-la passer.",
+  fast_behind_2 = "Voiture plus rapide derrière, laisse passer.",
 
   -- voiture
-  dmg_front_1 = "On voit des dégâts à l'avant. Dis-moi si elle ne tourne plus, on peut réparer au stand.",
-  dmg_rear_1 = "On voit des dégâts à l'arrière. Attention à la motricité.",
+  dmg_front_2 = "Dégâts à l'avant. On peut réparer au stand.",
+  dmg_rear_2 = "Dégâts à l'arrière, attention à la motricité.",
   dmg_side_1 = "Tu as pris un choc sur le côté. Vérifie que la voiture tire droit.",
   blown_1 = "Crevaison ! Rentre au stand, doucement.",
 
@@ -218,8 +218,6 @@ return {
   sp_both_1 = "Une de chaque côté.",
   sp_three_1 = "Trois de front !",
   sp_clear_1 = "C'est clair.",
-  sp_still_1 = "Toujours là.",
-  sp_hold_1 = "Tiens ta ligne.",
 
   -- coequipier (reponses aux consignes)
   m_free_1 = "Compris, je cours librement.",

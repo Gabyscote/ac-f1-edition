@@ -93,7 +93,7 @@ module.exports = function (getAcRoot, DATA) {
     };
     next();
   }
-  const voiceName = () => { try { return fs.readFileSync(path.join(getAcRoot(), 'apps', 'lua', 'Gaby_Strategie_IA', 'voix_fr', 'voix_fr.txt'), 'utf8').trim() || 'fr-FR-HenriNeural'; } catch (e) { return 'fr-FR-HenriNeural'; } };
+  const voiceName = () => { try { return fs.readFileSync(path.join(getAcRoot(), 'apps', 'lua', 'Gaby_Strategie_IA', 'voix_fr', 'voix_fr.txt'), 'utf8').trim() || 'fr-FR-RemyMultilingualNeural'; } catch (e) { return 'fr-FR-RemyMultilingualNeural'; } };
   function wavDur(f) { try { const b = fs.readFileSync(f); const br = b.readUInt32LE(28); return (b.length - 44) / br; } catch (e) { return 0; } }
   function edgeSay(text, out, voice) {
     return new Promise(resolve => findPython(p => {
@@ -114,11 +114,12 @@ module.exports = function (getAcRoot, DATA) {
     });
   }
   const altVoice = () => { const v = voiceName(); return v === 'fr-FR-HenriNeural' ? 'fr-FR-RemyMultilingualNeural' : 'fr-FR-HenriNeural'; };
-  async function say(text, alt) {
+  // sansSecours : le jeu a deja la phrase en morceaux (vraie voix), ils valent mieux que la voix Windows
+  async function say(text, alt, sansSecours) {
     const d = dir(); try { fs.mkdirSync(d, { recursive: true }); } catch (e) { return null; }
     const out = path.join(d, 'reply_' + (seq++ % 3) + '.wav');
     let dur = process.platform === 'win32' ? await edgeSay(text, out, alt ? altVoice() : null) : 0;
-    if (!dur && process.platform === 'win32') dur = await sapiSay(text, out);
+    if (!dur && !sansSecours && process.platform === 'win32') dur = await sapiSay(text, out);
     return dur > 0.2 ? { wav: out, dur } : null;
   }
 
@@ -181,7 +182,7 @@ module.exports = function (getAcRoot, DATA) {
 
   // ecoute d'essai d'une voix (menu Reglages)
   async function sample(voice) {
-    voice = /^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$/.test(voice || '') ? voice : 'fr-FR-HenriNeural';
+    voice = /^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$/.test(voice || '') ? voice : 'fr-FR-RemyMultilingualNeural';
     const out = path.join(DATA, 'voix_essai.wav');
     const txt = 'Salut ' + (player.name || 'champion') + ', ici Bono. Les pneus tiennent bien, tu es P3, Hamilton est à deux secondes devant. On continue comme ça.';
     const dur = await new Promise(resolve => findPython(p => {

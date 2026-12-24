@@ -15,7 +15,7 @@ def lire_voix():
         v = open(p, encoding='utf-8').read().strip()
         if v: return v
     except Exception: pass
-    return 'fr-FR-HenriNeural'
+    return 'fr-FR-RemyMultilingualNeural'
 RATE = '+6%'
 
 def log(*a): print(*a, flush=True)

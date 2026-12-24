@@ -65,7 +65,7 @@ function playerFirstName() { const n = String((store.profile() || {}).name || ''
 
 function withPlayerName(t) { const n = playerFirstName(); return n === 'Gabriel' ? String(t || '') : String(t || '').replace(/\bGabriel\b(?!\s+[A-ZÀ-Ý])/g, n); }
 
-const VOICES = ['fr-FR-HenriNeural', 'fr-FR-RemyMultilingualNeural', 'fr-FR-DeniseNeural', 'fr-FR-VivienneMultilingualNeural'];
+const VOICES = ['fr-FR-RemyMultilingualNeural', 'fr-FR-HenriNeural', 'fr-FR-DeniseNeural', 'fr-FR-VivienneMultilingualNeural'];
 const wantedVoice = () => { const v = (store.settings() || {}).engineerVoiceName; return VOICES.includes(v) ? v : VOICES[0]; };
 const VF = require('../voixfr')(() => CFG.acRoot, DATA, wantedVoice);
 const MICSTT = require('../micstt')(DATA);
