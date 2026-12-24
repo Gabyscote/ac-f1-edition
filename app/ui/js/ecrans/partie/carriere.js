@@ -82,20 +82,43 @@ function hubCareer(s, body) {
     ...statsSections(s)]));
 }
 
+// Mon Ecurie : developpement, installations, sponsor, livrees course par course, hierarchie, argent
 function hubMyTeam(s, body) {
-  const mt = s.myteam;
-  const t = s.season.cfg.extraTeams.find(x => x.id === 'myteam') || {};
-  body.append(sections('partie-ecurie', [['Développement', h('div', { class: 'split' },
-    h('div', { class: 'panel' }, h('h2', null, mt.name), h('div', { class: 'kv mt' },
-      h('b', null, 'Budget'), h('span', { class: 'h', style: { fontSize: '22px' } }, mt.budget + ' M€'),
-      h('b', null, 'Lest'), h('span', null, (t.handicap || {}).ballast + ' kg'), h('b', null, 'Bride moteur'), h('span', null, (t.handicap || {}).restrictor + ' %'),
-      h('b', null, 'Fiabilité'), h('span', null, Math.round(((t.reliability || 1) - 1) * 100) + ' %')),
-      h('div', { class: 'muted small mt' }, 'Ta voiture démarre avec du lest et une bride : chaque amélioration t\'en débarrasse. Les écuries rivales se développent aussi pendant la saison.')),
-    h('div', { class: 'panel' }, h('h3', null, 'Recherche & développement'), h('div', { class: 'col mt' }, s.rd.map(r => h('div', { class: 'row' },
-      h('div', { class: 'grow' }, h('b', null, r.label), h('div', { class: 'muted small' }, r.desc), h('div', { class: 'bar mt', style: { width: '220px' } }, h('i', { style: { width: (r.level / r.max * 100) + '%' } }))),
-      h('span', { class: 'muted' }, r.level + '/' + r.max),
-      h('button', { class: 'btn sm pri', disabled: r.level >= r.max || mt.budget < r.cost, onclick: () => safe(async () => { await API.post('/save/' + s.id + '/rd', { item: r.id }); toast(r.label + ' amélioré', true); renderHub(s.id); }) }, r.cost + ' M€'))))))],
-    mt.log && mt.log.length ? ['Revenus', h('div', { class: 'panel' }, h('h3', null, 'Revenus'), ledgerList(mt.log.slice(-10).reverse().map(l => ({ amount: l.earned, label: 'R' + l.round + ' · ' + l.gp }))))] : null]));
+  const e = s.ecurie, id = s.id;
+  const num = x => String(x).replace('.', ',');
+  const act = (what, data, msg) => safe(async () => { const r = await API.post('/save/' + id + '/ecurie/' + what, data); if (msg) toast(msg(r.bought || {}), true); renderHub(id); });
+  const races = n => n + ' course' + (n > 1 ? 's' : '');
+  const bar = (v, max, col) => h('div', { class: 'bar mt', style: { width: '220px' } }, h('i', { style: { width: (v / max * 100) + '%', background: col || undefined } }));
+  const me = e.teams.findIndex(t => t.mine) + 1;
+  const resume = h('div', { class: 'panel' }, h('h2', null, e.name), h('div', { class: 'kv mt' },
+    h('b', null, 'Budget'), h('span', { class: 'h', style: { fontSize: '22px' } }, num(e.budget) + ' M€'),
+    h('b', null, 'Réputation'), h('span', null, e.rep + ' / 100'),
+    h('b', null, 'Ta voiture'), h('span', null, me + 'e sur ' + e.teams.length + ' · ' + (e.handicap.gap ? num(e.handicap.gap) + ' % de retard au tour sur la référence' : 'au niveau des meilleures')),
+    h('b', null, 'Dans le jeu'), h('span', null, '+' + e.handicap.ballast + ' kg · bride ' + e.handicap.restrictor + ' %'),
+    e.objective ? h('b', null, 'Objectif') : null, e.objective ? h('span', null, e.objective.label + ' (prime ' + num(e.objective.bonus) + ' M€)') : null),
+    h('h3', { class: 'mt2' }, 'En fabrication (' + e.projects.length + ' / ' + e.slots + ')'),
+    e.projects.length ? e.projects.map(p => h('div', { class: 'row mt' }, h('span', { class: 'grow' }, p.label + ' niveau ' + p.level), h('span', { class: 'badge' + (p.failed ? ' warn' : '') }, (p.failed ? 'à refaire · ' : '') + 'dans ' + races(p.left))))
+      : h('div', { class: 'muted small mt' }, 'Aucune pièce en cours. Lance un projet : il sera monté après la prochaine course.'));
+  const areas = h('div', { class: 'panel' }, h('h3', null, 'Développement'), h('div', { class: 'col mt' }, e.areas.map(a => h('div', { class: 'row' },
+    h('div', { class: 'grow' }, h('b', null, a.label), h('div', { class: 'muted small' }, a.desc + (a.cost != null && a.effect ? ' · ' + a.effect : ''))),
+    h('div', { style: { width: '170px' } }, h('span', { class: 'muted small' }, 'Niveau ' + a.level + '/' + a.max + (a.cost != null && a.delay ? ' · ' + races(a.delay) : '')), h('div', { class: 'bar' }, h('i', { style: { width: (a.level / a.max * 100) + '%' } }))),
+    h('button', { class: 'btn sm pri', disabled: a.cost == null || a.busy || a.full || e.budget < a.cost, onclick: () => act('piece', { id: a.id }, r => a.label + (r.now ? ' amélioré' : ' : pièce en fabrication')) }, a.cost == null ? 'Max' : a.busy ? 'En cours' : num(a.cost) + ' M€')))));
+  const builds = h('div', { class: 'panel' }, h('h3', null, 'Installations'), h('div', { class: 'muted small' }, 'Gardées d\'une saison à l\'autre.'), h('div', { class: 'col mt' }, e.buildings.map(b => h('div', { class: 'row' },
+    h('div', { class: 'grow' }, h('b', null, b.label), h('div', { class: 'muted small' }, b.desc), bar(b.level, b.max)), h('span', { class: 'muted small' }, b.level + '/' + b.max),
+    h('button', { class: 'btn sm pri', disabled: b.cost == null || e.budget < b.cost, onclick: () => act('installation', { id: b.id }, () => b.label + ' agrandi') }, b.cost == null ? 'Max' : b.cost + ' M€')))));
+  const spons = h('div', null, h('div', { class: 'muted small mb' }, e.sponsorLocked ? 'Contrat signé pour toute la saison.' : 'À choisir avant la première course (sans choix : le contrat sûr). Les montants montent avec ta réputation.'),
+    h('div', { class: 'cards' }, e.sponsors.map(x => h('div', { class: 'card' + (e.sponsor === x.id ? ' sel' : ''), onclick: () => { if (!e.sponsorLocked) act('sponsor', { id: x.id }, () => 'Sponsor signé : ' + x.label.toLowerCase()); } },
+      h('div', { class: 'ti' }, x.label), h('div', { class: 'muted small' }, x.desc), h('div', { class: 'mt' }, num(x.race) + ' M€ par course' + (x.bonus ? ' + ' + num(x.bonus) + ' M€ de prime' : ''))))));
+  const pv = skin => '/img/car/' + encodeURIComponent(e.car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
+  const livs = e.liveries.length ? h('div', null, h('div', { class: 'muted small mb' }, 'La livrée spéciale se met toute seule à la course qui porte son nom. Tu peux en choisir une autre ici.'),
+    h('div', { class: 'cards' }, e.liveries.map(l => h('div', { class: 'card' + (l.special ? ' sel' : '') }, h('img', { class: 'pv', src: pv(l.skin), loading: 'lazy' }),
+      h('div', { class: 'small' }, 'R' + l.round + ' · ', flag(l.flag), l.gp.replace('Grand Prix ', 'GP ')),
+      selectEl([['', 'Automatique']].concat(e.skins.map(k => [k.skin, k.name])), l.manual ? l.skin : '', v => act('livree', { circuit: l.circuit, skin: v || null }))))))
+    : h('div', { class: 'panel muted' }, 'Aucune livrée à toi au nom de « ' + e.name + ' » sur cette voiture. Installe-la dans le dossier skins de la voiture : elle apparaîtra ici.');
+  const order = h('div', { class: 'panel' }, h('h3', null, 'Niveau des voitures'), h('table', { class: 'tb mt' }, e.teams.map((t, i) => h('tr', { class: t.mine ? 'me' : '' }, h('td', { class: 'pos' }, i + 1),
+    h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: t.color } }), t.name)), h('td', null, h('div', { class: 'bar', style: { width: '260px' } }, h('i', { style: { width: Math.max(4, (t.rating - 60) / 41 * 100) + '%', background: t.color } }))), h('td', { class: 'muted' }, num(Math.round(t.rating * 10) / 10))))));
+  const money = h('div', { class: 'panel' }, h('h3', null, 'Derniers mouvements'), h('div', { class: 'muted small' }, e.mate ? 'Salaire de ' + (e.mate.name || 'ton coéquipier') + ' : ' + num(e.mateSalary) + ' M€ par course sur une saison de 16 courses.' : ''), h('div', { class: 'mt' }, ledgerList(e.ledger)));
+  body.append(sections('partie-ecurie', [['Développement', h('div', { class: 'split' }, resume, areas)], ['Installations', builds], ['Sponsor', spons], ['Livrées', livs], ['Hiérarchie', order], e.ledger.length ? ['Finances', money] : null, ...statsSections(s)]));
 }
 
 function hubSettings(s, body) {

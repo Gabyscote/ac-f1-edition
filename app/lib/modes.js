@@ -12,6 +12,7 @@ const GRID = require('./grid');
 const SCAR = require('./safetycar');
 const DEV = require('./dev');
 const EXTRA = require('./extra');
+const ECURIE = require('./ecurie');
 
 const SER = require('./data/series');
 const JUNIOR_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -221,9 +222,10 @@ function prepareEvent(ctx, save, opts) {
   const seed = save.id + '_' + ns.roundIdx + '_' + ns.step;
   // voiture de securite (derniere de la grille pour Nuzzi FIA) : prend un stand
   const scSpec = false && st.safetyCar !== 'off' && st.safetyCar !== false && ctx.fiaApp ? SCAR.pick(ctx.safetyCars, s.year, ns.roundIdx, st.safetyCarModel) : null;
+  if (save.myteam) { ECURIE.ensure(save); ECURIE.syncMate(save, pack); }
   const maxCars = Math.max(2, Math.min((round.pitboxes || 40) - (scSpec ? 1 : 0), 40));
   const g = GRID.build({
-    pack, cfg: Object.assign({ specialLiveries: st.specialLiveries, liveryPlayer: st.liveryPlayer, liveryMate: st.liveryMate, liveryCustom: st.liveryCustom }, s.cfg, { allTeams: st.allTeams }), profile: ctx.profile, circuitId: round.circuit,
+    pack, cfg: Object.assign({ specialLiveries: st.specialLiveries, liveryPlayer: st.liveryPlayer, liveryMate: st.liveryMate, liveryCustom: st.liveryCustom }, ECURIE.dress(ctx, save, s.cfg, round, st.specialLiveries), { allTeams: st.allTeams }), profile: ctx.profile, circuitId: round.circuit,
     seed, playerSkins: ctx.playerSkins || [], settings: { difficulty: st.difficulty, spread: st.spread, aggression: st.aggression, maxCars, perfMode: st.perfMode, perfScale: st.perfScale },
   });
   let entries = g.entries;
@@ -340,6 +342,7 @@ function storeResult(save, ev, data) {
       const full = (CI.calendar(s.year) || []).length;
       const tr = {};
       for (const e of ev.entries || []) if (e.teamId) tr[e.teamId] = e.teamRating != null ? e.teamRating : 90;
+      if (save.myteam) tr.myteam = ECURIE.partsRating(save);
       const rs = (ev.sessions || []).find(x => x.type === 'R');
       PU.afterGp(save, ev.roundIdx, res, full, tid => tr[tid] != null ? tr[tid] : 90, { played: !!ev.puChecked, puFail: ev.puFail || null, totalLaps: rs && rs.laps || 0 });
     } catch (e) { /* composants : jamais bloquant */ }
@@ -545,7 +548,7 @@ function afterRound(save, roundIdx) {
       o.rating = Math.round(U.clamp(o.rating + (r() - 0.45) * 0.8, 70, 100) * 10) / 10;
     }
   }
-  if (save.type === 'myteam' && save.myteam) myTeamIncome(save, roundIdx);
+  if (save.type === 'myteam' && save.myteam) ECURIE.afterRound(save, roundIdx, standings(s));
   if (save.career && s.dev) { DEV.afterRound(save, roundIdx, standings(s)); DEV.roundIncome(save, roundIdx); }
   if (save.career) { try { EXTRA.afterRound(save, roundIdx, standings(s)); } catch (e) { /* evenement facultatif */ } }
   if (save.career) { try { updateTrust(save); } catch (e) { /* */ } }
@@ -561,62 +564,6 @@ function ensureCareerDev(save) {
   const st = standings(save.season);
   save.season.calendar.forEach((r, i) => { if (r.status === 'done') { DEV.afterRound(save, i, st); DEV.roundIncome(save, i); } });
   return true;
-}
-
-// ---------------------------------------------------------------- Mon Ecurie
-const RD = {
-  engine: { label: 'Moteur', desc: '-1 % de bride moteur', cost: 6, max: 8 },
-  chassis: { label: 'Châssis / poids', desc: '-5 kg de lest', cost: 5, max: 8 },
-  reliability: { label: 'Fiabilité', desc: 'Moins d\'abandons (courses simulées)', cost: 3, max: 5 },
-  driver: { label: 'Coéquipier', desc: '+1.5 niveau pour ton coéquipier', cost: 4, max: 6 },
-};
-
-function myTeamIncome(save, roundIdx) {
-  const mt = save.myteam;
-  const round = save.season.calendar[roundIdx];
-  let earned = 2; // dotation de base (M€)
-  for (const res of Object.values(round.results)) {
-    res.order.forEach((o, i) => {
-      const info = res.drivers[o.id];
-      if (!info || info.team !== 'myteam' || o.dnf) return;
-      earned += Math.max(0, 12 - i) * 0.35;
-    });
-  }
-  mt.budget = Math.round((mt.budget + earned) * 10) / 10;
-  mt.log = (mt.log || []).concat([{ round: round.round, gp: round.gp, earned: Math.round(earned * 10) / 10 }]).slice(-30);
-}
-
-function applyMyTeam(save) {
-  const mt = save.myteam;
-  if (!mt) return;
-  const t = save.season.cfg.extraTeams.find(x => x.id === 'myteam');
-  if (!t) return;
-  t.handicap = { ballast: Math.max(0, mt.startBallast - 5 * mt.rd.chassis), restrictor: Math.max(0, mt.startRestrictor - mt.rd.engine) };
-  t.reliability = 1 + 0.15 * mt.rd.reliability;
-  const mateId = (save.season.cfg.seats.myteam || [])[1];
-  if (mateId) save.season.cfg.ratings[mateId] = Math.min(98, (mt.mateBase || 78) + 1.5 * mt.rd.driver);
-}
-
-function buyRd(save, item) {
-  const mt = save.myteam;
-  const def = RD[item];
-  if (!mt || !def) throw new Error('Amélioration inconnue');
-  const lvl = mt.rd[item] || 0;
-  if (lvl >= def.max) throw new Error('Niveau maximum atteint');
-  const cost = Math.round(def.cost * (1 + lvl * 0.35) * 10) / 10;
-  if (mt.budget < cost) throw new Error('Budget insuffisant (' + cost + ' M€ nécessaires)');
-  mt.budget = Math.round((mt.budget - cost) * 10) / 10;
-  mt.rd[item] = lvl + 1;
-  applyMyTeam(save);
-  return { cost, level: lvl + 1 };
-}
-
-function rdInfo(save) {
-  const mt = save.myteam;
-  return Object.entries(RD).map(([k, d]) => {
-    const lvl = (mt && mt.rd[k]) || 0;
-    return { id: k, label: d.label, desc: d.desc, level: lvl, max: d.max, cost: Math.round(d.cost * (1 + lvl * 0.35) * 10) / 10 };
-  });
 }
 
 // ---------------------------------------------------------------- baquets libres
@@ -933,6 +880,7 @@ function finishSeason(ctx, save) {
   const summary = { label: save.season.label, year: save.season.year, level: save.season.level, pos: review.pos, of: review.of, points: review.points,
     wins: review.wins, podiums: review.podiums, poles: review.poles, team: review.teamName, champion: review.champion,
     championName: review.standings.drivers[0] && review.standings.drivers[0].name, teamChampion: review.standings.teams[0] && review.standings.teams[0].name };
+  if (save.myteam) Object.assign(summary, ECURIE.finish(save, review), { teamPos: review.teamPos });
   save.history = (save.history || []).concat([summary]);
   if (save.career) {
     updateReputation(save, review);
@@ -959,5 +907,5 @@ function finishSeason(ctx, save) {
 function puFull(save) { try { return (CI.calendar(save.season.year) || []).length; } catch (e) { return 0; } }
 module.exports = {
   setNextStage, stepDone, PU, resumeOptions, setResume, seriesVariant, buildReport, buildCalendar, newSeason,  puFull,nextStep, roundSteps, sessionsFor, prepareEvent, applyParsed, simulateEvent, standings, getPack, juniorPack,
-  careerTemplates, careerOffers, applyTo, EXTRA, ensureCareerDev, pickRounds, formatCount, DEV, freeDrivers, fillSeat, startCareerStage, finishSeason, seasonReview, buyRd, rdInfo, applyMyTeam, RD, packHint, lapsFor,
+  careerTemplates, careerOffers, applyTo, EXTRA, ensureCareerDev, pickRounds, formatCount, DEV, freeDrivers, fillSeat, startCareerStage, finishSeason, seasonReview, ECURIE, packHint, lapsFor,
 };

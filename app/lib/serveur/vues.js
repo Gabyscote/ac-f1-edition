@@ -129,7 +129,8 @@ function gridSizeOf(save) {
 }
 
 function saveView(save) {
-  const dv = Modes.ensureCareerDev(save);
+  let dv = Modes.ensureCareerDev(save);
+  if (save.myteam) { dv = Modes.ECURIE.ensure(save) || dv; Modes.ECURIE.syncMate(save, Modes.getPack(ctx(), save.season)); }
   const card = cardOf(save);
   if (dv || JSON.stringify(card) !== JSON.stringify(save.card || null)) { save.card = card; store.save(save, true); } // ouvrir une partie ne la rend pas « la plus recente »
   const out = JSON.parse(JSON.stringify(save));
@@ -170,7 +171,13 @@ function saveView(save) {
       }
     }
   }
-  if (save.myteam) out.rd = Modes.rdInfo(save);
+  if (save.myteam) {
+    delete out.myteam.snap;
+    out.ecurie = Modes.ECURIE.view(ctx(), save, Modes.getPack(ctx(), save.season));
+    out.feed = out.ecurie.feed;
+    if (out.next) { const l = out.ecurie.liveries[out.next.roundIdx]; if (l && l.skin) out.next.livery = { name: (out.ecurie.skins.find(x => x.skin === l.skin) || {}).name || l.skin, special: l.special }; }
+    if (save.seasonOver) out.nextPacks = Modes.ECURIE.packsFor(ctx(), save.myteam.name, save.season.year);
+  }
   out.archives = archiveList(save);
   return out;
 }

@@ -39,6 +39,23 @@ async function nextStageRounds(s, next, teamName) {
   return r === null ? false : r;
 }
 
+// Mon Ecurie : annee suivante, avec la livree de l'ecurie si elle existe sur la voiture de cette annee-la
+function nextTeamSeason(s) {
+  const L = s.nextPacks || [], cur = s.season.packId, y = s.season.year;
+  const src = (L.find(p => p.id === cur) || {}).source;
+  const later = L.filter(p => p.year > y);
+  const best = later.slice().sort((a, b) => b.ready - a.ready || a.year - b.year || (b.source === src) - (a.source === src))[0];
+  const st = { id: best ? best.id : cur, format: s.myteam.format || 100 };
+  const info = h('div', { class: 'muted small mt' });
+  const tell = () => { const p = L.find(x => x.id === st.id) || {}; info.textContent = (p.id === cur ? 'Même voiture : tu gardes tout ton développement.' : 'Nouvelle voiture : tu perds un niveau en moteur, aérodynamique, châssis et suspension (deux à partir du niveau 4).') + ' Installations et réputation sont gardées, et jusqu\'à 30 M€ de budget.'
+    + (p.livery ? ' Livrée ' + s.myteam.name + ' prête' + (p.livery.specials.length ? ', avec ' + p.livery.specials.length + ' livrée' + (p.livery.specials.length > 1 ? 's' : '') + ' spéciale' + (p.livery.specials.length > 1 ? 's' : '') : '') + '.' : ' Pas de livrée ' + s.myteam.name + ' sur cette voiture : une livrée du plateau sera utilisée.'); };
+  tell();
+  return h('div', { class: 'panel' }, h('h2', null, 'Saison suivante'),
+    h('div', { class: 'row mt' }, selectEl(L.map(p => [p.id, p.year + ' · ' + p.label + (p.ready ? ' · livrée prête' : '') + (p.id === cur ? ' (rejouer)' : '')]), st.id, v => { st.id = v; tell(); }),
+      seg([[25, '25 %'], [50, '50 %'], [75, '75 %'], [100, '100 % des courses']], st.format, v => { st.format = +v; })), info,
+    h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + s.id + '/next-season', { packId: st.id, format: st.format }); renderHub(s.id, 'team'); }) }, 'Commencer la saison ▸')));
+}
+
 function hubSeasonEnd(s, body) {
   const hist = (s.history || [])[(s.history || []).length - 1] || {};
   if (s.type === 'quick') { // course unique : son resultat, pas un bilan de saison
@@ -105,7 +122,8 @@ function hubSeasonEnd(s, body) {
         }).catch(() => {});
       }
     }
-  } else {
+  } else if (s.myteam) S.push(['Saison suivante', nextTeamSeason(s)]);
+  else {
     final.push(h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + s.id + '/next-season'); renderHub(s.id, 'next'); }) }, 'Saison suivante (même plateau) ▸')));
   }
   body.append(sections('fin-de-saison', S), h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
@@ -304,7 +322,7 @@ async function hubGrid(s, body) {
     const tr = cfg.teams[t.id] && cfg.teams[t.id].rating != null ? cfg.teams[t.id].rating : t.rating;
     return h('div', { class: 'tg' }, h('div', { class: 'stripe', style: { background: t.color } }),
       h('div', { class: 'row' }, h('b', { class: 'grow h', style: { fontSize: '17px' } }, t.name), h('span', { class: 'muted small' }, 'Voiture'),
-        h('input', { type: 'number', min: 60, max: 100, step: 0.5, value: tr, style: { width: '82px', minWidth: 0 }, title: 'Performance de la voiture (100 = la meilleure)', onchange: e => safe(async () => { await API.post('/save/' + s.id + '/grid', { teams: { [t.id]: { rating: +e.target.value } } }); }) })),
+        h('input', { type: 'number', min: 60, max: 100, step: 0.5, value: tr, disabled: t.id === 'myteam', style: { width: '82px', minWidth: 0 }, title: 'Performance de la voiture (100 = la meilleure)', onchange: e => safe(async () => { await API.post('/save/' + s.id + '/grid', { teams: { [t.id]: { rating: +e.target.value } } }); }) })),
       s.perf && s.perf.physical && s.perf.teams[t.id] ? h('div', { class: 'muted small' }, s.perf.teams[t.id].ballast || s.perf.teams[t.id].restrictor ? 'Handicap de l\'année : +' + s.perf.teams[t.id].ballast + ' kg · bride ' + s.perf.teams[t.id].restrictor + ' % (≈ ' + String(s.perf.teams[t.id].gap).replace('.', ',') + ' % au tour)' : 'Voiture de référence (aucun handicap)') : null,
       [0, 1].map(i => {
         const isMe = cfg.player.team === t.id && cfg.player.seat === i;
