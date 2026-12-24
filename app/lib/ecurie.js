@@ -89,6 +89,12 @@ function matesLivery(liv, mate) {
   const s = surname(mate.name);
   return liv.mates.find(g => (s && surname(g.name) === s) || (mate.custom && g.number && g.number === String(mate.number))) || null;
 }
+// livree d'attente, tant que la tienne n'est pas posee : une vraie equipe de la marque d'abord, les livrees d'essai ou unies en dernier
+function standIns(car) {
+  const rank = sk => { const t = Seasons.tokens(sk.id + ' ' + (sk.name || '') + ' ' + (sk.team || '')).join(' ');
+    return /manthey|grello|penske/.test(t) ? 0 : /\b(test|template|blank|plain|default|carbon|white|black|grey|gray|red|blue|unie?)\b/.test(t) ? 2 : 1; };
+  return Object.values(car.skins || {}).filter(s => !s.generated && !/^[_.]/.test(s.id)).map((s, i) => [rank(s), i, s.id]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+}
 const ownOn = (ctx, car) => (ctx.playerSkins || []).filter(x => x.car === car).map(x => x.skin);
 
 // livrees d'une manche : celle du joueur et celle du coequipier
@@ -456,4 +462,4 @@ function view(ctx, save, pack) {
   };
 }
 
-module.exports = { AREAS, BUILDINGS, SPONSORS, MAX, CAP, liveries, circuitOf, special, forRound, dress, proposal, packsFor, seasonSetup, found, changeCar, startSeason, restart, nextSeason, ensure, syncMate, apply, perfOf, partsRating, buy, build, sign, setLivery, sideIncome, matesLivery, afterRound, finish, view, teamOf };
+module.exports = { AREAS, BUILDINGS, SPONSORS, MAX, CAP, liveries, circuitOf, special, forRound, dress, proposal, packsFor, seasonSetup, found, changeCar, startSeason, restart, nextSeason, ensure, syncMate, apply, perfOf, partsRating, buy, build, sign, setLivery, sideIncome, matesLivery, standIns, afterRound, finish, view, teamOf };

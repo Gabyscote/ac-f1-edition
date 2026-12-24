@@ -63,7 +63,7 @@ async function coteTab(id, body, again) {
 
 function coteAdd(id, info, again) {
   const on = new Set(info.options.filter(x => x.again && !x.why).map(x => x.cat)), car = {}, count = {};
-  const total = h('div', { class: 'grow' }), ok = h('button', { class: 'btn pri', onclick: () => safe(async () => { ok.disabled = true; try { await API.post(coteUrl(id), { cats: pick() }); } finally { ok.disabled = false; } SECTION_ON['saison-complete'] = 'Calendrier'; again(); }) }, 'Ajouter à ma saison ▸');
+  const total = h('div', { class: 'grow' }), ok = h('button', { class: 'btn pri', onclick: () => safe(async () => { ok.disabled = true; try { const r = await API.post(coteUrl(id), { cats: pick() }); if (r.left) toast('Pas ajouté, plus de place dans la saison : ' + r.left.join(', ')); } finally { ok.disabled = false; } SECTION_ON['saison-complete'] = 'Calendrier'; again(); }) }, 'Ajouter à ma saison ▸');
   const pick = () => info.options.filter(x => on.has(x.cat)).map(x => ({ cat: x.cat, car: car[x.cat] || x.cars[0].car }));
   const cards = info.options.map(x => {
     const c0 = x.cars[0], img = c0 ? h('img', { class: 'pv', src: c0.preview, onerror: 'this.style.visibility="hidden"' }) : null, note = h('div', { class: 'muted small' });
@@ -77,14 +77,17 @@ function coteAdd(id, info, again) {
   });
   let turn = 0;
   function paint() {
-    for (const [x, el] of cards) { el.classList.toggle('sel', on.has(x.cat)); count[x.cat].textContent = plural(x.races, 'course'); }
+    for (const [x, el] of cards) { el.classList.toggle('sel', on.has(x.cat)); count[x.cat].textContent = plural(x.races, 'course'); count[x.cat].classList.remove('warn'); }
     ok.disabled = !on.size;
     const mine = ++turn, m = info.main;
     API.post(coteUrl(id) + '/plan', { cats: pick() }).then(p => {
       if (mine !== turn) return;
-      for (const [k, v] of Object.entries(p.races)) count[k].textContent = plural(v, 'course');
+      const none = Object.keys(p.races).filter(k => !p.races[k]);
+      for (const [k, v] of Object.entries(p.races)) { count[k].textContent = v ? plural(v, 'course') : 'Pas de place'; count[k].classList.toggle('warn', !v); }
+      ok.disabled = !on.size || none.length === on.size;
       total.replaceChildren(h('b', null, plural(p.main, 'course') + ' de ' + m.short + (p.side ? ' + ' + p.side + ' à côté = ' + (p.main + p.side) : '')),
-        h('div', { class: 'muted small' }, 'Tu joues ' + m.percent + ' % de la saison : les autres suivent, sans jamais tomber le même week-end.'));
+        none.length ? h('div', { class: 'small' }, 'Pas de place pour ' + none.map(k => info.options.find(x => x.cat === k).name).join(' et ') + ' : week-ends déjà pris, ou autant de courses à côté que dans ta saison. Retire un autre championnat pour en libérer.')
+          : h('div', { class: 'muted small' }, 'Tu joues ' + m.percent + ' % de la saison : les autres suivent, sans jamais tomber le même week-end.'));
     }).catch(() => {});
   }
   paint();

@@ -48,7 +48,7 @@ module.exports = function enduranceMode(o) {
     if (!mate && s.team.mate) {
       mate = s.roster.find(e => !e.isPlayer && e.cls === me.cls && g && e.car === me.car && g.all.some(x => x.skin === e.skin)) || s.roster.find(e => !e.isPlayer && e.cls === me.cls);
       if (mate) Object.assign(mate, { mate: true, name: s.team.mate.name, nat: s.team.mate.nat || 'FRA', number: String(s.team.mate.number || ''), team: s.team.name, car: me.car, carName: me.carName });
-      if (mate && !g) { const used = new Set(s.roster.filter(e => e !== mate && e.car === me.car).map(e => e.skin)), all = Object.values(car.skins).filter(k => !k.generated && !/^[_.]/.test(k.id)).map(k => k.id); mate.skin = all.find(k => !used.has(k)) || all[0]; }
+      if (mate && !g) { const used = new Set(s.roster.filter(e => e !== mate && e.car === me.car).map(e => e.skin)), all = ECURIE.standIns(car); mate.skin = all.find(k => !used.has(k)) || all[0]; }
     }
     if (mate && g) mate.skin = (on && ECURIE.special(g, round)) || g.base;
     // aucun adversaire ne roule avec tes livrees

@@ -74,7 +74,7 @@ module.exports = function aCote(o) {
     const liv = ECURIE.liveries(car, team.name, own);
     if (liv.player) return { skin: liv.player.base, own: true };
     const mates = new Set(liv.mates.flatMap(g => g.all.map(x => x.skin)));
-    const all = Object.values(car.skins).filter(s => !s.generated && !/^[_.]/.test(s.id)).map(s => s.id);
+    const all = ECURIE.standIns(car);
     if (own[0]) return { skin: own[0], own: true };
     return { skin: all.find(s => !mates.has(s)) || all[0], own: false };
   }
@@ -150,11 +150,13 @@ module.exports = function aCote(o) {
       if (c) wanted.push({ cat: sd.cat, car: c.car });
     }
     if (!wanted.length) throw new Error('Choisis au moins un championnat');
-    const made = plan(m, wanted, kept).filter(p => p.events.length);
+    const all = plan(m, wanted, kept), made = all.filter(p => p.events.length);
     if (!made.length) throw new Error('Plus aucun week-end libre pour ces championnats');
     for (const p of made) create(m, p, team);
     note(m);
+    return all.filter(p => !p.events.length).map(p => nameOf(p.sd)); // choisis mais sans week-end libre
   }
+  const nameOf = sd => (sd.cls === 'HYPERCAR' ? 'Hypercar' : sd.cat === 'sf' ? 'Formula Supreme' : CATS.get(sd.cat).name);
   function note(m) { m.save.sideSign = sign(m); if (m.engine === 'mono') store.save(m.save, true); else EM.save(m.save); }
   // saison raccourcie ou rallongee apres coup : les championnats a cote pas encore commences suivent
   function resync(m) {
@@ -239,7 +241,7 @@ module.exports = function aCote(o) {
       out.options = SIDE.filter(sd => sd.cat !== m.cat && !kids.some(k => k.cat === sd.cat)).map(sd => {
         const cars = carsOf(sd, team), X = CATS.get(sd.cat);
         const n = cars.length ? plan(m, [{ cat: sd.cat, car: cars[0].car }], kids)[0].events.length : 0;
-        return { cat: sd.cat, name: sd.cls === 'HYPERCAR' ? 'Hypercar' : sd.cat === 'sf' ? 'Formula Supreme' : X.name, color: X.color, cars, races: n, again: again.has(sd.cat) && n > 0,
+        return { cat: sd.cat, name: nameOf(sd), color: X.color, cars, races: n, again: again.has(sd.cat) && n > 0,
           why: !cars.length ? 'Aucune voiture installée' : locked(m, sd.cat) || (n ? '' : 'Tombe les mêmes week-ends que ta saison, ou aucun circuit libre') };
       }).sort((a, b) => !!a.why - !!b.why);
     }

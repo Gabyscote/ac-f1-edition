@@ -378,8 +378,9 @@ module.exports = function v2(o) {
       if ((m = p.match(/^\/a-cote\/([^/]+)(?:\/(plan|retirer))?$/))) {
         const id = decodeURIComponent(m[1]);
         if (!S.content) return fail(res, 'Contenu pas encore chargé');
-        if (req.method === 'POST') { const b = await readBody(req); if (m[2] === 'plan') return send(res, 200, COTE.plan(id, b.cats)); if (m[2] === 'retirer') COTE.drop(id, b.id); else COTE.add(id, b.cats); }
-        return send(res, 200, COTE.info(id));
+        let left;
+        if (req.method === 'POST') { const b = await readBody(req); if (m[2] === 'plan') return send(res, 200, COTE.plan(id, b.cats)); if (m[2] === 'retirer') COTE.drop(id, b.id); else left = COTE.add(id, b.cats); }
+        return send(res, 200, Object.assign(COTE.info(id), left && left.length ? { left } : {}));
       }
       if (p === '/library') return send(res, 200, library());
       if (p === '/showroom') return S.content ? send(res, 200, SHOW.garage(S)) : fail(res, 'Contenu pas encore chargé');

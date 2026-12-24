@@ -113,6 +113,18 @@ test('format 50 % : les autres championnats suivent, aussi quand il change avant
   assert.strictEqual(c.main.percent, 25); assert.strictEqual(c.sides.length, 1); assert.ok(c.sides[0].total < a.sides[0].total); apart(c.agenda);
 });
 
+test('plus de week-end libre : le championnat ecarte est annonce', async () => {
+  const s = await newTeam(25), U = '/api/v2/a-cote/' + s.id, cats = ['gt', 'endurance', 'sf', 'fe'].map(cat => ({ cat }));
+  const p = await post(U + '/plan', { cats }), none = Object.keys(p.races).filter(k => !p.races[k]);
+  const i = await post(U, { cats });
+  assert.ok(none.length > 0); assert.strictEqual((i.left || []).length, none.length); assert.strictEqual(i.sides.length, 4 - none.length);
+});
+test('livree d\'attente : une vraie equipe avant une livree d\'essai', () => {
+  const E = require('../app/lib/ecurie'), skins = {};
+  for (const id of ['#55_DinamicGT_Test', '#12_Team_X', '#911_Manthey_Grello', '_sauvegarde']) skins[id] = { id };
+  assert.deepStrictEqual(E.standIns({ skins }), ['#911_Manthey_Grello', '#12_Team_X', '#55_DinamicGT_Test']);
+});
+
 test('saison principale en GT, avec de la Formula E a cote', async () => {
   const g = await post('/api/v2/endurance/new', { type: 'championship', series: 'gt', counts: { GT3: 10 }, player: { cls: 'GT3', car: 'rss_gtm_protech_p92_f6', skin: '88_Gabriel_Roger_Porsche' } });
   const i = await post('/api/v2/a-cote/' + g.id, { cats: [{ cat: 'fe' }] });
