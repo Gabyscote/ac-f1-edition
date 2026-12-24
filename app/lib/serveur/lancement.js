@@ -38,9 +38,11 @@ function prepareSkins(ev) {
     try {
       const spec = { acRoot: CFG.acRoot, car: j.car, base: j.base, id: j.id, ui: j.ui, numbers: store.settings().repaintNumbers === false ? null : j.numbers };
       if (j.kind === 'player') {
-        // ton casque, avec les sponsors de l'ecurie de cette voiture (si active)
-        spec.helmetFiles = prof.helmets || {};
-        spec.cspHelmets = prof.cspHelmets || {};
+        // ton casque, avec les sponsors de l'ecurie de cette voiture (si active) ; une de tes livrees qui a deja le sien le garde
+        const mine = s => S.playerSkins.some(x => x.car === j.car && x.skin === s);
+        const own = mine(j.base) && S.content.cars[j.car] && Liv.hasOwnHelmet(CFG.acRoot, S.content.cars[j.car], j.base, mine);
+        spec.helmetFiles = own ? {} : prof.helmets || {};
+        spec.cspHelmets = own ? {} : prof.cspHelmets || {};
       } else if (j.donor) {
         const own = Liv.helmetFilesOfSkin(CFG.acRoot, j.donor.car, j.donor.skin);
         const baseFiles = new Set(Liv.helmetFilesOfSkin(CFG.acRoot, j.car, j.base) ? Object.keys(Liv.helmetFilesOfSkin(CFG.acRoot, j.car, j.base)) : []);

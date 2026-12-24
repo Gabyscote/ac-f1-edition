@@ -1,6 +1,6 @@
 'use strict';
 // Photos et videos 360 des voitures : file d'attente, bandes de couleur, rendu par lots.
-module.exports = { launchRender, recolorSpecials, renderBatchView }; // avant les require : les modules s'appellent entre eux
+module.exports = { launchRender, recolorSpecials, bandsOf, oldPhotos, renderBatchView }; // avant les require : les modules s'appellent entre eux
 const fs = require('fs');
 const path = require('path');
 const U = require('../util');
@@ -115,8 +115,18 @@ function livColCache() { // relu seulement quand le fichier change (appele pour 
   return _livCol.v;
 }
 
+// livree d'une marque sur la voiture d'un autre constructeur (Porsche en F1) : les couleurs de la marque, pas celles de la voiture ni d'une ecurie
+const BRAND_BANDS = [[/porsche/i, ['#d5001c', '#1a1a1a', '#e8e8e8']]];
+function brandBands(car, skin) {
+  const c = S.content && S.content.cars[car], s = c && c.skins[skin];
+  if (!s) return null;
+  const b = BRAND_BANDS.find(([re]) => re.test(s.team + ' ' + skin) && !re.test(c.brand + ' ' + car));
+  return b ? b[1] : null;
+}
+
 function bandsOf(car, skin, color) {
   const T = require('../data/teams');
+  const brand = brandBands(car, skin); if (brand) return brand;
   for (const pk of S.packs) for (const t of pk.teams) for (const d of t.drivers.concat(t.reserves || [])) {
     if (d.car === car && (d.skin === skin || Object.values(d.variants || {}).some(v => v.skin === skin))) {
       const tb = T.bandColors(t.lineage || t.id, pk.year, t.color);
@@ -131,6 +141,45 @@ function bandsOf(car, skin, color) {
 }
 
 // Lance une seance de rendu pour une voiture et une ou plusieurs de ses livrees
+const skinDirOf = (car, skin) => path.join(CFG.acRoot, 'content', 'cars', car, 'skins', skin);
+// image ou lire la couleur d'une livree : jamais l'apercu remplace par une photo du launcher (son fond fausserait la couleur)
+function colorSource(car, skin) {
+  const orig = path.join(DATA, 'preview_orig', car.replace(/[^\w.-]/g, '_'), skin.replace(/[^\w.-]/g, '_') + '.jpg');
+  return U.exists(orig) ? orig : path.join(skinDirOf(car, skin), 'preview.jpg');
+}
+
+// Tes livrees (et celles d'une marque, comme Porsche) dont la photo ne correspond plus : fichiers changes depuis, ou bandes de couleur fausses.
+// La photo est retiree et l'apercu d'origine revient, en attendant la prochaine seance de photos.
+const OLD_DEFAULT = JSON.stringify(['#f5c400', '#876c00', '#f8ce30']); // jaune pose d'office par les anciennes versions
+function oldPhotos() {
+  const AR = require('../acrender');
+  if (!S.content || AR.busy()) return 0;
+  const todo = new Map(S.playerSkins.map(x => [x.car + '/' + x.skin, x]));
+  for (const c of Object.values(S.content.cars)) for (const s of Object.values(c.skins)) if (!s.generated && brandBands(c.id, s.id)) todo.set(c.id + '/' + s.id, { car: c.id, skin: s.id });
+  let n = 0;
+  for (const { car, skin } of todo.values()) {
+    try {
+      const dir = AR.dirOf(DATA, car, skin), id = U.readJson(path.join(dir, 'id.json'), null);
+      if (!id) continue;
+      const sd = skinDirOf(car, skin), at = U.mtime(path.join(dir, 'id.json')), brand = brandBands(car, skin), bands = JSON.stringify(id.bands || null);
+      const changed = id.sig ? id.sig !== Liv.skinSig(sd) : U.listFiles(sd).some(f => !/^(preview\.jpg|livery\.png)$/i.test(f) && U.mtime(path.join(sd, f)) > at);
+      if (!changed && (brand ? bands === JSON.stringify(brand) : bands !== OLD_DEFAULT)) continue;
+      // un nouvel apercu fourni avec la livree changee est garde ; sinon, celui d'avant la photo revient
+      const pv = path.join(sd, 'preview.jpg'), orig = colorSource(car, skin);
+      if (orig !== pv && U.exists(pv)) {
+        const ours = U.mtime(pv) <= Math.max(at, U.mtime(path.join(dir, 'thumb.jpg')) || 0) + 600e3;
+        if (ours) fs.copyFileSync(orig, pv); else fs.copyFileSync(pv, orig);
+      }
+      AR.forget(DATA, car, skin);
+      n++;
+    } catch (e) { console.error('Photo à refaire', car, skin, e.message); }
+  }
+  if (n) { RQ_MEMO.clear(); AR.invalidateIndex(); console.log('Photos à refaire (livrée changée ou couleurs fausses) : ' + n); }
+  return n;
+}
+setTimeout(() => { if (!Game.isAcRunning()) oldPhotos(); }, 20000).unref();
+setInterval(() => { if (!Game.isAcRunning()) oldPhotos(); }, 120000).unref();
+
 // Couleur de bande pour les photos : ni trop claire (blanc, creme, gris pale) ni delavee, pour que le fond reste lisible derriere une voiture claire
 function fixBand(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
@@ -154,13 +203,15 @@ function launchRender(carId, items, fast, calib, bench) {
   const AR = require('../acrender');
   const car = S.content.cars[carId];
   if (!car) throw new Error('Voiture introuvable');
-  items = items.filter(it => car.skins[it.skin]).map(it => Object.assign({}, it, { bands: (it.bands || bandsOf(carId, it.skin, it.color) || []).map(fixBand) }));
-  // tes livrees : photographiees avec TON casque (copie de la livree avec ton casque, comme en course)
+  items = items.filter(it => car.skins[it.skin]).map(it => Object.assign({}, it, { sig: Liv.skinSig(skinDirOf(carId, it.skin)),
+    bands: brandBands(carId, it.skin) || (it.bands || bandsOf(carId, it.skin, it.color) || []).map(fixBand) }));
+  // tes livrees : photographiees avec TON casque (copie de la livree avec ton casque, comme en course), sauf si la livree a deja le sien
   const prof = store.profile();
   const hasHelmet = Object.keys(prof.helmets || {}).length || Object.keys(prof.cspHelmets || {}).length;
   if (hasHelmet) for (const it of items) {
     if (!S.playerSkins.some(x => x.car === carId && x.skin === it.skin)) continue;
     try {
+      if (Liv.hasOwnHelmet(CFG.acRoot, car, it.skin, s => S.playerSkins.some(x => x.car === carId && x.skin === s))) continue;
       const r = Liv.makeSkin({ acRoot: CFG.acRoot, car: carId, base: it.skin, id: 'photo_' + it.skin, ui: { drivername: prof.name || 'Pilote', team: '', number: prof.number || '' },
         helmetFiles: prof.helmets || {}, cspHelmets: prof.cspHelmets || {} });
       it.renderSkin = r.id;
@@ -199,8 +250,8 @@ function packLiveries(packId) {
   }
   // tes propres livrees sur les voitures de ce plateau (meme sans ecurie correspondante) + toutes les livrees d'une voiture unique
   const cs = new Set(pk.cars || []);
-  for (const x of S.playerSkins) if (cs.has(x.car)) out.push({ car: x.car, skin: x.skin, color: '#f5c400' });
-  if (!pk.junior && (pk.cars || []).length === 1) for (const l of carLiveries(pk.cars[0])) out.push({ car: pk.cars[0], skin: l.skin, color: l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600' });
+  for (const x of S.playerSkins) if (cs.has(x.car)) out.push({ car: x.car, skin: x.skin, color: null });
+  if (!pk.junior && (pk.cars || []).length === 1) for (const l of carLiveries(pk.cars[0])) out.push({ car: pk.cars[0], skin: l.skin, color: l.own ? null : (pk.teams[0] && pk.teams[0].color) || '#e10600' });
   return out;
 }
 
@@ -246,11 +297,11 @@ function renderQueueNow(scopePackId) {
     if (jp) for (const t of jp.teams) for (const d of t.drivers) { add(d.car, d.skin, t.color); colorOf[d.car] = colorOf[d.car] || t.color; }
   }
   target = later;
-  for (const x of S.playerSkins) add(x.car, x.skin, '#f5c400'); // tes propres livrees, ou qu'elles soient
+  for (const x of S.playerSkins) add(x.car, x.skin, null); // tes propres livrees, ou qu'elles soient : couleur prise sur la livree
   // toutes les livrees installees de chaque voiture utilisee par un plateau (y compris les packs multi-modeles), pas seulement celles attribuees a un pilote
-  for (const pk of S.packs) for (const car of new Set([].concat(pk.cars || [], ...pk.teams.map(t => [t.car].concat(t.altCars || []))))) for (const l of carLiveries(car)) add(car, l.skin, l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600');
-  for (const pk of S.packs) if ((pk.cars || []).length === 1) for (const l of carLiveries(pk.cars[0])) add(pk.cars[0], l.skin, l.own ? '#f5c400' : (pk.teams[0] && pk.teams[0].color) || '#e10600');
-  for (const j of S.juniors) for (const v of (j.variants || [])) for (const l of (v.liveries || [])) add(v.car, l.skin, l.own ? '#f5c400' : (colorOf[v.car] || '#e10600')); // toutes les livrees installees (visibles dans le showroom)
+  for (const pk of S.packs) for (const car of new Set([].concat(pk.cars || [], ...pk.teams.map(t => [t.car].concat(t.altCars || []))))) for (const l of carLiveries(car)) add(car, l.skin, l.own ? null : (pk.teams[0] && pk.teams[0].color) || '#e10600');
+  for (const pk of S.packs) if ((pk.cars || []).length === 1) for (const l of carLiveries(pk.cars[0])) add(pk.cars[0], l.skin, l.own ? null : (pk.teams[0] && pk.teams[0].color) || '#e10600');
+  for (const j of S.juniors) for (const v of (j.variants || [])) for (const l of (v.liveries || [])) add(v.car, l.skin, l.own ? null : (colorOf[v.car] || '#e10600')); // toutes les livrees installees (visibles dans le showroom)
   // endurance et GT : toutes les livrees des Hypercar, LMP et GT3 installees (memes photos que les monoplaces dans le showroom)
   { const SH = require('../categories/showroom'); for (const k of SH.CAT_CLASSES.endurance) for (const l of SH.liveries(S.content, k)) add(l.car, l.skin, l.color); }
   // et enfin toutes les autres voitures installees (route, GT4, drift, mods...) avec toutes leurs livrees : couleur des bandes prise sur l'apercu
@@ -302,7 +353,7 @@ setInterval(() => {
     if (need.length) {
       if (RENDER_BATCH.coloring) return;
       RENDER_BATCH.coloring = true;
-      const files = need.map(it => ({ key: next.car + '/' + it.skin, file: path.join(CFG.acRoot, 'content', 'cars', next.car, 'skins', it.skin, 'preview.jpg') })).filter(f => U.exists(f.file));
+      const files = need.map(it => ({ key: next.car + '/' + it.skin, file: colorSource(next.car, it.skin) })).filter(f => U.exists(f.file));
       require('../livcolors').analyze(files, res => {
         try { for (const it of need) { const d = res && res[next.car + '/' + it.skin]; RENDER_BATCH.autoCol[next.car + '/' + it.skin] = d && d.share >= 0.22 && /^#[0-9a-f]{6}$/i.test(d.hex) ? require('../livcolors').boost(d.hex) : AUTO_GREY; } }
         catch (e) { for (const it of need) RENDER_BATCH.autoCol[next.car + '/' + it.skin] = AUTO_GREY; }

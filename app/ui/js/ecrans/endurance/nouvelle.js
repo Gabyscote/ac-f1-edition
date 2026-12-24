@@ -113,7 +113,7 @@ async function renderEnduNew(type, series) {
           h('label', { class: 'f' }, 'Durée réelle de la course', seg(E_DUR, W.realMinutes, v => { W.realMinutes = v; })),
           h('label', { class: 'f' }, 'Durée simulée (le temps défile plus vite : jour, crépuscule, nuit)', seg(E_HOURS, W.raceHours, v => { W.raceHours = v; })),
           h('label', { class: 'f' }, 'Météo', seg(E_WX, W.weather, v => { W.weather = v; })),
-          h('label', { class: 'f' }, 'Heure du départ', selectEl([['', 'Comme en vrai']].concat([8, 10, 12, 14, 16, 18, 20, 22].map(x => [x, x + ' h'])), W.startHour, v => { W.startHour = v; })),
+          h('label', { class: 'f' }, 'Heure en arrivant en piste', selectEl([['', 'Comme en vrai']].concat([8, 10, 12, 14, 16, 18, 20, 22].map(x => [x, x + ' h'])), W.startHour, v => { W.startHour = v; })),
           h('label', { class: 'f' }, 'Niveau des IA', slider(70, 100, W.difficulty, v => { W.difficulty = v; }, diffLabel)),
           h('label', { class: 'f' }, 'Agressivité des IA', slider(0, 100, W.aggression, v => { W.aggression = v; }, v => v + ' %')),
           h('div', { class: 'row' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: W.practice, onchange: e => { W.practice = e.target.checked; } }), 'Essais libres (20 min)'),

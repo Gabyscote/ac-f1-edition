@@ -140,6 +140,7 @@ function patchCmrt(acRoot) {
     }
   } catch (e) { r.red = 'erreur ' + e.message; }
   r.direction = patchCmrtDirection(acRoot);
+  r.heure = patchCmrtHeure(acRoot);
   // 5) DRS : memes regles que l'appli DRS (tour d'activation de la saison, pas de DRS sous safety car Nuzzi, ni avant 2011)
   r.drs = cmrtFile(acRoot, 'drs/first.lua', (t, nl) => {
     let x = rep(t, /local is_first_lap = is_race_session and player_lapcount < 1/,
@@ -180,6 +181,34 @@ function patchCmrtDirection(acRoot) {
       sp + "flag_text = f1eSc == 2 and (type(dc) == 'string' and dc ~= '' and dc or 'VIRTUAL SAFETY CAR') or 'SAFETY CAR'; " + col,
       sp.slice(4) + "elseif ac.load and type(ac.load('gabyStrat.dcText')) == 'string' and ac.load('gabyStrat.dcText') ~= '' and flagtype ~= ac.FlagType.Finished and flagtype ~= ac.FlagType.FasterCar then",
       sp + "flag_text = ac.load('gabyStrat.dcText'); " + col, ''].join(nl));
+    P.ecrire(file, out);
+    return 'modifié';
+  } catch (e) { return 'erreur ' + e.message; }
+}
+
+// En-tete du classement CMRT : le texte de la direction de course (« DRAPEAU JAUNE · SECTEUR 3 · VIRAGE 10 ») partage sa ligne avec
+// l'heure du jeu. Trop long, il est abrege (« JAUNE · S3 · V10 »), puis reduit : il ne passe plus jamais par-dessus l'heure.
+// Le grand bandeau sous le classement garde le texte entier.
+function patchCmrtHeure(acRoot) {
+  const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'leaderboard', 'first.lua');
+  try {
+    if (!U.exists(file)) return 'absent';
+    const tx = P.lire(file);
+    if (tx.includes('F1E_HEURE')) return 'ok';
+    const nl = tx.includes('\r\n') ? '\r\n' : '\n';
+    const re = /^([ \t]*)ui\.dwriteDrawText\(real_flag_text, flag_textsize, flag_text_pos, flagtext_color\)[ \t]*\r?$/m;
+    if (!re.test(tx)) return 'introuvable';
+    const out = tx.replace(re, (m, sp) => [
+      'do -- F1E_HEURE : le texte du drapeau laisse la place a l\'heure du jeu, sur la meme ligne',
+      '    local txt, size = real_flag_text, flag_textsize',
+      '    local room = info_width - 20 * LeaderboardScale - ui.measureDWriteText(\'00:00\', flag_textsize).x',
+      '    if ui.measureDWriteText(txt, size).x > room then',
+      '        txt = txt:gsub(\'DRAPEAU JAUNE\', \'JAUNE\'):gsub(\'SECTEUR \', \'S\'):gsub(\'VIRAGE \', \'V\'):gsub(\'VIRTUAL SAFETY CAR\', \'VSC\'):gsub(\'FULL COURSE YELLOW\', \'FCY\')',
+      '        if ui.measureDWriteText(txt, size).x * 0.7 > room then txt = txt:match(\'^(.- · S%d) · \') or txt end',
+      '        size = size * math.min(1, room / math.max(1, ui.measureDWriteText(txt, size).x))',
+      '    end',
+      '    ui.dwriteDrawText(txt, size, flag_text_pos + vec2(0, (flag_textsize - size) * 0.6), flagtext_color)',
+      'end'].map(l => sp + l).join(nl) + (nl === '\r\n' ? '\r' : ''));
     P.ecrire(file, out);
     return 'modifié';
   } catch (e) { return 'erreur ' + e.message; }
@@ -548,7 +577,8 @@ function writeAiConfig(acRoot, o) {
     'TMATE=' + (o.teammate > 0 ? o.teammate : -1), 'TRACE_ONLY=' + (o.traceOnly ? 1 : 0),
     'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
   fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
-  try { fs.unlinkSync(path.join(dir, 'f1e_race.json')); } catch (e) { /* absent */ }
+  // grille (couleurs du classement CMRT) et plan meteo de la partie d'avant : ceux de celle-ci, s'il y en a, sont ecrits apres
+  for (const f of ['f1e_race.json', 'f1e_grid.ini', 'f1e_meteo.ini']) { try { fs.unlinkSync(path.join(dir, f)); } catch (e) { /* absent */ } }
   debutPartie(acRoot, o);
   return true;
 }
@@ -584,7 +614,7 @@ function writeWeatherPlan(acRoot, plan, key) {
 // o : partie du launcher quand meme (contre-la-montre, multi) : le HUD et les applis gardent leur version corrigee
 function clearLauncherState(acRoot, o) {
   const dir = path.join(acRoot || '', 'apps', 'lua', 'Gaby_Strategie_IA');
-  for (const f of ['f1e_ia.ini', 'f1e_objectifs.ini', 'f1e_partie.ini']) { try { fs.unlinkSync(path.join(dir, f)); } catch (e) { /* absent */ } }
+  for (const f of ['f1e_ia.ini', 'f1e_objectifs.ini', 'f1e_partie.ini', 'f1e_grid.ini']) { try { fs.unlinkSync(path.join(dir, f)); } catch (e) { /* absent */ } }
   if (o) debutPartie(acRoot, o);
 }
 
