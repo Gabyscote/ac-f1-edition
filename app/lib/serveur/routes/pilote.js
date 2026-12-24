@@ -2,11 +2,10 @@
 // Pilote : profil et casques.
 // Une route repond puis sort ; « false » = pas pour ce fichier, on essaie le suivant.
 const path = require('path');
-const Seasons = require('../../seasons');
 const Liv = require('../../liveries');
 const { readBody, send } = require('../../core/http');
 const { store, S, CFG } = require('../etat');
-const { initHelmets, applyContent, rescan, playerTokens } = require('../contenu');
+const { playerHelmets, initHelmets, applyContent, rescan, playerTokens } = require('../contenu');
 
 module.exports = async function (req, res, url) {
   const p = url.pathname;
@@ -20,10 +19,12 @@ module.exports = async function (req, res, url) {
   if (p === '/api/helmets') {
     const prof = store.profile();
     const toks = playerTokens(prof);
-    const mine = Liv.findPlayerHelmets(CFG.acRoot, S.content, sk => Seasons.isPlayerSkin(sk, toks));
+    // premiere fois : la lecture de tous les casques est longue, la page s'ouvre sans l'attendre (« attendre » : l'ecran la redemande)
+    const work = playerHelmets(toks);
+    const mine = await (url.searchParams.get('attendre') ? work : Promise.race([work, new Promise(ok => setTimeout(ok, 300, null))]));
     const fams = Liv.helmetFamilies(S.content, 300);
     for (const f of fams) for (const sm of f.samples) sm.src = path.join(CFG.acRoot, 'content', 'cars', sm.car, 'skins', sm.skin, sm.file);
-    return send(res, 200, { mine, families: fams.slice(0, 40), csp: S.content.helmets || {}, current: prof.helmets || {}, currentCsp: prof.cspHelmets || {} });
+    return send(res, 200, { mine: mine || {}, pending: !mine, families: fams.slice(0, 40), csp: S.content.helmets || {}, current: prof.helmets || {}, currentCsp: prof.cspHelmets || {} });
   }
   // casque aux sponsors de l'ecurie : reglages, emplacements, voitures disponibles
   if (p === '/api/helmet/team-info') {

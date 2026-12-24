@@ -195,12 +195,45 @@ function makeTeam(lineage, year, entries, playerTokens, carId) {
   };
 }
 
+// Mono-modele dont seules quelques ecuries ont une livree (RSS 2026 : 4 ecuries + 6 paires de livrees fictives de l'auteur) :
+// les ecuries qui manquent roulent avec les livrees de l'auteur, la couleur la plus proche ; pilotes repris d'une autre saison de la meme annee.
+const LIVERY_COLORS = [[/aqua|teal|turquoise/, '#27F4D2'], [/blue/, '#1E5BC6'], [/black/, '#202020'], [/white/, '#F0F0F0'], [/silver|gr[ae]y/, '#A8ABAD'], [/orange/, '#FF8000'], [/yellow/, '#FFD800'], [/green/, '#1E8449'], [/pink/, '#FF87BC'], [/purple|violet/, '#6A3FB5'], [/red/, '#D40000']];
+function fillSeason({ car, year, lin }, packs, playerTokens) {
+  const donor = packs.filter(p => p.year === year).sort((a, b) => b.teams.reduce((n, t) => n + t.drivers.length, 0) - a.teams.reduce((n, t) => n + t.drivers.length, 0))[0];
+  if (!donor || !car.brand) return null;
+  const teams = Object.entries(lin).map(([l, ss]) => makeTeam(l, year, ss.map(skin => ({ car, skin })), playerTokens, car.id)).filter(Boolean);
+  // livrees fictives de l'auteur (equipe = la marque), par paires de meme couleur
+  const groups = {};
+  for (const sk of Object.values(car.skins)) {
+    if (sk.generated || isPlayerSkin(sk, playerTokens) || D.norm(sk.team) !== D.norm(car.brand)) continue;
+    const key = sk.id.toLowerCase().replace(/^[\d_\s-]+|[\d_\s-]+$/g, '');
+    (groups[key] = groups[key] || []).push(sk.id);
+  }
+  const free = Object.entries(groups).filter(([, ids]) => ids.length >= 2).map(([key, ids]) => ({ ids: ids.sort(), color: (LIVERY_COLORS.find(([re]) => re.test(key)) || [])[1] || '#808080' }));
+  const taken = new Set(teams.flatMap(t => t.drivers.map(d => d.id)));
+  const missing = donor.teams.filter(t => t.official && t.drivers.length && !teams.some(x => x.lineage === t.lineage)).sort((a, b) => a.rank - b.rank).slice(0, free.length);
+  if (teams.length + missing.length < 8) return null;
+  const rgb = c => [1, 3, 5].map(i => parseInt(String(c).slice(i, i + 2), 16));
+  const dist = (a, b) => { const x = rgb(a), y = rgb(b); return x.reduce((n, v, i) => n + (v - y[i]) * (v - y[i]), 0); };
+  const pairs = missing.flatMap(t => free.map(g => ({ t, g, d: dist(t.color, g.color) }))).sort((a, b) => a.d - b.d);
+  const done = new Set();
+  for (const { t, g } of pairs) {
+    if (done.has(t) || done.has(g)) continue;
+    done.add(t); done.add(g);
+    const drivers = t.drivers.filter(d => !taken.has(d.id)).slice(0, 2).map((d, i) => Object.assign({}, d, { car: car.id, skin: g.ids[i], variants: {} }));
+    if (drivers.length) teams.push(Object.assign({}, t, { car: car.id, altCars: [], drivers, reserves: [], borrowed: true }));
+  }
+  teams.sort((a, b) => (a.prev ?? a.rank) - (b.prev ?? b.rank));
+  return { id: 'car_' + car.id, year, kind: 'single', label: car.name, source: car.brand, cars: [car.id], teams };
+}
+
 function detectSeasons(content, opts) {
   opts = opts || {};
   const playerTokens = (opts.playerTokens || []).map(t => t[0] === '=' ? t : U.stripAccents(t).toLowerCase());
   const packs = [];
   const yearMembers = {}; // year -> fam -> [{car, lineage}]
   const extras = {}; // year -> lineage -> [carId]
+  const partials = []; // mono-modele avec seulement quelques vraies ecuries : complete plus bas
 
   for (const car of Object.values(content.cars)) {
     if (!isF1Like(car)) continue;
@@ -227,6 +260,7 @@ function detectSeasons(content, opts) {
       packs.push({ id: 'car_' + car.id, year, kind: 'single', label: car.name, source: car.brand, cars: [car.id], teams });
       continue;
     }
+    if (!fam && linCount >= 2) partials.push({ car, year, lin });
     // Voiture d'une seule ecurie
     const carLin = T.detectLineage(car.name + ' ' + car.id, year) || majority(skins.map(s => T.detectLineage(s.team, year)));
     if (!carLin) continue;
@@ -297,6 +331,8 @@ function detectSeasons(content, opts) {
     }
     p.teams.sort((a, b) => (a.prev ?? a.rank) - (b.prev ?? b.rank));
   }
+
+  for (const x of partials) { const p = fillSeason(x, packs, playerTokens); if (p) packs.push(p); }
 
   for (const p of packs) {
     p.officialTeams = p.teams.filter(t => t.official).length;
@@ -388,8 +424,11 @@ function detectJuniors(content, opts) {
       // voiture avec peu de livrees (ex. une seule) : plateau complete par des pilotes fictifs qui partagent les livrees
       if (drivers.length < 16) {
         const base = drivers.length;
+        // jamais les livrees de l'ecurie du joueur (celles de son coequipier) tant qu'une autre existe
+        const teams = new Set(Object.values(car.skins).filter(s => isPlayerSkin(s, playerTokens) && s.team).map(s => D.norm(s.team)));
+        const open = skins.filter(s => !teams.has(D.norm(s.team || ''))), share = open.length ? open : skins;
         for (let k = base; k < 20; k++) {
-          const sk = skins[k % skins.length];
+          const sk = share[k % share.length];
           let f = fictionalDriver(id + '_pad_' + k), n = 0;
           while (usedNames.has(f.name) && n < 20) f = fictionalDriver(id + '_pad_' + k + '_' + (++n));
           usedNames.add(f.name);
@@ -415,4 +454,4 @@ function detectJuniors(content, opts) {
   return out;
 }
 
-module.exports = { buildDrivers, detectSeasons, detectJuniors, circuitOfName, skinDriver, isF1Like, familyOf, isPlayerSkin, CIRCUIT_TOKENS, tokens };
+module.exports = { buildDrivers, detectSeasons, detectJuniors, circuitOfName, skinDriver, isF1Like, familyOf, isPlayerSkin, fictionalDriver, CIRCUIT_TOKENS, tokens };

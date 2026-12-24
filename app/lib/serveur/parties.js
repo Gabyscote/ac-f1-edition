@@ -1,12 +1,11 @@
 'use strict';
 // Creation des parties et cartes « Continuer ».
-module.exports = { playerPreview, cardOf, penaltyOpts, summaryOf, savesWithCards, createSave }; // avant les require : les modules s'appellent entre eux
+module.exports = { playerPreview, cardOf, penaltyOpts, summaryOf, savesWithCards, createSave, startTeamSeason }; // avant les require : les modules s'appellent entre eux
 const path = require('path');
 const U = require('../util');
 const Modes = require('../modes');
 const TR = require('../tracks');
 const CI = require('../data/circuits');
-const Liv = require('../liveries');
 const CATS = require('../categories');
 const { store, ctx, S, CFG } = require('./etat');
 const { seriesOf, seriesPack, carLiveries } = require('./vues');
@@ -63,40 +62,9 @@ function createSave(type, body) {
   } else if (type === 'myteam') {
     const pack = c.packs.find(p => p.id === body.packId);
     if (!pack) throw new Error('Saison introuvable');
-    const chassis = body.chassisCar || pack.teams[pack.teams.length - 1].car;
-    const car = S.content.cars[chassis];
-    if (!car) throw new Error('Châssis introuvable');
-    const baseSkin = body.liverySkin && car.skins[body.liverySkin] ? body.liverySkin : Object.keys(car.skins).find(k => !k.startsWith(Liv.PREFIX));
-    const startRating = { easy: 92, normal: 86, hard: 80 }[body.level || 'normal'];
-    // pilote dont on reprend la livree (pour repeindre les numeros) et son coequipier
-    let baseNumber = null, mateSkin = null, mateNumber = null;
-    for (const t of pack.teams) {
-      const ds = t.drivers.concat(t.reserves || []);
-      const i = ds.findIndex(d => d.car === chassis && d.skin === baseSkin);
-      if (i < 0) continue;
-      baseNumber = ds[i].number;
-      const m = ds.find((d, k) => k !== i && d.car === chassis && d.number && d.number !== baseNumber);
-      if (m) { mateSkin = m.skin; mateNumber = m.number; }
-      break;
-    }
-    const extra = { id: 'myteam', lineage: null, name: body.teamName || 'Mon Écurie', fullName: body.teamName || 'Mon Écurie', color: body.color || '#00b4ff',
-      car: chassis, baseSkin, baseNumber, mateSkin, mateNumber, rating: startRating, official: true, extra: true };
-    const mateId = body.teammate;
-    save.season = Modes.newSeason(c, { packId: body.packId, team: 'myteam', seat: 0, extraTeam: extra, cfg: { seats: Object.assign(require('../grid').defaultSeats(pack), { myteam: [null, mateId] }) } });
-    // le coequipier quitte son ancien baquet
-    for (const [tid, seats] of Object.entries(save.season.cfg.seats)) {
-      if (tid === 'myteam') continue;
-      const i = seats.indexOf(mateId);
-      if (i >= 0) { seats[i] = null; Modes.fillSeat(c, save.season.cfg, pack, tid, i); }
-    }
-    for (const t of pack.teams) save.season.cfg.teams[t.id] = Object.assign({ rating: t.rating, baseRating: t.rating }, save.season.cfg.teams[t.id] || {});
-    const pool = require('../grid').driverPool(pack, []);
-    const mate = pool[mateId];
-    save.myteam = { name: extra.name, color: extra.color, chassis, baseSkin, budget: { easy: 30, normal: 20, hard: 12 }[body.level || 'normal'],
-      startBallast: { easy: 15, normal: 30, hard: 45 }[body.level || 'normal'], startRestrictor: { easy: 2, normal: 4, hard: 6 }[body.level || 'normal'],
-      rd: { engine: 0, chassis: 0, reliability: 0, driver: 0 }, mateBase: mate && mate.rating ? mate.rating : 78, log: [] };
-    Modes.applyMyTeam(save);
-    save.name = save.name || (extra.name + ' — ' + save.season.label);
+    save.myteam = Modes.ECURIE.found(c, body, pack);
+    startTeamSeason(c, save, pack, { car: body.chassisCar || pack.teams[pack.teams.length - 1].car, skin: body.liverySkin });
+    save.name = save.name || (save.myteam.name + ' — ' + save.season.label);
   } else if (type === 'career') {
     const tpl = body.template ? Modes.careerTemplates(c, body.cat).find(t => t.id === body.template) : null;
     const pathStages = body.stages || (tpl && tpl.stages);
@@ -115,6 +83,15 @@ function createSave(type, body) {
   save.summary = summaryOf(save);
   save.card = cardOf(save);
   return store.save(save);
+}
+
+// Mon Ecurie : nouvelle saison (creation, ou annee suivante)
+function startTeamSeason(c, save, pack, o) {
+  const mt = save.myteam;
+  const cfg = Modes.ECURIE.seasonSetup(c, mt, pack, Object.assign({ fillSeat: (cfg, tid, i) => Modes.fillSeat(c, cfg, pack, tid, i) }, o));
+  const rounds = mt.format < 100 ? Modes.pickRounds(Modes.buildCalendar(c, pack.year, 'F1', pack).rounds, mt.format) : null;
+  save.season = Modes.newSeason(c, { packId: pack.id, team: 'myteam', seat: 0, cfg, rounds });
+  Modes.ECURIE.startSeason(save, pack);
 }
 
 function customRound(c, season, body) {
@@ -162,7 +139,7 @@ function penaltyOpts(ev) {
 }
 
 // Fiche resume d'une partie (ecran "Continuer")
-const CARD_V = 2; // a augmenter quand le contenu de la carte change : les parties existantes sont refaites
+const CARD_V = 3; // a augmenter quand le contenu de la carte change : les parties existantes sont refaites
 
 function cardOf(save) {
   if (!save.season) return null;
@@ -177,8 +154,8 @@ function cardOf(save) {
   const lastRes = last && last.results && last.results.gp;
   const lastPos = lastRes ? lastRes.order.findIndex(o => o.id === 'player') : -1;
   return { v: CARD_V, season: save.season.label, year: save.season.year, team: team.name || save.season.cfg.player.team, color: team.color, pos: me >= 0 ? me + 1 : null, points: me >= 0 ? st.drivers[me].points : 0,
-    done: st.done, total: st.total, money: save.career ? save.career.money : null, stage: save.career ? (save.career.stageIdx + 1) + '/' + save.career.path.length : null,
-    last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : null,
+    done: st.done, total: st.total, money: save.career ? save.career.money : save.myteam ? save.myteam.budget : null, stage: save.career ? (save.career.stageIdx + 1) + '/' + save.career.path.length : null,
+    last: last ? { gp: last.gp, flag: last.flag, pos: lastPos >= 0 ? lastPos + 1 : null, dnf: lastPos >= 0 && lastRes.order[lastPos].dnf } : null, rep: save.career ? save.career.rep : save.myteam && save.myteam.rep != null ? Math.round(save.myteam.rep) : null,
     level: save.season.level || 'F1', preview: playerPreview(save),
     // categories ou la carriere apparait : celle ou elle a ete lancee (anciennes carrieres : la F1) et celle de la saison en cours
     cats: save.career ? Array.from(new Set([save.career.cat || 'f1', CATS.ofLevel(save.season.level)])) : null,
@@ -194,6 +171,10 @@ function playerPreview(save) {
     const t = pk && pk.teams.find(x => x.id === pl.team);
     const d = t && (t.drivers[pl.seat || 0] || t.drivers[0]);
     const own = !t && (save.season.cfg.extraTeams || []).find(x => x.id === pl.team);
+    if (own && save.myteam) { // Mon Ecurie : livree de la prochaine manche
+      const ns = Modes.nextStep(save), r = Modes.ECURIE.forRound(ctx(), save, own, ns && ns.round, (save.settings || {}).specialLiveries);
+      if (r.player) return '/img/car/' + encodeURIComponent(own.car) + '/' + encodeURIComponent(r.player) + '/preview.jpg';
+    }
     if (own && own.car && own.baseSkin) return '/img/car/' + encodeURIComponent(own.car) + '/' + encodeURIComponent(own.baseSkin) + '/preview.jpg';
     return d ? '/img/car/' + encodeURIComponent(d.car) + '/' + encodeURIComponent(d.skin) + '/preview.jpg' : null;
   } catch (e) { return null; }

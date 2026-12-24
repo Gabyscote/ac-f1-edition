@@ -206,4 +206,4 @@ function briefing(save, standings, nextRoundIdx, laps) {
   return { target, items };
 }
 
-module.exports = { status, afterRound, briefing, mateDuels };
+module.exports = { status, raceMessages, afterRound, briefing, mateDuels };

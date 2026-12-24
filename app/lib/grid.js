@@ -127,7 +127,8 @@ function build(opts) {
             if (v && v.car === car && v.skin) { spec = v; break; }
           }
         }
-        if (t.keepSkin && !(lvPlayer === 'custom' && custom)) { e.skin = t.baseSkin; } // livree choisie telle quelle (autre championnat)
+        if (t.livPlayer && !(lvPlayer === 'custom' && custom)) { e.skin = t.livPlayer; } // ton ecurie : livree de la manche (normale ou speciale)
+        else if (t.keepSkin && !(lvPlayer === 'custom' && custom)) { e.skin = t.baseSkin; } // livree choisie telle quelle (autre championnat)
         else if (own && !t.extra && !spec) { e.skin = own.skin; }
         else {
           const base = lvPlayer === 'custom' && custom ? custom : spec ? spec.skin : t.extra ? (t.baseSkins && t.baseSkins[s]) || t.baseSkin : (orig ? (orig.car === car ? orig.skin : (orig.skin)) : null);
@@ -145,15 +146,17 @@ function build(opts) {
           e.model = useV ? v.car : d.car;
           e.skin = useV ? v.skin : d.skin;
           if (e.model !== car && !(t.altCars || []).includes(e.model)) { e.model = d.car; e.skin = d.skin; }
+        } else if (t.livMate && !mateBase) {
+          e.model = car; e.skin = t.livMate; // coequipier de Mon Ecurie : sa propre livree
         } else {
           // transfert : livree de l'ecurie d'accueil + casque du pilote
           const mcar = mateBase && lvMate === 'custom' && customCar ? customCar : car;
           e.model = mcar;
-          const base = mateBase || (t.extra ? ((t.baseSkins && t.baseSkins[s]) || t.baseSkin) : (orig ? orig.skin : null));
+          const base = mateBase || t.livMateBase || (t.extra ? ((t.baseSkins && t.baseSkins[s]) || t.baseSkin) : (orig ? orig.skin : null));
           e.skin = base;
           jobs.push({ kind: 'transfer', entry: e, car: mcar, base, id: U.slug(d.name.split(' ').pop()) + '_' + U.slug(t.name), donor: d.car && d.skin ? { car: d.car, skin: d.skin } : null,
             ui: { drivername: d.name, team: t.fullName || t.name, number: d.number, country: D.nationName(d.nat) },
-            numbers: numberInfo(t, s, base, String(d.number || '')) });
+            numbers: t.livMateBase ? null : numberInfo(t, s, base, String(d.number || '')) });
         }
       }
       e.teamRating = t.rating != null ? t.rating : 90;
@@ -164,9 +167,11 @@ function build(opts) {
   // Performances des voitures selon l'annee (lest + bride) quand toutes les ecuries ont la meme voiture
   const PI = perfInfo(pack, st);
   const physical = PI.physical;
+  // Mon Ecurie : meme calcul, avec le moteur et le chassis notes a part (developpement)
+  for (const t of teams) if (t.perf) for (const e of entries) if (e.teamId === t.id) { const hc = perfHandicap(t.perf, PI); e.ballast = hc.ballast; e.restrictor = hc.restrictor; e.perfGap = hc.gap; }
   if (physical) {
     for (const e of entries) {
-      if (e.teamId === 'myteam') continue; // Mon Ecurie : handicap gere par la R&D
+      if (e.perfGap != null) continue;
       const hc = handicap(e.teamRating, PI);
       e.ballast = Math.min(80, (e.ballast || 0) + hc.ballast);
       e.restrictor = Math.min(15, (e.restrictor || 0) + hc.restrictor);
@@ -195,14 +200,25 @@ function build(opts) {
 
   // joueur en premier (obligatoire pour AC), puis ordre des ecuries
   entries.sort((a, b) => (b.isPlayer - a.isPlayer));
-  let dropped = [];
-  if (entries.length > st.maxCars) {
-    const keep = entries.slice(0, st.maxCars);
-    dropped = entries.slice(st.maxCars);
-    entries.length = 0; entries.push(...keep);
-  }
+  // pas assez de stands : les dernieres ecuries adverses restent a l'ecart, jamais le joueur ni son coequipier
+  const dropped = fitBoxes(entries, st.maxCars, e => e.isPlayer || (pe && e.teamId === pe.teamId));
   for (const e of entries) e.natName = D.nationName(e.nat) || '';
   return { entries, jobs: jobs.filter(j => entries.includes(j.entry)), dropped };
+}
+
+// Ramene la grille au nombre de stands : retire des adversaires en partant de la fin, dans le groupe le plus fourni (classe) s'il y en a.
+// Modifie `entries` et rend les voitures retirees.
+function fitBoxes(entries, max, keep, groupOf) {
+  const dropped = [], group = groupOf || (() => '');
+  while (entries.length > max) {
+    const size = {};
+    for (const e of entries) size[group(e)] = (size[group(e)] || 0) + 1;
+    let at = -1;
+    entries.forEach((e, i) => { if (!keep(e) && (at < 0 || size[group(e)] >= size[group(entries[at])])) at = i; });
+    if (at < 0) break;
+    dropped.unshift(entries.splice(at, 1)[0]);
+  }
+  return dropped;
 }
 
 // Ecarts physiques entre ecuries : actifs si toutes les ecuries partagent la meme physique (ou si force)
@@ -217,4 +233,11 @@ function handicap(teamRating, info) {
   return { gap: Math.round(gap * 100) / 100, ballast: Math.min(80, Math.round(gap * 15)), restrictor: Math.min(15, Math.round(gap * 2)) };
 }
 
-module.exports = { perfInfo, handicap, build, driverPool, defaultSeats, teamList, DEFAULT_DRIVER_RATING };
+// Ecurie notee en deux parties : moteur (bride) et chassis (lest). A notes egales, meme resultat que handicap() ; la fraction de bride est convertie en lest.
+function perfHandicap(p, info) {
+  const d = x => Math.max(0, (p.ref - x) / 20) * info.spread;
+  const g = d(p.power), r = Math.min(15, g * 2), r0 = Math.floor(r + 1e-9);
+  return { gap: Math.round((g + d(p.chassis)) * 50) / 100, ballast: Math.min(80, Math.round(d(p.chassis) * 15 + (r - r0) * 7.5)), restrictor: r0 };
+}
+
+module.exports = { fitBoxes, perfInfo, handicap, perfHandicap, build, driverPool, defaultSeats, teamList, DEFAULT_DRIVER_RATING };

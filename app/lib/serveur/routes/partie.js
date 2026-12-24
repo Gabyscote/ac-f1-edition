@@ -16,7 +16,7 @@ const CRULES = require('../../categories/rules');
 const { send, readBody, fail } = require('../../core/http');
 const { ctx, store, S, CFG } = require('../etat');
 const { saveView, gridSizeOf } = require('../vues');
-const { createSave, penaltyOpts, summaryOf } = require('../parties');
+const { createSave, penaltyOpts, summaryOf, startTeamSeason } = require('../parties');
 const { launchNext } = require('../lancement');
 const { archiveDir, eventStatus, afterApply, careerStats, raceSnapshot, archiveSeason } = require('../suivi');
 const { MP } = require('../duo');
@@ -26,6 +26,8 @@ module.exports = async function (req, res, url) {
   const m = re => p.match(re);
   let mm;
   if (p === '/api/career/templates') return send(res, 200, Modes.careerTemplates(ctx(), url.searchParams.get('cat') || 'f1'));
+  if (p === '/api/ecurie/proposition') return send(res, 200, Modes.ECURIE.proposal(ctx()));
+  if (p === '/api/ecurie/livrees') return send(res, 200, Modes.ECURIE.liveries(S.content.cars[url.searchParams.get('car')], url.searchParams.get('nom'), S.playerSkins.filter(x => x.car === url.searchParams.get('car')).map(x => x.skin)));
   if ((mm = m(/^\/api\/new\/(quick|championship|career|myteam)$/)) && req.method === 'POST') {
     const b = await readBody(req);
     const save = createSave(mm[1], b);
@@ -60,6 +62,10 @@ module.exports = async function (req, res, url) {
         if (!pk.teams.some(t => t.id === pl.team) && !(save.season.cfg.extraTeams || []).some(t => t.id === pl.team)) return fail(res, 'Ton écurie n\'existe pas dans ce pack');
         save.season.packId = pk.id;
         save.season.label = 'F1 ' + pk.year + ' — ' + (pk.label || pk.title);
+        if (save.myteam) { // l'ecurie du joueur change aussi de voiture, avec sa livree sur celle-ci
+          const it = Modes.ECURIE.packsFor(ctx(), save.myteam.name).find(x => x.id === pk.id);
+          Modes.ECURIE.changeCar(save, pk, it && it.livery ? it.livery : { car: pk.teams[pk.teams.length - 1].car });
+        }
         // baquets : on garde les pilotes, les ecuries absentes du nouveau pack sont retirees
         for (const tid of Object.keys(save.season.cfg.seats)) if (!pk.teams.some(t => t.id === tid) && !(save.season.cfg.extraTeams || []).some(t => t.id === tid)) delete save.season.cfg.seats[tid];
         for (const t of pk.teams) if (t.official && !save.season.cfg.seats[t.id]) save.season.cfg.seats[t.id] = t.drivers.map(d => d.id);
@@ -194,7 +200,18 @@ module.exports = async function (req, res, url) {
     }
     if (sub === '/event/cancel') { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Replays.annuler(); try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
     if (sub === '/dev') { Modes.ensureCareerDev(save); const r = Modes.DEV.buy(save, b.area); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
-    if (sub === '/rd') { const r = Modes.buyRd(save, b.item); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
+    if ((mm = sub.match(/^\/ecurie\/(piece|installation|sponsor|livree)$/)) && req.method === 'POST') {
+      if (!save.myteam) return fail(res, 'Réservé à Mon Écurie');
+      const E = Modes.ECURIE;
+      E.ensure(save);
+      let r = null;
+      if (mm[1] === 'piece') r = E.buy(save, b.id);
+      if (mm[1] === 'installation') r = E.build(save, b.id);
+      if (mm[1] === 'sponsor') E.sign(save, b.id);
+      if (mm[1] === 'livree') E.setLivery(ctx(), save, b.circuit, b.skin);
+      store.save(save);
+      return send(res, 200, Object.assign(saveView(save), { bought: r }));
+    }
     if (sub === '/apply') { const r = Modes.applyTo(ctx(), save, b.team); store.save(save); return send(res, 200, Object.assign(saveView(save), { application: r })); }
     if (sub === '/next-target') {
       Modes.setNextStage(ctx(), save, b);
@@ -282,6 +299,7 @@ module.exports = async function (req, res, url) {
       ns.label = old.label; ns.trust = 60;
       save.pending = null; save.season = ns; save.seasonOver = false; delete ns.dev;
       try { Modes.ensureCareerDev(save); } catch (e) { /* hors carriere */ }
+      if (save.myteam) Modes.ECURIE.restart(save);
       save.summary = summaryOf(save);
       store.save(save);
       return send(res, 200, saveView(save));
@@ -305,13 +323,28 @@ module.exports = async function (req, res, url) {
       // championnat / mon ecurie : rejouer une saison suivante avec le meme plateau
       if (!save.seasonOver) return fail(res, 'La saison n\'est pas terminée');
       archiveSeason(save);
+      if (save.myteam) {
+        // Mon Ecurie : l'annee choisie (ou la meme), avec la livree de l'ecurie sur la nouvelle voiture
+        const E = Modes.ECURIE, pk = S.packs.find(x => x.id === (b.packId || save.season.packId));
+        if (!pk) return fail(res, 'Saison introuvable');
+        E.ensure(save);
+        const same = pk.id === save.season.packId;
+        const it = E.packsFor(ctx(), save.myteam.name).find(x => x.id === pk.id);
+        const last = pk.teams[pk.teams.length - 1].car;
+        if ([25, 50, 75, 100].includes(+b.format)) save.myteam.format = +b.format;
+        const lost = E.nextSeason(save, same);
+        startTeamSeason(ctx(), save, pk, same ? { car: save.myteam.chassis, skin: save.myteam.baseSkin } : it && it.livery ? { car: it.livery.car, skin: it.livery.skin } : { car: last });
+        save.seasonOver = false;
+        save.summary = summaryOf(save);
+        store.save(save);
+        return send(res, 200, Object.assign(saveView(save), { lost }));
+      }
       const prev = save.season;
       const keep = JSON.parse(JSON.stringify(prev.cfg));
       const ns = Modes.newSeason(ctx(), { packId: prev.packId, team: keep.player.team, seat: keep.player.seat, cfg: Object.assign(keep, { player: undefined }) });
       ns.cfg.player = keep.player;
       save.season = ns;
       save.seasonOver = false;
-      if (save.myteam) { save.myteam.budget += 10; Modes.applyMyTeam(save); }
       store.save(save);
       return send(res, 200, saveView(save));
     }

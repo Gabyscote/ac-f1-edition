@@ -14,6 +14,7 @@ async function renderHub(id, tab) {
   crumbs('Accueil', TYPES[s.type], s.name);
   // peu d'onglets, ranges par question : quoi courir, ou j'en suis, ma voiture, les autres. Les onglets a deux volets gardent leurs adresses (drivers / teams, garage / dev).
   const tabs = [['next', s.seasonOver ? 'Fin de saison' : 'Prochaine course'], ['cal', 'Calendrier'], ['drivers', 'Classement', [['drivers', 'Pilotes'], ['teams', 'Constructeurs']]]];
+  if (!s.parent) tabs.splice(2, 0, ['saison', 'Saison complète']);
   if (s.career) tabs.push(['career', 'Carrière']);
   if (s.myteam) tabs.push(['team', 'Mon Écurie']);
   if (s.career && s.dev) tabs.push(['garage', 'Voiture', [['garage', 'Garage'], ['dev', 'Développement'], ['parts', 'Moteur et pièces'], ['devs', 'Écuries rivales']]]);
@@ -38,9 +39,9 @@ async function renderHub(id, tab) {
       s.pending ? h('button', { class: 'btn pri', onclick: () => raceOverlay(s.id) }, 'Reprendre la course ▸') : null),
     h('div', { class: 'tabs' }, tabs.map(t => h('div', { class: 'tab' + (inTab(t) ? ' on' : ''), onclick: () => { HUB_TAB = t[0]; renderHub(id); } }, t[1]))),
     subs ? h('div', { class: 'cp-chips hubsubs' }, subs.map(([k, l]) => h('button', { class: 'cp-chip' + (HUB_TAB === k ? ' on' : ''), onclick: () => { HUB_TAB = k; FX.play('tab'); renderHub(id); } }, l))) : null, body);
-  const T = { next: hubNext, cal: hubCalendar, drivers: hubDrivers, teams: hubTeams, grid: hubGrid, settings: hubSettings, team: hubMyTeam, career: hubCareer, dev: hubDev, devs: hubDevTeams, parts: (s, body) => body.append(partsTab()), garage: hubGarage, archives: hubArchives }[HUB_TAB];
+  const T = { next: hubNext, cal: hubCalendar, saison: (s, body) => coteTab(s.id, body, () => renderHub(id)), drivers: hubDrivers, teams: hubTeams, grid: hubGrid, settings: hubSettings, team: hubMyTeam, career: hubCareer, dev: hubDev, devs: hubDevTeams, parts: (s, body) => body.append(partsTab()), garage: hubGarage, archives: hubArchives }[HUB_TAB];
   await T(s, body);
-  if (s.career && HUB_TAB === 'next') body.prepend(careerStrip(s));
+  if (s.type !== 'quick' && HUB_TAB === 'next') body.prepend(coteStrip(s.id, s.career ? () => careerStrip(s) : null));
   if (s.pending && !POLL && !OV_DISMISSED[s.id]) raceOverlay(s.id);
   // fond aux couleurs de l'ecurie
   if ((location.hash || '').startsWith('#/partie/' + id)) {
@@ -72,6 +73,7 @@ function hubNext(s, body) {
       h('div', { class: 'gp' }, r.gp), h('div', { class: 'row muted' }, flag(r.flag), r.name, ' · ', fmtDate(r.date)),
       h('div', { class: 'kv mt' }, h('b', null, 'Circuit AC'), h('span', null, r.trackName || r.track, s.pending ? null : h('button', { class: 'btn sm', style: { marginLeft: '8px' }, onclick: () => safe(() => trackChoice(s, n.roundIdx)) }, 'Changer de tracé')),
         h('b', null, 'Écurie'), h('span', null, tname, mate ? ' (coéquipier : ' + mate + ')' : ''),
+        n.livery ? h('b', null, 'Livrée') : null, n.livery ? h('span', null, n.livery.name, n.livery.special ? h('span', { class: 'badge red', style: { marginLeft: '8px' } }, 'SPÉCIALE') : null) : null,
         h('b', null, 'Format'), h('span', null, (FORMATS.find(f => f[0] === s.settings.format) || FORMATS[0])[1] + ' · ' + s.settings.distancePct + ' % de distance'),
         h('b', null, 'Météo'), h('span', null, wx ? wx[1] : r.weather, n.rainRisk ? h('span', { class: 'muted' }, ' · météo changeante possible en course (' + n.rainRisk + ' %)') : null), h('b', null, 'Niveau IA'), h('span', null, diffLabel(s.settings.difficulty))),
       h('div', { class: 'row mt2' },

@@ -49,7 +49,7 @@ class Store {
       const c = cache.get(file);
       if (c && c.key === key) return c.v;
       const s = U.readJson(file, null) || this.load(f.replace(/\.json$/, '')); // abimee : sa copie de secours
-      const v = s ? { id: s.id, type: s.type, name: s.name, updated: s.updated, created: s.created, summary: s.summary || '', card: s.card || null } : null;
+      const v = s ? { id: s.id, type: s.type, name: s.name, updated: s.updated, created: s.created, summary: s.summary || '', card: s.card || null, parent: s.parent || null } : null;
       cache.set(file, { key, v });
       return v;
     }).filter(Boolean).sort((a, b) => b.updated - a.updated);

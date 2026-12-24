@@ -11,6 +11,7 @@ async function renderEnduHub(id, tab) {
   const sid = encodeURIComponent(s.id);
   const meCls = (s.roster.find(e => e.isPlayer) || {}).cls;
   const tabs = s.type === 'quick' ? [['next', 'Course'], ['res', 'Résultats']] : [['next', s.next ? 'Prochaine manche' : 'Fin de saison'], ['std', 'Classement'], ['cal', 'Calendrier'], ['res', 'Résultats']];
+  if (s.type !== 'quick' && !s.career) tabs.splice(3, 0, ['saison', 'Saison complète']);
   if (s.type === 'career') tabs.splice(1, 0, ['career', 'Carrière'], ['palmares', 'Palmarès']);
   const cur = tabs.some(t => t[0] === tab) ? tab : 'next';
   const body = h('div');
@@ -46,6 +47,8 @@ async function renderEnduHub(id, tab) {
         h('button', { class: 'btn pri', onclick: () => go((gt ? '#/gt' : '#/endurance') + '/nouvelle/' + s.type) }, 'Nouvelle partie ▸')));
     }
   }
+  if (cur === 'next' && s.type !== 'quick') body.prepend(coteStrip(s.id));
+  if (cur === 'saison') return coteTab(s.id, body, () => renderEnduHub(s.id, 'saison')).then(hintsUi);
   if (cur === 'career') body.append(enduCareerTab(s));
   if (cur === 'palmares') body.append(enduPalmares(s));
   if (cur === 'std') {
@@ -72,7 +75,6 @@ async function renderEnduHub(id, tab) {
   body.append(h('div', { class: 'footer-actions' },
     h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
     s.type !== 'quick' && !s.next && !s.pending ? h('button', { class: 'btn', onclick: () => openPoster(s.id) }, 'Affiche de la saison') : null,
-    s.career ? h('button', { class: 'btn', onclick: () => go('#/partie/' + encodeURIComponent(s.career) + '/career') }, 'Ma carrière ▸') : null,
     h('button', { class: 'btn sm', onclick: () => { if (confirm('Supprimer « ' + s.name + ' » ?')) safe(async () => { await API.post('/v2/endurance/save/' + sid + '/delete', {}); go(gt ? '#/gt/parties' : '#/endurance/parties'); }); } }, 'Supprimer la partie')));
   hintsUi();
 }
