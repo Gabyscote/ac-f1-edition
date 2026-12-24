@@ -296,7 +296,7 @@ end
 local cm = { t = 0, sess = -1, sessClock = 0, briefed = -1 }
 local function aiOn() local c = M.cfg; return c and tonumber(c.ENG_AI) and tonumber(c.ENG_AI) > 0 end
 local function commentUpdate(dt)
-  if not aiOn() or aiBusy or aiFails >= 3 then return end
+  if not aiOn() or aiBusy or aiFails >= 3 or (M.radio and M.radio.level < 2) then return end   -- briefing : seulement en « tout »
   cm.t = cm.t + dt
   if cm.t < 1 then return end
   cm.t = 0
@@ -514,7 +514,7 @@ end
 
 -- debrief radio apres le drapeau a damier : reaction adaptee a ta place et a l'effet sur le championnat
 function M.finishRadio(pos)
-  if not isRace() then return end
+  if not isRace() or (M.radio and M.radio.level < 2) then return end   -- le resultat est deja annonce ; debrief : seulement en « tout »
   local q = '[FIN DE COURSE] ' .. pname() .. ' vient de passer sous le drapeau à damier en P' .. tostring(pos) .. '. Fais-lui un court debrief radio, avec l\'émotion qui correspond (victoire, podium, bonne course, déception), en citant ce que ça change au championnat.'
   setTimeout(function() pcall(askAI, q, function() end, { final = true }) end, 7)
 end

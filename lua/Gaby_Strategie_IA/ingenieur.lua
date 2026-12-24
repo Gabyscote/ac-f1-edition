@@ -6,6 +6,8 @@
 -- ctx.track = { mode = 'green'|'vsc'|'sc'|'red', phase = 'on'|'ending'|nil, label = 'VSC'|'FCY', limit = km/h, where = texte,
 --   yellows = { { id, s = position 0..1, sector, turn, name, cars = {..}, double, ahead = metres } } }
 -- Gabriel Roger & Claude, 2026
+-- Priorites : 3 et plus = ce qui aide a piloter ou a decider, dit en « important seulement » (reglage par defaut).
+--             0 a 2 = ce que l'ecran montre deja (places, ecarts, chronos de course, encouragements), dit seulement en « tout ».
 local I = {}
 
 local R = nil
@@ -260,10 +262,10 @@ local function yellows(sim, ctx, me)
       for _, i in ipairs(cars) do if i == 0 then mine = true end end
       local inPit = me.isInPitlane or me.isInPit
       if mine and #cars == 1 then
-        if not s.said then s.said, s.mine = true, true; R.push(3, { { f = 'you_ok' } }, 'you_ok', 60, { ok = function() return (ac.getCar(0).speedKmh or 0) < 40 end }) end
+        if not s.said then s.said, s.mine = true, true; R.push(1, { { f = 'you_ok' } }, 'you_ok', 60, { ok = function() return (ac.getCar(0).speedKmh or 0) < 40 end }) end
       elseif not s.said then
-        -- essais et qualifs : tout de suite, ou que tu sois. Course : seulement quand ca te concerne (moins de 1,5 km devant toi)
-        if not ctx.isRace or (ahead < 1500 and not inPit) then
+        -- essais et qualifs : des que tu es en piste, ou que ce soit. Course : seulement quand ca te concerne (moins de 1,5 km devant toi)
+        if not inPit and (not ctx.isRace or ahead < 1500) then
           s.said, s.last = true, clock
           local id = y.id
           local close = ahead < 700 and not inPit
@@ -281,7 +283,7 @@ local function yellows(sim, ctx, me)
       elseif not s.mine and ahead < 600 and ahead > 80 and not inPit and clock - (s.last or -99) > 25 and (me.speedKmh or 0) > 80 then
         s.last = clock
         local id = y.id
-        R.push(4, function() local now = yellowAlive(id); return now and place(now, { { f = 'yl_again' } }) end, 'yl2_' .. tostring(id), 25,
+        R.push(2, function() local now = yellowAlive(id); return now and place(now, { { f = 'yl_again' } }) end, 'yl2_' .. tostring(id), 25,
           { topic = 'jaune', ttl = 4, ok = function() return modeNow() == 'green' and yellowAlive(id) ~= nil end })
       end
     else s.said = true end
@@ -294,7 +296,7 @@ local function yellows(sim, ctx, me)
         if #st.yelOld > 6 then table.remove(st.yelOld, 1) end
         local spot = s.y
         -- « c'est degage » : seulement si l'endroit l'est vraiment (pas un autre jaune au meme virage, pas une VSC entre-temps)
-        R.push(ctx.isRace and 2 or 3, function() return place(spot, { { f = 'yl_clear' } }) end, 'clr_' .. tostring(id), 15, { topic = 'jaune', ttl = 10, ok = function()
+        R.push(2, function() return place(spot, { { f = 'yl_clear' } }) end, 'clr_' .. tostring(id), 15, { topic = 'jaune', ttl = 10, ok = function()
           if modeNow() ~= 'green' then return false end
           for _, y in ipairs(trackOf(lastCtx).yellows or EMPTY) do if near(y.s, spot.s) then return false end end
           return true
@@ -317,7 +319,7 @@ local function penalties()
   local k = t:match('^LIMITES DE PISTE (%d)')
   local c = t:match('^CONTACT.-(%d+) s')
   local f = k and ('pen_warn' .. k) or (c and (tonumber(c) >= 10 and 'pen_c10' or 'pen_c5')) or (t:find('PNEU', 1, true) and 'pen_tyre') or (t:find('NALIT', 1, true) and 'pen_10s')
-  if f then R.push(3, { { f = f } }, nil) end
+  if f then R.push((k == '1' or k == '2') and 2 or 3, { { f = f } }, nil) end
 end
 
 -- ---------- etat de la voiture : chocs, crevaison ----------
@@ -338,7 +340,7 @@ local function carHealth(dt, me)
       if st.dmgT > 2.5 then                                   -- on laisse passer le choc avant de parler
         for z = 0, 3 do st.dmg[z] = tonumber(G(d, z, 0)) or 0 end
         st.dmgT = 0
-        R.push(3, { { f = DMG[at] } }, 'degats', 45)
+        R.push(at >= 2 and 2 or 3, { { f = DMG[at] } }, 'degats', 45)
       end
     end
   end
@@ -402,14 +404,32 @@ local function sessionPart(dt, sim, ctx, me)
       end
     end
   end
-  -- tu roules doucement et quelqu'un arrive lance derriere
-  if not me.isInPitlane and not me.isInPit and (me.speedKmh or 0) > 30 then
-    local L = trackLen(sim)
-    for i = 1, sim.carsCount - 1 do
-      local c = ac.getCar(i)
-      if c and onTrack(c) and (c.speedKmh or 0) > me.speedKmh + 60 then
-        local d = ((me.splinePosition - c.splinePosition) % 1) * L
-        if d > 60 and d < 350 then R.push(4, { { f = 'fast_behind' } }, 'trafic', 25, { ttl = 3 }); break end
+  -- quelqu'un arrive bien plus vite derriere : juge sur l'ecart en temps, qui doit fondre. Comparer les vitesses ne suffit pas :
+  -- dans une epingle, une voiture encore dans la ligne droite d'avant va toujours plus vite que toi sans te rattraper.
+  st.fbT = (st.fbT or 0) + dt
+  if st.fbT < 1.5 then return end
+  local step = st.fbT
+  st.fbT = 0
+  local old = st.fb or EMPTY
+  st.fb = {}
+  if me.isInPitlane or me.isInPit or (me.speedKmh or 0) <= 30 then return end
+  for i = 1, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    local d = onTrack(c) and R.metresBehind(sim, i) or 0
+    local g = d > 20 and d < 700 and R.gapBetween(0, i)
+    if g and g < 20 then
+      local o = old[i]
+      local rate = o and (o.g - g) / step or 0
+      local n = rate > 0.2 and g / rate < 9 and (o.n + 1) or 0
+      st.fb[i] = { g = g, n = n }
+      if n >= 2 then
+        R.push(4, { { f = 'fast_behind' } }, 'trafic', 25, { ttl = 3, ok = function()
+          local now = ac.getCar(i)
+          if not onTrack(now) or (now.speedKmh or 0) < 60 then return false end
+          local m = R.metresBehind(sim, i)
+          return m > 5 and m < 500
+        end })
+        return
       end
     end
   end
@@ -436,7 +456,11 @@ local function battle(sim, ctx, me, a, b, ga, gb, left)
     local prev = st.gapB[b.i]
     st.gapB = { [b.i] = gb }
     if gb < 1.0 then
-      R.push(2, { { n = b.i }, drs and { f = 'pressure' } or { any = { 'pressure_2', 'pressure_3' } } }, 'press_' .. b.i, 240)
+      local i = b.i
+      R.push(2, { { n = i }, drs and { f = 'pressure' } or { any = { 'pressure_2', 'pressure_3' } } }, 'press_' .. i, 240, { ttl = 8, ok = function()
+        local g = R.gapBetween(0, i)
+        return g ~= nil and g < 1.0 and onTrack(ac.getCar(i)) and R.metresBehind(sim, i) < 150
+      end })
       return true
     elseif prev and prev < 3 and gb - prev > 0.6 then
       R.push(1, { { f = 'pulling' }, { n = b.i }, { x = ',' }, { g = gb }, { x = '.' } }, 'pull_' .. b.i, 120)
@@ -499,7 +523,7 @@ local function tyresAndFuel(dt, sim, ctx, me, left)
     local short = left - fl
     st.fuelT = short > 0.4 and (st.fuelT or 0) + dt or 0
     if st.fuelT > 4 and not st.fuelWarn then st.fuelWarn = true; R.push(3, { { f = 'fuel' } }, 'fuel', 240)
-    elseif st.fuelWarn and short < -0.3 then st.fuelWarn = false; R.push(2, { { f = 'fuel_fix' } }, 'fuel_fix', 240) end
+    elseif st.fuelWarn and short < -0.3 then st.fuelWarn = false; R.push(3, { { f = 'fuel_fix' } }, 'fuel_fix', 240) end
   end
 end
 
@@ -585,8 +609,11 @@ local function racePart(dt, sim, ctx, me)
   for _, e in ipairs(list) do
     local inPit = e.c.isInPitlane and not isRet(e.c)
     if inPit and not st.pitNow[e.i] and me.lapCount >= 1 and green and not me.isInPitlane and (not left or left > 2) then
-      if e.i == st.na then R.push(2, { { n = e.i }, { f = 'riv_pit_a' } }, 'riv_' .. e.i, 90, { ttl = 8 })
-      elseif e.i == st.nb then R.push(2, { { n = e.i }, { f = 'riv_pit_b' } }, 'riv_' .. e.i, 90, { ttl = 8 }) end
+      -- utile pour ta strategie seulement s'il etait vraiment au contact et qu'il reste de quoi jouer l'arret
+      local g = e.i == st.na and R.gapBetween(e.i, 0) or e.i == st.nb and R.gapBetween(0, e.i) or nil
+      local p = g and g < 4 and (not left or left > 4) and 3 or 2
+      if e.i == st.na then R.push(p, { { n = e.i }, { f = 'riv_pit_a' } }, 'riv_' .. e.i, 90, { ttl = 8 })
+      elseif e.i == st.nb then R.push(p, { { n = e.i }, { f = 'riv_pit_b' } }, 'riv_' .. e.i, 90, { ttl = 8 }) end
     end
     st.pitNow[e.i] = inPit
     if inPit then st.pitSeen[e.i] = clock end

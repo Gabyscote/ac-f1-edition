@@ -11,7 +11,7 @@ local lastShown = -999    -- temps du dernier message affiche
 local said = {}           -- cle -> temps (anti-repetition)
 local clock = 0
 local GAP_MIN = 10        -- secondes minimum entre deux messages ordinaires
-R.level = 2               -- 0 coupe, 1 important seulement, 2 tout
+R.level = 2               -- 0 coupe, 1 important seulement (ce qui aide a piloter ou a decider : priorite 3 et plus), 2 tout
 R.enabled = true
 R.voice = true
 R.volume = 0.8
@@ -189,9 +189,32 @@ local function duckUpdate(dt, speaking)
   if duck.f == 1 then duck.base = nil end
 end
 function R.release()
+  if R.saveNotes then R.saveNotes() end
   if duck.base then for ch, v in pairs(duck.base) do pcall(ac.setAudioVolume, ch, v, -1, false) end end
   duck.base = nil; duck.f = 1
 end
+
+-- journal de ce que l'ingenieur a dit (celui du jeu est efface a chaque lancement) : garde en memoire, ecrit en fin de seance
+R.journal = true
+local notes = {}
+local function note(kind, text)
+  ac.log('[F1E radio] ' .. text)
+  if #notes < 400 then notes[#notes + 1] = string.format('%s %6.1f s [%s] %s', os.date('%d/%m %H:%M:%S'), clock, tostring(kind or '-'), text) end
+end
+local function saveNotes()
+  if not R.journal or #notes == 0 then return end
+  local list = notes
+  notes = {}
+  pcall(function()
+    local p = APP_DIR .. '/data/radio_journal.log'
+    local f = io.open(p, 'r')
+    local big = f ~= nil and f:seek('end') > 200000
+    if f then f:close() end
+    f = io.open(p, big and 'w' or 'a')
+    if f then f:write(table.concat(list, '\n'), '\n'); f:close() end
+  end)
+end
+R.saveNotes = saveNotes
 
 local function voiceUpdate(dt)
   duckUpdate(dt, playing ~= nil)
@@ -251,7 +274,7 @@ function R.reloadVoice() voiceIdx = nil end
 local TTL = { [0] = 12, [1] = 15, [2] = 20, [3] = 20, [4] = 12, [5] = 30 }
 local function push(prio, segs, key, cooldown, opt)
   if not R.enabled then return end
-  if prio < 5 and (R.level == 0 or (R.level == 1 and prio < 2)) then return end
+  if prio < 5 and (R.level == 0 or (R.level == 1 and prio < 3)) then return end
   if type(segs) == 'string' then segs = { { x = segs } } end
   if key and said[key] and clock - said[key] < (cooldown or 60) then return end
   for _, q in ipairs(queue) do if key and q.key == key then return end end
@@ -264,7 +287,7 @@ end
 R.push = push
 -- message ecrit par un autre module (essais, parc ferme, meteo...) : meme file d'attente, meme voix
 function R.tell(prio, text, key, cooldown, opt)
-  if R.level == 0 then R.post((opt and opt.who) or 'INGÉNIEUR', text); return end   -- radio coupee : ces consignes restent affichees, sans voix
+  if R.level == 0 or (R.level == 1 and prio < 3) then R.post((opt and opt.who) or 'INGÉNIEUR', text); return end   -- ces consignes restent affichees, sans voix
   opt = opt or {}; opt.ttl = opt.ttl or 45
   push(prio, text, key, cooldown, opt)
 end
@@ -284,22 +307,28 @@ local function calm()
   return not (ok and busy)
 end
 
-local asking = nil        -- phrase demandee au launcher : { t }
-local function sayLive(text, q)
+local asking = nil        -- phrase demandee au launcher : { t, q, clips }
+local WAIT = 3.5          -- au-dela, on se contente des morceaux deja enregistres
+-- la phrase d'un seul souffle n'est pas arrivee : on assemble les morceaux enregistres, si c'est encore vrai
+local function playSpare(a)
+  if a.clips and not playing and (not a.q.ok or a.q.ok()) then play(a.clips); if playing then playing.prio = a.q.prio end end
+end
+local function sayLive(text, q, clips)
   if not R.voice then return end
-  local a = { t = clock }
+  local a = { t = clock, q = q, clips = clips }
   asking = a
-  local sent = http('/api/say', { text = R.spoken(text) }, function(j)
+  local sent = http('/api/say', { text = R.spoken(text), sansSecours = clips ~= nil }, function(j)
     if asking ~= a then return end
     asking = nil
     -- trop tard, ou plus vrai : le texte est deja a l'ecran, on se tait
-    if j and j.wav and clock - a.t < 9 and not playing and (not q.ok or q.ok()) then R.playFile(j.wav, j.dur); if playing then playing.prio = q.prio end end
+    if j and j.wav and clock - a.t < 9 and not playing and (not q.ok or q.ok()) then R.playFile(j.wav, j.dur); if playing then playing.prio = q.prio end
+    elseif not (j and j.wav) then playSpare(a) end
   end)
-  if not sent then asking = nil end
+  if not sent then asking = nil; playSpare(a) end
 end
 
 local function show()
-  if asking and clock - asking.t > 9 then asking = nil end
+  if asking and clock - asking.t > (asking.clips and WAIT or 9) then local a = asking; asking = nil; playSpare(a) end
   local k = 1
   while queue[k] do
     local q = queue[k]
@@ -308,7 +337,7 @@ local function show()
   end
   local q = queue[1]
   if not q then return end
-  if clock - lastShown < (q.prio >= 5 and 0 or q.prio == 4 and 1 or q.prio == 3 and 3 or GAP_MIN) then return end
+  if clock - lastShown < (q.prio >= 5 and 0 or q.prio == 4 and 1 or q.prio == 3 and 5 or GAP_MIN) then return end
   -- on ne coupe pas l'ingenieur, sauf urgence ; une urgence ne coupe pas une autre urgence
   if playing and (q.prio < 4 or (playing.prio or 0) >= 4) then return end
   if asking and q.prio < 4 then return end
@@ -322,12 +351,13 @@ local function show()
   R.lastText = text; R.lastSegs = segs
   R.post(q.who or 'INGÉNIEUR', text)
   asking = nil
-  if clips then play(clips); if playing then playing.prio = q.prio end
+  -- plusieurs morceaux colles sonnent robotique : sauf urgence, la phrase entiere est demandee d'un seul souffle
+  if clips and (#clips == 1 or q.prio == 4) then play(clips); if playing then playing.prio = q.prio end
   else
     if playing then stopAudio(playing.audio); playing = nil end
-    sayLive(text, q)
+    sayLive(text, q, clips)
   end
-  ac.log('[F1E radio] ' .. text)
+  note(q.key, text)
 end
 
 -- ---------- chronometrage : ecarts exacts (temps reel entre deux voitures au meme point de la piste) ----------
@@ -363,6 +393,44 @@ local function gapBetween(ahead, behind)
 end
 R.gapBetween = gapBetween
 
+-- ---------- ou sont vraiment les autres voitures (verifie juste avant de parler) ----------
+local function onTrack(c) return c ~= nil and not c.isInPitlane and not c.isInPit and c.isRetired ~= true and c.isConnected ~= false end
+-- distance (m) entre toi et une voiture qui te suit sur la piste
+local function metresBehind(sim, i)
+  local me, c = ac.getCar(0), ac.getCar(i)
+  local len = (sim.trackLengthM or 0) > 500 and sim.trackLengthM or 5000
+  return ((me.splinePosition - c.splinePosition) % 1) * len
+end
+R.metresBehind = metresBehind
+-- nombre de voitures cote a cote avec toi
+local function alongside()
+  local me, n = ac.getCar(0), 0
+  if not onTrack(me) or (me.speedKmh or 0) < 40 then return 0 end
+  for i = 1, ac.getSim().carsCount - 1 do
+    local c = ac.getCar(i)
+    if onTrack(c) then
+      local dx, dz = c.position.x - me.position.x, c.position.z - me.position.z
+      local along = dx * me.look.x + dz * me.look.z
+      local side = math.sqrt(math.max(0, dx * dx + dz * dz - along * along))
+      if math.abs(along) < 7 and side > 0.8 and side < 7 and math.abs(c.position.y - me.position.y) < 3 then n = n + 1 end
+    end
+  end
+  return n
+end
+-- drapeau bleu : une voiture qui te prend un tour est vraiment la, juste derriere
+local function lapperBehind()
+  local sim, me = ac.getSim(), ac.getCar(0)
+  if not onTrack(me) then return false end
+  for i = 1, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if onTrack(c) and (c.lapCount + c.splinePosition) - (me.lapCount + me.splinePosition) > 0.5 then
+      local d, g = metresBehind(sim, i), gapBetween(0, i)
+      if d > 3 and d < 300 and (not g or g < 4) then return true end
+    end
+  end
+  return false
+end
+
 -- ---------- annonces du HUD CMRT (drapeaux, spotter, depart, arrivee) dites par l'ingenieur ----------
 local CMRT = {
   CMRT_EXT_yellow_flag = { 'flag_yellow', 3 }, CMRT_EXT_green_flag = { 'flag_green', 2 },
@@ -370,11 +438,13 @@ local CMRT = {
   CMRT_EXT_blue_flag_warn = { 'flag_blue_1', 3 }, CMRT_EXT_red_flag = { 'flag_red', 4 },
   CMRT_EXT_black_flag = { 'flag_black', 4 }, CMRT_EXT_penalty_flag = { 'flag_pen', 3 },
   CMRT_EXT_white_flag = { 'flag_white', 3 }, CMRT_EXT_white_flag_last = { 'lastlap', 3, 'lastlap' },
-  CMRT_EXT_race_start = { 'start', 4, 'start' },
+  CMRT_EXT_race_start = { 'start', 2, 'start' },
 }
 -- drapeaux que l'ingenieur annonce lui-meme, avec l'endroit et le bon regime (VSC, safety car...) : le HUD ne les double pas
 local OWN = { CMRT_EXT_yellow_flag = true, CMRT_EXT_green_flag = true, CMRT_EXT_green_flag_clear = true, CMRT_EXT_red_flag = true, CMRT_EXT_white_flag = true }
-local SPOT = { left = 'sp_left', right = 'sp_right', middle = 'sp_both', triple = 'sp_three', clear = 'sp_clear', still = 'sp_still', hold = 'sp_hold' }
+-- spotter : seulement une voiture qui arrive a cote, et quand c'est degage. Les rappels (« toujours la », « tiens ta ligne ») ne servent a rien.
+local SPOT = { left = 'sp_left', right = 'sp_right', middle = 'sp_both', triple = 'sp_three', clear = 'sp_clear' }
+local spotAt = -99         -- derniere voiture annoncee a cote de toi
 local cmrtSeen = nil
 local function spotKey(name)
   if name:find('triple') then return SPOT.triple end
@@ -382,25 +452,41 @@ local function spotKey(name)
   if name:find('left') then return SPOT.left end
   if name:find('right') then return SPOT.right end
   if name:find('middle') then return SPOT.middle end
-  if name:find('still') then return SPOT.still end
-  if name:find('hold') then return SPOT.hold end
   return nil
+end
+local function spotter(sk)
+  if playing or not R.voice or not R.enabled or R.level == 0 then return end
+  local n = alongside()
+  if sk == SPOT.clear then
+    if n > 0 or clock - spotAt > 20 then return end
+    spotAt = -99
+  else
+    if n < ((sk == SPOT.middle or sk == SPOT.triple) and 2 or 1) then return end
+    spotAt = clock
+  end
+  local text, c = build({ { f = sk } })
+  if c then playing = { clips = c, i = 0, t = 0 }; voiceUpdate(0); note('spotter', text) end   -- tout de suite, sans bip
 end
 local function cmrtPoll()
   local log = ac.load and ac.load('gabyStrat.cmrt')
   if type(log) ~= 'string' or log == '' then return end
+  local last = tonumber(log:match('(%d+):[%w_]+$'))
+  -- premiere lecture, ou HUD recharge : ce qui est deja dans la liste est du passe
+  if last and (cmrtSeen == nil or last < cmrtSeen) then cmrtSeen = last end
   for ns, name in log:gmatch('(%d+):([%w_]+)') do
     local n = tonumber(ns)
-    if cmrtSeen == nil then cmrtSeen = n end
     if n > cmrtSeen then
       cmrtSeen = n
       local m = CMRT[name]
       if m then
         local mute = (OWN[name] and okIng and Ing.managed()) or (name == 'CMRT_EXT_penalty_flag' and okIng and Ing.recentPenalty())
-        if not mute then push(m[2], { m[1] == 'flag_blue_1' and { any = { m[1] } } or { f = m[1] } }, m[3] or ('cmrt_' .. m[1]), m[3] and 999 or (m[1] == 'flag_blue_1' and 20 or 8)) end
+        local blue = m[1] == 'flag_blue_1'
+        -- bleu : AC le laisse parfois affiche alors que personne n'arrive ; hors course, voir « voiture plus rapide » dans ingenieur.lua
+        if blue and not (R.lastCtx and R.lastCtx.isRace and lapperBehind()) then mute = true end
+        if not mute then push(m[2], { blue and { any = { m[1] } } or { f = m[1] } }, m[3] or ('cmrt_' .. m[1]), m[3] and 999 or (blue and 40 or 8), blue and { ttl = 5, ok = lapperBehind } or nil) end
       elseif not name:find('win') and not name:find('podium') and not name:find('finish') then
         local sk = spotKey(name)
-        if sk and not playing then local _, c = build({ { f = sk } }); if c and R.voice then playing = { clips = c, i = 0, t = 0 }; voiceUpdate(0) end end -- spotter : tout de suite, sans bip
+        if sk then spotter(sk) end
       end
     end
   end

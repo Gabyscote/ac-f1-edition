@@ -28,6 +28,6 @@ async def main(out, voix):
     return 0
 
 if __name__ == '__main__':
-    try: sys.exit(asyncio.run(main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'fr-FR-HenriNeural')))
+    try: sys.exit(asyncio.run(main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'fr-FR-RemyMultilingualNeural')))
     except Exception as e:
         sys.stderr.write(repr(e)); sys.exit(1)

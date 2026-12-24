@@ -35,12 +35,13 @@ web = { post = function(url, h, body, cb) HTTP[#HTTP + 1] = { url = url, body = 
 function car(i, name, pos)
   NAMES[i] = name
   CARS[i] = strict({ racePosition = pos, lapCount = 0, splinePosition = 0.5, speedKmh = 200, isInPitlane = false, isInPit = false, isRetired = false, isConnected = true, isRaceFinished = false,
-    bestLapTimeMs = 0, previousLapTimeMs = 0, isLastLapValid = true, compoundIndex = 1, fuel = 60, fuelPerLap = 2, brake = 0, acceleration = { x = 0 }, drsPresent = true,
+    bestLapTimeMs = 0, previousLapTimeMs = 0, isLastLapValid = true, compoundIndex = 1, fuel = 60, fuelPerLap = 2, brake = 0, acceleration = { x = 0 }, position = { x = 0, y = 0, z = i * 100 }, look = { x = 0, y = 0, z = 1 }, drsPresent = true,
     damage = { [0] = 0, 0, 0, 0 }, wheels = { [0] = { tyreWear = 0, isBlown = false }, { tyreWear = 0, isBlown = false }, { tyreWear = 0, isBlown = false }, { tyreWear = 0, isBlown = false } } }, 'car')
   SIM.carsCount = math.max(SIM.carsCount, i + 1)
 end
 R = require('radio')
 ING = require('ingenieur')
+R.journal = false
 local post = R.post
 function R.post(who, text) POSTS[#POSTS + 1] = text; post(who, text) end
 CTX = { isRace = true, scActive = false, scCar = -1, mate = -1, laps = 20, track = { mode = 'green', yellows = {} } }
@@ -223,7 +224,6 @@ def annonce_perimee_jamais_dite():
 def drapeaux_du_hud_pas_en_double():
     L = monde("STORE['gabyStrat.cmrt'] = '1:CMRT_EXT_race_start'; run(2); said()")
     assert dit(L, "STORE['gabyStrat.cmrt'] = '2:CMRT_EXT_yellow_flag;3:CMRT_EXT_green_flag'; run(8)") == ''
-    assert 'bleu' in dit(L, "STORE['gabyStrat.cmrt'] = '4:CMRT_EXT_blue_flag'; run(8)")
 
 @test
 def voix_preparee_par_le_launcher():
@@ -235,9 +235,85 @@ def voix_preparee_par_le_launcher():
     # tout est pret : la phrase complete sort des fichiers, sans appel en direct
     L.execute("""local r = {}; for _, t in ipairs(HTTP[1].body.texts) do r[#r + 1] = { text = t, wav = 'C:/mots/' .. #r .. '.wav', dur = 0.5 } end
       HTTP[1].cb(nil, { body = { ready = r, left = 0 } }); run(12); HTTP = {}; PLAYED = {}
-      CTX.track.yellows = { { id = 1, s = 0.3, sector = 3, turn = 10, name = "L'Épingle", cars = { 1 } } }; run(9)""")
+      CTX.track.yellows = { { id = 1, s = 0.6, sector = 3, turn = 10, name = "L'Épingle", cars = { 1 } } }; run(9)""")
     assert L.eval('#HTTP') == 0, L.eval('HTTP[1] and HTTP[1].url')
     assert L.eval('#PLAYED') >= 8, L.eval('#PLAYED')
+
+@test
+def drapeau_bleu_seulement_si_quelqu_un_arrive():
+    B = "STORE['gabyStrat.cmrt'] = '%d:CMRT_EXT_blue_flag'; run(8)"
+    L = monde("STORE['gabyStrat.cmrt'] = '1:CMRT_EXT_race_start'; run(2); said(); CARS[0].lapCount = 5; for i = 1, 3 do CARS[i].lapCount = 5 end")
+    assert dit(L, B % 2) == ''                                              # drapeau affiche par AC, personne a un tour d'avance
+    assert dit(L, "CARS[3].lapCount = 6; CARS[3].splinePosition = 0.52; " + B % 3) == ''   # le leader vient de passer
+    assert dit(L, "CARS[3].splinePosition = 0.3; " + B % 4) == ''          # il est a un kilometre
+    assert 'bleu' in dit(L, "CARS[3].splinePosition = 0.48; " + B % 5)      # il est la
+    assert dit(L, "CTX.isRace = false; run(30); said(); " + B % 6) == ''
+
+@test
+def spotter_verifie_les_positions():
+    S = "PLAYED = {}; STORE['gabyStrat.cmrt'] = '%d:CMRT_EXT_%s'; run(3)"
+    n = lambda L, k, nom, avant='': (L.execute(avant + ';' + S % (k, nom)), L.eval('#PLAYED'))[1]
+    L = monde("STORE['gabyStrat.cmrt'] = '1:CMRT_EXT_left_1;2:CMRT_EXT_left_2'; PLAYED = {}; run(3)")
+    assert L.eval('#PLAYED') == 0                      # deja passe quand la seance commence
+    assert n(L, 3, 'left_1') == 0                      # personne a cote
+    assert n(L, 4, 'left_clear') == 0                  # rien annonce, donc rien a degager
+    assert n(L, 5, 'left_1', "CARS[1].position.x = 3; CARS[1].position.z = 2") == 1
+    assert n(L, 6, 'still_there') == 0 and n(L, 7, 'hold') == 0
+    assert n(L, 8, 'left_clear') == 0                  # il est encore la
+    assert n(L, 9, 'left_clear', "CARS[1].position.z = 40") == 1
+    assert n(L, 10, 'left_1', "CARS[1].position.z = 2; CARS[1].isInPitlane = true") == 0
+    assert n(L, 11, 'left_1', "CARS[1].isInPitlane = false; R.level = 0") == 0
+
+# deux voitures qui roulent : v(s) = vitesse en m/s selon l'endroit, retard en secondes de la voiture 1
+ROULE = '''
+  SIM.carsCount = 2; CTX.isRace = false; SESSION.type = 1; CARS[0].splinePosition = 0; CARS[1].splinePosition = 0
+  function roule(s, v0, v1) for _ = 1, s * 20 do for i, v in pairs({ [0] = v0, v1 }) do
+    local c = CARS[i]; local x = v(c.splinePosition); c.speedKmh = x * 3.6; c.splinePosition = (c.splinePosition + x * 0.05 / SIM.trackLengthM) % 1 end; run(0.05) end end
+  function virages(s) return (s * 5) % 1 < 0.75 and 85 or 18 end   -- lignes droites a 306 km/h, epingles a 65 km/h
+  function lent(s) return 30 end
+  function arret() return 0.001 end
+'''
+
+@test
+def voiture_rapide_pas_annoncee_dans_les_epingles():
+    # meme rythme, 3 secondes derriere : elle va plus vite que toi a chaque epingle mais ne te rattrape jamais
+    L = monde(ROULE + "roule(3, virages, arret); said()")
+    t = dit(L, "roule(120, virages, virages)")
+    assert 'derrière' not in t, t
+
+@test
+def voiture_rapide_annoncee_si_elle_te_rattrape():
+    L = monde(ROULE + "roule(20, lent, arret); said()")
+    t = dit(L, "roule(12, lent, function() return 80 end)")
+    assert t.count('plus rapide derrière') == 1, t
+    t = dit(L, "roule(40, lent, function() return 80 end)")     # elle est passee
+    assert 'plus rapide derrière' not in t, t
+
+@test
+def personne_derriere_plus_annonce_quand_il_n_y_est_plus():
+    L = monde("run(1); said(); R.push(3, 'Occupe.', nil); run(0.1); said()")
+    # collee au passage de la ligne, puis elle sort de la piste avant que la phrase parte
+    t = dit(L, """for n = 1, 3 do for k = 0, 199 do CARS[0].splinePosition = ((k + 1) % 200) / 200; CARS[2].splinePosition = k / 200; run(0.5)
+      if n < 3 and k == 199 then lap() end end end; said(); lap(); run(0.05); CARS[2].isInPitlane = true; run(15)""")
+    assert 'Button' not in t or 'arrête' in t, t
+
+@test
+def important_seulement_ne_bavarde_pas():
+    L = monde("R.level = 1; run(1); lap(); run(40); CARS[1].racePosition = 3; CARS[0].racePosition = 2; run(30); for n = 1, 4 do lap(89000 - n * 100); run(60) end")
+    assert L.eval('said()') == ''
+    assert 'VSC' in dit(L, "CTX.track = { mode = 'vsc', phase = 'on', label = 'VSC', yellows = {} }; run(4)").replace('Virtual safety car', 'VSC')
+
+@test
+def phrase_entiere_d_un_seul_souffle():
+    prep = "R.level = 2; run(1); HTTP = {}; PLAYED = {}; R.push(3, { { f = 'half' }, { f = 'you_are' }, { p = 3 }, { x = '.' } }, nil); run(1)"
+    L = monde(prep)
+    assert L.eval('#PLAYED') == 0 and L.eval('HTTP[1].body.sansSecours') is True
+    L.execute("HTTP[1].cb(nil, { body = { wav = 'C:/reply_0.wav', dur = 2 } }); run(4)")
+    assert L.eval('PLAYED[2]') == 'C:/reply_0.wav' and L.eval('#PLAYED') == 3, L.eval('#PLAYED')
+    L = monde(prep + "; HTTP[1].cb(nil, { body = { error = 'x' } }); run(8)")     # pas d'Internet : morceaux enregistres
+    assert L.eval('#PLAYED') == 5, L.eval('#PLAYED')
+    L = monde(prep + "; run(10)")                                                  # pas de reponse
+    assert L.eval('#PLAYED') == 5, L.eval('#PLAYED')
 
 @test
 def voix_en_direct_si_pas_prete():
@@ -317,7 +393,7 @@ def longue_course_sans_erreur_ni_bavardage():
       CARS[0].isRaceFinished = true; run(5)""")
     assert not L.eval('R.ingErr'), L.eval('LOGS')
     n = L.eval('#POSTS'); t = L.eval('said()')
-    assert n < 45, (n, t)
+    assert n < 15, (n, t)
     assert 'podium' in t.lower(), t
     if '-v' in sys.argv: print(t)
 

@@ -9,7 +9,7 @@ module.exports = function (getAcRoot, DATA, getVoice) {
   const rd = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (e) { return { tries: 0 }; } };
   const wr = (o) => { try { fs.writeFileSync(stateFile, JSON.stringify(o)); } catch (e) { /* */ } };
   const dirs = () => { const base = path.join(getAcRoot(), 'apps', 'lua', 'Gaby_Strategie_IA'); return { base, voice: path.join(base, 'voice'), work: path.join(base, 'voix_fr') }; };
-  const want = () => (getVoice && getVoice()) || 'fr-FR-HenriNeural';
+  const want = () => (getVoice && getVoice()) || 'fr-FR-RemyMultilingualNeural';
   const done = () => { try { const m = fs.readFileSync(path.join(dirs().voice, 'index.ini'), 'utf8').match(/^VERSION=6\|(.*)$/m); return !!m && m[1].trim() === want(); } catch (e) { return true; } };
 
   function acRunning(cb) { cp.exec('tasklist /FI "IMAGENAME eq acs.exe" /NH', { windowsHide: true }, (e, out) => cb(!e && /acs\.exe/i.test(out || ''))); }

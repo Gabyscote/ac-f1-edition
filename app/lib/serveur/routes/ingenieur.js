@@ -28,7 +28,7 @@ module.exports = async function (req, res, url) {
     catch (e) { engLog('erreur IA ' + String(e && e.message || e).slice(0, 400)); return send(res, 200, { error: String(e && e.message || e) }); }
   }
   // micro de l'ingenieur (Whisper) : start / stop -> texte
-  if (p === '/api/say' && req.method === 'POST') { const b = await readBody(req); const v = await ENG.say(String(b.text || '').slice(0, 400), !!b.mate); engLog('voix simple ' + (v ? 'ok' : 'echec')); return send(res, 200, v || { error: 'voix indisponible' }); }
+  if (p === '/api/say' && req.method === 'POST') { const b = await readBody(req); const v = await ENG.say(String(b.text || '').slice(0, 400), !!b.mate, !!b.sansSecours); engLog('voix simple ' + (v ? 'ok' : 'echec')); return send(res, 200, v || { error: 'voix indisponible' }); }
   if (p === '/api/voix/preparer' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, ENG.words(b.texts)); }
   if (p === '/api/mic/start' && req.method === 'POST') { const r = Object.assign(await MICSTT.start(), MICSTT.state()); engLog('micro start ' + JSON.stringify(r)); return send(res, 200, r); }
   if (p === '/api/mic/stop' && req.method === 'POST') { const b = await readBody(req); const r = await MICSTT.stop(b.prompt); engLog('micro stop ' + JSON.stringify(r)); return send(res, 200, r); }
