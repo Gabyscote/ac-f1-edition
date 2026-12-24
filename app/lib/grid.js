@@ -200,14 +200,25 @@ function build(opts) {
 
   // joueur en premier (obligatoire pour AC), puis ordre des ecuries
   entries.sort((a, b) => (b.isPlayer - a.isPlayer));
-  let dropped = [];
-  if (entries.length > st.maxCars) {
-    const keep = entries.slice(0, st.maxCars);
-    dropped = entries.slice(st.maxCars);
-    entries.length = 0; entries.push(...keep);
-  }
+  // pas assez de stands : les dernieres ecuries adverses restent a l'ecart, jamais le joueur ni son coequipier
+  const dropped = fitBoxes(entries, st.maxCars, e => e.isPlayer || (pe && e.teamId === pe.teamId));
   for (const e of entries) e.natName = D.nationName(e.nat) || '';
   return { entries, jobs: jobs.filter(j => entries.includes(j.entry)), dropped };
+}
+
+// Ramene la grille au nombre de stands : retire des adversaires en partant de la fin, dans le groupe le plus fourni (classe) s'il y en a.
+// Modifie `entries` et rend les voitures retirees.
+function fitBoxes(entries, max, keep, groupOf) {
+  const dropped = [], group = groupOf || (() => '');
+  while (entries.length > max) {
+    const size = {};
+    for (const e of entries) size[group(e)] = (size[group(e)] || 0) + 1;
+    let at = -1;
+    entries.forEach((e, i) => { if (!keep(e) && (at < 0 || size[group(e)] >= size[group(entries[at])])) at = i; });
+    if (at < 0) break;
+    dropped.unshift(entries.splice(at, 1)[0]);
+  }
+  return dropped;
 }
 
 // Ecarts physiques entre ecuries : actifs si toutes les ecuries partagent la meme physique (ou si force)
@@ -229,4 +240,4 @@ function perfHandicap(p, info) {
   return { gap: Math.round((g + d(p.chassis)) * 50) / 100, ballast: Math.min(80, Math.round(d(p.chassis) * 15 + (r - r0) * 7.5)), restrictor: r0 };
 }
 
-module.exports = { perfInfo, handicap, perfHandicap, build, driverPool, defaultSeats, teamList, DEFAULT_DRIVER_RATING };
+module.exports = { fitBoxes, perfInfo, handicap, perfHandicap, build, driverPool, defaultSeats, teamList, DEFAULT_DRIVER_RATING };

@@ -39,13 +39,15 @@ function juniorPack(ctx, level, year, car) {
   const j = { title: j0.title, car: v.car, carName: v.carName, drivers: v.drivers, liveries: v.liveries || [] };
   if (!year) year = v.year;
   const byTeam = {};
-  for (const d of j.drivers) (byTeam[d.team] = byTeam[d.team] || []).push(d);
+  // « Docomo » et « docomo » : une seule ecurie (sinon meme identifiant, donc memes pilotes deux fois sur la grille)
+  for (const d of j.drivers) { const k = U.slug(d.team); (byTeam[k] = byTeam[k] || []).push(d); }
   const teams = [];
   const r = U.rng('jteams_' + level + (v.car === j0.car ? '' : v.car) + year);
-  for (const [name, ds] of Object.entries(byTeam)) {
+  for (const ds of Object.values(byTeam)) {
+    const name = ds[0].team;
     for (let i = 0; i < ds.length; i += 2) {
       const pair = ds.slice(i, i + 2);
-      const tname = ds.length > 2 && i > 0 ? name + ' B' : name;
+      const tname = i > 0 ? name + ' ' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i / 2] : name;
       teams.push({ id: U.slug(tname), lineage: null, name: tname, fullName: tname, color: '#' + Math.floor(0x404040 + r() * 0xBFBFBF).toString(16).slice(0, 6),
         rating: Math.round((88 + r() * 12) * 10) / 10, official: true, car: j.car, drivers: pair.map(d => Object.assign({ variants: {} }, d)), reserves: [] });
     }
@@ -223,7 +225,8 @@ function prepareEvent(ctx, save, opts) {
   // voiture de securite (derniere de la grille pour Nuzzi FIA) : prend un stand
   const scSpec = false && st.safetyCar !== 'off' && st.safetyCar !== false && ctx.fiaApp ? SCAR.pick(ctx.safetyCars, s.year, ns.roundIdx, st.safetyCarModel) : null;
   if (save.myteam) { ECURIE.ensure(save); ECURIE.syncMate(save, pack); }
-  const maxCars = Math.max(2, Math.min((round.pitboxes || 40) - (scSpec ? 1 : 0), 40));
+  const lay = (((ctx.content && ctx.content.tracks) || {})[round.track] || { layouts: {} }).layouts[round.layout || '']; // la version de piste a pu changer depuis la creation du calendrier
+  const maxCars = Math.max(2, Math.min(((lay && lay.pitboxes) || round.pitboxes || 40) - (scSpec ? 1 : 0), 40));
   const g = GRID.build({
     pack, cfg: Object.assign({ specialLiveries: st.specialLiveries, liveryPlayer: st.liveryPlayer, liveryMate: st.liveryMate, liveryCustom: st.liveryCustom }, ECURIE.dress(ctx, save, s.cfg, round, st.specialLiveries), { allTeams: st.allTeams }), profile: ctx.profile, circuitId: round.circuit,
     seed, playerSkins: ctx.playerSkins || [], settings: { difficulty: st.difficulty, spread: st.spread, aggression: st.aggression, maxCars, perfMode: st.perfMode, perfScale: st.perfScale },

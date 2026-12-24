@@ -19,6 +19,7 @@ const Volant = require('../volant');
 const Graphismes = require('../graphismes');
 const Replays = require('../replays');
 const ECURIE = require('../ecurie');
+const GRID = require('../grid');
 const Seasons = require('../seasons');
 
 const START_HOUR = { sarthe: 16, spa: 13, losail: 11, bahrain: 14, imola: 13, interlagos: 12, cota: 12, fuji: 11 };
@@ -204,6 +205,8 @@ module.exports = function enduranceMode(o) {
     const order = ENDU.CLASSES.map(c => c.id);
     others.sort((a, b) => order.indexOf(a.cls) - order.indexOf(b.cls));
     const roster = [s.roster[0]].concat(others);
+    // pas plus de voitures que de stands : des adversaires de la classe la plus fournie restent a l'ecart, jamais toi ni ton coequipier
+    if (L.pitboxes) GRID.fitBoxes(roster, Math.max(2, L.pitboxes), e => e.isPlayer || e.mate, e => e.cls);
     const grid = ENDU.startingGrid(roster);
     const hours = s.cfg.raceHours || rd.hours || 6;
     const tm = ENDU.timing({ realMinutes: s.cfg.realMinutes, raceHours: hours });
