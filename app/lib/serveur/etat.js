@@ -54,7 +54,8 @@ function loadConfig() {
 }
 
 const CFG = loadConfig();
-const S = { content: null, packs: [], juniors: [], scanning: false, error: null, playerSkins: [] };
+// scanning : vrai des le depart, sinon l'interface ouverte avant la premiere lecture croit que le contenu est vide
+const S = { content: null, packs: [], juniors: [], scanning: true, error: null, playerSkins: [] };
 
 function registerCustom(save) {
   if (save && save.customPack && S.packs && !S.packs.find(p => p.id === save.customPack.id)) S.packs.push(save.customPack);
