@@ -227,3 +227,8 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 /* Volant et cameras : explication sous le nom de chaque vue */
 .ppane .form > label.f > .camn { grid-column: 1 !important; grid-row: 1; } /* passe devant la regle generale de theme.css */
 .camd { display: block; margin-top: 3px; font: 400 12px/1.3 var(--body, inherit); letter-spacing: 0; text-transform: none; color: var(--mut); }
+
+/* Volant : choix du modele, et tableaux serres pour tenir sur un ecran */
+.volsel select { width: 340px; }
+.ppane .panel .tb td, .ppane .panel .tb th { padding: 6px 10px; }
+.ppane > .cp-chips { margin-bottom: 14px; }

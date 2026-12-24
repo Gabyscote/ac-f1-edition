@@ -107,3 +107,39 @@ test('en ligne : la categorie vient des voitures du serveur', async () => {
   } finally { s.close(); }
   await V.debutEnLigne('127.0.0.1', 1); assert.strictEqual(j.lire(), INI);
 });
+
+test('reglages conseilles : poses en course, puis le reglage du joueur revient octet pour octet, ses ecarts aussi', () => {
+  const j = pc(INI);
+  V.enregistrer('GT3', { force: 120 });
+  assert.strictEqual(V.vue().reconnu, 't300');
+  V.choisir('t300');
+  assert.strictEqual(V.vue().categories.find(c => c.id === 'GT3').ffb, null, 'les ecarts avec son propre reglage ne s\'ajoutent pas aux conseils');
+  V.debut({ car: 'gt' });
+  const lu = () => ['STEER FF_GAIN', 'FF_TWEAKS MIN_FF', 'FF_ENHANCEMENT CURBS', 'FF_ENHANCEMENT ROAD', 'FF_ENHANCEMENT ABS'].map(k => j.val(...k.split(' ')));
+  assert.deepStrictEqual(lu(), ['0.75', '0.04', '0.20', '0.15', '0.00']);
+  assert.strictEqual(j.val('STEER', 'LOCK'), '900');
+  assert.deepStrictEqual([V.vue().habituel.force, V.vue().habituel.effets.curbs], [80, 40]);
+  V.annuler(); assert.strictEqual(j.lire(), INI);
+  V.enregistrer('GT3', { force: 80, curbs: 0 }, 't300');
+  V.debut({ car: 'gt' }); assert.deepStrictEqual(lu(), ['0.60', '0.04', '0.00', '0.15', '0.00']);
+  V.debut({ cat: 'inconnue' }); assert.deepStrictEqual(lu(), ['0.75', '0.04', '0.20', '0.15', '0.00']);
+  V.choisir(null);
+  assert.deepStrictEqual(V.vue().categories.find(c => c.id === 'GT3').ffb, { force: 120 });
+  V.debut({ car: 'gt' }); assert.strictEqual(j.val('STEER', 'FF_GAIN'), '0.96'); assert.strictEqual(j.val('FF_TWEAKS', 'MIN_FF'), null);
+  V.annuler(); assert.strictEqual(j.lire(), INI);
+  assert.throws(() => V.choisir('toString'), /inconnu/);
+});
+
+test('liste des volants : chaque fiche est complete, sourcee, et reconnue par son nom sans se tromper de modele', () => {
+  const L = require('../app/lib/data/volants');
+  assert.strictEqual(new Set(L.VOLANTS.map(v => v.id)).size, L.VOLANTS.length);
+  for (const v of L.VOLANTS) {
+    assert.match(v.source[1], /^https:\/\/[\w.-]+\//, v.id);
+    assert.ok([v.jeu.force, v.jeu.min, ...Object.values(v.jeu.effets)].every(x => Number.isFinite(x) && x >= 0 && x <= 200) && v.jeu.force > 0, v.id);
+    assert.ok(v.pilote.lignes.some(l => l[1] === L.ROTATION), v.id);
+  }
+  const id = n => (L.reconnaitre(n) || {}).id;
+  assert.deepStrictEqual(['Thrustmaster T300RS Racing wheel', 'TMX Racing Wheel', 'TX Racing Wheel', 'Logitech G29 Driving Force', 'G923 Racing Wheel', 'MOZA R12 Base', 'Clavier', ''].map(id), ['t300', 't150', 't300', 'g29', 'g923', 'r9', undefined, undefined]);
+  const signe = V.changements('[STEER]\nFF_GAIN=-1\n', null, L.get('t300'));
+  assert.strictEqual(signe.find(c => c.key === 'FF_GAIN').partie, '-0.75', 'volant inverse garde');
+});

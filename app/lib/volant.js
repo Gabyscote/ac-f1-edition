@@ -2,12 +2,15 @@
 // Profil de volant par categorie. Le retour de force est lu par le jeu dans Documents\Assetto Corsa\cfg\controls.ini, fichier commun avec
 // Content Manager : on n'y change que quelques valeurs au lancement d'une partie AC Paddock, et on les remet a la fermeture du jeu.
 // Valeur par valeur (jamais le fichier entier) : ce que le joueur ou Content Manager change pendant ce temps est garde.
-// data/volant.json : { profils: { <categorie>: { ffb: {...} } }, dernier } ; un profil peut porter d'autres reglages a cote de « ffb » (cameras).
+// Le joueur peut partir de reglages conseilles pour son volant (data/volants.js) au lieu des siens : memes regles, controls.ini redevient le sien apres.
+// data/volant.json : { materiel, profils: { <categorie>: { ffb: {...}, parVolant: { <volant>: {...} } } }, dernier } ; ffb : ecarts avec son propre
+// reglage, parVolant : ecarts avec les reglages conseilles. Separes : revenir a son reglage retrouve aussi ses ecarts. un profil peut porter d'autres reglages a cote de « ffb » (cameras).
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const U = require('./util');
 const Game = require('./game');
+const VOLANTS = require('./data/volants');
 
 // effets : valeurs absolues en %, comme dans Content Manager ; absent du profil = reglage habituel du joueur
 const EFFETS = [
@@ -60,16 +63,21 @@ function nettoyer(ffb) { // null : rien de different du reglage habituel
   for (const e of EFFETS) if (ffb && nombre(ffb[e.id])) o[e.id] = borne(+ffb[e.id], 0, EFFET_MAX);
   return Object.keys(o).length ? o : null;
 }
-// changements a faire dans controls.ini : [{ sect, key, base, partie }]
-function changements(txt, ffb) {
+// changements a faire dans controls.ini : [{ sect, key, base, partie }] ; mat : volant dont on prend les reglages conseilles
+function changements(txt, ffb, mat) {
   const out = [], f = nettoyer(ffb) || {};
-  const ajoute = (sect, key, v) => { const base = valeur(txt, sect, key); if (!pareil(base, v)) out.push({ sect, key, base, partie: v }); };
-  if (f.force) {
+  const ajoute = (sect, key, v) => { const base = valeur(txt, sect, key); if (!pareil(base, v)) out.push(Object.assign({ sect, key, base, partie: v }, bornes(txt, sect) ? {} : { neuve: true })); };
+  if (f.force || mat) {
     const lu = valeur(txt, 'STEER', 'FF_GAIN'), g = lu != null && lu !== '' && isFinite(+lu) ? +lu : 1; // gain negatif = volant inverse
-    const max = Math.max(GAIN_MAX, Math.abs(g));
-    ajoute('STEER', 'FF_GAIN', (Math.sign(g) * Math.min(max, Math.abs(g) * f.force / 100)).toFixed(2));
+    const g0 = mat ? mat.jeu.force / 100 : Math.abs(g), max = Math.max(GAIN_MAX, g0);
+    ajoute('STEER', 'FF_GAIN', ((g < 0 ? -1 : 1) * Math.min(max, g0 * (f.force || 100) / 100)).toFixed(2));
   }
-  for (const e of EFFETS) if (f[e.id] != null) ajoute(e.sect, e.key, (f[e.id] / 100).toFixed(2));
+  for (const e of EFFETS) { const v = f[e.id] != null ? f[e.id] : mat ? mat.jeu.effets[e.id] : null; if (v != null) ajoute(e.sect, e.key, (v / 100).toFixed(2)); }
+  if (mat) {
+    ajoute('STEER', 'FILTER_FF', (mat.jeu.filtre / 100).toFixed(2));
+    ajoute('FF_TWEAKS', 'MIN_FF', (mat.jeu.min / 100).toFixed(2));
+    ajoute('FF_ENHANCEMENT_2', 'UNDERSTEER', mat.jeu.sousVirage ? '1' : '0');
+  }
   return out;
 }
 const poserTout = (txt, ch) => ch.reduce((t, c) => poser(t, c.sect, c.key, c.partie), txt);
@@ -85,7 +93,8 @@ let O = null; // { data, docsAc: () => dossier, S }
 let suivi = null, repasses = [];
 const fichier = () => path.join(O.data, 'volant.json');
 const trace = () => path.join(O.data, 'volant_partie.json'); // { file, cat, at, ch } : present = valeurs du launcher dans controls.ini
-const lire = () => Object.assign({ profils: {}, dernier: null }, U.readJson(fichier(), {}));
+const lire = () => Object.assign({ materiel: null, profils: {}, dernier: null }, U.readJson(fichier(), {}));
+const ecarts = (p, mat) => (p && (mat ? (p.parVolant || {})[mat] : p.ffb)) || null;
 const controls = () => path.join(O.docsAc() || '', 'cfg', 'controls.ini');
 const CP = () => require('./v2/course-perso'); // au moment de l'appel : course-perso charge ce fichier
 const CAM = () => require('./cameras'); // meme profil, meme moment ; cameras.js charge ce fichier
@@ -117,13 +126,13 @@ function debut(o) {
     ranger(true);
     const cat = o.cat || groupes()(o.car);
     CAM().debut(cat);
-    const p = lire().profils[cat], ffb = p && nettoyer(p.ffb);
-    if (!ffb) return noter({ cat, etat: 'habituel' });
+    const d = lire(), mat = VOLANTS.get(d.materiel), ffb = nettoyer(ecarts(d.profils[cat], mat && mat.id));
+    if (!ffb && !mat) return noter({ cat, etat: 'habituel' });
     const file = controls();
     if (!U.exists(file)) return noter({ cat, etat: 'absent' });
     const txt = lireIni(file);
     if ((valeur(txt, 'HEADER', 'INPUT_METHOD') || 'WHEEL') !== 'WHEEL') return noter({ cat, etat: 'manette' });
-    const ch = changements(txt, ffb);
+    const ch = changements(txt, ffb, mat);
     if (ch.length) {
       U.writeJson(trace(), { file, cat, at: Date.now(), ch }); // avant le fichier du jeu : une coupure ici se repare au prochain demarrage
       ecrireIni(file, poserTout(txt, ch));
@@ -184,22 +193,39 @@ function habituel() { // reglage du joueur, meme pendant une partie
   const txt = t && t.file === file ? remettre(lireIni(file), t.ch) : lireIni(file);
   const pct = (sect, key, def) => { const v = valeur(txt, sect, key); return Math.round(Math.abs(v != null && v !== '' && isFinite(+v) ? +v : def) * 100); };
   const joy = valeur(txt, 'STEER', 'JOY');
+  const lock = Math.round(+valeur(txt, 'STEER', 'LOCK'));
   return { ok: true, volant: (valeur(txt, 'HEADER', 'INPUT_METHOD') || 'WHEEL') === 'WHEEL', nom: (joy >= 0 && joy != null && valeur(txt, 'CONTROLLERS', 'CON' + joy)) || '',
+    rotation: lock > 0 ? lock : 900, min: pct('FF_TWEAKS', 'MIN_FF', 0.05), filtre: pct('STEER', 'FILTER_FF', 0), sousVirage: /^(1|true)$/i.test(valeur(txt, 'FF_ENHANCEMENT_2', 'UNDERSTEER') || ''),
     force: pct('STEER', 'FF_GAIN', 1), effets: Object.fromEntries(EFFETS.map(e => [e.id, pct(e.sect, e.key, e.def)])) };
 }
 function vue() {
-  const d = lire(), g = groupes(), n = {};
+  const d = lire(), g = groupes(), n = {}, h = habituel(), mat = VOLANTS.get(d.materiel), vu = VOLANTS.reconnaitre(h.nom);
   for (const id of Object.keys((O.S.content || {}).cars || {})) { const c = g(id); n[c] = (n[c] || 0) + 1; }
-  return { habituel: habituel(), limites: { force: FORCE, effet: EFFET_MAX, gain: GAIN_MAX * 100 }, dernier: d.dernier,
-    categories: CP().GROUPS.filter(x => n[x.id] || d.profils[x.id]).map(x => ({ id: x.id, label: x.label, color: x.color, cars: n[x.id] || 0, ffb: (d.profils[x.id] || {}).ffb || null })) };
+  return { habituel: h, materiel: mat && mat.id, reconnu: vu && vu.id,
+    volants: VOLANTS.VOLANTS.map(v => ({ id: v.id, marque: v.marque, nom: v.nom, source: v.source, jeu: v.jeu,
+      pilote: { nom: v.pilote.nom, lignes: v.pilote.lignes.map(([k, x]) => [k, x === VOLANTS.ROTATION ? (h.rotation || 900) + '°' : x]) } })),
+    limites: { force: FORCE, effet: EFFET_MAX, gain: GAIN_MAX * 100 }, dernier: d.dernier,
+    categories: CP().GROUPS.filter(x => n[x.id] || d.profils[x.id]).map(x => ({ id: x.id, label: x.label, color: x.color, cars: n[x.id] || 0, ffb: ecarts(d.profils[x.id], mat && mat.id) })) };
 }
-function enregistrer(cat, ffb) {
+// volant dont on prend les reglages conseilles ; null : le reglage du joueur, comme avant
+function choisir(id) {
+  if (id && !VOLANTS.get(id)) throw new Error('Volant inconnu');
+  U.writeJson(fichier(), Object.assign(lire(), { materiel: id || null }));
+  return vue();
+}
+// mat : volant choisi au moment du geste (le choix a pu changer entre-temps)
+function enregistrer(cat, ffb, mat) {
+  if (mat && !VOLANTS.get(mat)) throw new Error('Volant inconnu');
   if (!CP().GROUPS.some(x => x.id === cat)) throw new Error('Catégorie inconnue');
   const d = lire(), p = Object.assign({}, d.profils[cat]), f = nettoyer(ffb);
-  if (f) p.ffb = f; else delete p.ffb;
+  if (mat) {
+    p.parVolant = Object.assign({}, p.parVolant);
+    if (f) p.parVolant[mat] = f; else delete p.parVolant[mat];
+    if (!Object.keys(p.parVolant).length) delete p.parVolant;
+  } else if (f) p.ffb = f; else delete p.ffb;
   if (Object.keys(p).length) d.profils[cat] = p; else delete d.profils[cat];
   U.writeJson(fichier(), d);
   return vue();
 }
 
-module.exports = { section: bornes, init, debut, debutEnLigne, annuler, demarrage, vue, enregistrer, valeur, pareil, poser, changements, poserTout, remettre, nettoyer };
+module.exports = { section: bornes, init, debut, debutEnLigne, annuler, demarrage, vue, choisir, enregistrer, valeur, pareil, poser, changements, poserTout, remettre, nettoyer };

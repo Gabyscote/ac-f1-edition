@@ -32,7 +32,8 @@ module.exports = async function (req, res, url) {
   }
   if (p === '/api/rescan' && req.method === 'POST') { rescan(true); return send(res, 200, { ok: true, packs: S.packs.length }); }
   if (p === '/api/wheel') return require('../../winhelp').wheelStatus(CFG.docsAc, r => send(res, 200, r));
-  if (p === '/api/volant' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, Volant.enregistrer(String(b.cat || ''), b.ffb)); }
+  if (p === '/api/volant' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, Volant.enregistrer(String(b.cat || ''), b.ffb, b.materiel || null)); }
+  if (p === '/api/volant/materiel' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, Volant.choisir(b.id || null)); }
   if (p === '/api/volant') return send(res, 200, Object.assign(Volant.vue(), { cameras: Cameras.vue() }));
   if (p === '/api/cameras' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, Cameras.enregistrer(b.cats, b.camera)); }
   if (p === '/api/cameras/retirer' && req.method === 'POST') return send(res, 200, Cameras.retirer());
