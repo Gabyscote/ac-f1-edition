@@ -60,6 +60,43 @@ test.before(async () => {
     env: Object.assign({}, process.env, { F1E_DATA: path.join(tmp, 'data'), F1E_AC: path.join(tmp, 'ac'), F1E_DOCS: path.join(tmp, 'docs'), F1E_PORT: String(PORT), F1E_NO_BROWSER: '1', F1E_NO_AUTOQUIT: '1', F1E_NO_STEAM: '1', F1E_NO_LAUNCH: '1' }) });
   for (let i = 0; i < 60; i++) { try { const r = await req('GET', '/api/v2/home'); if (r.code === 200 && !r.json.scanning) break; } catch (e) { /* */ } await new Promise(r => setTimeout(r, 200)); }
 });
+// releve du PC : la RSS 2026 n'a que 4 vraies ecuries et 12 livrees fictives, la saison vient d'une autre voiture
+test('RSS 2026 : saison completee avec les livrees de l\'auteur, Porsche et Samuel proposes', () => {
+  const E = require('../app/lib/ecurie'), S = require('../app/lib/seasons'), G = require('../app/lib/grid');
+  const mk = (id, name, rows) => ({ id, name, brand: 'Race Sim Studio', year: 2026, tags: ['Formula', 'gp'], skins: Object.fromEntries(rows.map(([k, team, driver, number]) => [k, { id: k, team, driver, number }])) });
+  const R = 'Race Sim Studio', P = 'Porsche Motorsport';
+  const real = [['Alpine_10', 'Alpine', 'Pierre Gasly', '10'], ['Alpine_43', 'Alpine', 'Franco Colapinto', '43'], ['Ferrari_16', 'Ferrari HP', 'Charles Leclerc', '16'], ['Ferrari_44', 'Ferrari HP', 'Lewis Hamilton', '44'],
+    ['Haas_31', 'Haas', 'Esteban Ocon', '31'], ['Haas_87', 'Haas', 'Oliver Bearman', '87'], ['Vcarb03_30', 'Racing Bulls', 'Liam Lawson', '30'], ['Vcarb03_41', 'Racing Bulls', 'Arvid Lindblad', '41']];
+  const fake = ['00_rss_blue_34', '01_rss_blue_47', '02_rss_black_12', '03_rss_black_13', '04_orange_7', '05_orange_98', '06_green_27', '07_green_32', '08_pink_44', '09_pink_64', '10_aqua_blue_31', '11_aqua_blue_80'].map((k, i) => [k, R, 'X. Pilote' + 'abcdefghijkl'[i], k.split('_').pop()]);
+  const other = [['SAI', 'Atlassian Williams F1 Team', 'Carlos Sainz', '55'], ['ALB', 'Atlassian Williams F1 Team', 'Alexander Albon', '23'], ['HUL', 'Audi Revolut F1 Team', 'Nico Hulkenberg', '27'], ['BOR', 'Audi Revolut F1 Team', 'Gabriel Bortoleto', '5'],
+    ['RUS', 'Mercedes AMG Petronas Formula 1 Team', 'George Russell', '63'], ['ANT', 'Mercedes AMG Petronas Formula 1 Team', 'Kimi Antonelli', '12'], ['ALO', 'Aston Martin Aramco Formula 1 Team', 'Fernando Alonso', '14'], ['STR', 'Aston Martin Aramco Formula 1 Team', 'Lance Stroll', '18'],
+    ['BOT', 'Cadillac F1 Team', 'Valtteri Bottas', '77'], ['PER', 'Cadillac F1 Team', 'Sergio Perez', '11'], ['NOR', 'McLaren', 'Lando Norris', '4'], ['PIA', 'McLaren', 'Oscar Piastri', '81'], ['HAD', 'Red Bull Ford', 'Isack Hadjar', '6'], ['VER', 'Red Bull Ford', 'Max Verstappen', '3']];
+  const cars = { a: mk('a', 'Formula Hybrid 2026', real.concat(fake, [['88_Gabriel_Roger_Porsche_Suzuka', P, 'Gabriel Roger', '88'], ['08_Samuel_Verel_Porsche_Suzuka', P, 'Samuel Vérel', '8']])),
+    x: mk('x', 'Formula 1 2026 Car Concept', real.concat(other, [['Porsche_13', P, 'Antonio Felix da Costa', '13'], ['Porsche_88', P, 'Gabriel Roger', '88']])) };
+  const packs = S.detectSeasons({ cars }, { playerTokens: ['=gabriel roger'] }), p = packs.find(z => z.id === 'car_a');
+  assert.deepStrictEqual([p.teams.length, packs.find(z => z.id === 'car_x').teams.length], [10, 11]);
+  const skins = p.teams.flatMap(t => t.drivers.map(d => d.skin));
+  assert.strictEqual(new Set(skins).size, 20);
+  assert.ok(!skins.some(k => /Porsche/.test(k)));
+  assert.match(p.teams.find(t => t.lineage === 'mclaren').drivers[0].skin, /orange/);
+  assert.match(p.teams.find(t => t.lineage === 'aston').drivers[0].skin, /green/);
+  const ctx = { content: { cars }, profile: { name: 'Gabriel Roger', number: 88 }, packs, playerSkins: [{ car: 'a', skin: '88_Gabriel_Roger_Porsche_Suzuka', team: P }, { car: 'x', skin: 'Porsche_88', team: P }] };
+  assert.ok(E.proposal(ctx).packs.find(z => z.id === 'car_a').ready);
+  const mt = E.found(ctx, { teamName: 'Porsche', level: 'normal', customMate: { name: 'Samuel Vérel', number: '8' } }, p);
+  const cfg = E.seasonSetup(ctx, mt, p, { car: 'a', fillSeat() {} });
+  cfg.player = { team: 'myteam', seat: 0 };
+  const save = { myteam: mt, season: { cfg, calendar: [] } };
+  const grid = G.build({ pack: p, cfg: E.dress(ctx, save, cfg, { circuit: 'suzuka' }, true), profile: ctx.profile, settings: {} }).entries;
+  assert.strictEqual(grid.length, 22);
+  assert.ok(grid.every(e => e.model === 'a'), 'tout le monde sur la meme voiture');
+  assert.deepStrictEqual(grid.filter(e => e.teamId === 'myteam').map(e => e.skin), ['88_Gabriel_Roger_Porsche_Suzuka', '08_Samuel_Verel_Porsche_Suzuka']);
+  // la livree normale (Phenix) installee apres coup prend sa place toute seule, la speciale reste a Suzuka
+  cars.a.skins['88_Gabriel_Roger_Porsche'] = { id: '88_Gabriel_Roger_Porsche', team: P, driver: 'Gabriel Roger', number: '88' };
+  ctx.playerSkins.push({ car: 'a', skin: '88_Gabriel_Roger_Porsche', team: P });
+  const at = c => E.dress(ctx, save, cfg, { circuit: c }, true).extraTeams[0].livPlayer;
+  assert.deepStrictEqual([at('spa'), at('suzuka')], ['88_Gabriel_Roger_Porsche', '88_Gabriel_Roger_Porsche_Suzuka']);
+});
+
 // saison 2026 du PC : seul un autre pilote (Da Costa) y a une livree Porsche, Samuel reste propose
 test('coequipier habituel : le plus frequent, pas celui de la premiere voiture', () => {
   const E = require('../app/lib/ecurie');

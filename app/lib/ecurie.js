@@ -65,7 +65,8 @@ function liveries(car, teamName, own, base) {
   for (const [key, list] of Object.entries(groups)) {
     const all = list.map(sk => Object.assign({ skin: sk.id, name: sk.name || sk.id, driver: sk.driver || '', number: String(sk.number || ''), nat: sk.country || '' }, circuitOf(sk)));
     const plain = all.filter(x => !x.circuit).sort((a, b) => alt(a.skin) - alt(b.skin) || a.skin.length - b.skin.length);
-    const first = (key === 'player' && base && all.find(x => x.skin === base)) || plain[0] || all[0];
+    // partie commencee avec une speciale faute de mieux : la livree normale prend sa place des qu'elle est installee
+    const first = (key === 'player' && base && all.find(x => x.skin === base && (!x.circuit || !plain.length))) || plain[0] || all[0];
     const g = { base: first.skin, specials: all.filter(x => x.circuit && x.skin !== first.skin), all };
     if (key === 'player') out.player = g;
     else out.mates.push(Object.assign(g, { name: first.driver || first.name, number: first.number, nat: first.nat }));
