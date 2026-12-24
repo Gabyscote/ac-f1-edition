@@ -54,5 +54,5 @@ function enduTable(rows, live) {
   return h('table', { class: 'tb' },
     h('tr', null, h('th', null, 'Pos'), h('th', null, 'Classe'), h('th', null, 'Pos. cl.'), h('th', null, 'Pilote'), h('th', null, 'Voiture'), h('th', null, 'Tours'), h('th', null, 'Meilleur tour'), live ? null : h('th', { style: { textAlign: 'right' } }, 'Pts')),
     rows.map(r => h('tr', { class: r.isPlayer ? 'me' : '' }, h('td', { class: 'pos' }, r.dnf ? 'AB' : String(r.pos)), h('td', null, clsBadge(r.cls)), h('td', { class: 'pos' }, 'P' + r.posClass),
-      h('td', null, h('b', null, r.name)), h('td', { class: 'muted' }, r.car || ''), h('td', null, String(r.laps || 0)), h('td', null, r.best || ''), live ? null : h('td', { class: 'pts' }, String(r.points || 0)))));
+      h('td', null, h('b', null, r.name), r.penalty ? h('span', { class: 'badge red', style: { marginLeft: '6px' }, title: 'Pénalité ajoutée au temps final' }, '+' + r.penalty + ' s') : null), h('td', { class: 'muted' }, r.car || ''), h('td', null, String(r.laps || 0)), h('td', null, r.best || ''), live ? null : h('td', { class: 'pts' }, String(r.points || 0)))));
 }

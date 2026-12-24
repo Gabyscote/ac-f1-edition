@@ -165,7 +165,7 @@ function prepare(o) {
     const okc = c => /^#[0-9a-f]{6}$/i.test(c || '');
     const color = okc(it.color) ? it.color : '#e10600';
     const bands = Array.isArray(it.bands) && it.bands.every(okc) ? it.bands : [color];
-    fs.writeFileSync(path.join(dir, 'id.json'), JSON.stringify({ car: o.car, skin: it.skin, v: RVER, fast: !!o.fast, bands }));
+    fs.writeFileSync(path.join(dir, 'id.json'), JSON.stringify({ car: o.car, skin: it.skin, v: RVER, fast: !!o.fast, bands, sig: it.sig }));
     return { skin: it.skin, renderSkin: it.renderSkin, dir, color, bands };
   });
   // decor : studio sombre des apercus (Content Manager), projecteurs eteints -> fond noir
@@ -376,6 +376,13 @@ function saveVideo(dataDir, car, skin, buf) {
   return { ok: true, bytes: buf.length };
 }
 
+// photo a refaire : ses fichiers partent, la livree revient dans la file
+function forget(dataDir, car, skin) {
+  const dir = dirOf(dataDir, car, skin);
+  if (IDX) IDX.ready.delete(car + '\n' + skin);
+  for (const f of fs.readdirSync(dir)) if (/^(s\d+_)?\d{2,3}(_m)?(_a)?\.(jpg|png)(\.tmp)?$|^thumb\.jpg$|^(status|meta|resized|id)\.json$|^rot\.f1v(\.tmp)?$/.test(f)) fs.unlinkSync(path.join(dir, f));
+}
+
 function busy() { return !!current; }
 function currentJob() { return current ? { car: current.car, skins: current.items.map(x => x.skin) } : null; }
 
@@ -475,4 +482,4 @@ function runThumbs(todo) {
   p.on('exit', end); p.on('error', end);
 }
 
-module.exports = { indexFast, invalidateIndex, thumbPath, makeThumbs, prepare, tick, status, frames, dirOf, busy, isReady, isReadyFast, index, currentJob, bench, benchDir, needVideo, saveVideo, VIEWS };
+module.exports = { forget, indexFast, invalidateIndex, thumbPath, makeThumbs, prepare, tick, status, frames, dirOf, busy, isReady, isReadyFast, index, currentJob, bench, benchDir, needVideo, saveVideo, VIEWS };

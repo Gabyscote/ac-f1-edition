@@ -99,7 +99,7 @@ function raceSections(st, opts) {
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.components !== false, onchange: e => { st.components = e.target.checked; } }), 'Moteurs et boîtes de vitesses limités par saison (règles de l\'époque) : usure, puis pénalité de grille au-delà du quota (toi et les IA)'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.applyNuzzi !== false, onchange: e => { st.applyNuzzi = e.target.checked; } }), 'Appliquer le DRS et la VSC dans les apps Nuzzi')))],
     ['Ingénieur', h('div', { class: 'form' },
-      h('label', { class: 'f' }, 'Radio de l\'ingénieur', selectEl([['all', 'Tout'], ['important', 'Important seulement'], ['off', 'Coupée (réponses et essais seulement)']], st.engineerRadio || 'important', v => { st.engineerRadio = v; })),
+      h('label', { class: 'f' }, 'Radio de l\'ingénieur', selectEl([['all', 'Tout'], ['important', 'Important seulement (piste, météo, pneus, essence, pénalités)'], ['off', 'Coupée (réponses et essais seulement)']], st.engineerRadio || 'important', v => { st.engineerRadio = v; })),
       h('label', { class: 'f' }, 'Voix de l\'ingénieur (Bono)', seg([[true, 'Activée'], [false, 'Muette']], st.engineerVoice !== false, v => { st.engineerVoice = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Cerveau de l\'ingénieur', selectEl([['auto', 'IA conversationnelle (Internet, sinon Ollama local)'], ['local', 'IA locale seulement (Ollama)'], ['off', 'Réponses simples (sans IA)']], st.engineerAi || 'auto', v => { st.engineerAi = v; })),
       h('label', { class: 'f' }, 'Volume de la voix', slider(0, 100, st.engineerVolume != null ? st.engineerVolume : 80, v => { st.engineerVolume = v; }, v => v + ' %')),

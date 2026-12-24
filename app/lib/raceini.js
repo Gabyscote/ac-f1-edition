@@ -111,7 +111,8 @@ function weatherPlan(ev, mode) {
 
 /*
  ev = {
-   track, layout, circuitId, date: 'YYYY-MM-DD', hour (heure locale de depart de la COURSE), timeMult,
+   track, layout, circuitId, date: 'YYYY-MM-DD', timeMult,
+   hour (heure choisie par le joueur : celle ou il arrive en piste, a la premiere seance ; avec hourIsRace, ou sans hour : heure de depart de la COURSE),
    weather: 'auto'|cle, weatherSeed, ambient, sessions: [{type:'P'|'Q'|'R', minutes, laps, name}],
    entries: [{model, skin, name, nat, natName, level, aggression, ballast, restrictor}] (entries[0] = joueur),
    startingPosition, penalties, jumpStart, fixedSetup, trackState: 'green'|'fast'|'optimum'|'dusty', base (race.ini existant)
@@ -126,8 +127,9 @@ function build(ev, opts) {
   const race = sessions.find(s => s.type === 'R');
   const before = sessions.filter(s => s.type !== 'R').reduce((m, s) => m + (s.minutes || 0), 0);
   const raceHour = ev.hour != null ? ev.hour : CI.raceHour(c, +String(ev.date).slice(0, 4));
-  let startHour = race ? raceHour - before / 60 * (ev.timeMult || 1) : raceHour;
-  if (startHour < 8 && raceHour >= 8 && raceHour <= 18) startHour = 8;
+  const fromRace = race && (ev.hour == null || ev.hourIsRace);
+  let startHour = fromRace ? raceHour - before / 60 * (ev.timeMult || 1) : raceHour;
+  if (fromRace && startHour < 8 && raceHour >= 8 && raceHour <= 18) startHour = 8;
   const wKey = pickWeather(ev.weather, ev.circuitId, ev.weatherSeed || (ev.date + ev.circuitId));
   const W = WEATHERS[wKey];
   const ambientBase = ev.ambient != null ? ev.ambient : (AMBIENT[c.id] != null ? AMBIENT[c.id] : 22);
@@ -184,10 +186,11 @@ function build(ev, opts) {
     DRIFT_MODE: 0, RACE_LAPS: race ? (race.laps || 0) : 0, JUMP_START_PENALTY: ev.jumpStart != null ? ev.jumpStart : 2,
   };
 
+  // essais et qualifications : noms d'origine du jeu, les applis de Nuzzi ne reconnaissent qu'eux
   sessions.forEach((s, i) => {
     if (s.type === 'H') ini['SESSION_' + i] = { NAME: 'Hotlap', DURATION_MINUTES: 0, SPAWN_SET: 'HOTLAP_START', TYPE: 4 };
-    else if (s.type === 'P') ini['SESSION_' + i] = { NAME: s.name || 'Practice', DURATION_MINUTES: s.minutes || 30, SPAWN_SET: 'PIT', TYPE: 1 };
-    else if (s.type === 'Q') ini['SESSION_' + i] = { NAME: s.name || 'Qualifying', DURATION_MINUTES: s.minutes || 15, SPAWN_SET: 'PIT', TYPE: 2 };
+    else if (s.type === 'P') ini['SESSION_' + i] = { NAME: 'Practice', DURATION_MINUTES: s.minutes || 30, SPAWN_SET: 'PIT', TYPE: 1 };
+    else if (s.type === 'Q') ini['SESSION_' + i] = { NAME: 'Qualifying', DURATION_MINUTES: s.minutes || 15, SPAWN_SET: 'PIT', TYPE: 2 };
     else {
       const sec = { NAME: s.name || 'Race', DURATION_MINUTES: s.minutes && !s.laps ? s.minutes : 0, SPAWN_SET: 'START', TYPE: 3, LAPS: s.laps || 0 };
       if (sessions.length === 1 && ev.startingPosition) sec.STARTING_POSITION = ev.startingPosition;

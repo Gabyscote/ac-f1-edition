@@ -166,7 +166,7 @@ function classify(roster, rows, hours) {
     const e = roster[r.car] || {};
     perClass[e.cls] = (perClass[e.cls] || 0) + 1;
     const posClass = perClass[e.cls];
-    return { id: e.id, name: e.name, team: e.team, cls: e.cls, car: e.carName, pos: r.pos, posClass, laps: r.laps, gap: r.gap, best: r.best, dnf: !!r.dnf, isPlayer: !!e.isPlayer,
+    return { id: e.id, name: e.name, team: e.team, cls: e.cls, car: e.carName, pos: r.pos, posClass, laps: r.laps, gap: r.gap, best: r.best, dnf: !!r.dnf, penalty: r.penalty || 0, isPlayer: !!e.isPlayer,
       points: r.dnf ? 0 : pointsFor(posClass - 1, hours || 6) };
   });
   return general;

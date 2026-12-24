@@ -165,6 +165,7 @@ module.exports = function enduranceMode(o) {
     const L = content.tracks[rd.track] && content.tracks[rd.track].layouts[rd.layout || ''];
     if (!L) throw new Error('Circuit introuvable : ' + rd.trackName);
     const CFG = o.cfg(), st = o.settings() || {};
+    const penOn = (s.cfg.rules || {}).penalties !== false;
     // les classes rapides partent devant ; le joueur reste CAR_0 pour AC
     const others = s.roster.slice(1);
     const order = ENDU.CLASSES.map(c => c.id);
@@ -181,7 +182,7 @@ module.exports = function enduranceMode(o) {
     // applis en jeu : regles neutres (pas de DRS, pas de regles F1 de pneus / pieces / parc ferme)
     try { Apps.applyF1Rules(CFG.acRoot, { drsLap: 999, sc: false, vsc: true }); } catch (e) { /* applis facultatives */ }
     try { Apps.ensureTrackPhysics(CFG.acRoot, rd.track, rd.layout); } catch (e) { /* */ }
-    try { Apps.writeAiConfig(CFG.acRoot, { player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: false, mate: -1,
+    try { Apps.writeAiConfig(CFG.acRoot, { player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: penOn, tyreRule: false, mate: -1,
       baseMult: tm.timeMult, raceMult: tm.timeMult, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto',
       enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, setup: false, parcFerme: false, sprint: false, vsc: (s.cfg.rules || {}).fcy !== false, trackKey: s.id + '_' + ri,
       refuel: true, classes: roster.map(e => e.cls), pts: ENDU.POINTS.length,
@@ -192,10 +193,10 @@ module.exports = function enduranceMode(o) {
     const assists = Object.assign({}, st.assists || {}, rules.TYRE_BLANKETS != null ? { TYRE_BLANKETS: rules.TYRE_BLANKETS ? 1 : 0 } : {});
     try { if (Object.keys(assists).length) Apps.writeAssists(CFG.docsAc, assists); } catch (e) { /* */ }
     const built = RI.build({
-      track: rd.track, layout: rd.layout, circuitId: rd.event !== 'custom' ? rd.event : null, date: rd.date, hour: s.cfg.startHour != null ? s.cfg.startHour : (START_HOUR[rd.event] || 13),
+      track: rd.track, layout: rd.layout, circuitId: rd.event !== 'custom' ? rd.event : null, date: rd.date, hour: s.cfg.startHour != null ? s.cfg.startHour : (START_HOUR[rd.event] || 13), hourIsRace: s.cfg.startHour == null,
       timeMult: tm.timeMult, weather: s.cfg.weather, weatherSeed: s.id + '_' + ri, sessions,
       entries: roster.map(e => ({ model: e.car, skin: e.skin, name: e.name, nat: e.nat, natName: '', level: e.level, aggression: e.aggression })),
-      startingPosition: grid.indexOf(0) + 1, penalties: rules.penalties !== false, jumpStart: rules.jumpStart, trackState: s.cfg.practice ? 'green' : 'fast', geo: L.geo, base,
+      startingPosition: grid.indexOf(0) + 1, penalties: false, jumpStart: rules.jumpStart, trackState: s.cfg.practice ? 'green' : 'fast', geo: L.geo, base,
     }, { weatherName: o.weatherName(), weatherController: CFG.weatherController });
     const iniFile = path.join(o.data, 'courses', 'endu_' + s.id + '_' + ri + '.ini');
     Volant.debut({ car: s.roster[0].car });
@@ -203,7 +204,7 @@ module.exports = function enduranceMode(o) {
     Graphismes.debut({ voitures: roster.length, pluie: RI.isWet(built.weather) });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
-    s.pending = { roundIdx: ri, launchedAt: info.started, iniFile, sawRunning: false, order: roster.map(e => e.id), hours, timeMult: tm.timeMult, realMinutes: tm.realMin,
+    s.pending = { roundIdx: ri, launchedAt: info.started, iniFile, sawRunning: false, order: roster.map(e => e.id), penalties: penOn, hours, timeMult: tm.timeMult, realMinutes: tm.realMin,
       weatherLabel: built.weatherLabel, wet: RI.isWet(built.weather), startHour: built.startHour, simulated: !!info.simulated };
     save(s);
     return s.pending;
@@ -222,8 +223,8 @@ module.exports = function enduranceMode(o) {
     const r = { status: st, event: ev, note: Steam.message() };
     if (out && !running) {
       const roster = rosterOf(s);
-      const parsed = Game.parseResults(out, roster.length, {});
-      if (parsed.race && parsed.race.rows && parsed.race.rows.length) r.preview = ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best) })), ev.hours);
+      const parsed = Game.parseResults(out, roster.length, Game.penaltyOpts(ev.penalties, roster));
+      if (parsed.race && parsed.race.rows && parsed.race.rows.length) r.preview = ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best), penalty: Game.penaltyOf(parsed, x.car) })), ev.hours);
       else r.status = 'closed';
     }
     return r;
@@ -255,9 +256,9 @@ module.exports = function enduranceMode(o) {
       const out = Game.readResults(CFG.docsAc, ev.launchedAt, CFG.acRoot);
       if (!out) throw new Error('Pas de résultats trouvés (race_out.json). Termine la course dans le jeu ou choisis « Simuler ».');
       const roster = rosterOf(s);
-      const parsed = Game.parseResults(out, roster.length, {});
+      const parsed = Game.parseResults(out, roster.length, Game.penaltyOpts(ev.penalties, roster));
       if (!parsed.race || !parsed.race.rows) throw new Error('La course n\'a pas été courue');
-      rd.results = { race: ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best) })), ev.hours), pole: poleOf(roster, parsed), start: startOf(roster, parsed), wet: !!ev.wet, at: Date.now() };
+      rd.results = { race: ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best), penalty: Game.penaltyOf(parsed, x.car) })), ev.hours), pole: poleOf(roster, parsed), start: startOf(roster, parsed), wet: !!ev.wet, at: Date.now() };
       rd.status = 'done';
       LIFE.afterRound(s, ev.roundIdx);
     }

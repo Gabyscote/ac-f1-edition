@@ -58,6 +58,15 @@ function serveFile(res, file, req, cc) {
       GZ.set(file, z); send(z);
     });
   }
+  // image qui peut changer (apercu d'une livree) : gardee par l'interface, mais revalidee a chaque affichage
+  if (cc === 'no-cache') {
+    return fs.stat(file, (e, st) => {
+      if (e) { res.writeHead(404); return res.end('Introuvable'); }
+      const head = { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': cc, ETag: '"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) + '"' };
+      if (req && req.headers['if-none-match'] === head.ETag) { res.writeHead(304, head); return res.end(); }
+      fs.readFile(file, (err, data) => { if (err) { res.writeHead(404); return res.end('Introuvable'); } res.writeHead(200, head); res.end(data); });
+    });
+  }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); res.end('Introuvable'); return; }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': cc || (/\.(js|css|html)$/i.test(file) ? 'no-cache' : 'max-age=300') });

@@ -40,14 +40,14 @@ module.exports = function images(o) {
     if (v == null || plainName(v) == null) { const err = new Error('Adresse refusée'); err.code = 403; throw err; }
     return v;
   }
-  function serveImg(res, p, u) {
-    try { return serveImg0(res, p, u); } catch (e) { res.writeHead(e.code === 403 ? 403 : 500); return res.end(); }
+  function serveImg(res, p, u, req) {
+    try { return serveImg0(res, p, u, req); } catch (e) { res.writeHead(e.code === 403 ? 403 : 500); return res.end(); }
   }
-  function serveImg0(res, p, u) {
+  function serveImg0(res, p, u, req) {
     let mm = p.match(/^\/img\/car\/([^/]+)\/([^/]+)\/(preview\.jpg|livery\.png)$/);
     // apercu = la photo rendue dans le jeu (fond de couleur) quand elle existe
-    if (mm && mm[3] === 'preview.jpg') { const th = require('../acrender').thumbPath(DATA, dec(mm[1]), dec(mm[2])); if (th) return serveFile(res, th, null, 'max-age=300'); }
-    if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'cars', dec(mm[1]), 'skins', dec(mm[2]), mm[3]));
+    if (mm && mm[3] === 'preview.jpg') { const th = require('../acrender').thumbPath(DATA, dec(mm[1]), dec(mm[2])); if (th) return serveFile(res, th, req, 'no-cache'); }
+    if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'cars', dec(mm[1]), 'skins', dec(mm[2]), mm[3]), req, 'no-cache');
     mm = p.match(/^\/img\/acrender\/([^/]+)\/([^/]+)\/(\d{2,3}(?:_m)?(?:_a)?\.(?:jpg|png)|rot\.f1v)$/);
     if (mm) return serveFile(res, path.join(require('../acrender').dirOf(DATA, dec(mm[1]), dec(mm[2])), mm[3]), null, u && u.searchParams.get('v') ? 'max-age=31536000, immutable' : null);
     mm = p.match(/^\/img\/acbench\/([A-Za-z]\w*_\d{3}(?:_m)?\.(?:jpg|png|bmp))$/);

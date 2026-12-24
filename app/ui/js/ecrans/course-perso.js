@@ -257,7 +257,7 @@ function cpStepFormat(body) {
     h('div', { class: 'cp-panel cp-cols' },
       h('h3', { class: 'cp-span' }, 'CONDITIONS'),
       cpField('Météo', seg(CP_WX, co.weather, v => { co.weather = v; up(); }), 'Réaliste : tirée au sort selon le climat du circuit.'),
-      cpField(CP.free ? 'Heure en piste' : 'Heure du départ', selectEl([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].map(x => [x, x + ' h']), co.hour, v => { co.hour = +v; up(); })),
+      cpField('Heure en arrivant en piste', selectEl([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].map(x => [x, x + ' h']), co.hour, v => { co.hour = +v; up(); }), CP.free ? '' : 'La première séance commence à cette heure.'),
       cpField('Vitesse du temps', seg([[1, 'Réelle'], [2, 'x2'], [4, 'x4'], [8, 'x8'], [16, 'x16'], [24, 'x24']], co.timeMult, v => { co.timeMult = +v; up(); }), 'Accélère le passage du jour à la nuit.'),
       cpField('Température de l\'air', seg([['auto', 'Auto'], [8, '8 °C'], [15, '15 °C'], [22, '22 °C'], [28, '28 °C'], [35, '35 °C']], co.ambient, v => { co.ambient = v === 'auto' ? 'auto' : +v; })),
       cpField('État de la piste', seg([['auto', 'Auto'], ['dusty', 'Sale'], ['green', 'Verte'], ['fast', 'Rapide'], ['optimum', 'Optimale']], co.trackState, v => { co.trackState = v; }))));
@@ -276,7 +276,7 @@ function cpStepRules(body) {
       CP.free ? null : cpField('Aspiration', seg([[0, 'Aucune'], [1, 'Normale'], [2, 'x2'], [3, 'x3']], a.SLIPSTREAM, v => set('SLIPSTREAM', +v))),
       CP.free ? null : cpField('Faux départ', seg([[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']], r.jumpStart, v => { r.jumpStart = +v; })),
       h('div', { class: 'cp-span cp-checks' },
-        cpCheck('Pénalités de coupe (tours invalidés, ralentissement)', r.penalties !== false, v => { r.penalties = v; }),
+        cpCheck('Pénalités (limites de piste, contacts)', r.penalties !== false, v => { r.penalties = v; }),
         CP.free ? null : cpCheck('Voiture de sécurité virtuelle si la piste est bloquée', r.vsc !== false, v => { r.vsc = v; }),
         cpCheck('Couvertures chauffantes', !!+a.TYRE_BLANKETS, v => set('TYRE_BLANKETS', v ? 1 : 0)),
         cpCheck('Dégâts visibles sur la carrosserie', !!+a.VISUALDAMAGE, v => set('VISUALDAMAGE', v ? 1 : 0)))),
@@ -351,7 +351,7 @@ function cpTable(res) {
   return h('table', { class: 'tb' },
     h('tr', null, h('th', null, 'Pos'), h('th', null, 'Pilote'), h('th', null, 'Voiture'), race ? h('th', null, 'Tours') : null, race ? h('th', null, 'Écart') : null, h('th', null, 'Meilleur tour')),
     rows.map(r => h('tr', { class: r.isPlayer ? 'me' : '' }, h('td', { class: 'pos' }, race && r.dnf ? 'AB' : String(r.pos)), h('td', null, h('b', null, r.name || '')), h('td', { class: 'muted' }, r.car || ''),
-      race ? h('td', null, String(r.laps || 0)) : null, race ? h('td', null, r.gap || '') : null, h('td', null, r.best || ''))));
+      race ? h('td', null, String(r.laps || 0)) : null, race ? h('td', null, r.gap || '', r.penalty ? h('span', { class: 'badge red', style: { marginLeft: '6px' }, title: 'Pénalité ajoutée au temps final' }, '+' + r.penalty + ' s') : null) : null, h('td', null, r.best || ''))));
 }
 // touche P : ouvre la course perso depuis n'importe quel menu
 window.addEventListener('keydown', e => {

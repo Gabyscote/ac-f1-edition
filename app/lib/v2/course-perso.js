@@ -237,6 +237,8 @@ module.exports = function coursePerso(o) {
     }
     const CFG = o.cfg(), st = o.settings() || {};
     const c = cfg.conditions || {};
+    const stamp = Date.now();
+    const penOn = (cfg.rules || {}).penalties !== false;
     const cid = TR.circuitOfTrack(cfg.track);
     const assists = {};
     for (const k of ASSIST_KEYS) if (cfg.assists && cfg.assists[k] != null && isFinite(+cfg.assists[k])) assists[k] = +cfg.assists[k];
@@ -246,7 +248,7 @@ module.exports = function coursePerso(o) {
       const grp = groupOf(content.cars[cfg.car], groupIndex(S));
       const vsc = (cfg.rules || {}).vsc !== false;
       Apps.applyF1Rules(CFG.acRoot, { drsLap: drsLapOf(grp, content.cars[cfg.car]), sc: false, vsc });
-      Apps.writeAiConfig(CFG.acRoot, { dcOnly: true, vsc, laps, mode: 'perso',
+      Apps.writeAiConfig(CFG.acRoot, { dcOnly: true, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
         radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, drsLap: drsLapOf(grp, content.cars[cfg.car]),
         cat: ['HYPERCAR', 'LMP2', 'LMP3'].includes(grp) ? 'endurance' : grp === 'GT3' ? 'gt' : grp, track: cfg.track, car: cfg.car, setup: false });
     } catch (e) { console.error('Direction de course', e.message); }
@@ -258,7 +260,8 @@ module.exports = function coursePerso(o) {
       track: cfg.track, layout: cfg.layout || '', circuitId: cid, date: year + '-06-15', hour: num(c.hour, 14, 0, 23.99), timeMult: num(c.timeMult, 1, 0, 60),
       weather: c.weather || 'auto', weatherSeed: 'perso' + Date.now(), sessions,
       entries: entries.map(e => ({ model: e.model, skin: e.skin, name: e.name, nat: e.nat, natName: e.natName, level: e.level, aggression: e.aggression })),
-      startingPosition, penalties: (cfg.rules || {}).penalties !== false, jumpStart: num((cfg.rules || {}).jumpStart, 2, 0, 2),
+      startingPosition, penalties: false, // comptees par l'appli en jeu (temps ajoute), jamais par le bandeau rouge du jeu
+      jumpStart: num((cfg.rules || {}).jumpStart, 2, 0, 2),
       trackState: c.trackState && c.trackState !== 'auto' ? c.trackState : null, ambient: c.ambient !== 'auto' && c.ambient != null && c.ambient !== '' ? num(c.ambient, 22, -10, 50) : null,
       geo: L.geo, base,
     }, { weatherName: o.weatherName(), weatherController: CFG.weatherController });
@@ -278,7 +281,7 @@ module.exports = function coursePerso(o) {
     const carName = id => (content.cars[id] || {}).name || id;
     if (free) d.lastFree = cfg; else d.last = cfg;
     d.pending = { status: 'launched', free, launchedAt: info.started, simulated: !!info.simulated, iniFile, title: (free ? 'Course libre — ' : 'Course perso — ') + L.name, trackName: L.name, track: cfg.track, layout: cfg.layout || '',
-      carName: carName(cfg.car), sessions, laps, minutes, weatherLabel: built.weatherLabel, wet: RI.isWet(built.weather), ambient: built.ambient, road: built.road, startHour: built.startHour, sawRunning: false,
+      carName: carName(cfg.car), sessions, laps, minutes, penalties: penOn, weatherLabel: built.weatherLabel, wet: RI.isWet(built.weather), ambient: built.ambient, road: built.road, startHour: built.startHour, sawRunning: false,
       entries: entries.map(e => ({ name: e.name, car: carName(e.model), model: e.model, skin: e.skin, isPlayer: !!e.isPlayer })) };
     persist(d);
     return d.pending;
@@ -295,8 +298,8 @@ module.exports = function coursePerso(o) {
     let st = running ? 'running' : out ? 'finished' : ev.sawRunning ? 'closed' : (Steam.failed() || Date.now() - ev.launchedAt > 240000 ? 'notStarted' : 'waiting');
     const r = { status: st, event: ev, note: Steam.message() };
     if (out && !running) {
-      const parsed = Game.parseResults(out, ev.entries.length, {});
-      const row = (x, i) => { const e = ev.entries[i] || {}; return { pos: x.pos, name: e.name, car: e.car, isPlayer: !!e.isPlayer, laps: x.laps, gap: x.gap, best: Game.fmtTime(x.best), dnf: !!x.dnf }; };
+      const parsed = Game.parseResults(out, ev.entries.length, Game.penaltyOpts(ev.penalties, ev.entries));
+      const row = (x, i) => { const e = ev.entries[i] || {}; return { pos: x.pos, name: e.name, car: e.car, isPlayer: !!e.isPlayer, laps: x.laps, gap: x.gap, best: Game.fmtTime(x.best), dnf: !!x.dnf, penalty: Game.penaltyOf(parsed, x.car) }; };
       if (parsed.race && parsed.race.rows && parsed.race.rows.some(x => x.laps > 0)) r.results = { kind: 'race', rows: parsed.race.rows.map(x => row(x, x.car)) };
       else if (parsed.quali && parsed.quali.anyTime) r.results = { kind: 'quali', rows: parsed.quali.order.map((i, k) => ({ pos: k + 1, name: (ev.entries[i] || {}).name, car: (ev.entries[i] || {}).car, isPlayer: !!(ev.entries[i] || {}).isPlayer, best: Game.fmtTime(parsed.quali.best[i]) })) };
       else if (parsed.practice) {

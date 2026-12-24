@@ -76,7 +76,7 @@ async function renderQuick() {
       body.append(h('div', { class: 'panel' }, h('div', { class: 'row' },
         h('div', { class: 'grow' }, h('h2', null, ev ? ev.gp : 'Course libre'), h('div', { class: 'muted' }, ev ? ev.trackName : (W.track + ' ' + W.layout))),
         ev && ev.sprint && W.pack.year >= 2021 ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: W.sprint, onchange: e => { W.sprint = e.target.checked; } }), 'Week-end sprint') : null,
-        h('label', { class: 'f' }, 'Heure du départ', selectEl([['', 'Heure réelle']].concat(Array.from({ length: 17 }, (_, i) => [i + 8, (i + 8) + ' h'])), W.hour, v => { W.hour = v; })),
+        h('label', { class: 'f' }, 'Heure en arrivant en piste', selectEl([['', 'Heure réelle']].concat(Array.from({ length: 17 }, (_, i) => [i + 8, (i + 8) + ' h'])), W.hour, v => { W.hour = v; })),
         h('label', { class: 'f' }, 'Météo', selectEl(WEATHER, W.weather, v => { W.weather = v; })))),
       rulesNote(W.rules), sections('new-rapide', raceSections(W.st, { noWeather: true, redraw: draw })));
     }

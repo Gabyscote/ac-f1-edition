@@ -56,6 +56,8 @@ ac.store('gabyStrat.present', settings.auto and 1 or 0)
 
 -- Reglages envoyes par le launcher AC F1 Edition (fichier f1e_ia.ini dans le dossier de l'app)
 local launcherCfg = nil
+-- reglages lus par l'enregistreur de course et les penalites : comme launcherCfg, mais remplis aussi en course perso (DC_ONLY)
+local raceCfg = nil
 -- le fichier reste sur le disque apres une partie du launcher : on ne l'applique que si la session en jeu est bien celle
 -- qu'il decrit (meme circuit, meme voiture, ecrit il y a moins de 12 h, pas une course en ligne). Sinon (partie entre potes,
 -- course lancee depuis Content Manager...), aucune regle ni fenetre de carriere.
@@ -79,6 +81,7 @@ local function noLauncherSession()
 end
 local function readLauncherConfig()
   launcherCfg = nil
+  raceCfg = nil
   Trace.configure(nil)
   Moments.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
@@ -94,11 +97,12 @@ local function readLauncherConfig()
   if tonumber(cfg.TRACE_ONLY or 0) == 1 then noLauncherSession(); Direction.configure(nil); return end -- contre-la-montre : l'appli note les tours et rien d'autre
   Direction.configure(cfg)
   Moments.configure(cfg)
-  -- course perso : seulement la direction de course (drapeaux, VSC) et la radio de l'ingenieur, le reste de l'appli reste en veille
+  -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
   if cfg.VOICE then Radio.voice = cfg.VOICE ~= 0 end
   if cfg.VOICE_VOL then Radio.volume = math.max(0, math.min(1, cfg.VOICE_VOL / 100)) end
+  raceCfg = cfg
   if tonumber(cfg.DC_ONLY or 0) == 1 then noLauncherSession(); pcall(ac.store, 'gabyStrat.drsLap', cfg.DRSLAP or 0); return end
   launcherCfg = cfg
   -- fenetre Objectifs : programme des essais pour toute partie du launcher, objectifs du week-end seulement en carriere
@@ -726,7 +730,7 @@ local function recSave()
   for k, t in ipairs(rec.tyreList) do tp[k] = '"' .. tostring(t):gsub('[^%w%- ]', '') .. '"' end
   local pp = {}
   for i, v in pairs(rec.pens or {}) do if v > 0 then pp[#pp + 1] = '"' .. i .. '":' .. v end end
-  local key = string.gsub(tostring(launcherCfg and launcherCfg.TRACKKEY or ''), '[^%w_%.%-]', '_')
+  local key = string.gsub(tostring(raceCfg and raceCfg.TRACKKEY or ''), '[^%w_%.%-]', '_')
   pcall(io.save, APP_DIR .. '/f1e_race.json', '{"key":"' .. key .. '","session":' .. rec.sess .. ',"clock":' .. math.floor(rec.clock or 0) .. ',"stops":' .. (rec.stops0 or 0) .. ',"aiExits":{' .. (function() local t = {}; for i, v in pairs(rec.aiExits or {}) do t[#t + 1] = '"' .. i .. '":' .. v end; return table.concat(t, ',') end)() .. '},"pens":{' .. table.concat(pp, ',') .. '},"exits":' .. rec.exits .. ',"ncomp":' .. (rec.ncomp or 0) .. ',"contacts":[' .. table.concat(cp, ',') .. '],"tyres":[' .. table.concat(tp, ',') .. '],"laps":[' .. table.concat(parts, ',') .. ']}')
 end
 -- session relancee (« Recommencer la session » dans le jeu) : on repart de zero, penalites comprises
@@ -783,7 +787,7 @@ local function onAiContact(ci, other)
 end
 -- contacts : qui est responsable ? (toi seul : tu tapes par l'arriere, ou tu te rabats sur une voiture a ton cote)
 local function onContact(ci)
-  if not (launcherCfg and launcherCfg.PENALTIES == 1 and isRaceSession()) then return end
+  if not (raceCfg and raceCfg.PENALTIES == 1 and isRaceSession()) then return end
   local sim = ac.getSim()
   if not sim.isSessionStarted or rec.clock < 12 then return end
   local me = ac.getCar(0)
@@ -846,7 +850,7 @@ local function recRestore(sim)
   if not raw or raw == '' then return end
   local ok, d = pcall(JSON.parse, raw)
   if not ok or type(d) ~= 'table' then return end
-  local key = string.gsub(tostring(launcherCfg and launcherCfg.TRACKKEY or ''), '[^%w_%.%-]', '_')
+  local key = string.gsub(tostring(raceCfg and raceCfg.TRACKKEY or ''), '[^%w_%.%-]', '_')
   if d.key ~= key or tonumber(d.session) ~= sim.currentSessionIndex or type(d.laps) ~= 'table' or #d.laps == 0 then return end
   for _, l in ipairs(d.laps) do if type(l) == 'table' and l.car and l.time then rec.laps[#rec.laps + 1] = { car = math.floor(l.car), time = math.floor(l.time), cuts = l.cuts or 0, tyre = type(l.tyre) == 'string' and l.tyre or nil, ns = l.ns and 1 or nil } end end
   rec.stops0 = tonumber(d.stops) or 0
@@ -868,7 +872,7 @@ local function recRestore(sim)
   ac.log('[F1E] course reprise apres rechargement : ' .. #rec.laps .. ' tours retrouves')
 end
 local function recUpdate(dt, sim)
-  if not (launcherCfg and isRaceSession()) then return end
+  if not (raceCfg and isRaceSession()) then return end
   if rec.sess ~= sim.currentSessionIndex then recReset(sim.currentSessionIndex); pcall(recRestore, sim) end
   if not sim.isSessionStarted then
     -- la session etait lancee et ne l'est plus (course finie, ou quittee) : on GARDE les donnees de la course (le launcher les lit apres coup).
@@ -891,7 +895,7 @@ local function recUpdate(dt, sim)
         local stillOut = (me.wheelsOutside or 0) >= 4 and not me.isInPitlane
         local pushed = rec.lastContactT and (rec.clock - rec.lastContactT) < 4   -- pousse dehors par une autre voiture
         local big = stillOut or pushed or (rec.outT or 0) > 4 or (rec.outMin or 999) < (rec.outV0 or 0) * 0.72
-        if not big and rec.clock - rec.lastExit > 3 and launcherCfg.PENALTIES == 1 then
+        if not big and rec.clock - rec.lastExit > 3 and raceCfg.PENALTIES == 1 then
           rec.exits = rec.exits + 1; rec.lastExit = rec.clock; rec.dirty = true
           local k = rec.exits % 4
           f1ePenStore()
@@ -922,14 +926,14 @@ local function recUpdate(dt, sim)
         rec.stopped0 = false
         local dry, n = true, 0
         for _, t in ipairs(rec.tyreList) do n = n + 1; if TYRE_WET(t) then dry = false end end
-        if dry and n == 1 and (rec.ncomp or 0) >= 2 and me.lapCount >= 1 and launcherCfg.PENALTIES == 1 and tonumber(launcherCfg.SPRINT or 0) ~= 1 and tonumber(launcherCfg.TYRERULE or 1) ~= 0 and (tonumber(launcherCfg.LAPS) or 99) >= 10 then f1eMsg('MÊME TYPE DE PNEU : +30 s À L\'ARRIVÉE') end
+        if dry and n == 1 and (rec.ncomp or 0) >= 2 and me.lapCount >= 1 and raceCfg.PENALTIES == 1 and tonumber(raceCfg.SPRINT or 0) ~= 1 and tonumber(raceCfg.TYRERULE or 1) ~= 0 and (tonumber(raceCfg.LAPS) or 99) >= 10 then f1eMsg('MÊME TYPE DE PNEU : +30 s À L\'ARRIVÉE') end
       end
     end
   end
   for i = 0, sim.carsCount - 1 do
     local car = ac.getCar(i)
     -- limites de piste des IA : meme regle que toi (3 avertissements, puis +10 s)
-    if car and i > 0 and launcherCfg.PENALTIES == 1 and rec.clock > 12 then
+    if car and i > 0 and raceCfg.PENALTIES == 1 and rec.clock > 12 then
       local out = (car.wheelsOutside or 0) >= 4 and not car.isInPitlane and car.speedKmh > 40
       local st2 = rec.aiOut[i]
       if out and not st2 then st2 = { v0 = car.speedKmh, vmin = car.speedKmh, t = 0 }; rec.aiOut[i] = st2 end
@@ -977,7 +981,7 @@ end
 -- Essais / qualifs : tour supprime (limites de piste) -> widget CMRT Penalty + message radio
 local delInfo = { last = nil, sess = -1, count = 0 }
 local function delUpdate(sim)
-  if not launcherCfg or isRaceSession() or not sim.isSessionStarted then return end
+  if not raceCfg or isRaceSession() or not sim.isSessionStarted then return end
   if delInfo.sess ~= sim.currentSessionIndex then delInfo = { last = nil, sess = sim.currentSessionIndex, count = delInfo.count } end
   local car = ac.getCar(0)
   if not car then return end
@@ -1486,6 +1490,10 @@ function script.update(dt)
       pcall(ac.store, 'gabyStrat.sc', Direction.track.mode == 'vsc' and 2 or 0)
       radioCtx = { track = Direction.track, isRace = isRaceSession(), scActive = Direction.track.mode == 'vsc', scCar = -1, mate = -1, laps = (currentSession() or {}).laps or 0 }
       pcall(Radio.update, dt, sim, radioCtx)
+    end
+    if raceCfg then
+      safeRun('enregistreur', recUpdate, dt, sim)
+      if raceCfg.PENALTIES == 1 then pcall(delUpdate, sim) end
     end
     return
   end

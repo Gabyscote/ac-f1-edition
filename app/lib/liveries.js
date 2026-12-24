@@ -42,6 +42,17 @@ function numberKit(carDir, n) {
   }
   return Object.keys(out).length ? out : null;
 }
+// Empreinte des fichiers d'une livree (textures, casque, reglages) : change des qu'un fichier est remplace, meme par un plus ancien.
+// L'apercu et l'icone n'en font pas partie : le launcher les refait lui-meme.
+function skinSig(dir) {
+  const parts = [];
+  for (const f of U.listFiles(dir).sort()) {
+    if (/^(preview\.jpg|livery\.png)$/i.test(f)) continue;
+    try { const st = fs.statSync(path.join(dir, f)); parts.push(f + ':' + st.size + ':' + Math.round(st.mtimeMs)); } catch (e) { /* retire entre-temps */ }
+  }
+  return require('crypto').createHash('md5').update(parts.join('|')).digest('hex');
+}
+
 function makeSkin(spec) {
   const dir = carSkinsDir(spec.acRoot, spec.car);
   const baseDir = path.join(dir, spec.base);
@@ -55,7 +66,7 @@ function makeSkin(spec) {
   const kit = numberKit(path.dirname(dir), String((spec.numbers && spec.numbers.newNum) || (spec.ui && spec.ui.number) || ''));
   const num = !kit && spec.numbers && spec.numbers.mate && spec.numbers.newNum && String(spec.numbers.numA) !== String(spec.numbers.newNum) ? spec.numbers : null;
   // Empreinte : si rien n'a change depuis la derniere generation, on reutilise la livree
-  const stamp = JSON.stringify(Object.assign({ v: 2 }, kit ? { kit: Object.values(kit).map(f => path.basename(f) + ':' + U.mtime(f)) } : {}, { base: spec.base, baseM: U.mtime(baseDir), helmets: helmetFiles, csp: spec.cspHelmets || null, cspFrom: spec.cspFromSkinIni || null,
+  const stamp = JSON.stringify(Object.assign({ v: 2 }, kit ? { kit: Object.values(kit).map(f => path.basename(f) + ':' + U.mtime(f)) } : {}, { base: spec.base, baseM: skinSig(baseDir), helmets: helmetFiles, csp: spec.cspHelmets || null, cspFrom: spec.cspFromSkinIni || null,
     num: num ? { mate: num.mate, a: String(num.numA), b: String(num.numB), n: String(num.newNum) } : null, ui: spec.ui }));
   const stampFile = path.join(dest, 'f1e_livree.json');
   if (U.exists(stampFile)) {
@@ -135,6 +146,21 @@ function skinIniOf(acRoot, car, skin) {
   return Object.keys(out).length ? out : null;
 }
 
+// La livree du joueur a-t-elle deja son propre casque ? Oui si un de ses fichiers casque n'est celui d'aucune autre livree de la voiture :
+// il a ete peint pour elle, on ne le remplace pas par le casque du profil.
+function hasOwnHelmet(acRoot, car, skin, isPlayer) {
+  const mine = helmetFilesOfSkin(acRoot, car.id, skin);
+  const others = Object.values(car.skins || {}).filter(s => s.id !== skin && !s.generated && !isPlayer(s.id));
+  return Object.entries(mine).some(([lf, src]) => {
+    const size = fs.statSync(src).size, h = C.md5File(src);
+    return !others.some(o => {
+      const f = (o.helmets || []).find(x => x.toLowerCase() === lf); if (!f) return false;
+      const p = path.join(carSkinsDir(acRoot, car.id), o.id, f);
+      try { return fs.statSync(p).size === size && C.md5File(p) === h; } catch (e) { return false; }
+    });
+  });
+}
+
 // Casques personnalises du joueur : fichiers casque de ses propres skins qui different des autres skins de la meme voiture
 function findPlayerHelmets(acRoot, content, isPlayerSkin) {
   const found = {}; // famille -> [{src, car, skin, label}]
@@ -197,4 +223,4 @@ function cleanGenerated(acRoot, content, keep) {
   return n;
 }
 
-module.exports = { makeSkin, helmetFilesOfSkin, skinIniOf, findPlayerHelmets, helmetFamilies, listGenerated, cleanGenerated, PREFIX };
+module.exports = { skinSig, hasOwnHelmet, makeSkin, helmetFilesOfSkin, skinIniOf, findPlayerHelmets, helmetFamilies, listGenerated, cleanGenerated, PREFIX };

@@ -174,6 +174,14 @@ function readResults(docsAc, since, acRoot) {
   return data ? Object.assign(data, { _mtime: mt }) : null;
 }
 
+// Penalites de la course perso, de l'endurance et du GT : memes regles qu'en carriere, sans l'obligation des deux gommes
+function penaltyOpts(on, entries) { return on ? { penaltyCar: entries.findIndex(e => e && e.isPlayer), tolerance: 3, seconds: 10, tyreRule: false } : {}; }
+// secondes ajoutees au temps final d'une voiture
+function penaltyOf(parsed, car) {
+  const p = parsed.race && parsed.race.penalty;
+  return !p ? 0 : car === p.car ? p.seconds : (p.botPenalties || {})[car] || 0;
+}
+
 // Analyse d'un resultat AC -> classements exploitables (index = numero de CAR_n)
 function parseResults(out, nCars, opts) {
   opts = opts || {};
@@ -333,4 +341,4 @@ function fmtTime(ms) {
   return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
 }
 
-module.exports = { isAcRunningAsync, launch, lancerReplay, debutReplay, finReplay, isRaceRunning, isAcRunning, readResults, parseResults, findContentManager, raceUri, fmtTime, raceOutFile };
+module.exports = { isAcRunningAsync, launch, lancerReplay, debutReplay, finReplay, isRaceRunning, isAcRunning, readResults, parseResults, penaltyOpts, penaltyOf, findContentManager, raceUri, fmtTime, raceOutFile };

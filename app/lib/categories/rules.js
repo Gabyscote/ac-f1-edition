@@ -28,7 +28,7 @@ const ENDU_FIELDS = [
   { key: 'practice', label: 'Essais libres (20 min)', type: 'bool' },
   { key: 'quali', label: 'Qualifications (pole par classe)', type: 'bool' },
   { key: 'fcy', label: 'Full course yellow (piste bloquée)', type: 'bool' },
-  { key: 'penalties', label: 'Pénalités de coupe d\'Assetto Corsa', type: 'bool' },
+  { key: 'penalties', label: 'Pénalités (limites de piste, contacts)', type: 'bool' },
   { key: 'jumpStart', label: 'Faux départ', type: 'select', options: [[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']] },
   { key: 'TYRE_BLANKETS', label: 'Couvertures chauffantes', type: 'bool', assist: true },
 ];

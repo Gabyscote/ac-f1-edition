@@ -27,12 +27,14 @@ class Store {
       difficulty: 95, spread: 4, aggression: 35, distancePct: 25, format: 'full', practiceMin: 30, qualiMin: 18,
       sprints: true, weather: 'auto', weatherChange: 'auto', redFlag: 'rare', engineerRadio: 'important', engineerVoice: true, engineerVolume: 80, engineerAi: 'auto', specialLiveries: true, penalties: true, components: true, parcFerme: true, jumpStart: 2, drsLap: 'auto', applyNuzzi: true,
       safetyCar: 'on', vsc: 'auto', aiAssist: 1, adaptive: true, perfMode: 'auto', perfScale: 1, repaintNumbers: true, safetyCarModel: 'auto', musicVol: 35, sfxVol: 60, pad: {},
-      launchMethod: 'cm', timeMult: 1, trackState: 'auto', allTeams: false, engineerSetup: true,
+      engineerVoiceName: 'fr-FR-RemyMultilingualNeural', launchMethod: 'cm', timeMult: 1, trackState: 'auto', allTeams: false, engineerSetup: true,
     }, Store.migrate(this.get('settings.json', {})));
   }
   // reglages d'avant la mise a jour DRS/SC : l'ancien DRS fixe au tour 3 devient « selon l'epoque »
   static migrate(st) {
     if (st && st.safetyCar === undefined && (st.drsLap === 3 || st.drsLap === '3')) st = Object.assign({}, st, { drsLap: 'auto' });
+    // Henri etait la voix par defaut et sonne robotique : on passe a Remy, sauf si Henri est choisi expres depuis (voixChoisie)
+    if (st && st.engineerVoiceName === 'fr-FR-HenriNeural' && !st.voixChoisie) st = Object.assign({}, st, { engineerVoiceName: 'fr-FR-RemyMultilingualNeural' });
     return st || {};
   }
   saveSettings(s) { return this.set('settings.json', s); }

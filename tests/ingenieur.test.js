@@ -15,7 +15,7 @@ test('ingenieur : courses simulees', t => {
 test('voix preparees : rend ce qui est pret, compte ce qui manque', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-voix-'));
   const ENG = require(path.join(APP, 'lib/engineer'))(() => root, root);
-  const dir = path.join(root, 'apps', 'lua', 'Gaby_Strategie_IA', 'data', 'mots', 'fr-FR-HenriNeural');
+  const dir = path.join(root, 'apps', 'lua', 'Gaby_Strategie_IA', 'data', 'mots', 'fr-FR-RemyMultilingualNeural');
   fs.mkdirSync(dir, { recursive: true });
   const wav = Buffer.alloc(44 + 44100); wav.writeUInt32LE(44100, 28);
   fs.writeFileSync(path.join(dir, crypto.createHash('sha1').update('L\'Épingle').digest('hex').slice(0, 16) + '.wav'), wav);
@@ -35,4 +35,12 @@ test('f1e_ia.ini : classes, ravitaillement et points pour l\'ingenieur', () => {
   assert.match(ini, /^REFUEL=1\r?$/m); assert.match(ini, /^PTS=8\r?$/m); assert.match(ini, /^CLS=ABBA\r?$/m);
   Apps.writeAiConfig(root, { track: 'spa', car: 'x' });
   assert.match(fs.readFileSync(path.join(dir, 'f1e_ia.ini'), 'utf8'), /^CLS=\r?$/m);
+});
+
+test('voix par defaut : Henri enregistre d\'office devient Remy, un choix expres est garde', () => {
+  const Store = require(path.join(APP, 'lib/store'));
+  const v = st => Store.migrate(st).engineerVoiceName;
+  assert.strictEqual(v({ engineerVoiceName: 'fr-FR-HenriNeural' }), 'fr-FR-RemyMultilingualNeural');
+  assert.strictEqual(v({ engineerVoiceName: 'fr-FR-HenriNeural', voixChoisie: true }), 'fr-FR-HenriNeural');
+  assert.strictEqual(v({ engineerVoiceName: 'fr-FR-DeniseNeural' }), 'fr-FR-DeniseNeural');
 });

@@ -29,7 +29,7 @@ function start() {
     // requetes venant d'un autre site (page web malveillante) ou d'un autre nom d'hote : refusees
     if (!trusted(req, PORT)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Requête refusée'); }
     if (url.pathname.startsWith('/api/')) return api(req, res, url);
-    if (url.pathname.startsWith('/img/')) return serveImg(res, url.pathname, url);
+    if (url.pathname.startsWith('/img/')) return serveImg(res, url.pathname, url, req);
     if (url.pathname.startsWith('/fonds-perso/')) {
       const m = url.pathname.split('/'); let name = ''; try { name = decodeURIComponent(m[3] || ''); } catch (e) { /* */ }
       const f = m.length === 4 && FONDS.ownFile(m[2], name);
