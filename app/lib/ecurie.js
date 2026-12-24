@@ -93,7 +93,7 @@ const ownOn = (ctx, car) => (ctx.playerSkins || []).filter(x => x.car === car).m
 
 // livrees d'une manche : celle du joueur et celle du coequipier
 function forRound(ctx, save, team, round, on) {
-  const mt = save.myteam || {};
+  const mt = save.myteam || { mate: save.mate }; // course a cote : meme coequipier
   const car = ctx.content && ctx.content.cars[team.car];
   const liv = liveries(car, team.name, ownOn(ctx, team.car), team.baseSkin);
   const pick = (mt.liveries || {})[team.car + '|' + (round && (round.circuit || round.event))];
@@ -312,6 +312,13 @@ function pay(mt, amount, label) {
   mt.budget = r1(mt.budget + amount);
   mt.log = (mt.log || []).concat([{ amount: r1(amount), label }]).slice(-60);
 }
+// bonus d'une course a cote (autre championnat) ; saison courte : moins de courses, mais mieux payees
+function sideIncome(save, b, label) {
+  const mt = save.myteam, money = r1(b.money * raceFactor(save));
+  if (money) pay(mt, money, label);
+  mt.rep = r1(Math.min(100, (mt.rep || 0) + b.rep));
+  return { money, rep: b.rep };
+}
 function slots(mt) { return 2 + (mt.buildings.factory >= 2 ? 1 : 0); }
 function costOf(mt, k) {
   const a = AREAS[k], lvl = mt.rd[k] || 0;
@@ -449,4 +456,4 @@ function view(ctx, save, pack) {
   };
 }
 
-module.exports = { AREAS, BUILDINGS, SPONSORS, MAX, CAP, liveries, circuitOf, special, forRound, dress, proposal, packsFor, seasonSetup, found, changeCar, startSeason, restart, nextSeason, ensure, syncMate, apply, perfOf, partsRating, buy, build, sign, setLivery, afterRound, finish, view, teamOf };
+module.exports = { AREAS, BUILDINGS, SPONSORS, MAX, CAP, liveries, circuitOf, special, forRound, dress, proposal, packsFor, seasonSetup, found, changeCar, startSeason, restart, nextSeason, ensure, syncMate, apply, perfOf, partsRating, buy, build, sign, setLivery, sideIncome, matesLivery, afterRound, finish, view, teamOf };

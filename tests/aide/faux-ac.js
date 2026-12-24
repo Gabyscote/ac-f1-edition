@@ -11,8 +11,21 @@ function skin(dir, id, ui, img) {
   fs.writeFileSync(path.join(d, 'ui_skin.json'), JSON.stringify(ui));
   if (img) fs.writeFileSync(path.join(d, 'preview.jpg'), img(id));
 }
+// voitures des autres championnats : mine = livrees du joueur et de Samuel deja posees
+const OTHERS = [['rss_formula_rss_supreme_25', 'Formula RSS Supreme 25', 2025, ['formula'], 10, true], ['formula_e_gen4', 'Formula E Gen4', 2026, ['formula'], 1, true], ['vrc_formula_lithium_2023_csp', 'Formula Lithium 2023', 2023, ['formula'], 20, false],
+  ['rss_mph_protech_p96_v8', 'Protech P96 V8', 2023, ['lmdh', 'race'], 7, false], ['rss_gtm_protech_p92_f6', 'GT-M Protech P92 F6', 2023, ['gt3', 'race'], 20, true], ['ferrari_296_gt3', 'Ferrari 296 GT3', 2023, ['gt3', 'race'], 6, false]];
+const MORE_TRACKS = ['barcelona', 'zandvoort', 'fuji', 'monaco', 'mexico', 'losail', 'silverstone', 'imola', 'shanghai', 'valencia', 'cota'];
+function buildOthers(root, img) {
+  for (const [id, name, year, tags, n, mine] of OTHERS) {
+    const d = path.join(root, 'content', 'cars', id);
+    fs.mkdirSync(path.join(d, 'ui'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'ui', 'ui_car.json'), JSON.stringify({ name, brand: 'RSS', class: 'race', tags, year }));
+    for (let i = 0; i < n; i++) skin(d, 'equipe_' + (i + 10), { team: 'Team ' + 'ABCDEFGHIJ'[i >> 1], drivername: 'Pilote ' + 'ABCDEFGHIJKLMNOPQRST'[i] + 'ov', number: String(10 + i) }, img);
+    if (mine) { skin(d, '88_Gabriel_Roger_Porsche', { team: 'Porsche', drivername: 'Gabriel Roger', number: '88' }, img); skin(d, '08_Samuel_Verel_Porsche', { team: 'Porsche', drivername: 'Samuel Vérel', number: '8' }, img); }
+  }
+  tracks(root, MORE_TRACKS.map(c => [c, c]), '60');
+}
 function build(root, img) {
-  const CI = require('../../app/lib/data/circuits');
   for (const y of [2019, 2020]) {
     const d = path.join(root, 'content', 'cars', 'rss_formula_hybrid_' + y);
     fs.mkdirSync(path.join(d, 'ui'), { recursive: true });
@@ -26,13 +39,17 @@ function build(root, img) {
     skin(d, '88_Gabriel_Roger_Porsche_Germany', Object.assign({ skinname: 'Allemagne' }, me), img);
     skin(d, '_a_supprimer_doublon_88_Porsche', me, img);
   }
-  for (const [c, id] of TRACKS) {
+  tracks(root, TRACKS, '30');
+}
+function tracks(root, list, pits) {
+  const CI = require('../../app/lib/data/circuits');
+  for (const [c, id] of list) {
     const want = ((CI.circuit(c) || {}).tracks || [])[0] || [id, null];
     const d = path.join(root, 'content', 'tracks', want[0]), lay = want[1] || '';
     fs.mkdirSync(path.join(d, 'ui', lay), { recursive: true });
     fs.mkdirSync(path.join(d, lay, 'ai'), { recursive: true });
-    fs.writeFileSync(path.join(d, 'ui', lay, 'ui_track.json'), JSON.stringify({ name: c, length: String(Math.round((CI.circuit(c).km || 5) * 1000)), pitboxes: '30', country: 'X' }));
+    fs.writeFileSync(path.join(d, 'ui', lay, 'ui_track.json'), JSON.stringify({ name: c, length: String(Math.round((CI.circuit(c).km || 5) * 1000)), pitboxes: pits, country: 'X' }));
     fs.writeFileSync(path.join(d, lay, 'ai', 'fast_lane.ai'), 'x');
   }
 }
-module.exports = { build };
+module.exports = { build, buildOthers };

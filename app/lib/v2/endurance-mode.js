@@ -18,6 +18,7 @@ const Apps = require('../apps');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
 const Replays = require('../replays');
+const ECURIE = require('../ecurie');
 
 const START_HOUR = { sarthe: 16, spa: 13, losail: 11, bahrain: 14, imola: 13, interlagos: 12, cota: 12, fuji: 11 };
 
@@ -32,6 +33,33 @@ module.exports = function enduranceMode(o) {
       pro: s.pro ? { rep: s.pro.rep, season: (s.pro.history || []).length + 1, cls: ((s.roster || []).find(e => e.isPlayer) || {}).cls, team: ((s.roster || []).find(e => e.isPlayer) || {}).team, year: s.year } : null })).sort((a, b) => b.updated - a.updated);
   function previewOf(s) { const p = (s.roster || []).find(e => e.isPlayer); return p ? '/img/car/' + encodeURIComponent(p.car) + '/' + encodeURIComponent(p.skin) + '/preview.jpg' : null; }
   const remove = id => { const f = file(id); if (fs.existsSync(f)) fs.renameSync(f, f + '.supprime'); };
+
+  // ton ecurie (championnat a cote) : nom, livrees a toi des qu'elles sont installees, speciale du circuit, et le coequipier dans la meme classe
+  function dressTeam(s, rd) {
+    if (!s.team) return;
+    const content = o.content(), me = s.roster[0], car = content && content.cars[me.car];
+    if (!car) return;
+    const mine = id => ((o.playerSkins && o.playerSkins()) || []).filter(x => x.car === id).map(x => x.skin);
+    const liv = ECURIE.liveries(car, s.team.name, mine(me.car)), on = (o.settings() || {}).specialLiveries !== false, round = rd && { circuit: rd.event };
+    me.team = s.team.name;
+    if (liv.player) me.skin = (on && ECURIE.special(liv.player, round)) || liv.player.base;
+    const g = ECURIE.matesLivery(liv, s.team.mate);
+    let mate = s.roster.find(e => e.mate);
+    if (!mate && s.team.mate) {
+      mate = s.roster.find(e => !e.isPlayer && e.cls === me.cls && g && e.car === me.car && g.all.some(x => x.skin === e.skin)) || s.roster.find(e => !e.isPlayer && e.cls === me.cls);
+      if (mate) Object.assign(mate, { mate: true, name: s.team.mate.name, nat: s.team.mate.nat || 'FRA', number: String(s.team.mate.number || ''), team: s.team.name, car: me.car, carName: me.carName });
+      if (mate && !g) { const used = new Set(s.roster.filter(e => e !== mate && e.car === me.car).map(e => e.skin)), all = Object.values(car.skins).filter(k => !k.generated && !/^[_.]/.test(k.id)).map(k => k.id); mate.skin = all.find(k => !used.has(k)) || all[0]; }
+    }
+    if (mate && g) mate.skin = (on && ECURIE.special(g, round)) || g.base;
+    // aucun adversaire ne roule avec tes livrees
+    for (const id of new Set(s.roster.map(e => e.car))) {
+      const c = content.cars[id]; if (!c) continue;
+      const l = ECURIE.liveries(c, s.team.name, mine(id)), named = l.mates.filter(m => m === ECURIE.matesLivery(l, s.team.mate));
+      const ours = new Set([l.player, ...named].filter(Boolean).flatMap(x => x.all.map(k => k.skin)));
+      const other = Object.keys(c.skins).filter(k => !ours.has(k) && !c.skins[k].generated && !/^[_.]/.test(k));
+      s.roster.filter(e => !e.isPlayer && !e.mate && e.car === id && ours.has(e.skin)).forEach((e, i) => { if (other.length) { e.skin = other[i % other.length]; e.team = c.skins[e.skin].team || e.carName; } });
+    }
+  }
 
   function resolveRound(content, ev, year, gridSize) {
     const c = CI.circuit(ev.event);
@@ -90,12 +118,13 @@ module.exports = function enduranceMode(o) {
     // regles de la categorie (Categories > Regles), avec les choix faits a la creation par-dessus
     const rules = Object.assign(RULES.values(gt ? 'gt' : 'endurance', o.settings() || {}), RULES.sanitize(gt ? 'gt' : 'endurance', Object.assign({}, body.rules || {},
       body.practice != null ? { practice: !!body.practice } : {}, body.quali != null ? { quali: body.quali !== false } : {})));
-    const s = { id, type, category: gt ? 'gt' : 'endurance', created: Date.now(), year, roster, calendar, career: body.career || null,
+    const s = { id, type, category: gt ? 'gt' : 'endurance', created: Date.now(), year, roster, calendar, career: body.career || null, team: body.team || undefined,
       name: String(body.name || '').slice(0, 60) || (type === 'quick' ? (gt ? 'GT — ' : 'Endurance — ') + calendar[0].name : type === 'career' ? (gt ? 'Carrière GT — ' : 'Carrière Endurance — ') + ((o.profile() || {}).name || 'Pilote') : (gt ? 'Championnat GT ' : 'Championnat d\'endurance ') + year),
       cfg: { realMinutes: tm.realMin, raceHours: body.raceHours ? tm.raceHours : null, startHour: body.startHour != null && body.startHour !== '' ? +body.startHour : null,
         weather: body.weather || 'auto', practice: !!rules.practice, quali: rules.quali !== false, rules, difficulty: +body.difficulty || 92, aggression: +body.aggression || 30 } };
     if (type === 'career') s.pro = { rep: startRep, start: pcls, history: [], counts: Object.assign({}, body.counts || {}), events: calendar.map(r => r.event).filter(e => e !== 'custom'), feed: [] };
     if (type === 'career') LIFE.start(s);
+    dressTeam(s);
     return save(s);
   }
 
@@ -166,6 +195,7 @@ module.exports = function enduranceMode(o) {
     if (!L) throw new Error('Circuit introuvable : ' + rd.trackName);
     const CFG = o.cfg(), st = o.settings() || {};
     const penOn = (s.cfg.rules || {}).penalties !== false;
+    dressTeam(s, rd);
     // les classes rapides partent devant ; le joueur reste CAR_0 pour AC
     const others = s.roster.slice(1);
     const order = ENDU.CLASSES.map(c => c.id);

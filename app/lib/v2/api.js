@@ -19,7 +19,8 @@ const { send, fail, readBody } = require('../core/http');
 module.exports = function v2(o) {
   // o = { S, store, cfg: () => CFG, data, port, version, weatherName: () => fn, contentChanged: () => void }
   const S = o.S, store = o.store;
-  const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), port: o.port, weatherName: o.weatherName });
+  const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), playerSkins: () => S.playerSkins, port: o.port, weatherName: o.weatherName });
+  const COTE = require('./a-cote')({ S, store, EM, ctx: o.ctx, summaryOf: o.summaryOf, cardOf: o.cardOf });
   const CP = require('./course-perso')({ S, data: o.data, port: o.port, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName });
 
   const preview = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
@@ -186,7 +187,7 @@ module.exports = function v2(o) {
     const me = st.drivers.findIndex(d => d.id === 'player');
     const pl = sv.season.cfg && sv.season.cfg.player || {};
     return { save: { id: sv.id, name: best.x.name, type: sv.type, summary: best.x.summary, href: '#/partie/' + encodeURIComponent(sv.id), engine: 'legacy', team: (best.x.card && best.x.card.team) || pl.team, career: !!sv.career, level: sv.season.level, year: sv.season.year,
-        programmes: sv.career ? programmesOf(sv.id).map(p => ({ label: p.clsLabel, color: p.color, team: p.team, pos: p.pos, category: p.category, next: p.next && p.next.name })) : [] },
+        programmes: sv.type !== 'quick' && !sv.parent ? COTE.sidesOf(sv.id).filter(p => p.year === sv.season.year || p.next).map(p => ({ label: p.clsLabel, color: p.color, team: p.team, pos: p.pos, category: p.category, next: p.next && p.next.name })) : [] },
       next: r ? { name: r.gp, flag: r.flag, trackName: r.trackName || r.name, track: r.track, layout: r.layout, date: r.date, round: r.round || ni + 1, total: sv.season.calendar.length, sprint: !!r.sprint } : null,
       standings: st.drivers.slice(0, 5).map((d, i) => ({ pos: i + 1, name: d.name, team: d.teamName, color: d.color, points: d.points, isPlayer: d.id === 'player' })),
       me: me >= 0 ? { pos: me + 1, points: st.drivers[me].points, gap: me > 0 ? st.drivers[0].points - st.drivers[me].points : 0 } : null, pending: !!sv.pending, done: st.done, total: st.total };
@@ -222,26 +223,13 @@ module.exports = function v2(o) {
   // Une carriere (partie « career » de l'ancien moteur : F4 -> F3 -> F2 -> F1…) peut avoir des programmes en parallele :
   // championnat d'endurance (Hypercar, LMP2, LMP3) ou championnat GT (GT3). Les offres dependent de la reputation.
   const OFFER_REP = { HYPERCAR: 60, LMP2: 40, LMP3: 0, GT3: 0 };
-  function programmesOf(id) {
-    return EM.list().filter(x => x.career === id).map(x => {
-      const s = EM.load(x.id); if (!s) return null;
-      const v = EM.view(s);
-      const me = v.roster.find(e => e.isPlayer) || {};
-      const st = v.standings[me.cls] || [];
-      const i = st.findIndex(r => r.isPlayer);
-      const n = v.next;
-      return { id: v.id, name: v.name, category: v.category || 'endurance', cls: me.cls, clsLabel: (ENDU.BY_ID[me.cls] || {}).label, color: (ENDU.BY_ID[me.cls] || {}).color, team: me.team, car: me.carName || me.car, skin: me.skin, carId: me.car,
-        summary: v.summary, pos: i >= 0 ? i + 1 : null, points: i >= 0 ? st[i].points : 0, done: v.calendar.filter(r => r.status === 'done').length, total: v.calendar.length, pending: !!v.pending,
-        next: n ? { name: n.name, date: n.date, flag: n.flag, round: n.round, hours: v.cfg.raceHours || n.hours } : null, href: '#/endurance/' + encodeURIComponent(v.id) };
-    }).filter(Boolean);
-  }
   function careerInfo(id) {
     const sv = store.load(id);
     if (!sv || !sv.career) throw new Error('Carrière introuvable');
     const rep = sv.career.rep || 0;
     const det = S.content ? ENDU.detect(S.content) : {};
-    const progs = programmesOf(id);
-    const busy = new Set(progs.filter(p => p.next).map(p => p.category === 'gt' ? 'gt' : 'endurance'));
+    const progs = COTE.sidesOf(id).filter(p => p.year === sv.season.year || p.next);
+    const busy = new Set(progs.filter(p => p.next && p.engine === 'endu').map(p => p.category));
     const offers = [];
     for (const cls of ['HYPERCAR', 'LMP2', 'LMP3', 'GT3']) {
       const cars = det[cls] || [];
@@ -277,10 +265,12 @@ module.exports = function v2(o) {
     if ((sv.career.rep || 0) < OFFER_REP[cls]) throw new Error('Réputation insuffisante pour cette offre (il faut ' + OFFER_REP[cls] + ')');
     const series = cls === 'GT3' ? 'gt' : 'endurance';
     const counts = series === 'gt' ? { GT3: 14 } : { HYPERCAR: 8, LMP2: 6, LMP3: 4, GT3: 8 };
-    const st = sv.season && sv.season.cfg && sv.season.cfg.settings || {};
+    const st = sv.settings || {};
+    const events = b.events || COTE.eventsFor(id, series);
+    if (!events.length) throw new Error('Toutes les courses de ce championnat tombent les mêmes week-ends que ta saison');
     return EM.create({ type: 'championship', series, career: id, counts, year: sv.season && sv.season.year, player: { cls, car: b.car, skin: b.skin },
       name: (series === 'gt' ? 'Programme GT3' : 'Programme WEC ' + ENDU.BY_ID[cls].label) + (b.team ? ' · ' + String(b.team).slice(0, 30) : ''),
-      realMinutes: +b.realMinutes || 45, difficulty: st.difficulty || 92, aggression: st.aggression || 30, quali: true, practice: false, events: b.events });
+      realMinutes: +b.realMinutes || 45, difficulty: st.difficulty || 92, aggression: st.aggression || 30, quali: true, practice: false, events });
   }
 
   // ---------------------------------------------------------------- packs de categories et regles par categorie
@@ -385,6 +375,12 @@ module.exports = function v2(o) {
       }
       if ((m = p.match(/^\/career\/([^/]+)$/))) return send(res, 200, careerInfo(decodeURIComponent(m[1])));
       if ((m = p.match(/^\/career\/([^/]+)\/programme$/)) && req.method === 'POST') return send(res, 200, EM.view(signProgramme(decodeURIComponent(m[1]), await readBody(req))));
+      if ((m = p.match(/^\/a-cote\/([^/]+)(?:\/(plan|retirer))?$/))) {
+        const id = decodeURIComponent(m[1]);
+        if (!S.content) return fail(res, 'Contenu pas encore chargé');
+        if (req.method === 'POST') { const b = await readBody(req); if (m[2] === 'plan') return send(res, 200, COTE.plan(id, b.cats)); if (m[2] === 'retirer') COTE.drop(id, b.id); else COTE.add(id, b.cats); }
+        return send(res, 200, COTE.info(id));
+      }
       if (p === '/library') return send(res, 200, library());
       if (p === '/showroom') return S.content ? send(res, 200, SHOW.garage(S)) : fail(res, 'Contenu pas encore chargé');
       if (p === '/showroom/car') { const f = SHOW.fiche(S, o.cfg().acRoot, url.searchParams.get('id') || ''); return f ? send(res, 200, f) : fail(res, 'Voiture introuvable', 404); }
