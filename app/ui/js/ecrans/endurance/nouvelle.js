@@ -120,6 +120,8 @@ async function renderEnduNew(type, series) {
           h('label', { class: 'f' }, 'Agressivité des IA', slider(0, 100, W.aggression, v => { W.aggression = v; }, v => v + ' %')),
           h('div', { class: 'row' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: W.practice, onchange: e => { W.practice = e.target.checked; } }), 'Essais libres (20 min)'),
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: W.quali, onchange: e => { W.quali = e.target.checked; } }), 'Qualifications (15 min, pole par classe)')),
+          RU ? RU.fields.filter(f => ['depart', 'relais'].includes(f.key)).map(f => h('label', { class: 'f' }, f.label, ruleField(f, RU.values))) : null,
+          h('label', { class: 'f' }, 'Ton deuxième pilote (facultatif)', h('input', { type: 'text', maxlength: 40, value: W.copilot || '', placeholder: 'Un pilote inventé', oninput: e => { W.copilot = e.target.value; } })),
           h('label', { class: 'f' }, 'Nom de la partie (facultatif)', h('input', { type: 'text', maxlength: 60, value: W.name, placeholder: career ? 'Carrière ' + (gt ? 'GT' : 'Endurance') : champ ? 'Championnat d\'endurance' : 'Endurance', oninput: e => { W.name = e.target.value; } }))));
     }
 
@@ -133,7 +135,7 @@ async function renderEnduNew(type, series) {
 
   async function create() {
     const b = { type, series: gt ? 'gt' : 'endurance', name: W.name, counts: W.counts, player: { cls: W.cls, car: W.car, skin: W.skin }, realMinutes: W.realMinutes, raceHours: W.raceHours || undefined,
-      startHour: W.startHour, weather: W.weather, difficulty: W.difficulty, aggression: W.aggression, practice: W.practice, quali: W.quali, rules: RU ? RU.values : undefined, realistic: career ? W.realistic : undefined };
+      startHour: W.startHour, weather: W.weather, difficulty: W.difficulty, aggression: W.aggression, practice: W.practice, quali: W.quali, copilot: W.copilot, rules: RU ? RU.values : undefined, realistic: career ? W.realistic : undefined };
     if (champ) b.events = W.events; else if (W.track) Object.assign(b, { track: W.track, layout: W.layout }); else b.event = W.event;
     const s = await API.post('/v2/endurance/new', b);
     if (champ) { FX.play('ok'); go('#/endurance/' + encodeURIComponent(s.id)); return; }

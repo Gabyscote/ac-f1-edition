@@ -13,6 +13,8 @@ return {
   practice_2 = "Essais libres. On travaille le rythme, tranquillement.",
   quali_1 = "Qualifications. On attaque, pneus chauds au départ du tour.",
   quali_2 = "C'est la qualif. Un tour propre, c'est tout ce qu'il faut.",
+  lance_go_1 = "Tour de lancement. Reste en file, chauffe les pneus et les freins, pas de dépassement.",
+  lance_vert_1 = "Drapeau vert, c'est parti !",
   q1_in_1 = "Q1 terminée, tu passes en Q2.",
   q2_in_1 = "Q2 terminée, tu es en Q3. Maintenant, on joue la pole.",
   q1_out_1 = "C'est fini, éliminé en Q1. On prépare la course.",

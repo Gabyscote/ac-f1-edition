@@ -193,4 +193,12 @@ function standings(calendar) {
   return res;
 }
 
-module.exports = { GT_CALENDAR, CLASSES, BY_ID, CALENDAR, POINTS, POLE_POINTS, classOf, detect, summary, buildRoster, startingGrid, timing, classify, standings, pointsFor, fictional, personLike, carText };
+// regles propres a l'endurance, pour l'appli en jeu : depart lance, changement de pilote.
+// Le deuxieme pilote est celui choisi, sinon un pilote invente (jamais l'ami qui roule deja dans l'autre voiture)
+function rulesIni(rules, s) {
+  const me = s.roster[0] || {}, relay = rules.relais === 'reel' ? 2 : rules.relais === 'nom' ? 1 : 0;
+  const p = (s.cfg && s.cfg.copilot) ? { name: s.cfg.copilot, nat: me.nat } : fictional('copilote_' + s.id, new Set(s.roster.map(e => e.name)));
+  return { rolling: rules.depart === 'lance', relay, copilot: relay ? p.name : '', copilotNat: relay ? p.nat : '', playerNat: me.nat || '' };
+}
+
+module.exports = { rulesIni, GT_CALENDAR, CLASSES, BY_ID, CALENDAR, POINTS, POLE_POINTS, classOf, detect, summary, buildRoster, startingGrid, timing, classify, standings, pointsFor, fictional, personLike, carText };

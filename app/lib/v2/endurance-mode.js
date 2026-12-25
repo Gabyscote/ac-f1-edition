@@ -125,7 +125,7 @@ module.exports = function enduranceMode(o) {
     const s = { id, type, category: gt ? 'gt' : 'endurance', created: Date.now(), year, roster, calendar, career: body.career || null, team: body.team || undefined,
       name: String(body.name || '').slice(0, 60) || (type === 'quick' ? (gt ? 'GT — ' : 'Endurance — ') + calendar[0].name : type === 'career' ? (gt ? 'Carrière GT — ' : 'Carrière Endurance — ') + ((o.profile() || {}).name || 'Pilote') : (gt ? 'Championnat GT ' : 'Championnat d\'endurance ') + year),
       cfg: { realMinutes: tm.realMin, raceHours: body.raceHours ? tm.raceHours : null, startHour: body.startHour != null && body.startHour !== '' ? +body.startHour : null,
-        weather: body.weather || 'auto', practice: !!rules.practice, quali: rules.quali !== false, rules, difficulty: +body.difficulty || 92, aggression: +body.aggression || 30 } };
+        weather: body.weather || 'auto', practice: !!rules.practice, quali: rules.quali !== false, rules, difficulty: +body.difficulty || 92, aggression: +body.aggression || 30, copilot: String(body.copilot || '').replace(/[\r\n;=\[\]]/g, ' ').trim().slice(0, 40) } };
     if (type === 'career') s.pro = { rep: startRep, start: pcls, history: [], counts: Object.assign({}, body.counts || {}), events: calendar.map(r => r.event).filter(e => e !== 'custom'), feed: [] };
     if (type === 'career') LIFE.start(s);
     dressTeam(s);
@@ -218,7 +218,7 @@ module.exports = function enduranceMode(o) {
     // applis en jeu : regles neutres (pas de DRS, pas de regles F1 de pneus / pieces / parc ferme)
     try { Apps.applyF1Rules(CFG.acRoot, { drsLap: 999, sc: false, vsc: true }); } catch (e) { /* applis facultatives */ }
     try { Apps.ensureTrackPhysics(CFG.acRoot, rd.track, rd.layout); } catch (e) { /* */ }
-    try { Apps.writeAiConfig(CFG.acRoot, { player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: penOn, tyreRule: false, mate: -1,
+    try { Apps.writeAiConfig(CFG.acRoot, { endu: ENDU.rulesIni(s.cfg.rules || {}, s), player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: penOn, tyreRule: false, mate: -1,
       baseMult: tm.timeMult, raceMult: tm.timeMult, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto',
       enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, setup: false, parcFerme: false, sprint: false, vsc: (s.cfg.rules || {}).fcy !== false, trackKey: s.id + '_' + ri,
       refuel: true, classes: roster.map(e => e.cls), pts: ENDU.POINTS.length,

@@ -33,6 +33,8 @@ const LEGACY_FIELDS = [
 const ENDU_FIELDS = [
   { key: 'practice', label: 'Essais libres (20 min)', type: 'bool' },
   { key: 'quali', label: 'Qualifications (pole par classe)', type: 'bool' },
+  { key: 'depart', label: 'Départ', type: 'select', options: [['lance', 'Lancé, après un tour en file'], ['arrete', 'Arrêté, aux feux']] },
+  { key: 'relais', label: 'Changement de pilote à l\'arrêt', type: 'select', options: [['nom', 'Le nom change, tu conduis tout'], ['reel', 'Ton coéquipier conduit son relais'], ['non', 'Aucun']] },
   { key: 'fcy', label: 'Full course yellow (piste bloquée)', type: 'bool' },
   { key: 'penalties', label: 'Pénalités (limites de piste, contacts)', type: 'bool' },
   { key: 'jumpStart', label: 'Faux départ', type: 'select', options: [[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']] },
@@ -49,8 +51,8 @@ const PRESETS = {
   sf: Object.assign({}, MONO, { practiceMin: 60, qualiMin: 20, components: false }),
   fe: Object.assign({}, MONO, { practiceMin: 30, qualiMin: 20, components: false }),
   classic: Object.assign({}, MONO, { format: 'qr', qualiMin: 30, jumpStart: 1, components: false, parcFerme: false }),
-  endurance: { practice: false, quali: true, fcy: true, penalties: true, jumpStart: 2, TYRE_BLANKETS: false },
-  gt: { practice: false, quali: true, fcy: true, penalties: true, jumpStart: 2, TYRE_BLANKETS: false },
+  endurance: { depart: 'lance', relais: 'nom', practice: false, quali: true, fcy: true, penalties: true, jumpStart: 2, TYRE_BLANKETS: false },
+  gt: { depart: 'lance', relais: 'nom', practice: false, quali: true, fcy: true, penalties: true, jumpStart: 2, TYRE_BLANKETS: false },
 };
 const LEVEL = { f1: 'F1', f2: 'F2', f3: 'F3', f4: 'F4', indy: 'INDY', sf: 'SF', fe: 'FE', classic: 'CLASSIC' };
 

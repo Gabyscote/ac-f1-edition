@@ -5,6 +5,13 @@ const assert = require('node:assert');
 const cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const APP = path.join(__dirname, '..', 'app');
 
+test('endurance_test.py : depart lance et changement de pilote', t => {
+  const cp = require('child_process'), path = require('path'), py = process.platform === 'win32' ? 'python' : 'python3';
+  if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
+  const r = cp.spawnSync(py, [path.join(__dirname, 'lua', 'endurance_test.py')], { encoding: 'utf8', env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+});
+
 test('ingenieur : courses simulees', t => {
   const py = process.platform === 'win32' ? 'python' : 'python3';
   if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');

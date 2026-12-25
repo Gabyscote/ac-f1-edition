@@ -345,6 +345,7 @@ function M.ask(text)
   end
   -- question courte et connue (pneus, ecarts, position...) : reponse immediate de l'appli ; le service en ligne ne sert qu'aux phrases libres
   local _, mots = t:gsub('%S+', '')
+  if has(t, ' reprends le volant', ' rends moi le volant', ' reprend le volant', ' je reprends la voiture') and Relais and Relais.takeBack(R) then return end
   if mots <= 5 and M.askRules(text, true) ~= false then return end
   if askAI(text, function() M.askRules(text) end) then return end
   return M.askRules(text)

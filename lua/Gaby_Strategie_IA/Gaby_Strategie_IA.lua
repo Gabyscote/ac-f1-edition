@@ -27,6 +27,8 @@ local ersErrLogged = false
 -- drapeaux jaunes et VSC (globale : script.update est pres de la limite de 60 variables externes de LuaJIT)
 Direction = require('direction')
 Trace = require('trace') -- trace des tours, pour « Où je perds du temps » dans le launcher (globale : meme raison)
+Depart = require('depart')   -- depart lance (globale : meme raison)
+Relais = require('relais')   -- changement de pilote a l'arret
 Qualifs = require('qualifs') -- Q1, Q2, Q3 dans une seule seance (globale : meme raison)
 Moments = require('moments') -- depassements et accrochages a revoir dans le replay (globale : meme raison)
 Moments.place = Direction.placeOf
@@ -86,6 +88,8 @@ local function readLauncherConfig()
   Trace.configure(nil)
   Moments.configure(nil)
   Qualifs.configure(nil)
+  Depart.configure(nil)
+  Relais.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -100,6 +104,8 @@ local function readLauncherConfig()
   Direction.configure(cfg)
   Moments.configure(cfg)
   Qualifs.configure(cfg)
+  Depart.configure(cfg)
+  Relais.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -1507,7 +1513,8 @@ function script.update(dt)
   pcall(puFailUpdate, dt, sim)
   pcall(raceMultUpdate)
 
-  safeRun('direction', Direction.update, dt, sim, { race = isRaceSession(), scCar = scCarCached })
+  -- pendant le tour de lancement, pas de drapeaux ni de VSC : tout le monde roule lentement expres
+  if not Depart.on then safeRun('direction', Direction.update, dt, sim, { race = isRaceSession(), scCar = scCarCached }) end
 
   scTimer = scTimer + dt
   if scTimer >= 0.5 then
@@ -1533,7 +1540,7 @@ function script.update(dt)
   safeRun('stabilite', Stab.update, dt, settings.stability, data, function() dirty = true end, scActive, scCarCached, isRaceSession())
   -- directeur des combats (attaques, defenses, roue contre roue, retardataires, fautes rares)
   Duel.config.enabled = settings.duel ~= false
-  local okD, errD = pcall(Duel.update, dt, sim, scActive, isRaceSession())
+  local okD, errD = pcall(Duel.update, dt, sim, scActive or Depart.on, isRaceSession())
   -- ERS des IA (course seulement ; l'ancienne gestion de Nuzzi est coupee par le launcher)
   if isRaceSession() and ErsOn then
     local okE, errE = pcall(Ers.update, dt, sim, { laps = (currentSession() or {}).laps or 0, sc = scCarCached, caution = scActive })
@@ -1554,7 +1561,9 @@ function script.update(dt)
     if ParcOn then pcall(ParcF.update, dt) end
     pcall(menuUpdate, dt)
   end
-  pcall(slowCarsUpdate, dt, sim)
+  if not Depart.on then pcall(slowCarsUpdate, dt, sim) end
+  safeRun('depart lance', Depart.update, dt, sim, Radio, scCarCached) -- en dernier : ses vitesses passent avant les autres
+  safeRun('changement de pilote', Relais.update, dt, sim, Radio)
   -- essais libres : missions de l'ingenieur et reglages automatiques (seulement lance par le launcher)
   if SetupOn and launcherCfg then
     local ss = currentSession()
