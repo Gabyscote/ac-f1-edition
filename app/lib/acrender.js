@@ -75,6 +75,7 @@ function index(dataDir) {
 // seuls les dossiers modifies depuis la derniere fois sont relus.
 const FSP = fs.promises;
 let IDX = null, IDX_RUN = null, IDX_T = 0;
+const SHOT = new Map(); // couleur de fond des photos faites depuis le demarrage (l'index, relu plus tard, a encore l'ancienne)
 function idxFile(dataDir) { return path.join(dataDir, 'acrender_index.json'); }
 // Un seul acces disque a la fois par dossier, et peu de dossiers en meme temps (LECTEURS) : Node n'a que 4 lecteurs de fichiers,
 // il doit en rester un pour envoyer les pages et les images pendant ces parcours.
@@ -94,16 +95,18 @@ async function refreshIndex(dataDir) {
   let n = 0;
   await pool(all, LECTEURS, async k => {
     const d = path.join(root, k), g = await sig(d), o = old[k];
-    if (o && o.g === g) { dirs[k] = o; return; }
+    if (o && o.g === g && o.b !== undefined) { dirs[k] = o; return; }
     let e = null, vid = false, nf = 0;
-    const id = readJson(path.join(d, 'id.json'));
+    let id = null; try { id = JSON.parse((await FSP.readFile(path.join(d, 'id.json'), 'utf8')).replace(/^\uFEFF/, '')); } catch (x) { /* pas encore de photo */ } // sans bloquer : la premiere fois, tous les dossiers y passent
+    const b = (id && Array.isArray(id.bands) && id.bands[0]) || '';
+    if (o && o.g === g) { dirs[k] = Object.assign(o, { b }); if (++n % 50 === 0) await new Promise(r => setImmediate(r)); return; } // index d'avant : il ne manque que la couleur
     if (id && isReady(dataDir, id.car, id.skin)) {
       e = { car: id.car, skin: id.skin, v: +g.split(':')[2] || 0 };
       // retenus ici pour que la file des videos 360 ne relise plus tous les dossiers toutes les 20 s
       vid = hasVideo(dataDir, id.car, id.skin);
       if (!vid) { try { nf = (await FSP.readdir(d)).filter(f => /^\d{2,3}\.(jpg|png)$/.test(f)).length; } catch (x) { nf = 0; } }
     }
-    dirs[k] = { g, e, vid, nf };
+    dirs[k] = { g, e, vid, nf, b };
     if (++n % 50 === 0) await new Promise(r => setImmediate(r));   // laisse respirer le serveur
   });
   setIdx(dirs);
@@ -154,6 +157,12 @@ function isReadyIndex(dataDir, car, skin) {
 // photo refaite ou effacee : l'index ne fait plus foi pour cette livree jusqu'a sa prochaine lecture
 function touched(car, skin) { RECENT.add(car + '\n' + skin); if (IDX) IDX.ready.delete(car + '\n' + skin); }
 
+// couleur de la grande bande derriere la voiture sur la photo d'une livree ('' : inconnue)
+function bandShot(car, skin) {
+  const k = safe(car) + '/' + safe(skin);
+  return SHOT.get(k) || (IDX && IDX.dirs[k] && IDX.dirs[k].b) || '';
+}
+
 // installe l'app, ecrit la commande pour cette voiture (une ou plusieurs livrees) et vide les anciennes vues
 function benchDir(dataDir) { return path.join(dataDir, 'acbench'); }
 function prepare(o) {
@@ -182,6 +191,7 @@ function prepare(o) {
     const color = okc(it.color) ? it.color : '#e10600';
     const bands = Array.isArray(it.bands) && it.bands.every(okc) ? it.bands : [color];
     fs.writeFileSync(path.join(dir, 'id.json'), JSON.stringify({ car: o.car, skin: it.skin, v: RVER, fast: !!o.fast, bands, sig: it.sig }));
+    SHOT.set(safe(o.car) + '/' + safe(it.skin), bands[0]);
     return { skin: it.skin, renderSkin: it.renderSkin, dir, color, bands };
   });
   // decor : studio sombre des apercus (Content Manager), projecteurs eteints -> fond noir
@@ -498,4 +508,4 @@ function runThumbs(todo) {
   p.on('exit', end); p.on('error', end);
 }
 
-module.exports = { forget, indexFast, invalidateIndex, thumbPath, makeThumbs, prepare, tick, status, frames, dirOf, busy, isReady, isReadyFast, isReadyIndex, touched, index, currentJob, bench, benchDir, needVideo, saveVideo, VIEWS };
+module.exports = { bandShot, forget, indexFast, invalidateIndex, thumbPath, makeThumbs, prepare, tick, status, frames, dirOf, busy, isReady, isReadyFast, isReadyIndex, touched, index, currentJob, bench, benchDir, needVideo, saveVideo, VIEWS };

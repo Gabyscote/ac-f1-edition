@@ -178,7 +178,4 @@ function teamRating(lineage, year) {
   return Math.round((0.7 * byPts + 0.3 * byRank) * 10) / 10;
 }
 
-const BANDS_REDONE = [['aston', 2008, 2016], ['aston', 2021, 2021], ['enstone', 2011, 2011], ['enstone', 2021, 2021], ['hinwil', 2018, 2018], ['banbury', 2016, 2016]];
-const bandsRedone = (lineage, year) => BANDS_REDONE.some(([l, a, b]) => l === lineage && year >= a && year <= b);
-
-module.exports = { bandsRedone, LINEAGES, ORDER, detectLineage, teamName, teamColor, teamRank, teamRating, prevRank, bandColors, bandsCovered };
+module.exports = { LINEAGES, ORDER, detectLineage, teamName, teamColor, teamRank, teamRating, prevRank, bandColors, bandsCovered };
