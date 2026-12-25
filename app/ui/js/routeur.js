@@ -30,6 +30,10 @@ const ROUTES = [
   [/^#\/ecurie$/, () => renderMyTeam()],
   [/^#\/course-perso$/, () => renderPerso()],
   [/^#\/course-libre$/, () => renderPerso(true)],
+  [/^#\/defis$/, () => renderDefis()],
+  [/^#\/sur-mesure$/, () => renderSurMesure()],
+  [/^#\/sur-mesure\/nouveau$/, () => renderPerso(false, true)],
+  [/^#\/sur-mesure\/([^/]+)$/, m => renderSurMesureHub(decodeURIComponent(m[1]))],
   [/^#\/contre-la-montre$/, () => renderTimeTrial()],
   [/^#\/multi$/, () => renderMulti()],
   // endurance et GT

@@ -29,7 +29,7 @@ const MODES = {
 };
 // l'accueil se lit en deux lignes : les tuiles de la categorie choisie (et la Course perso, ouverte a toutes les voitures), puis les raccourcis communs
 const HOME_COMMON = ['timetrial', 'multi', 'saves'];
-const HOME_LINKS = [['clock', 'Contre-la-montre', '#/contre-la-montre'], ['multi', 'Multijoueur', '#/multi'], ['saves', 'Mes parties', '#/parties'], ['car', 'Showroom', '#/showroom'], ['driver', 'Mon pilote', '#/pilote'], ['settings', 'Réglages', '#/reglages']];
+const HOME_LINKS = [['clock', 'Contre-la-montre', '#/contre-la-montre'], ['flag', 'Défis', '#/defis'], ['champ', 'Sur mesure', '#/sur-mesure'], ['multi', 'Multijoueur', '#/multi'], ['saves', 'Mes parties', '#/parties'], ['car', 'Showroom', '#/showroom']];
 function persoTile(i) {
   return h('div', { class: 'mtile perso', style: { animationDelay: (0.04 * i + 0.05) + 's' }, onclick: () => { FX.play('select'); go('#/course-perso'); } },
     h('span', { class: 'tag' }, 'TOUTES VOITURES'), h('span', { class: 'ic' }, icon('perso', 40)),

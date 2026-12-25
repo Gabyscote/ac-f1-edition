@@ -188,14 +188,17 @@ module.exports = function coursePerso(o) {
       tickets.length = 0; for (const [c, k] of Object.entries(per)) take(c, k);
     } else take(car.id, n);
     const used = new Set([String(prof.name || '')]);
+    // « Alex Albon » et « Alexander Albon » : meme nom, meme initiale
+    const cle = x => { const p = String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().split(/\s+/); return p[0][0] + ' ' + p[p.length - 1]; };
+    const vus = new Set(prof.name ? [cle(prof.name)] : []);
     const diff = num(g.difficulty, 92, 40, 110), spread = num(g.spread, 4, 0, 15), aggr = num(g.aggression, 30, 0, 100);
     const ai = shuffle(tickets).map((t, i) => {
       const s = t.skin;
       // equipages d'endurance (« A. Pilote, B. Autre ») : le premier nom
       const d0 = String(s.driver || '').split(/[,/&;]| - /)[0].trim();
       let name = ENDU.personLike(d0) ? d0 : null, nat = '';
-      if (!name || used.has(name)) { const f = ENDU.fictional(seed + i, used); name = f.name; nat = f.nat; }
-      used.add(name);
+      if (!name || used.has(name) || vus.has(cle(name))) { const f = ENDU.fictional(seed + i, used); name = f.name; nat = f.nat; }
+      used.add(name); vus.add(cle(name));
       const lvl = Math.max(30, Math.min(110, diff - spread / 2 + r() * spread));
       return { model: t.car, skin: s.id, name, nat, natName: '', level: Math.round(lvl * 10) / 10, aggression: aggr, team: s.team || '', number: s.number || '' };
     });
@@ -204,7 +207,8 @@ module.exports = function coursePerso(o) {
   }
 
   // ---------------------------------------------------------------- lancement
-  function launch(body) {
+  // x : course d'un defi ({ defi }) ou d'un championnat sur mesure ({ champ, manche, entries }), avec son titre ; elle ne remplace pas la derniere course perso
+  function launch(body, x) {
     const d = load();
     if (d.pending && d.pending.status !== 'done' && Game.isAcRunning()) throw new Error('Assetto Corsa est encore ouvert : ferme-le avant de relancer.');
     const free = !!(body && body.free);
@@ -215,7 +219,7 @@ module.exports = function coursePerso(o) {
     const tr = content.tracks[cfg.track];
     const L = tr && tr.layouts[cfg.layout || ''];
     if (!L) throw new Error('Choisis un circuit');
-    let entries = buildEntries(cfg);
+    let entries = x && x.entries ? x.entries : buildEntries(cfg);
     // pas de ligne d'IA sur ce trace : les adversaires ne sauraient pas rouler
     if (!L.ai && entries.length > 1) throw new Error('Ce circuit n\'a pas de trajectoire pour les IA (fast_lane.ai) : choisis « Seul en piste » ou un autre circuit.');
     const boxes = L.pitboxes || 0;
@@ -229,7 +233,7 @@ module.exports = function coursePerso(o) {
     if (qMin) sessions.push(Object.assign({ type: 'Q', minutes: qMin, name: 'Qualifications' }, phases ? { stages: phases } : {}));
     const timed = se.raceMode === 'time';
     const laps = timed ? 0 : num(se.laps, 10, 1, 200), minutes = timed ? num(se.minutes, 20, 2, 1440) : 0;
-    if (!(alone && se.raceMode === 'none')) sessions.push(timed ? { type: 'R', minutes, name: 'Course' } : { type: 'R', laps, name: 'Course' });
+    if (!((alone || (x && x.defi)) && se.raceMode === 'none')) sessions.push(timed ? { type: 'R', minutes, name: 'Course' } : { type: 'R', laps, name: 'Course' });
     if (!sessions.length) sessions.push({ type: 'P', minutes: 30, name: 'Essais libres' });
     // position de depart (sans qualifications) : AC place le joueur, les IA gardent leur ordre
     let startingPosition = null;
@@ -284,10 +288,10 @@ module.exports = function coursePerso(o) {
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
     try { if (Object.keys(assists).length) Apps.enforceAssists(CFG.docsAc, assists); } catch (e) { /* */ }
     const carName = id => (content.cars[id] || {}).name || id;
-    if (free) d.lastFree = cfg; else d.last = cfg;
-    d.pending = { status: 'launched', free, launchedAt: info.started, simulated: !!info.simulated, iniFile, title: (free ? 'Course libre — ' : 'Course perso — ') + L.name, trackName: L.name, track: cfg.track, layout: cfg.layout || '',
+    if (free) d.lastFree = cfg; else if (!x) d.last = cfg;
+    d.pending = Object.assign({ status: 'launched', free, launchedAt: info.started, simulated: !!info.simulated, iniFile, title: (free ? 'Course libre — ' : 'Course perso — ') + L.name, trackName: L.name, track: cfg.track, layout: cfg.layout || '',
       carName: carName(cfg.car), sessions, laps, minutes, penalties: penOn, weatherLabel: built.weatherLabel, wet: RI.isWet(built.weather), ambient: built.ambient, road: built.road, startHour: built.startHour, sawRunning: false,
-      entries: entries.map(e => ({ name: e.name, car: carName(e.model), model: e.model, skin: e.skin, isPlayer: !!e.isPlayer })) };
+      entries: entries.map(e => ({ name: e.name, car: carName(e.model), model: e.model, skin: e.skin, isPlayer: !!e.isPlayer })) }, x ? { defi: x.defi, champ: x.champ, manche: x.manche, title: x.title } : null);
     persist(d);
     return d.pending;
   }
@@ -328,9 +332,10 @@ module.exports = function coursePerso(o) {
       d.log = d.log.concat([one]).slice(-2000);
       d.history = [one].concat(d.history || []).slice(0, 20);
     }
+    const bilan = keep && st.results && d.pending && o.fin ? o.fin(d.pending, st.results) : null;
     d.pending = null;
     persist(d);
-    return view();
+    return Object.assign(view(), { bilan });
   }
 
   // courses perso terminees, pour les statistiques (les essais et qualifications seules ne comptent pas)
@@ -342,7 +347,7 @@ module.exports = function coursePerso(o) {
 
   function view() {
     const d = load();
-    return { last: d.last, defaults: defaults(), lastFree: d.lastFree || null, defaultsFree: defaultsFree(), presets: d.presets || [], history: d.history || [], pending: d.pending ? { title: d.pending.title, status: d.pending.status } : null };
+    return { last: d.last, defaults: defaults(), lastFree: d.lastFree || null, defaultsFree: defaultsFree(), presets: d.presets || [], history: d.history || [], pending: d.pending ? { title: d.pending.title, status: d.pending.status, defi: d.pending.defi, champ: d.pending.champ } : null };
   }
 
   function savePreset(b) {

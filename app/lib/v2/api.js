@@ -21,7 +21,9 @@ module.exports = function v2(o) {
   const S = o.S, store = o.store;
   const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), playerSkins: () => S.playerSkins, port: o.port, weatherName: o.weatherName });
   const COTE = require('./a-cote')({ S, store, EM, ctx: o.ctx, summaryOf: o.summaryOf, cardOf: o.cardOf });
-  const CP = require('./course-perso')({ S, data: o.data, port: o.port, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName });
+  const CP = require('./course-perso')({ S, data: o.data, port: o.port, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName, fin: (ev, res) => (ev.defi ? DEFIS.fin(ev, res) : ev.champ ? MESURE.fin(ev, res) : null) });
+  const DEFIS = require('./defis')({ S, data: o.data, CP, profile: () => store.profile(), settings: () => store.settings() });
+  const MESURE = require('./sur-mesure')({ S, data: o.data, CP });
 
   const preview = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
   function categoryOfSave(sv) { return CATS.ofLevel(sv && sv.season && sv.season.level); }
@@ -357,6 +359,12 @@ module.exports = function v2(o) {
       if (p === '/saisons') return send(res, 200, seasons(url.searchParams.get('partie')));
       if (p === '/trophees' && req.method === 'POST') return send(res, 200, trophees());
       if ((p === '/affiche' || p === '/affiche/ouvrir') && req.method === 'POST') return posterRoute(req, res, p, url);
+      if (p === '/defis') return send(res, 200, req.method === 'POST' ? DEFIS.launch(await readBody(req)) : DEFIS.view());
+      if (p.startsWith('/sur-mesure')) {
+        if (req.method !== 'POST') return send(res, 200, url.searchParams.get('id') ? MESURE.get(url.searchParams.get('id')) : MESURE.view());
+        const b = await readBody(req), f = { '/sur-mesure': 'create', '/sur-mesure/launch': 'launch', '/sur-mesure/simulate': 'simulate', '/sur-mesure/delete': 'remove' }[p];
+        return f ? send(res, 200, MESURE[f](b)) : fail(res, 'Action inconnue', 404);
+      }
       if (p.startsWith('/perso')) {
         // course perso : n'importe quelle voiture, n'importe quel circuit, ses propres regles
         if (p === '/perso') return send(res, 200, CP.view());
