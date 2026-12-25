@@ -98,7 +98,8 @@ module.exports = async function (req, res, url) {
       if (b.action === 'start') { if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer les rendus'); RQ_MEMO.clear(); RENDER_BATCH.active = true; RENDER_BATCH.scope = b.packId || null; RENDER_BATCH.error = null; RENDER_BATCH.fails = {}; RENDER_BATCH.last = null; }
       if (b.action === 'stop') RENDER_BATCH.active = false;
     }
-    return send(res, 200, renderBatchView(url.searchParams.get('packId')));
+    // l'index des photos d'abord (en memoire, sinon lu sans bloquer) : le compte se fait ensuite sans toucher au disque
+    return require('../../acrender').indexFast(DATA).then(() => send(res, 200, renderBatchView(url.searchParams.get('packId')))).catch(e => fail(res, e.message));
   }
   if (p === '/api/acrender/status') return send(res, 200, require('../../acrender').status(DATA, url.searchParams.get('car') || '', url.searchParams.get('skin') || ''));
   return false;

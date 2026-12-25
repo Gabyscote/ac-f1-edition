@@ -59,7 +59,9 @@ async function sgLoad() {
 // ------------------------------------------------------------------ le mur de voitures
 async function renderShowroom() {
   crumbs('Accueil', 'Showroom');
+  const here = location.hash;
   await sgLoad();
+  if (location.hash !== here) return; // page quittee pendant le chargement : elle ne revient pas par-dessus la suivante
   const D = SG.data;
   if (!D.cars.length) { view(h('h1', null, 'Showroom'), h('div', { class: 'empty' }, 'Aucune voiture installée.', h('div', { class: 'mt' }, h('button', { class: 'btn pri', onclick: () => go('#/trouver') }, 'Trouver des voitures ▸')))); return; }
   const tabs = h('div', { class: 'tabs sg-tabs' }), tools = h('div', { class: 'sg-tools' }), subs = h('div', { class: 'sg-subs' }), body = h('div', { class: 'sg-body' });
@@ -148,8 +150,10 @@ function sgPhotosButton(redraw) {
 const SG_MEM = 'f1e_garage_livree'; // derniere livree regardee pour chaque voiture
 const sgMem = () => { try { return JSON.parse(localStorage.getItem(SG_MEM) || '{}'); } catch (e) { return {}; } };
 async function renderShowroomCar(id) {
+  const here = location.hash;
   await sgLoad();
   const F = await API.get('/v2/showroom/car?id=' + encodeURIComponent(id));
+  if (location.hash !== here) return;
   crumbs('Accueil', 'Showroom', sgTitle(F));
   SG.last = id;
   // voiture precedente / suivante : dans l'ordre du mur, avec ses filtres

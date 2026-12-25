@@ -75,7 +75,7 @@ function recolorSpecials(done) {
     const i = key.indexOf('/'); const dir = AR.dirOf(DATA, key.slice(0, i), key.slice(i + 1));
     try { if (!fs.existsSync(path.join(dir, 'id.json'))) continue; const idj = U.readJson(path.join(dir, 'id.json'), {}) || {}; if (idj.bands) continue;
       for (const f of fs.readdirSync(dir)) if (/^(s\d+_)?\d{2,3}(_m)?(_a)?\.(jpg|png)(\.tmp)?$|^status\.json$|^meta\.json$|^resized\.json$|^id\.json$|^rot\.f1v(\.tmp)?$/.test(f)) fs.unlinkSync(path.join(dir, f));
-      redone++; } catch (e) { /* tant pis */ }
+      AR.touched(key.slice(0, i), key.slice(i + 1)); redone++; } catch (e) { /* tant pis */ }
   }
   if (redone) console.log('Bandes corrigées : ' + redone + ' photos à refaire');
   const todo = items.filter(x => U.exists(x.file));
@@ -96,7 +96,7 @@ function recolorSpecials(done) {
         const idj = U.readJson(path.join(dir, 'id.json'), {}) || {};
         if (JSON.stringify(idj.bands || null) === JSON.stringify(b)) continue;
         for (const f of fs.readdirSync(dir)) if (/^(s\d+_)?\d{2,3}(_m)?(_a)?\.(jpg|png)(\.tmp)?$|^status\.json$|^meta\.json$|^resized\.json$|^id\.json$|^rot\.f1v(\.tmp)?$/.test(f)) fs.unlinkSync(path.join(dir, f));
-        purged++;
+        AR.touched(x.car, x.skin); purged++;
       } catch (e) { /* tant pis */ }
     }
     try { fs.writeFileSync(LIVCOL_FILE(), JSON.stringify(cache)); } catch (e) { /* */ }
@@ -151,13 +151,15 @@ function colorSource(car, skin) {
 // Tes livrees (et celles d'une marque, comme Porsche) dont la photo ne correspond plus : fichiers changes depuis, ou bandes de couleur fausses.
 // La photo est retiree et l'apercu d'origine revient, en attendant la prochaine seance de photos.
 const OLD_DEFAULT = JSON.stringify(['#f5c400', '#876c00', '#f8ce30']); // jaune pose d'office par les anciennes versions
-function oldPhotos() {
+function* oldPhotosSteps() {
   const AR = require('../acrender');
   if (!S.content || AR.busy()) return 0;
   const todo = new Map(S.playerSkins.map(x => [x.car + '/' + x.skin, x]));
   for (const c of Object.values(S.content.cars)) for (const s of Object.values(c.skins)) if (!s.generated && brandBands(c.id, s.id)) todo.set(c.id + '/' + s.id, { car: c.id, skin: s.id });
   let n = 0;
   for (const { car, skin } of todo.values()) {
+    yield; // entre deux livrees, le moteur peut repondre a l'interface
+    if (AR.busy()) break;
     try {
       const dir = AR.dirOf(DATA, car, skin), id = U.readJson(path.join(dir, 'id.json'), null);
       if (!id) continue;
@@ -177,8 +179,17 @@ function oldPhotos() {
   if (n) { RQ_MEMO.clear(); AR.invalidateIndex(); console.log('Photos à refaire (livrée changée ou couleurs fausses) : ' + n); }
   return n;
 }
-setTimeout(() => { if (!Game.isAcRunning()) oldPhotos(); }, 20000).unref();
-setInterval(() => { if (!Game.isAcRunning()) oldPhotos(); }, 120000).unref();
+function oldPhotos() { const g = oldPhotosSteps(); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
+// en arriere-plan : une livree a la fois, sans bloquer le moteur ; une seule verification en meme temps
+let _oldRun = false;
+async function oldPhotosSoft() {
+  if (_oldRun || Game.isAcRunning()) return;
+  _oldRun = true;
+  try { const g = oldPhotosSteps(); while (!g.next().done) await new Promise(r => setImmediate(r)); }
+  finally { _oldRun = false; }
+}
+setTimeout(oldPhotosSoft, 20000).unref();
+setInterval(oldPhotosSoft, 120000).unref();
 
 // Couleur de bande pour les photos : ni trop claire (blanc, creme, gris pale) ni delavee, pour que le fond reste lisible derriere une voiture claire
 function fixBand(hex) {
@@ -275,7 +286,7 @@ function renderQueueNow(scopePackId) {
     const m = new Map();
     for (const l of packLiveries(scopePackId)) { if (!m.has(l.car)) m.set(l.car, new Map()); if (!m.get(l.car).has(l.skin)) m.get(l.car).set(l.skin, l.color); }
     const cars = []; let total = 0, done = 0;
-    for (const [car, mm] of m) { const items = []; for (const [skin, color] of mm) { total++; if (AR.isReadyFast(DATA, car, skin)) done++; else items.push({ skin, color }); } if (items.length) cars.push({ car, items }); }
+    for (const [car, mm] of m) { const items = []; for (const [skin, color] of mm) { total++; if (AR.isReadyIndex(DATA, car, skin)) done++; else items.push({ skin, color }); } if (items.length) cars.push({ car, items }); }
     return { cars, total, done };
   }
   // d'abord les livrees des plateaux (pilotes des saisons et championnats), ensuite les autres livrees installees
@@ -312,7 +323,7 @@ function renderQueueNow(scopePackId) {
   for (const map of [first, later]) for (const [car, m] of map) {
     if (wanted && !wanted.has(car)) continue;
     const items = [];
-    for (const [skin, color] of m) { total++; if (AR.isReadyFast(DATA, car, skin)) done++; else items.push({ skin, color }); }
+    for (const [skin, color] of m) { total++; if (AR.isReadyIndex(DATA, car, skin)) done++; else items.push({ skin, color }); }
     if (items.length) cars.push({ car, items });
   }
   return { cars, total, done };

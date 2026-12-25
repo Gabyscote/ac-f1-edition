@@ -22,10 +22,21 @@ rec = None
 def cb(indata, frames, t, status):
     buf.append(indata[:, 0].copy())
 
+# chargement (environ 500 Mo) : lectures disque en priorite basse, pour ne pas ralentir le launcher qui s'ouvre au meme moment
+def fond(on):
+    try:
+        k = ctypes.windll.kernel32
+        k.GetCurrentThread.restype = ctypes.c_void_p
+        k.SetThreadPriority(ctypes.c_void_p(k.GetCurrentThread()), 0x00010000 if on else 0x00020000)  # THREAD_MODE_BACKGROUND_BEGIN / END
+    except Exception:
+        pass
+
+fond(True)
 try:
     import sounddevice as sd
     from faster_whisper import WhisperModel
     model = WhisperModel(MODEL, device='cpu', compute_type='int8', cpu_threads=2, download_root=ROOT)
+    fond(False)
     # chauffe (le premier passage est plus lent)
     list(model.transcribe(np.zeros(16000, dtype='float32'), language='fr')[0])
     out({'ready': True, 'mic': str(sd.query_devices(kind='input').get('name', ''))})
