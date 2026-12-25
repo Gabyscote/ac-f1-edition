@@ -18,6 +18,21 @@ return {
   deleted_1 = "Tour supprimé, limites de piste.",
   deleted_2 = "Ce tour ne compte pas, limites de piste.",
 
+  -- briefing sur la grille et bilan apres l'arrivee (aucun service en ligne)
+  brief_1 = "Radio claire. Tu pars",
+  brief_2 = "On est sur la grille. Tu pars",
+  brief_dry_1 = "Piste sèche.",
+  brief_wet_1 = "Piste mouillée, freine tôt au départ.",
+  brief_pole_1 = "Soigne l'envol et protège l'intérieur.",
+  brief_front_1 = "Les places devant sont à portée, choisis bien ton côté au premier virage.",
+  brief_mid_1 = "Reste propre au premier virage, la course est longue.",
+  brief_back_1 = "Patience au départ, les occasions viendront.",
+  bilan_up_1 = "places gagnées depuis le départ, beau travail.",
+  bilan_up1_1 = "Une place gagnée depuis le départ.",
+  bilan_dn_1 = "places perdues depuis le départ. On regardera où, au calme.",
+  bilan_dn1_1 = "Une place perdue depuis le départ. On regardera où, au calme.",
+  bilan_eq_1 = "Tu finis là où tu es parti.",
+
   -- morceaux de phrases (positions, ecarts)
   you_are_1 = "Tu es",
   you_are_2 = "Tu es maintenant",

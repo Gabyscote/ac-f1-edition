@@ -13,6 +13,7 @@ const SCAR = require('./safetycar');
 const DEV = require('./dev');
 const EXTRA = require('./extra');
 const ECURIE = require('./ecurie');
+const NOMS = require('./noms');
 
 const SER = require('./data/series');
 const JUNIOR_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -122,7 +123,7 @@ function newSeason(ctx, o) {
   cfg.player = { team: o.team, seat: o.seat != null ? +o.seat : 1 };
   if (o.extraTeam) cfg.extraTeams = [o.extraTeam];
   return {
-    level, year, packId: pack.id, car: level === 'F1' ? undefined : pack.car, label: (level === 'F1' ? 'F1 ' + year + ' — ' + pack.label : pack.label + ' ' + year),
+    level, year, packId: pack.id, car: level === 'F1' ? undefined : pack.car, label: (level === 'F1' ? NOMS.saison('F1 ' + year, pack.label) : pack.label + ' ' + year),
     cfg, calendar: cal.rounds, missing: cal.missing, created: Date.now(),
   };
 }

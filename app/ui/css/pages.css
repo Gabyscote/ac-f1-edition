@@ -39,12 +39,12 @@
 .cp-grid.rows:has(> .ms-r) { column-gap: 14px; }
 .ai-r { display: grid; grid-template-columns: 1.5fr 1.5fr .8fr .8fr .8fr .7fr .8fr .8fr 1fr .5fr; gap: 12px; align-items: center; padding: 0 16px; background: rgba(14,15,21,.78); }
 .ai-r > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ai-r.head { flex: none; background: none; margin-bottom: -6px; font: 700 10.5px/1.2 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--mut); }
+.ai-r.head { flex: none; background: none; margin-bottom: -6px; font: 700 12px/1.2 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
 
 /* diagnostic */
 .dg-two { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 18px; align-items: start; }
 .dg-kv > div { padding: 11px 0; border-top: 1px solid rgba(255,255,255,.07); }
-.dg-kv small { display: block; font: 700 10.5px/1 var(--cond); letter-spacing: .16em; text-transform: uppercase; color: var(--mut); margin-bottom: 5px; }
+.dg-kv small { display: block; font: 700 12px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--mut); margin-bottom: 5px; }
 .dg-kv span { overflow-wrap: anywhere; }
 .dg-apps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
 .dg-apps > div { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 2px 10px; border-top: 1px solid rgba(255,255,255,.07); }
@@ -66,7 +66,7 @@
 .pf-f h3 { margin: 0; }
 .pf-b { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 14px; background: rgba(14,15,21,.78); border: 0; border-left: 3px solid transparent; color: #e8eaee; text-align: left; cursor: pointer; }
 .pf-b b { flex: 1; min-width: 0; font: 700 13.5px/1.2 var(--cond); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pf-b small { color: var(--mut); font-size: 12px; }
+.pf-b small { color: var(--mut); font-size: 13px; }
 .pf-b i { font-style: normal; font-weight: 800; color: #35d07f; }
 .pf-b:hover, .pf-b:focus-visible { background: rgba(255,255,255,.12); outline: none; }
 .pf-b.on { background: #f4f5f7; color: var(--ink); border-left-color: var(--red); }
@@ -81,7 +81,7 @@
 .lb-img.trk { background-size: contain; background-origin: content-box; padding: 24px; filter: drop-shadow(0 0 6px rgba(255,255,255,.15)); }
 
 /* tableaux : un intitule de colonne est aligne comme ses chiffres */
-.tb th.pts { font: 700 10.5px/1.2 var(--cond); text-align: right; }
+.tb th.pts { font: 700 12px/1.2 var(--cond); text-align: right; }
 
 /* etat de Content Manager : vert ou rouge, jamais la couleur de la categorie */
 .dot.ko { background: #ff3b30; }
@@ -89,7 +89,7 @@
 /* tuiles de partie : quatre chiffres sur une ligne, sans coupure */
 .stl-stats { gap: 18px; }
 .stl-stats b { white-space: nowrap; font-size: 18px; }
-.stl-stats small { letter-spacing: .1em; font-size: 9px; }
+.stl-stats small { letter-spacing: .1em; font-size: 12px; }
 .stl-one { margin-top: 10px; font: 700 18px/1 var(--cond); text-transform: uppercase; }
 
 /* plateau d'endurance : toutes les classes ensemble */
@@ -111,7 +111,7 @@
 .cg-cols > div { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .cg-cols .row { flex-wrap: nowrap; } .cg-cols select { flex: 1; min-width: 0; }
 .cg-cols h3 { margin: 0; min-height: 38px; display: flex; align-items: center; }
-.cg-r b small { display: block; margin-top: 3px; font: 500 12px/1.2 'Segoe UI', system-ui, sans-serif; text-transform: none; overflow: hidden; text-overflow: ellipsis; }
+.cg-r b small { display: block; margin-top: 3px; font: 500 13px/1.2 'Segoe UI', system-ui, sans-serif; text-transform: none; overflow: hidden; text-overflow: ellipsis; }
 .cg-r i { color: #fff; font-size: 16px; }
 
 /* categories */
@@ -226,7 +226,7 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 #view .tb.gfx td, #view .tb.gfx th { padding-top: 6px; padding-bottom: 6px; }
 /* Volant et cameras : explication sous le nom de chaque vue */
 .ppane .form > label.f > .camn { grid-column: 1 !important; grid-row: 1; } /* passe devant la regle generale de theme.css */
-.camd { display: block; margin-top: 3px; font: 400 12px/1.3 var(--body, inherit); letter-spacing: 0; text-transform: none; color: var(--mut); }
+.camd { display: block; margin-top: 3px; font: 400 13px/1.3 var(--body, inherit); letter-spacing: 0; text-transform: none; color: var(--mut); }
 
 /* Volant : choix du modele, et tableaux serres pour tenir sur un ecran */
 .volsel select { width: 340px; }

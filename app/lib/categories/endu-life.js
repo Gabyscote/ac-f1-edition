@@ -95,7 +95,7 @@ function start(s, stay) {
   push(s, null, { kind: 'msg', title: e.team || 'Ton écurie', text: (stay ? 'On repart ensemble pour ' + s.year + '. ' : 'Bienvenue dans l\'équipe ! ') + 'On attend de toi ' + (EC.target(s) === 1 ? 'la victoire' : 'un top ' + EC.target(s)) + ' en ' + label(e.cls) + ' à chaque course.' });
 }
 
-function afterRound(s, ri) {
+function afterRound(s, ri, det) {
   const p = s.pro;
   if (s.type !== 'career' || !p) return;
   const rd = s.calendar[ri];
@@ -156,7 +156,8 @@ function afterRound(s, ri) {
   const played = done(s).length;
   if (!p.scout && left && played >= 2 && played >= s.calendar.length / 2) {
     const after = EC.nextRep(p.rep, EC.review(s));
-    const next = EC.LADDER[EC.series(s)].filter(k => EC.NEED[k] > p.rep && EC.NEED[k] <= after).sort((x, y) => EC.NEED[y] - EC.NEED[x])[0];
+    const need = EC.needs(det, EC.series(s));
+    const next = Object.keys(need).filter(k => need[k] > p.rep && need[k] <= after).sort((x, y) => need[y] - need[x])[0];
     if (next) { p.scout = true; push(s, rd, { kind: 'ok', title: 'Rumeur du paddock', text: 'Une écurie ' + label(next) + ' suit tes résultats de près. Si tu finis la saison comme ça, une offre arrivera.' }); }
   }
   if (!left) {

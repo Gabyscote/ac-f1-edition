@@ -342,6 +342,40 @@ def micro_reponses_simples_et_donnees_ia():
     f = L.eval("HTTP[1].body.facts")
     assert 'virtual safety car (aucune voiture de sécurité en piste)' in f and "pas disponible, n'en parle pas" in f and 'interdit' in f, f
 
+GRILLE = "for i = 0, 3 do CARS[i].speedKmh = 0 end; SIM.isSessionStarted = false; "
+@test
+def briefing_sur_la_grille_sans_internet():
+    t = dit(monde("R.level = 1"), GRILLE + "run(15)")
+    assert 'Tu pars P3' in t and 'Piste sèche' in t, t
+    assert t.count('Tu pars') == 1, t
+    t = dit(monde("SIM.rainWetness = 0.3"), GRILLE + "run(15)")
+    assert 'mouillée' in t and 'sèche' not in t, t
+    assert 'Tu pars' not in dit(monde(), "run(15)")                        # deja lance : trop tard pour un briefing
+    assert 'Tu pars' not in dit(monde("CTX.isRace = false; SESSION.type = 2"), GRILLE + "run(15)")
+
+@test
+def bilan_apres_l_arrivee_sans_internet():
+    dep = GRILLE + "run(15); SIM.isSessionStarted = true; for i = 0, 3 do CARS[i].speedKmh = 200 end; run(2); lap(); run(3); said(); "
+    fin = "CARS[0].racePosition = %d; CARS[%d].racePosition = 3; CARS[0].isRaceFinished = true; run(30)"
+    t = dit(monde(), dep + fin % (1, 3))
+    assert '2 places gagnées' in t, t
+    t = dit(monde(), dep + fin % (2, 1))
+    assert 'Une place gagnée' in t, t
+    t = dit(monde("R.level = 1"), dep + fin % (1, 3))
+    assert 'gagnées' not in t, t                                            # radio « important » : le resultat suffit
+
+@test
+def question_connue_sans_attendre_l_ia():
+    L = monde("""rgbm = function() end; vec2 = rgbm; setTimeout = function() end; SIM.rainIntensity = 0; SIM.ambientTemperature = 20; SIM.roadTemperature = 30
+      M = require('mic'); M.radio = R; M.cfg = { ENG_AI = 1, CAT = 'f1', CLS = '' }; R.cfg = M.cfg; run(1); said(); HTTP = {}""")
+    n = "(function() local n = 0; for _, h in ipairs(HTTP) do if h.url:find('/api/engineer') then n = n + 1 end end; return n end)()"
+    assert dit(L, "M.ask('mes pneus ?'); run(8)") and L.eval(n) == 0
+    L.execute("M.ask('je fais quoi maintenant ?')")
+    assert L.eval(n) == 1
+    # le service ne repond pas deux fois : on n'attend plus dessus
+    L.execute("for _ = 1, 3 do for _, h in ipairs(HTTP) do if h.cb and h.url:find('/api/engineer') then h.cb('panne'); h.cb = nil end end; M.ask('raconte moi un truc') end")
+    assert L.eval(n) == 2, L.eval(n)
+
 @test
 def avec_la_vraie_direction_de_course():
     # direction.lua decide, l'ingenieur raconte : une IA arretee en essais, puis un gros blocage en course

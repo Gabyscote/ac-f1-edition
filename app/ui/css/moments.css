@@ -7,7 +7,7 @@
 .mo-r:disabled { opacity: 1; }
 .mo-r.race { grid-template-columns: 1.6fr 1.8fr 1.8fr .8fr 1fr; }
 .mo-r.race.top { border-left-color: var(--red); }
-.mo-k { font: 700 12px/1.3 var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--mc); }
+.mo-k { font: 700 13px/1.3 var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--mc); }
 .mo-go { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .mo-why { margin: 0 0 12px; }
 .mo-m { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 12px; align-items: center; margin-top: 7px; padding-left: 10px; border-left: 3px solid var(--mc); }

@@ -20,6 +20,8 @@ async function renderEnduNew(type, series) {
   // carriere : un debutant commence en LMP3 ou en GT3 (ou dans la classe la plus accessible installee)
   const START_OK = ['LMP3', 'GT3'];
   const beginnerCls = () => { const ok = allCars.filter(c => START_OK.includes(c.id)); return ok.length ? ok : allCars.slice().sort((a, b) => ['LMP3', 'GT3', 'LMP2', 'HYPERCAR'].indexOf(a.id) - ['LMP3', 'GT3', 'LMP2', 'HYPERCAR'].indexOf(b.id)).slice(0, 1); };
+  // les marches annoncees sont celles des classes installees
+  const paliers = () => { const l = Object.entries(ec.needs || {}).filter(x => x[1] > 0).map(x => clsOf(x[0]).label + ' dès ' + x[1]); return l.length ? ' : ' + l.join(', ').replace(/ dès (\d+)/, ' dès $1 de réputation') : ''; };
   let withCars = career ? beginnerCls() : allCars;
   const RU = await API.get('/v2/rules?cat=' + (gt ? 'gt' : 'endurance')).catch(() => null);
   if (!withCars.length) {
@@ -45,7 +47,7 @@ async function renderEnduNew(type, series) {
   function draw() {
     const body = h('div');
     view(h('h1', null, career ? (gt ? 'Carrière GT' : 'Carrière Endurance') : gt ? (champ ? 'Championnat GT' : 'Course GT') : champ ? 'Championnat du monde d\'endurance' : 'Course d\'endurance'),
-      h('div', { class: 'sub' }, career ? (gt ? 'Ton pilote en GT3, saison après saison. À chaque fin de saison, les écuries te font leurs offres selon ta réputation.' : 'Ton pilote démarre en bas de l\'affiche. Chaque fin de saison, les écuries te font leurs offres : LMP2 dès 40 de réputation, Hypercar dès 60.') : gt ? 'Un plateau de GT3 : sprints, courses de 3 heures et 24 Heures de Spa, avec le temps qui défile plus vite.' : 'Toutes les classes roulent ensemble : les prototypes partent devant, et tu es classé dans ta catégorie.'),
+      h('div', { class: 'sub' }, career ? (gt ? 'Ton pilote en GT3, saison après saison. À chaque fin de saison, les écuries te font leurs offres selon ta réputation.' : 'Ton pilote démarre en bas de l\'affiche. Chaque fin de saison, les écuries te font leurs offres' + paliers() + '.') : gt ? 'Un plateau de GT3 : sprints, courses de 3 heures et 24 Heures de Spa, avec le temps qui défile plus vite.' : 'Toutes les classes roulent ensemble : les prototypes partent devant, et tu es classé dans ta catégorie.'),
       wizardSteps(steps, W.step, i => { W.step = i; draw(); }), body);
 
     if (W.step === 0) {

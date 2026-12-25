@@ -6,7 +6,7 @@ const U = require('../util');
 // Classes, de la plus rapide a la plus lente (ordre de la grille de depart)
 const CLASSES = [
   { id: 'HYPERCAR', label: 'Hypercar', color: '#e4002b', kmh: 205, desc: 'Prototypes de pointe (LMH, LMDh, anciennes LMP1)',
-    re: /\blmh\b|\blmdh\b|\bgtp\b|\blmp1\b|\b963\b|499 ?p|gr010|ts0[45]0|\b919\b|\br18\b|v-?series\.?r|9x8|m hybrid|valkyrie.*lm|scg ?007|glickenhaus|vanwall|alpine a42\d|sc63|arx-?06|isotta|tipo 6/ },
+    re: /\blmh\b|\blmdh\b|\bgtp\b|\blmp1\b|\b963\b|499 ?p|gr010|ts0[45]0|\b919\b|\br18\b|v-?series\.?r|9x8|m hybrid|valkyrie.*lm|(scg|glickenhaus) ?007|vanwall|alpine a42\d|sc63|arx-?06|isotta|tipo 6/ },
   { id: 'LMP2', label: 'LMP2', color: '#0072ce', kmh: 192, desc: 'Prototypes clients (Oreca 07 et voisines)',
     re: /\blmp2\b|oreca ?07|js ?p217|dallara ?p217|riley ?mk ?30|\bp217\b/ },
   { id: 'LMP3', label: 'LMP3', color: '#8e44ad', kmh: 175, desc: 'Prototypes d\'entrée (Ligier JS P320, Duqueine D08, Ginetta G61…)',

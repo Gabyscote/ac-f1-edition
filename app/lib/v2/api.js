@@ -157,7 +157,7 @@ module.exports = function v2(o) {
       calendar: ENDU.CALENDAR.map(cal),
       gtCalendar: ENDU.GT_CALENDAR.map(cal),
       tracks: S.content ? TR.allLayouts(S.content).map(t => Object.assign({}, t, { track: t.track, layout: t.layout || '', name: t.name, pitboxes: t.pitboxes, km: t.length ? Math.round(t.length / 100) / 10 : null })).sort((a, b) => a.name.localeCompare(b.name)) : [],
-      points: ENDU.POINTS,
+      points: ENDU.POINTS, needs: require('../categories/endu-career').needs(det, 'endurance'),
     };
   }
 

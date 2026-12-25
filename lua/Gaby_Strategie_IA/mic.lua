@@ -240,7 +240,7 @@ local function askAI(text, fallback, extra)
   local cfg = M.cfg
   if not (cfg and tonumber(cfg.ENG_AI) and tonumber(cfg.ENG_AI) > 0 and web and web.post and JSON) then diag('IA coupee (cfg ' .. tostring(cfg and cfg.ENG_AI) .. ')'); return false end
   if aiBusy then diag('IA occupee'); return false end
-  if aiFails >= 3 then diag('IA : 3 echecs, pause'); return false end
+  if aiFails >= 2 then diag('IA : 2 echecs, pause'); return false end
   local okF, facts = pcall(factsText, text)
   if not okF then diag('donnees course : erreur ' .. tostring(facts)); facts = 'Séance en cours (données détaillées indisponibles).' end
   -- classement en direct (noms par position) : le launcher en tire l'effet sur le championnat
@@ -270,7 +270,7 @@ local function askAI(text, fallback, extra)
       end
     else
       aiFails = aiFails + 1
-      if aiFails >= 3 then setTimeout(function() aiFails = 0 end, 20) end
+      if aiFails >= 2 then setTimeout(function() aiFails = 0 end, 600) end   -- service en panne : dix minutes sans l'attendre
       diag('IA echec n' .. aiFails .. ' -> reponse simple')
       pcall(fallback)
     end
@@ -291,31 +291,6 @@ end
 function M.mateReply(order, mateName, label, fallback)
   local q = '[COÉQUIPIER ' .. tostring(mateName) .. '] ' .. pname() .. ' lui demande par radio : « ' .. tostring(label) .. ' ». Réponds en tant que ' .. tostring(mateName) .. ', une phrase courte avec ton caractère de pilote professionnel.'
   return askAI(q, fallback, { who = tostring(mateName):upper(), voice = 'mate' })
-end
-
-local cm = { t = 0, sess = -1, sessClock = 0, briefed = -1 }
-local function aiOn() local c = M.cfg; return c and tonumber(c.ENG_AI) and tonumber(c.ENG_AI) > 0 end
-local function commentUpdate(dt)
-  if not aiOn() or aiBusy or aiFails >= 3 or (M.radio and M.radio.level < 2) then return end   -- briefing : seulement en « tout »
-  cm.t = cm.t + dt
-  if cm.t < 1 then return end
-  cm.t = 0
-  local sim = ac.getSim()
-  if sim.isPaused or sim.isReplayActive or not isRace() then return end
-  local me = ac.getCar(0)
-  if not me or me.isRaceFinished then return end
-  local R = M.radio
-  local now = os.clock()
-  if sim.currentSessionIndex ~= cm.sess then cm.sess = sim.currentSessionIndex; cm.sessClock = now end
-  if R and R.speaking and R.speaking() then return end
-  -- briefing d'avant-course : une seule fois, sur la grille
-  if cm.briefed ~= cm.sess and me.lapCount == 0 and (me.speedKmh or 0) < 10 and now - cm.sessClock > 10 then
-    cm.briefed = cm.sess
-    local q = '[BRIEFING AVANT-COURSE] ' .. pname() .. ' est sur la grille. Fais un briefing radio de deux phrases courtes : sa place de départ, les pneus et la météo, et un objectif simple pour la course.'
-    askAI(q, function() end)
-    return
-  end
-  -- arrets et abandons des voisins : annonces par ingenieur.lua, a partir de faits verifies
 end
 
 -- ordres au coequipier a la voix : « laisse-moi passer », « garde ta position », « attaque »...
@@ -368,12 +343,16 @@ function M.ask(text)
     local o = orderOf(t)
     if o then TM.give(o, M.stab); M.answer = TM.ORDERS[o].label; return end
   end
+  -- question courte et connue (pneus, ecarts, position...) : reponse immediate de l'appli ; le service en ligne ne sert qu'aux phrases libres
+  local _, mots = t:gsub('%S+', '')
+  if mots <= 5 and M.askRules(text, true) ~= false then return end
   if askAI(text, function() M.askRules(text) end) then return end
   return M.askRules(text)
 end
 
 -- reponses simples (sans IA) : phrases fixes avec la voix preenregistree
-function M.askRules(text)
+-- connu : rend false sans rien dire si la question n'est pas dans la liste
+function M.askRules(text, connu)
   text = tostring(text or '')
   local t = ' ' .. norm(text) .. ' '
   local R = M.radio
@@ -422,6 +401,7 @@ function M.askRules(text)
     if best then return textOnly('Meilleur tour : ' .. best.last .. ' en ' .. fmtLap(bt) .. '.') end
     return textOnly('Pas encore de tour chronométré.')
   end
+  if connu then return false end
   textOnly('Je n\'ai pas compris « ' .. text .. ' ». Essaie : « Où est Hamilton ? », « écarts », « pneus », « essence ».')
 end
 
@@ -512,16 +492,8 @@ function M.press()
   end
 end
 
--- debrief radio apres le drapeau a damier : reaction adaptee a ta place et a l'effet sur le championnat
-function M.finishRadio(pos)
-  if not isRace() or (M.radio and M.radio.level < 2) then return end   -- le resultat est deja annonce ; debrief : seulement en « tout »
-  local q = '[FIN DE COURSE] ' .. pname() .. ' vient de passer sous le drapeau à damier en P' .. tostring(pos) .. '. Fais-lui un court debrief radio, avec l\'émotion qui correspond (victoire, podium, bonne course, déception), en citant ce que ça change au championnat.'
-  setTimeout(function() pcall(askAI, q, function() end, { final = true }) end, 7)
-end
-
 function M.init(radio)
   M.radio = radio
-  if radio then radio.onFinish = M.finishRadio end
   if ac.ControlButton and not btn then
     local ok, b = pcall(ac.ControlButton, 'gaby.f1e/Parler a Bono')
     if ok and b then btn = b end
@@ -550,7 +522,6 @@ local function snapshotUpdate(dt)
 end
 
 function M.update(dt)
-  pcall(commentUpdate, dt)
   pcall(snapshotUpdate, dt)
   local si = ac.getSim().currentSessionIndex
   if si ~= M.sess then M.sess = si; M.stops = 0; wasPit = true end

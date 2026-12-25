@@ -11,15 +11,26 @@ const LADDER = { endurance: ['LMP3', 'GT3', 'LMP2', 'HYPERCAR'], gt: ['GT3'] };
 const START_REP = { beginner: 10, pro: 50 };
 const COUNTS = { endurance: { HYPERCAR: 8, LMP2: 6, LMP3: 6, GT3: 8 }, gt: { GT3: 16 } };
 
+// marches qui existent vraiment : une classe sans voiture installee n'apparait pas (det absent : toutes)
+function ladder(det, ser) { return LADDER[ser].filter(c => !det || (det[c] || []).length); }
+// reputation demandee par marche. Sans LMP2, l'Hypercar suit directement la GT3 : le seuil baisse un peu
+const HYPERCAR_SANS_LMP2 = 50;
+function needs(det, ser) {
+  const l = ladder(det, ser), out = {};
+  for (const c of l) out[c] = c === 'HYPERCAR' && !l.includes('LMP2') ? HYPERCAR_SANS_LMP2 : NEED[c];
+  return out;
+}
+
 function series(s) { return s && s.category === 'gt' ? 'gt' : 'endurance'; }
 
 // classes ouvertes a une reputation donnee (parmi celles qui ont des voitures installees).
 // Si aucune classe ouverte n'a de voiture, la plus accessible des classes installees reste ouverte.
 function openClasses(det, ser, rep) {
+  const need = needs(det, ser);
   const withCars = LADDER[ser].filter(c => (det[c] || []).length);
-  const open = withCars.filter(c => rep >= NEED[c]);
+  const open = withCars.filter(c => rep >= need[c]);
   if (open.length || !withCars.length) return open;
-  return [withCars.slice().sort((a, b) => NEED[a] - NEED[b])[0]];
+  return [withCars.slice().sort((a, b) => need[a] - need[b])[0]];
 }
 
 // bilan de la saison du joueur dans sa classe
@@ -51,7 +62,7 @@ function offers(det, s, o) {
   const me = (s.roster || []).find(e => e.isPlayer) || {};
   // une bonne reputation, et une ecurie contente de toi, attirent plus d'offres
   const per = Math.min(8, 2 + Math.floor(rep / 20) + (p.trust >= 75 ? 1 : 0));
-  const out = [];
+  const out = [], need = needs(det, ser);
   for (const cls of LADDER[ser]) {
     const cars = det[cls] || [];
     if (!cars.length) continue;
@@ -69,13 +80,13 @@ function offers(det, s, o) {
     if (o.dropped && me.cls === cls) {
       // l'ecurie actuelle ne prolonge pas (il reste toujours au moins une autre offre)
       const rest = teams.filter(t => t.team !== me.team && !(t.car === me.car && t.skin === me.skin));
-      if (rest.length) { const l = pick.filter(t => rest.includes(t)); out.push({ cls, label: ENDU.BY_ID[cls].label, color: ENDU.BY_ID[cls].color, need: NEED[cls], open, teams: open ? (l.length ? l : rest.slice(0, per)) : [] }); continue; }
+      if (rest.length) { const l = pick.filter(t => rest.includes(t)); out.push({ cls, label: ENDU.BY_ID[cls].label, color: ENDU.BY_ID[cls].color, need: need[cls], open, teams: open ? (l.length ? l : rest.slice(0, per)) : [] }); continue; }
     }
     if (me.cls === cls && !pick.some(t => t.car === me.car && t.skin === me.skin)) {
       const cur = cars.find(c => c.car === me.car);
       if (cur && cur.skins.some(k => k.skin === me.skin)) pick.unshift({ team: me.team, car: me.car, carName: cur.name, skin: me.skin, current: true });
     } else pick.forEach(t => { if (t.car === me.car && t.skin === me.skin) t.current = true; });
-    out.push({ cls, label: ENDU.BY_ID[cls].label, color: ENDU.BY_ID[cls].color, need: NEED[cls], open, teams: open ? pick : [] });
+    out.push({ cls, label: ENDU.BY_ID[cls].label, color: ENDU.BY_ID[cls].color, need: need[cls], open, teams: open ? pick : [] });
   }
   return out;
 }
@@ -101,7 +112,7 @@ function target(s, roster) {
   return Math.max(1, Math.min(roster.filter(e => e.cls === cls).length, rep >= 70 ? 1 : rep >= 45 ? 3 : rep >= 25 ? 5 : 8));
 }
 
-function objectives(s, ri, roster) {
+function objectives(s, ri, roster, det) {
   roster = roster || s.roster;
   const rd = (s.calendar || [])[ri] || {};
   const me = roster.find(e => e.isPlayer) || {};
@@ -115,9 +126,9 @@ function objectives(s, ri, roster) {
   const list = [{ kind: 'cls', text: goal === 1 ? 'Objectif de l\'écurie : gagner en ' + label : 'Objectif de l\'écurie : top ' + goal + ' en ' + label, a: goal + ':' + idx.join(','), b: pos }];
   const ch = s.pro && s.pro.challenge;
   if (ch && ch.roundIdx === ri) list.push({ kind: 'info', text: 'Défi : ' + ch.text, a: '', b: '+' + ch.rep + ' de réputation' });
-  const nextNeed = Object.entries(NEED).filter(([k, n]) => n > rep && LADDER[series(s)].includes(k)).sort((a, b) => a[1] - b[1])[0];
+  const nextNeed = Object.entries(needs(det, series(s))).filter(([, n]) => n > rep).sort((a, b) => a[1] - b[1])[0];
   if (nextNeed) list.push({ kind: 'info', text: 'Réputation ' + rep + ' / 100', a: '', b: ENDU.BY_ID[nextNeed[0]].label + ' dès ' + nextNeed[1] });
   return { title: (rd.name || '') + ' · saison ' + (((s.pro && s.pro.history) || []).length + 1), list };
 }
 
-module.exports = { objectives, target, NEED, LADDER, START_REP, COUNTS, openClasses, review, nextRep, offers, validOffer, series };
+module.exports = { objectives, target, NEED, LADDER, ladder, needs, START_REP, COUNTS, openClasses, review, nextRep, offers, validOffer, series };
