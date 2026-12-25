@@ -4,6 +4,20 @@
 // ------------------------------------------------------------------ lancement & suivi de course
 // Volant pret ? Juste apres le demarrage du PC, le T300 passe d'abord par un mode de demarrage (« Thrustmaster FFB Wheel ») :
 // si AC se lance a ce moment-la, pas de retour de force et la direction part a fond. On attend qu'il soit dans son vrai mode.
+// fin de course d'une partie : ce qu'il faut pour les ecrans de fin (podium, classement avant et apres, prochaine manche)
+function finPartie(id, avant, sv) {
+  const p = avant.pending, last = sv && sv.season && lastResults(sv);
+  if (!p || p.step === 'qualif' || !last || last.res.simulated) return;
+  const res = last.res, who = o => Object.assign({ name: o.id }, res.drivers[o.id]);
+  const i = res.order.findIndex(o => o.id === 'player'), g = (res.grid || res.quali || []).indexOf('player');
+  const n = sv.next, r = n && sv.season.calendar[n.roundIdx], quick = sv.type === 'quick';
+  finDeCourse({ title: last.round.gp, since: p.launchedAt,
+    podium: res.order.filter(o => !o.dnf).slice(0, 3).map(o => { const d = who(o); return { name: d.name, team: d.teamName, color: d.color, me: o.id === 'player' }; }),
+    me: i >= 0 ? { pos: i + 1, dnf: res.order[i].dnf, of: res.order.length, grid: g >= 0 ? g + 1 : (res.report && res.report.me && res.report.me.grid) || null } : null,
+    before: quick ? null : avant.standings.drivers, after: quick ? null : sv.standings.drivers, stdTitle: 'Classement du championnat',
+    next: r ? { gp: r.gp, name: r.name, flag: r.flag, date: r.date, track: r.track, layout: r.layout, label: (n.roundIdx === avant.next.roundIdx ? 'Même week-end' : 'Manche ' + r.round + ' / ' + sv.season.calendar.length) } : null,
+    over: !quick && !r, poster: () => openPoster(id) });
+}
 async function wheelGate() {
   let st;
   try { st = await API.post('/wheel', {}); } catch (e) { return true; }
@@ -147,11 +161,13 @@ function raceOverlay(id) {
   }
   async function apply(mode) {
     await safe(async () => {
+      const avant = mode === 'simulate' ? null : await API.get('/save/' + id).catch(() => null);
       const sv = await API.post('/save/' + id + '/event/apply', { mode }); close(); HUB_TAB = 'next'; await loadState(); go('#/partie/' + id);
       const last = sv && sv.season ? lastResults(sv) : null;
       const ad = last && last.res && last.res.adaptive;
       toast('Résultat enregistré' + (ad && ad.after !== ad.before ? ' · niveau IA ' + ad.before + ' → ' + ad.after : ''), true);
       checkTrophies();
+      if (avant) finPartie(id, avant, sv);
     });
   }
   function close() { FX.setRace(false); if (POLL) clearInterval(POLL); POLL = null; ov.remove(); if (location.hash.startsWith('#/partie/')) route(); else sceneForRoute(); }

@@ -315,10 +315,10 @@ function cpOverlay() {
   const m = h('div', { class: 'modal cp-modal' });
   const ov = h('div', { class: 'overlay' }, h('div', { class: 'modal-wrap' }, overlayCloseBtn(() => { close(); toast('Course gardée en attente : elle revient quand tu rouvres « Course perso »', true); }), m));
   document.body.append(ov);
-  let last = null;
+  let last = null, fini = null;
   function close() { FX.setRace(false); if (POLL) clearInterval(POLL); POLL = null; POLL_HASH = null; ov.remove(); FX.setScene('grand_prix'); }
   async function act(p, again) {
-    await safe(async () => { CP.view = await API.post('/v2/perso/' + p, {}); close(); if (again) await cpLaunch(); else { cpDraw(); if (p === 'finish') checkTrophies(); } });
+    await safe(async () => { CP.view = await API.post('/v2/perso/' + p, {}); close(); if (again) await cpLaunch(); else { cpDraw(); if (p === 'finish') { checkTrophies(); finPerso(fini); } } });
   }
   async function tick() {
     let st; try { st = await API.get('/v2/perso/event'); } catch (e) { return; }
@@ -328,6 +328,7 @@ function cpOverlay() {
     if (seen === last) return;
     if (st.status === 'finished') { FX.play('result'); const me = ((st.results || {}).rows || []).find(r => r.isPlayer); FX.setScene(me && st.results.kind === 'race' && !me.dnf && me.pos <= 3 ? 'podium_premium' : 'podium'); }
     last = seen;
+    if (st.status === 'finished') fini = st;
     const ev = st.event, res = st.results;
     const kindTxt = res ? ({ race: 'Classement de la course', quali: 'Qualifications', practice: 'Meilleurs tours' })[res.kind] : '';
     m.replaceChildren(...[
@@ -343,6 +344,13 @@ function cpOverlay() {
         st.status !== 'running' && st.status !== 'finished' ? h('button', { class: 'btn ghost', onclick: () => act('cancel') }, ev.free ? (st.status === 'closed' ? 'Fermer' : 'Annuler') : 'Annuler la course') : null)].filter(Boolean));
   }
   tick(); POLL = setInterval(tick, 2500); POLL_HASH = location.hash;
+}
+// fin d'une course perso : podium, moments forts, virage a travailler
+function finPerso(st) {
+  const res = st && st.results;
+  if (!res || res.kind !== 'race' || res.rows.length < 3) return;
+  const me = res.rows.find(r => r.isPlayer);
+  finDeCourse({ title: st.event.title || 'Course perso', since: st.event.launchedAt, podium: res.rows.filter(r => !r.dnf).slice(0, 3).map(r => ({ name: r.name, team: r.car, me: r.isPlayer })), me: me ? { pos: me.pos, dnf: me.dnf, of: res.rows.length } : null });
 }
 function cpTable(res) {
   const race = res.kind === 'race';

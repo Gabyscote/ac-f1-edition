@@ -238,3 +238,26 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 .phases .phase { display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
 .phases input { width: 80px !important; min-width: 0 !important; }
 .phases > .muted { white-space: nowrap; }
+
+/* fin de course : une etape par ecran */
+.fin-box { width: min(1180px, 92vw); height: min(720px, 86vh); display: flex; flex-direction: column; background: rgba(8,10,16,.96); border: 1px solid rgba(255,255,255,.1); border-top: 4px solid var(--red); padding: 30px 36px 24px; }
+.fin-h { display: flex; align-items: center; gap: 20px; flex: none; }
+.fin-h h2 { font-size: 34px; margin: 2px 0 0; }
+.fin-dots { display: flex; gap: 8px; }
+.fin-dots i { width: 34px; height: 4px; background: rgba(255,255,255,.16); }
+.fin-dots .ok { background: rgba(255,255,255,.5); } .fin-dots .on { background: var(--red); }
+.fin-b { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 24px; }
+.fin-f { flex: none; display: flex; justify-content: space-between; align-items: center; }
+.fin-pod { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: end; }
+.fin-p { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; min-width: 0; grid-column: 2; grid-row: 1; }
+.fin-p.p2 { grid-column: 1; } .fin-p.p3 { grid-column: 3; }
+.fin-n { font: 800 22px/1.15 var(--cond); text-transform: uppercase; } .fin-p.me .fin-n { color: var(--red); }
+.fin-m { width: 100%; margin-top: 10px; display: grid; place-items: center; background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.03)); border-top: 4px solid var(--tc); height: 150px; }
+.p1 .fin-m { height: 220px; } .p3 .fin-m { height: 110px; }
+.fin-m b { font: italic 800 72px/1 var(--cond); } .p3 .fin-m b { font-size: 56px; }
+.fin-me { display: flex; align-items: baseline; justify-content: center; gap: 16px; } .fin-me b { font: italic 800 26px/1.1 var(--cond); }
+.fin-me.big { flex-direction: column; align-items: center; } .fin-me.big b { font-size: 52px; } .fin-c { justify-content: center; }
+.fin-tb td { padding: 9px 12px; font-size: 16px; } .fin-mv { width: 60px; font-size: 13px; } .fin-mv.up { color: #3ddc84; } .fin-mv.down { color: #ff6b5e; } .fin-g { color: #3ddc84; text-align: right; }
+.fin-next { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; } .fin-next img { max-width: 100%; max-height: 380px; filter: brightness(0) invert(1); justify-self: center; } .fin-next > div:only-child { grid-column: 1 / -1; text-align: center; }
+.fin-gp { font: italic 800 46px/1.05 var(--cond); text-transform: uppercase; margin: 6px 0 10px; }
+.fin-next > div:only-child .row { justify-content: center; }
