@@ -75,35 +75,42 @@ function index(dataDir) {
 // seuls les dossiers modifies depuis la derniere fois sont relus.
 const FSP = fs.promises;
 let IDX = null, IDX_RUN = null, IDX_T = 0;
+const SHOT = new Map(); // couleur de fond des photos faites depuis le demarrage (l'index, relu plus tard, a encore l'ancienne)
 function idxFile(dataDir) { return path.join(dataDir, 'acrender_index.json'); }
+// Un seul acces disque a la fois par dossier, et peu de dossiers en meme temps (LECTEURS) : Node n'a que 4 lecteurs de fichiers,
+// il doit en rester un pour envoyer les pages et les images pendant ces parcours.
+const LECTEURS = 3;
 async function sig(d) {
   const st = async f => { try { return Math.round((await FSP.stat(path.join(d, f))).mtimeMs); } catch (e) { return 0; } };
-  const [a, b, c] = await Promise.all([st('.'), st('status.json'), st('resized.json')]);
+  const a = await st('.'), b = await st('status.json'), c = await st('resized.json');
   return a + ':' + b + ':' + c;
 }
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; await fn(items[k]); } })); }
 async function refreshIndex(dataDir) {
   const root = path.join(dataDir, 'acrender');
-  const old = (IDX && IDX.dirs) || {}, dirs = {};
+  const old = (IDX && IDX.dirs) || {}, dirs = {}, vus = current ? [] : [...RECENT];
   let cars = []; try { cars = await FSP.readdir(root); } catch (e) { cars = []; }
   const all = [];
-  await pool(cars, 8, async c => { let sk = []; try { sk = await FSP.readdir(path.join(root, c)); } catch (e) { return; } for (const s of sk) all.push(c + '/' + s); });
+  await pool(cars, LECTEURS, async c => { let sk = []; try { sk = await FSP.readdir(path.join(root, c)); } catch (e) { return; } for (const s of sk) all.push(c + '/' + s); });
   let n = 0;
-  await pool(all, 16, async k => {
+  await pool(all, LECTEURS, async k => {
     const d = path.join(root, k), g = await sig(d), o = old[k];
-    if (o && o.g === g) { dirs[k] = o; return; }
+    if (o && o.g === g && o.b !== undefined) { dirs[k] = o; return; }
     let e = null, vid = false, nf = 0;
-    const id = readJson(path.join(d, 'id.json'));
+    let id = null; try { id = JSON.parse((await FSP.readFile(path.join(d, 'id.json'), 'utf8')).replace(/^\uFEFF/, '')); } catch (x) { /* pas encore de photo */ } // sans bloquer : la premiere fois, tous les dossiers y passent
+    const b = (id && Array.isArray(id.bands) && id.bands[0]) || '';
+    if (o && o.g === g) { dirs[k] = Object.assign(o, { b }); if (++n % 50 === 0) await new Promise(r => setImmediate(r)); return; } // index d'avant : il ne manque que la couleur
     if (id && isReady(dataDir, id.car, id.skin)) {
       e = { car: id.car, skin: id.skin, v: +g.split(':')[2] || 0 };
       // retenus ici pour que la file des videos 360 ne relise plus tous les dossiers toutes les 20 s
       vid = hasVideo(dataDir, id.car, id.skin);
       if (!vid) { try { nf = (await FSP.readdir(d)).filter(f => /^\d{2,3}\.(jpg|png)$/.test(f)).length; } catch (x) { nf = 0; } }
     }
-    dirs[k] = { g, e, vid, nf };
+    dirs[k] = { g, e, vid, nf, b };
     if (++n % 50 === 0) await new Promise(r => setImmediate(r));   // laisse respirer le serveur
   });
   setIdx(dirs);
+  for (const k of vus) RECENT.delete(k);
   IDX_T = Date.now();
   try { fs.writeFileSync(idxFile(dataDir), JSON.stringify({ v: 2, dirs })); } catch (e) { /* */ }
   return IDX.list;
@@ -138,6 +145,24 @@ function isReadyFast(dataDir, car, skin) {
   return isReady(dataDir, car, skin);
 }
 
+// Meme question pour TOUTES les livrees d'un coup (file des photos : des milliers) : reponse de l'index seul, sans toucher au disque.
+// Un test par livree sur un disque dur figeait le moteur, donc tout le launcher, pendant des dizaines de secondes.
+// Seules les livrees touchees depuis la derniere lecture de l'index (RECENT) sont relues.
+const RECENT = new Set();
+function isReadyIndex(dataDir, car, skin) {
+  loadIdx(dataDir);
+  const k = car + '\n' + skin;
+  return IDX && !RECENT.has(k) ? IDX.ready.has(k) : isReady(dataDir, car, skin);
+}
+// photo refaite ou effacee : l'index ne fait plus foi pour cette livree jusqu'a sa prochaine lecture
+function touched(car, skin) { RECENT.add(car + '\n' + skin); if (IDX) IDX.ready.delete(car + '\n' + skin); }
+
+// couleur de la grande bande derriere la voiture sur la photo d'une livree ('' : inconnue)
+function bandShot(car, skin) {
+  const k = safe(car) + '/' + safe(skin);
+  return SHOT.get(k) || (IDX && IDX.dirs[k] && IDX.dirs[k].b) || '';
+}
+
 // installe l'app, ecrit la commande pour cette voiture (une ou plusieurs livrees) et vide les anciennes vues
 function benchDir(dataDir) { return path.join(dataDir, 'acbench'); }
 function prepare(o) {
@@ -158,7 +183,7 @@ function prepare(o) {
       return { skin: it.skin, dir, color };
     }
     const dir = dirOf(o.dataDir, o.car, it.skin);
-    if (IDX) IDX.ready.delete(o.car + '\n' + it.skin);
+    touched(o.car, it.skin);
     fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) if (/^(s\d+_)?\d{2,3}(_m)?(_a)?\.(jpg|png)(\.tmp)?$|^status\.json$|^meta\.json$|^resized\.json$|^rot\.f1v(\.tmp)?$/.test(f)) fs.unlinkSync(path.join(dir, f));
     fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify({ state: 'loading', done: 0, total: VIEWS }));
@@ -166,6 +191,7 @@ function prepare(o) {
     const color = okc(it.color) ? it.color : '#e10600';
     const bands = Array.isArray(it.bands) && it.bands.every(okc) ? it.bands : [color];
     fs.writeFileSync(path.join(dir, 'id.json'), JSON.stringify({ car: o.car, skin: it.skin, v: RVER, fast: !!o.fast, bands, sig: it.sig }));
+    SHOT.set(safe(o.car) + '/' + safe(it.skin), bands[0]);
     return { skin: it.skin, renderSkin: it.renderSkin, dir, color, bands };
   });
   // decor : studio sombre des apercus (Content Manager), projecteurs eteints -> fond noir
@@ -379,7 +405,7 @@ function saveVideo(dataDir, car, skin, buf) {
 // photo a refaire : ses fichiers partent, la livree revient dans la file
 function forget(dataDir, car, skin) {
   const dir = dirOf(dataDir, car, skin);
-  if (IDX) IDX.ready.delete(car + '\n' + skin);
+  touched(car, skin);
   for (const f of fs.readdirSync(dir)) if (/^(s\d+_)?\d{2,3}(_m)?(_a)?\.(jpg|png)(\.tmp)?$|^thumb\.jpg$|^(status|meta|resized|id)\.json$|^rot\.f1v(\.tmp)?$/.test(f)) fs.unlinkSync(path.join(dir, f));
 }
 
@@ -391,7 +417,7 @@ function currentJob() { return current ? { car: current.car, skins: current.item
 const THUMB = 'thumb.jpg';
 function thumbPath(dataDir, car, skin) {
   try {
-    if (!isReadyFast(dataDir, car, skin)) return null;
+    if (!isReadyIndex(dataDir, car, skin)) return null; // appele pour chaque vignette d'une page
     const f = path.join(dirOf(dataDir, car, skin), THUMB);
     return fs.existsSync(f) ? f : null;
   } catch (e) { return null; }
@@ -431,8 +457,8 @@ async function scanThumbs(dataDir, acRoot) {
   const st = async f => { try { return (await FSP.stat(f)).mtimeMs; } catch (e) { return -1; } };
   let cars = []; try { cars = await FSP.readdir(root); } catch (e) { return todo; }
   const all = [];
-  await pool(cars, 8, async c => { let sk = []; try { sk = await FSP.readdir(path.join(root, c)); } catch (e) { return; } for (const x of sk) all.push(path.join(root, c, x)); });
-  await pool(all, 12, async d => {
+  await pool(cars, LECTEURS, async c => { let sk = []; try { sk = await FSP.readdir(path.join(root, c)); } catch (e) { return; } for (const x of sk) all.push(path.join(root, c, x)); });
+  await pool(all, LECTEURS, async d => {
     const g = await st(d);
     if (THUMB_SEEN[d] === g) return;
     if ((await st(path.join(d, 'resized.json'))) < 0) return;
@@ -482,4 +508,4 @@ function runThumbs(todo) {
   p.on('exit', end); p.on('error', end);
 }
 
-module.exports = { forget, indexFast, invalidateIndex, thumbPath, makeThumbs, prepare, tick, status, frames, dirOf, busy, isReady, isReadyFast, index, currentJob, bench, benchDir, needVideo, saveVideo, VIEWS };
+module.exports = { bandShot, forget, indexFast, invalidateIndex, thumbPath, makeThumbs, prepare, tick, status, frames, dirOf, busy, isReady, isReadyFast, isReadyIndex, touched, index, currentJob, bench, benchDir, needVideo, saveVideo, VIEWS };
