@@ -14,6 +14,7 @@ const DEV = require('./dev');
 const EXTRA = require('./extra');
 const ECURIE = require('./ecurie');
 const NOMS = require('./noms');
+const OVALES = require('./ovales');
 const QUALIFS = require('./qualifs');
 
 const SER = require('./data/series');
@@ -73,9 +74,9 @@ function buildCalendar(ctx, year, level, pack, opts) {
   if (!level || level === 'F1' || (SER.get(level) || {}).f1) base = CI.calendar(year);
   else {
     const sd = SER.get(level) || SER.get('F2');
-    base = SER.calendar(SER.get(level) ? level : 'F2', year).map(x => {
+    base = SER.calendar(SER.get(level) ? level : 'F2', year, opts.ovals).map(x => {
       const c = CI.circuit(x.event);
-      return c && { event: x.event, circuit: c.id, gp: sd.short + ' · ' + c.name, name: c.name, country: c.country, flag: c.flag, date: x.date, sprint: false };
+      return c && { event: x.event, circuit: c.id, gp: sd.short + ' · ' + c.name, name: c.name, country: c.country, flag: c.flag, date: x.date, sprint: false, oval: c.oval || undefined };
     }).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
     if (sd.maxRounds) base = base.filter(r => TR.resolve(ctx.content, r.event, year, { gridSize })).slice(0, sd.maxRounds);
   }
@@ -113,7 +114,7 @@ function newSeason(ctx, o) {
   const pack = level === 'F1' ? ctx.packs.find(p => p.id === o.packId) : juniorPack(ctx, level, o.year, o.car);
   if (!pack) throw new Error('Saison introuvable : ' + (o.packId || level));
   const year = level === 'F1' ? pack.year : (o.year || pack.year);
-  const cal = buildCalendar(ctx, year, level, pack);
+  const cal = buildCalendar(ctx, year, level, pack, { ovals: Array.isArray(o.rounds) });
   if (o.rounds && Array.isArray(o.rounds)) {
     const set = new Set(o.rounds);
     cal.rounds = cal.rounds.filter(r => set.has(r.event));
@@ -242,6 +243,8 @@ function prepareEvent(ctx, save, opts) {
     pack, cfg: Object.assign({ specialLiveries: st.specialLiveries, liveryPlayer: st.liveryPlayer, liveryMate: st.liveryMate, liveryCustom: st.liveryCustom }, ECURIE.dress(ctx, save, s.cfg, round, st.specialLiveries), { allTeams: st.allTeams }), profile: ctx.profile, circuitId: round.circuit,
     seed, playerSkins: ctx.playerSkins || [], settings: { difficulty: st.difficulty, spread: st.spread, aggression: st.aggression, maxCars, perfMode: st.perfMode, perfScale: st.perfScale },
   });
+  // manche sur ovale : version ovale de chaque voiture
+  OVALES.swap(ctx.content, g.entries, round.track, round.layout, g.jobs);
   let entries = g.entries;
   entries.forEach(e => { e.id = e.driverId; });
   // grille imposee si pas de qualification dans ce lancement

@@ -99,7 +99,7 @@ async function renderChampionship() {
     const body = h('div');
     view(h('h1', null, 'Championnat'), h('div', { class: 'sub' }, PL && PL !== 'F1' ? 'Une saison complète avec le calendrier, le barème et les règles de ce championnat.' : 'Une saison complète : en F1 avec le vrai calendrier, les vrais pilotes et le barème de l\'époque, ou dans un autre championnat de monoplaces avec ses propres règles.'),
       wizardSteps([PL && PL !== 'F1' ? 'Voiture' : 'Saison', 'Écurie', 'Calendrier', 'Règles et IA'], W.step, i => { W.step = i; draw(); }), body);
-    if (W.step === 0) body.append(seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.st = Object.assign({}, STATE.settings); W.rules = await catRulesInto(W.st, packCat(p.id)); W.rounds = W.pack.calendar.filter(r => r.status !== 'missing').map(r => r.event); W.step = 1; draw(); }, { only: PL }));
+    if (W.step === 0) body.append(seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.st = Object.assign({}, STATE.settings); W.rules = await catRulesInto(W.st, packCat(p.id)); W.rounds = W.pack.calendar.filter(r => r.status !== 'missing' && !r.oval).map(r => r.event); W.step = 1; draw(); }, { only: PL }));
     if (W.step === 1) body.append(h('div', { class: 'row' }, h('h2', { class: 'grow' }, W.pack.title), liveryButton(W.pack, W.livery, l => { W.team = 'own'; W.seat = 0; W.livery = l.skin; W.step = 2; draw(); })),
       h('div', { class: 'sub mb' }, 'Prends le baquet d\'un pilote.'), teamPicker(W.pack, W, (t, s) => { W.team = t.id; W.seat = s; W.livery = null; W.step = 2; draw(); }));
     if (W.step === 2) {
@@ -108,13 +108,14 @@ async function renderChampionship() {
         h('button', { class: 'btn sm', onclick: () => { W.rounds = W.pack.calendar.filter(r => r.status !== 'missing').map(r => r.event); draw(); } }, 'Tout'),
         h('button', { class: 'btn sm', onclick: () => { W.rounds = []; draw(); } }, 'Rien')),
       missing.length ? h('div', { class: 'muted small mt' }, 'Non installés (ignorés) : ' + missing.map(r => r.name).join(', ')) : null,
+      W.pack.calendar.some(r => r.oval && r.status !== 'missing') ? h('div', { class: 'muted small mt' }, 'Les ovales ne sont pas cochés d\'office : essaie d\'abord une course rapide dessus.') : null,
       h('div', { class: 'cal mt' }, W.pack.calendar.map(r => {
         const on = W.rounds.includes(r.event);
         return h('div', { class: 'rc' + (on ? ' cur' : '') + (r.status === 'missing' ? ' skipped' : ''), style: { cursor: 'pointer' }, onclick: () => {
           if (r.status === 'missing') return;
           W.rounds = on ? W.rounds.filter(x => x !== r.event) : W.pack.calendar.filter(x => x.event === r.event || W.rounds.includes(x.event)).map(x => x.event); draw();
         } }, h('div', { class: 'n' }, fmtDate(r.date), r.sprint ? ' · SPRINT' : ''), h('div', { class: 'g' }, flag(r.flag), r.gp.replace('Grand Prix ', 'GP ')),
-        h('div', { class: 'muted small' }, r.status === 'missing' ? 'Non installé' : r.trackName));
+        h('div', { class: 'muted small' }, r.status === 'missing' ? 'Non installé' : r.oval ? r.trackName + ' · voitures en version ovale' : r.trackName));
       })));
     }
     if (W.step === 3) {

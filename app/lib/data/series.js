@@ -41,6 +41,7 @@ const SERIES = {
     title: 'IndyCar', short: 'IndyCar',
     cars: [['vrc_formula_na_2021_road', 2021], ['rss_formula_americas_2020', 2020], ['vrc_formula_na_2018_road', 2018], ['vrc_formula_na_2012_road', 2012], ['vrc_formula_na_1999_road', 1999]],
     rounds: 'interlagos@03-16 cota@03-23 lagunaseca@04-13 indianapolis@05-10 montreal@06-15 daytona@07-20 mexico@08-17 lasvegas@10-12',
+    ovals: 'southstar@04-27 mexico_oval@06-29 daytona_oval@08-31', // manches ajoutees si la partie veut des ovales
     km: 250, points: [50, 40, 35, 32, 30, 28, 26, 24, 22, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5], pole: 1, fastestLap: 0, drs: false, vsc: false,
     tyres: 'Pneus durs (noirs) et tendres (rouges)',
     desc: 'Le championnat américain sur circuits routiers : longues courses, barème de points IndyCar.',
@@ -78,10 +79,10 @@ const SERIES = {
 function get(level) { return SERIES[level] || null; }
 function ids() { return Object.keys(SERIES); }
 
-function calendar(level, year) {
+function calendar(level, year, ovals) {
   const s = SERIES[level];
   if (!s) return [];
-  return s.rounds.split(/\s+/).filter(Boolean).map(tok => { const [id, md] = tok.split('@'); return { event: id, date: year + '-' + md }; });
+  return (s.rounds + (ovals && s.ovals ? ' ' + s.ovals : '')).split(/\s+/).filter(Boolean).map(tok => { const [id, md] = tok.split('@'); return { event: id, date: year + '-' + md }; });
 }
 
 // Resume des regles pour l'interface (meme forme que les regles F1)

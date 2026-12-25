@@ -9,6 +9,7 @@ const QUALIFS = require('../qualifs');
 
 const ON_OFF = [[true, 'Oui'], [false, 'Non']];
 // moteur historique (monoplaces) : memes cles que les reglages d'une partie (save.settings)
+const DEPART = [['lance', 'Lancé, après un tour en file'], ['arrete', 'Arrêté, aux feux']];
 const LEGACY_FIELDS = [
   { key: 'format', label: 'Format du week-end', type: 'select', options: [['full', 'Week-end complet'], ['short', 'Week-end court'], ['qr', 'Qualifs + course'], ['race', 'Course seule']] },
   { key: 'practiceMin', label: 'Essais libres (min)', type: 'num', min: 5, max: 120 },
@@ -18,6 +19,7 @@ const LEGACY_FIELDS = [
   { key: 'q2Min', label: 'Durée de Q2 (min)', type: 'num', min: 2, max: 60, only: ['f1'], when: { qualiFormat: 'custom' } },
   { key: 'q3Min', label: 'Durée de Q3 (min)', type: 'num', min: 2, max: 60, only: ['f1'], when: { qualiFormat: 'custom' } },
   { key: 'sprints', label: 'Week-ends sprint (F1 2021+)', type: 'bool', only: ['f1'] },
+  { key: 'depart', label: 'Départ', type: 'select', only: ['indy'], options: DEPART },
   { key: 'deuxCourses', label: 'Deux courses par week-end', type: 'bool', only: ['f2', 'f3'] },
   { key: 'drsLap', label: 'DRS', type: 'select', options: [['auto', 'Selon le règlement'], [1, 'Dès le tour 1'], [2, 'À partir du tour 2'], [3, 'À partir du tour 3'], ['off', 'Pas de DRS']] },
   { key: 'vsc', label: 'Voiture de sécurité virtuelle', type: 'select', options: [['auto', 'Selon le règlement'], ['on', 'Oui'], ['off', 'Non']] },
@@ -33,7 +35,7 @@ const LEGACY_FIELDS = [
 const ENDU_FIELDS = [
   { key: 'practice', label: 'Essais libres (20 min)', type: 'bool' },
   { key: 'quali', label: 'Qualifications (pole par classe)', type: 'bool' },
-  { key: 'depart', label: 'Départ', type: 'select', options: [['lance', 'Lancé, après un tour en file'], ['arrete', 'Arrêté, aux feux']] },
+  { key: 'depart', label: 'Départ', type: 'select', options: DEPART },
   { key: 'relais', label: 'Changement de pilote à l\'arrêt', type: 'select', options: [['nom', 'Le nom change, tu conduis tout'], ['reel', 'Ton coéquipier conduit son relais'], ['non', 'Aucun']] },
   { key: 'fcy', label: 'Full course yellow (piste bloquée)', type: 'bool' },
   { key: 'penalties', label: 'Pénalités (limites de piste, contacts)', type: 'bool' },
@@ -47,7 +49,7 @@ const PRESETS = {
   f2: Object.assign({}, MONO, { deuxCourses: true, practiceMin: 45, qualiMin: 30, tyreRule: true, TYRE_BLANKETS: true, components: false }),
   f3: Object.assign({}, MONO, { deuxCourses: true, practiceMin: 45, qualiMin: 30, TYRE_BLANKETS: true, components: false }),
   f4: Object.assign({}, MONO, { format: 'short', practiceMin: 25, qualiMin: 15, components: false }),
-  indy: Object.assign({}, MONO, { practiceMin: 45, qualiMin: 20, tyreRule: true, components: false }),
+  indy: Object.assign({}, MONO, { depart: 'lance', practiceMin: 45, qualiMin: 20, tyreRule: true, components: false }),
   sf: Object.assign({}, MONO, { practiceMin: 60, qualiMin: 20, components: false }),
   fe: Object.assign({}, MONO, { practiceMin: 30, qualiMin: 20, components: false }),
   classic: Object.assign({}, MONO, { format: 'qr', qualiMin: 30, jumpStart: 1, components: false, parcFerme: false }),

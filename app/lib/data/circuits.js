@@ -89,6 +89,13 @@ const C = {
   // circuits hors F1 (autres championnats de monoplaces)
   lagunaseca: { name: 'Laguna Seca', gp: 'Grand Prix de Monterey', country: 'États-Unis', flag: 'us', lat: 36.5844, lon: -121.7533, tz: -8, dst: 'us', hour: 13, rain: 0.05, km: 3.602, nonF1: true,
     tracks: [['fn_lagunaseca', ''], ['ks_laguna_seca', '']] },
+  // ovales (IndyCar) : la voiture passe d'elle-meme en version ovale (ovales.js)
+  daytona_oval: { name: 'Daytona, ovale', gp: 'Daytona sur l\'ovale', country: 'États-Unis', flag: 'us', lat: 29.1852, lon: -81.0705, tz: -5, dst: 'us', hour: 14, rain: 0.02, km: 4.023, nonF1: true, oval: true,
+    tracks: [['jr_daytona_2026', 'oval'], ['rt_daytona', 'tri-oval']] },
+  mexico_oval: { name: 'Mexico, ovale', gp: 'Mexico sur l\'ovale', country: 'Mexique', flag: 'mx', lat: 19.4042, lon: -99.0907, tz: -6, dst: null, hour: 14, rain: 0.02, km: 2.606, nonF1: true, oval: true,
+    tracks: [['vrc_mexico', 'ov_layout']] },
+  southstar: { name: 'South Star', gp: 'South Star, ovale', country: 'États-Unis', flag: 'us', lat: 33.4, lon: -86.0, tz: -6, dst: 'us', hour: 14, rain: 0.02, km: 2.35, nonF1: true, oval: true,
+    tracks: [['vrc_southstar', 'day'], ['vrc_southstar', 'night']] },
   daytona: { name: 'Daytona', gp: 'Grand Prix de Daytona', country: 'États-Unis', flag: 'us', lat: 29.1852, lon: -81.0705, tz: -5, dst: 'us', hour: 14, rain: 0.15, km: 5.73, nonF1: true,
     tracks: [['jr_daytona_2026', 'road_course'], ['rt_daytona', 'sportscar'], ['rt_daytona', 'layout_imsa_2025']] },
   vallelunga: { name: 'Vallelunga', gp: 'Grand Prix de Rome', country: 'Italie', flag: 'it', lat: 42.159, lon: 12.37, tz: 1, dst: 'eu', hour: 14, rain: 0.15, km: 4.085, nonF1: true,

@@ -21,8 +21,8 @@ module.exports = async function (req, res, url) {
     const jp = seriesPack(decodeURIComponent(mm[1]));
     if (!jp) return fail(res, 'Catégorie absente', 404);
     const d = packDetail(Object.assign(jp, { officialTeams: jp.teams.length, expectedTeams: jp.teams.length, drivers: jp.teams.reduce((n, t) => n + t.drivers.length, 0), complete: true }));
-    const cal = Modes.buildCalendar(ctx(), jp.year, jp.level, jp, { keepMissing: true });
-    d.calendar = cal.rounds.map(r => ({ event: r.event, gp: r.gp, name: r.name, flag: r.flag, date: r.date, sprint: false, track: r.track, layout: r.layout, trackName: r.trackName, status: r.status }));
+    const cal = Modes.buildCalendar(ctx(), jp.year, jp.level, jp, { keepMissing: true, ovals: true });
+    d.calendar = cal.rounds.map(r => ({ event: r.event, gp: r.gp, name: r.name, flag: r.flag, date: r.date, sprint: false, track: r.track, layout: r.layout, trackName: r.trackName, status: r.status, oval: r.oval }));
     d.rules = (SER.get(jp.level) || {}).f1 ? Object.assign(RU.gridInfo(jp.year), { series: 'F1 ' + jp.year }) : SER.rulesInfo(jp.level);
     d.level = jp.level; d.series = true; d.carName = jp.carName; d.until = jp.until; d.car = jp.car;
     d.liveries = (jp.liveries || []).map(l => Object.assign({ preview: teamPreview(jp.car, l.skin) }, l));
