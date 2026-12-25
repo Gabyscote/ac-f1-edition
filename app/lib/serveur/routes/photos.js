@@ -6,7 +6,7 @@ const Game = require('../../game');
 const { send, fail, readBody } = require('../../core/http');
 const { S, DATA, CFG } = require('../etat');
 const { teamPreview } = require('../vues');
-const { launchRender, recolorSpecials, RENDER_BATCH, RQ_MEMO, renderBatchView } = require('../photos');
+const { launchRender, RENDER_BATCH, RQ_MEMO, renderBatchView } = require('../photos');
 
 module.exports = async function (req, res, url) {
   const p = url.pathname;
@@ -64,10 +64,10 @@ module.exports = async function (req, res, url) {
     const b = await readBody(req);
     if (!b.car || !b.skin) return fail(res, 'Voiture manquante');
     if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer le rendu');
+    await require('../couleurs').measure([{ car: b.car, skin: b.skin }]).catch(e => console.error('Couleurs des livrées', e.message));
     try { return send(res, 200, launchRender(b.car, [{ skin: b.skin, color: b.color }], !!b.fast, !!b.calib)); }
     catch (e) { return fail(res, e.message); }
   }
-  if (p === '/api/acrender/recolor' && req.method === 'POST') return recolorSpecials(r => send(res, 200, r || {}));
   if (p === '/api/acrender/index') { // liste des photos : memorisee 15 s (le parcours de milliers de dossiers prenait du temps a chaque page)
     return require('../../acrender').indexFast(DATA).then(v => send(res, 200, v), e => fail(res, e.message));
   }
@@ -95,7 +95,7 @@ module.exports = async function (req, res, url) {
   if (p === '/api/acrender/batch') {
     if (req.method === 'POST') {
       const b = await readBody(req);
-      if (b.action === 'start') { if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer les rendus'); RQ_MEMO.clear(); RENDER_BATCH.active = true; RENDER_BATCH.scope = b.packId || null; RENDER_BATCH.error = null; RENDER_BATCH.fails = {}; RENDER_BATCH.last = null; }
+      if (b.action === 'start') { if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer les rendus'); RQ_MEMO.clear(); RENDER_BATCH.active = true; RENDER_BATCH.scope = b.packId || null; RENDER_BATCH.error = null; RENDER_BATCH.fails = {}; RENDER_BATCH.last = null; RENDER_BATCH.colored = null; }
       if (b.action === 'stop') RENDER_BATCH.active = false;
     }
     return send(res, 200, renderBatchView(url.searchParams.get('packId')));

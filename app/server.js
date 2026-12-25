@@ -15,7 +15,7 @@ const { VF, ENG, MICSTT } = require('./lib/serveur/ingenieur');
 const { createSave } = require('./lib/serveur/parties');
 const { launchNext } = require('./lib/serveur/lancement');
 const { ttView, ttData } = require('./lib/serveur/chrono');
-const { recolorSpecials } = require('./lib/serveur/photos');
+require('./lib/serveur/photos');
 const { eventStatus } = require('./lib/serveur/suivi');
 const { MP } = require('./lib/serveur/duo');
 const { serveImg, FONDS, MOMENTS } = require('./lib/serveur/services');
@@ -108,8 +108,6 @@ function start() {
       } catch (e) { /* ignore */ }
     }, 20000).unref(); // toutes les 20 s (et plus 5 s) : relire tous les fichiers du launcher coute cher sur un disque dur
     setTimeout(() => {
-      // couleurs des livrees speciales (une fois par version) : les photos concernees sont supprimees pour etre refaites
-      setTimeout(() => { try { if (process.platform === 'win32' && !fs.existsSync(path.join(DATA, 'recolor_v4.done'))) recolorSpecials(r => { if (r && r.analysed) fs.writeFileSync(path.join(DATA, 'recolor_v4.done'), new Date().toISOString()); }); } catch (e) { console.error('Couleurs livrées', e.message); } }, 20000);
       rescan(false, true);
       console.log('Contenu : ' + Object.keys(S.content ? S.content.cars : {}).length + ' voitures, ' + S.packs.length + ' saisons F1 détectées (' + S.scanMs + ' ms)');
     }, 30);
