@@ -5,6 +5,7 @@
 // Seuls les reglages qui marchent vraiment en jeu sont ici (la voiture de securite et la meteo dynamique sont a part).
 const SER = require('../data/series');
 const ENDU = require('./endurance');
+const QUALIFS = require('../qualifs');
 
 const ON_OFF = [[true, 'Oui'], [false, 'Non']];
 // moteur historique (monoplaces) : memes cles que les reglages d'une partie (save.settings)
@@ -12,6 +13,10 @@ const LEGACY_FIELDS = [
   { key: 'format', label: 'Format du week-end', type: 'select', options: [['full', 'Week-end complet'], ['short', 'Week-end court'], ['qr', 'Qualifs + course'], ['race', 'Course seule']] },
   { key: 'practiceMin', label: 'Essais libres (min)', type: 'num', min: 5, max: 120 },
   { key: 'qualiMin', label: 'Qualifications (min)', type: 'num', min: 5, max: 60 },
+  { key: 'qualiFormat', label: 'Format des qualifications', type: 'select', only: ['f1'], options: QUALIFS.FORMATS },
+  { key: 'q1Min', label: 'Durée de Q1 (min)', type: 'num', min: 2, max: 60, only: ['f1'], when: { qualiFormat: 'custom' } },
+  { key: 'q2Min', label: 'Durée de Q2 (min)', type: 'num', min: 2, max: 60, only: ['f1'], when: { qualiFormat: 'custom' } },
+  { key: 'q3Min', label: 'Durée de Q3 (min)', type: 'num', min: 2, max: 60, only: ['f1'], when: { qualiFormat: 'custom' } },
   { key: 'sprints', label: 'Week-ends sprint (F1 2021+)', type: 'bool', only: ['f1'] },
   { key: 'drsLap', label: 'DRS', type: 'select', options: [['auto', 'Selon le règlement'], [1, 'Dès le tour 1'], [2, 'À partir du tour 2'], [3, 'À partir du tour 3'], ['off', 'Pas de DRS']] },
   { key: 'vsc', label: 'Voiture de sécurité virtuelle', type: 'select', options: [['auto', 'Selon le règlement'], ['on', 'Oui'], ['off', 'Non']] },
@@ -35,7 +40,7 @@ const ENDU_FIELDS = [
 
 const MONO = { format: 'full', practiceMin: 30, qualiMin: 18, sprints: false, drsLap: 'auto', vsc: 'auto', penalties: true, tyreRule: false, jumpStart: 2, parcFerme: true, components: true, TYRE_BLANKETS: false, trackState: 'auto' };
 const PRESETS = {
-  f1: Object.assign({}, MONO, { sprints: true, tyreRule: true, TYRE_BLANKETS: true }),
+  f1: Object.assign({}, MONO, { qualiFormat: 'custom', q1Min: 5, q2Min: 4, q3Min: 3, sprints: true, tyreRule: true, TYRE_BLANKETS: true }),
   f2: Object.assign({}, MONO, { practiceMin: 45, qualiMin: 30, tyreRule: true, TYRE_BLANKETS: true, components: false }),
   f3: Object.assign({}, MONO, { practiceMin: 45, qualiMin: 30, TYRE_BLANKETS: true, components: false }),
   f4: Object.assign({}, MONO, { format: 'short', practiceMin: 25, qualiMin: 15, components: false }),

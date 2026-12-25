@@ -110,7 +110,7 @@ function cpRecap(el) {
   el = el || document.querySelector('.cp-recap'); if (!el) return;
   const car = cpCar(), t = cpTrack(), c = CP.cfg, g = c.grid, se = c.sessions, co = c.conditions;
   const n = cpGridSize(), solo = cpSolo(), noRace = solo && se.raceMode === 'none';
-  const fmt = CP.free ? (se.practice ? se.practice + ' min' : 'Sans limite de temps') : [se.practice || noRace ? 'Essais ' + (se.practice || 30) + ' min' : '', se.quali && !solo ? 'Qualifs ' + se.quali + ' min' : '', noRace ? '' : se.raceMode === 'time' ? 'Course ' + se.minutes + ' min' : 'Course ' + se.laps + ' tour' + (se.laps > 1 ? 's' : '')].filter(Boolean).join(' · ');
+  const fmt = CP.free ? (se.practice ? se.practice + ' min' : 'Sans limite de temps') : [se.practice || noRace ? 'Essais ' + (se.practice || 30) + ' min' : '', se.quali && !solo ? 'Qualifs ' + (se.quali === 'q3' ? phasesLabel([18, 15, 12]) : se.quali === 'custom' ? phasesLabel([se.q1 || 5, se.q2 || 4, se.q3 || 3]) : se.quali + ' min') : '', noRace ? '' : se.raceMode === 'time' ? 'Course ' + se.minutes + ' min' : 'Course ' + se.laps + ' tour' + (se.laps > 1 ? 's' : '')].filter(Boolean).join(' · ');
   const wx = (CP_WX.find(x => x[0] === co.weather) || CP_WX[0])[1];
   const noAi = t && !t.ai && n > 1;
   const presets = (CP.view.presets || []).filter(p => !!p.cfg.free === CP.free).slice(0, 4);
@@ -250,7 +250,8 @@ function cpStepFormat(body) {
     : h('div', { class: 'cp-panel cp-cols' },
       h('h3', { class: 'cp-span' }, 'SÉANCES'),
       cpField('Essais libres', seg([[0, 'Non'], [10, '10 min'], [20, '20 min'], [30, '30 min'], [60, '1 h']], se.practice, v => { se.practice = +v; up(); })),
-      solo ? null : cpField('Qualifications', seg([[0, 'Non'], [10, '10 min'], [15, '15 min'], [20, '20 min'], [30, '30 min']], se.quali, v => { se.quali = +v; up(); cpDraw(); })),
+      solo ? null : cpField('Qualifications', seg([[0, 'Non'], [10, '10 min'], [15, '15 min'], [20, '20 min'], [30, '30 min'], ['q3', 'Q1 Q2 Q3'], ['custom', 'Au choix']], se.quali, v => { se.quali = +v || (v === 'q3' || v === 'custom' ? v : 0); up(); cpDraw(); }), 'Q1 Q2 Q3 : les derniers sont éliminés à la fin de Q1 puis de Q2.'),
+      !solo && se.quali === 'custom' ? cpField('Durées (min)', phasesField(se, ['q1', 'q2', 'q3'], up)) : null,
       cpField('Course', seg([['laps', 'En tours'], ['time', 'En temps']].concat(solo ? [['none', 'Sans course']] : []), se.raceMode, v => { se.raceMode = v; if (v === 'none' && !se.practice) { se.practice = 30; cpDraw(); return; } drawRace(); up(); })),
       race,
       solo || se.quali || se.practice ? null : cpField('Ta place au départ', selectEl([['quali', 'Au hasard des IA (AC)'], ['1', 'Pole position'], ['last', 'Dernier'], ['random', 'Tirée au sort']].concat([2, 3, 5, 10, 15, 20].map(x => [String(x), 'P' + x])), se.start || 'quali', v => { se.start = v; }))),

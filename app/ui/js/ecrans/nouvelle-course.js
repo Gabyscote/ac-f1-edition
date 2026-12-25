@@ -78,7 +78,7 @@ async function renderQuick() {
         ev && ev.sprint && W.pack.year >= 2021 ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: W.sprint, onchange: e => { W.sprint = e.target.checked; } }), 'Week-end sprint') : null,
         h('label', { class: 'f' }, 'Heure en arrivant en piste', selectEl([['', 'Heure réelle']].concat(Array.from({ length: 17 }, (_, i) => [i + 8, (i + 8) + ' h'])), W.hour, v => { W.hour = v; })),
         h('label', { class: 'f' }, 'Météo', selectEl(WEATHER, W.weather, v => { W.weather = v; })))),
-      rulesNote(W.rules), sections('new-rapide', raceSections(W.st, { noWeather: true, redraw: draw })));
+      rulesNote(W.rules), sections('new-rapide', raceSections(W.st, { noWeather: true, redraw: draw, level: (W.rules || {}).cat === 'f1' || !W.rules ? '' : W.rules.cat })));
     }
     const actions = h('div', { class: 'footer-actions' },
       (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),

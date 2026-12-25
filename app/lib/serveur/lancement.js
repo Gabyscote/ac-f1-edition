@@ -117,7 +117,7 @@ function launchNext(save, opts) {
     if (pl && pl.fail) ev.puFail = pl.fail;
     ev.puLoss = pl ? pl.loss : 0;
   } catch (e) { console.error('Pieces', e.message); }
-  try { Apps.writeAiConfig(CFG.acRoot, { player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
+  try { Apps.writeAiConfig(CFG.acRoot, { quali: (ev.sessions.find(x => x.type === 'Q') || {}).stages, player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: -1, // maj161 : plus de regles coequipier, il conduit comme les autres IA
     teammate: (() => { const me = ev.entries.find(e => e.isPlayer); return me ? ev.entries.findIndex(e => !e.isPlayer && e.teamId === me.teamId) : -1; })(),
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,

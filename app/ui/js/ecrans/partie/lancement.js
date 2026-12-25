@@ -103,7 +103,7 @@ function raceOverlay(id) {
         h('h2', null, st.status === 'running' ? 'En piste !' : st.note || quiLance() + ' s\'ouvre…'),
         h('div', { class: 'muted mt' }, st.status === 'running' ? 'Termine ta course dans Assetto Corsa. Les résultats arriveront ici automatiquement quand tu quitteras le jeu.' :
           directLaunch() ? 'Si le jeu ne s\'ouvre pas, Content Manager prend le relais tout seul.' : 'Si rien ne se passe, vérifie que Content Manager est ouvert (il reçoit la course via le lien acmanager://).'),
-        h('div', { class: 'kv mt' }, h('b', null, 'Séances'), h('span', null, ev.sessions.map(x => x.type === 'P' ? 'Essais ' + x.minutes + ' min' : x.type === 'Q' ? (x.name === 'Sprint Qualifying' ? 'Qualif sprint ' : 'Qualifs ') + x.minutes + ' min' : (x.name === 'Sprint' ? 'Sprint ' : 'Course ') + x.laps + ' tours').join(' · ')),
+        h('div', { class: 'kv mt' }, h('b', null, 'Séances'), h('span', null, ev.sessions.map(x => x.type === 'P' ? 'Essais ' + x.minutes + ' min' : x.type === 'Q' ? (x.name === 'Sprint Qualifying' ? 'Qualif sprint ' : 'Qualifs ') + (x.stages ? phasesLabel(x.stages) : x.minutes + ' min') : (x.name === 'Sprint' ? 'Sprint ' : 'Course ') + x.laps + ' tours').join(' · ')),
           h('b', null, 'Plateau'), h('span', null, ev.entries.length + ' voitures' + (ev.startingPosition ? ' · tu pars P' + ev.startingPosition : '')),
           ev.skinsMade && ev.skinsMade.length ? h('b', null, 'Livrées générées') : null, ev.skinsMade && ev.skinsMade.length ? h('span', null, skinsLabel(ev.skinsMade)) : null,
           ev.rules ? h('b', null, 'Règles') : null, ev.rules ? h('span', null, rulesLabel(ev.rules)) : null,

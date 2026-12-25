@@ -19,7 +19,7 @@ function resultTable(res, opts) {
       return h('tr', { class: o.id === 'player' ? 'me' : '' }, h('td', { class: 'pos ' + (i < 3 ? 'p' + (i + 1) : '') }, o.dnf ? 'AB' : i + 1),
         h('td', null, flag(d.nat), d.name, res.fastest === o.id ? h('span', { class: 'badge', style: { marginLeft: '6px', background: '#5b21b6' } }, 'MT') : null),
         h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: d.color } }), d.teamName)), h('td', { class: 'muted' }, o.dnf ? 'Abandon' : (o.gap || (i === 0 ? 'Vainqueur' : ''))),
-        opts.grid ? h('td', { class: 'muted' }, g ? 'P' + g : '') : null);
+        opts.grid ? h('td', { class: 'muted' }, g ? 'P' + g + (res.cuts && res.order.length >= 6 ? ' · Q' + (g > res.cuts[0] ? 1 : g > res.cuts[1] ? 2 : 3) : '') : '') : null);
     }));
 }
 

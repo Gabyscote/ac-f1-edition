@@ -27,6 +27,7 @@ local ersErrLogged = false
 -- drapeaux jaunes et VSC (globale : script.update est pres de la limite de 60 variables externes de LuaJIT)
 Direction = require('direction')
 Trace = require('trace') -- trace des tours, pour « Où je perds du temps » dans le launcher (globale : meme raison)
+Qualifs = require('qualifs') -- Q1, Q2, Q3 dans une seule seance (globale : meme raison)
 Moments = require('moments') -- depassements et accrochages a revoir dans le replay (globale : meme raison)
 Moments.place = Direction.placeOf
 
@@ -84,6 +85,7 @@ local function readLauncherConfig()
   raceCfg = nil
   Trace.configure(nil)
   Moments.configure(nil)
+  Qualifs.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -97,6 +99,7 @@ local function readLauncherConfig()
   if tonumber(cfg.TRACE_ONLY or 0) == 1 then noLauncherSession(); Direction.configure(nil); return end -- contre-la-montre : l'appli note les tours et rien d'autre
   Direction.configure(cfg)
   Moments.configure(cfg)
+  Qualifs.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -1478,6 +1481,7 @@ function script.update(dt)
 
   safeRun('trace', Trace.update, dt, sim, Direction.track.mode ~= 'green')
   safeRun('moments', Moments.update, dt, sim)
+  safeRun('qualifs', Qualifs.update, dt, sim, Radio, scCarCached)
 
   -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
   -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, duels, ERS, meteo ni radio du launcher.

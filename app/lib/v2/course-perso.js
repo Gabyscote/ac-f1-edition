@@ -1,4 +1,5 @@
 'use strict';
+const QUALIFS = require('../qualifs');
 // Course perso : n'importe quelle voiture installee, n'importe quel circuit, ses propres regles (comme Content Manager,
 // dans l'interface d'AC Paddock). Etat garde dans data/course_perso.json : { last, lastFree, presets[], pending, history[] }.
 // Course libre (cfg.free) : le meme ecran, seul en piste, une seule seance d'essais, sans course ni qualifications.
@@ -220,9 +221,9 @@ module.exports = function coursePerso(o) {
     const sessions = [];
     const alone = entries.length === 1;
     // seul en piste : pas de qualifications (l'ecran ne les propose pas)
-    const pMin = num(se.practice, 0, 0, 180) || (free ? FREE_MINUTES : 0), qMin = alone ? 0 : num(se.quali, 0, 0, 120);
+    const pMin = num(se.practice, 0, 0, 180) || (free ? FREE_MINUTES : 0), phases = alone ? null : QUALIFS.stages({ qualiFormat: se.quali, q1Min: se.q1, q2Min: se.q2, q3Min: se.q3 }), qMin = alone ? 0 : phases ? QUALIFS.total(phases) : num(se.quali, 0, 0, 120);
     if (pMin) sessions.push({ type: 'P', minutes: pMin, name: free ? 'Course libre' : 'Essais libres' });
-    if (qMin) sessions.push({ type: 'Q', minutes: qMin, name: 'Qualifications' });
+    if (qMin) sessions.push(Object.assign({ type: 'Q', minutes: qMin, name: 'Qualifications' }, phases ? { stages: phases } : {}));
     const timed = se.raceMode === 'time';
     const laps = timed ? 0 : num(se.laps, 10, 1, 200), minutes = timed ? num(se.minutes, 20, 2, 1440) : 0;
     if (!(alone && se.raceMode === 'none')) sessions.push(timed ? { type: 'R', minutes, name: 'Course' } : { type: 'R', laps, name: 'Course' });
@@ -248,7 +249,7 @@ module.exports = function coursePerso(o) {
       const grp = groupOf(content.cars[cfg.car], groupIndex(S));
       const vsc = (cfg.rules || {}).vsc !== false;
       Apps.applyF1Rules(CFG.acRoot, { drsLap: drsLapOf(grp, content.cars[cfg.car]), sc: false, vsc });
-      Apps.writeAiConfig(CFG.acRoot, { dcOnly: true, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
+      Apps.writeAiConfig(CFG.acRoot, { dcOnly: true, quali: phases, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
         radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, drsLap: drsLapOf(grp, content.cars[cfg.car]),
         cat: ['HYPERCAR', 'LMP2', 'LMP3'].includes(grp) ? 'endurance' : grp === 'GT3' ? 'gt' : grp, track: cfg.track, car: cfg.car, setup: false });
     } catch (e) { console.error('Direction de course', e.message); }

@@ -25,8 +25,8 @@ function rulesNote(r, career) {
     h('span', null, career ? ' appliquées à ta première saison, puis celles de chaque catégorie quand tu montes. ' : ' déjà appliquées ci-dessous, tu peux encore les changer pour cette partie. '),
     h('a', { href: '#/categories', onclick: e => { e.preventDefault(); rulesModal(r.cat); } }, 'Modifier les règles de la catégorie'));
 }
-function ruleField(f, vals) {
-  const set = v => { vals[f.key] = v; };
+function ruleField(f, vals, redraw) {
+  const set = v => { vals[f.key] = v; if (redraw) redraw(); };
   if (f.type === 'bool') return seg([[true, 'Oui'], [false, 'Non']], vals[f.key] === true, v => set(v === true || v === 'true'));
   if (f.type === 'num') return h('input', { type: 'number', min: f.min, max: f.max, value: vals[f.key], onchange: e => set(+e.target.value) });
   return selectEl(f.options, vals[f.key], set);
@@ -37,7 +37,8 @@ async function rulesModal(cat) {
   const vals = Object.assign({}, r.values);
   const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
   const form = h('div', { class: 'rform' });
-  const drawForm = () => form.replaceChildren(...r.fields.map(f => h('label', { class: 'f' + (vals[f.key] !== r.preset[f.key] ? ' chg' : '') }, f.label, ruleField(f, vals))));
+  const drawForm = () => form.replaceChildren(...r.fields.filter(f => !f.when || Object.keys(f.when).every(k => vals[k] === f.when[k]))
+    .map(f => h('label', { class: 'f' + (vals[f.key] !== r.preset[f.key] ? ' chg' : '') }, f.label, ruleField(f, vals, r.fields.some(x => x.when && f.key in x.when) ? drawForm : null))));
   drawForm();
   const save = async reset => {
     const out = await API.post('/v2/rules', reset ? { cat, reset: true } : { cat, values: vals });

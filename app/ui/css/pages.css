@@ -232,3 +232,9 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 .volsel select { width: 340px; }
 .ppane .panel .tb td, .ppane .panel .tb th { padding: 6px 10px; }
 .ppane > .cp-chips { margin-bottom: 14px; }
+
+/* durees de Q1, Q2, Q3 cote a cote */
+.phases { display: flex; align-items: center; gap: 16px; }
+.phases .phase { display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
+.phases input { width: 80px !important; min-width: 0 !important; }
+.phases > .muted { white-space: nowrap; }

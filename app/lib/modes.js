@@ -14,6 +14,7 @@ const DEV = require('./dev');
 const EXTRA = require('./extra');
 const ECURIE = require('./ecurie');
 const NOMS = require('./noms');
+const QUALIFS = require('./qualifs');
 
 const SER = require('./data/series');
 const JUNIOR_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -177,7 +178,9 @@ function sessionsFor0(save, round, step) {
   const pct = level && level !== 'F1' && !(SER.get(level) || {}).f1 ? Math.max(st.distancePct || 25, st.juniorDistancePct || 50) : (st.distancePct || 25);
   const laps = lapsFor(round, pct, step === 'sprint', level);
   const P = { type: 'P', minutes: st.practiceMin || 30, name: 'Practice' };
-  const Q = { type: 'Q', minutes: st.qualiMin || 18, name: 'Qualifying' };
+  const phases = QUALIFS.stages(st, level, s.year);
+  const Q = phases ? { type: 'Q', minutes: QUALIFS.total(phases), name: 'Qualifying', stages: phases } : { type: 'Q', minutes: st.qualiMin || 18, name: 'Qualifying' };
+  const Qshort = phases ? Q : Object.assign({}, Q, { minutes: 12 });
   const R = { type: 'R', laps, name: step === 'sprint' ? 'Sprint' : 'Race' };
   const oldSprint = s.year <= 2022;
   if (step === 'sprint') {
@@ -189,7 +192,7 @@ function sessionsFor0(save, round, step) {
   }
   if (step === 'qualif') {
     if (fmt === 'qr') return [Q];
-    if (fmt === 'short') return [Object.assign({}, P, { minutes: 15 }), Object.assign({}, Q, { minutes: 12 })];
+    if (fmt === 'short') return [Object.assign({}, P, { minutes: 15 }), Qshort];
     return [P, Q];
   }
   // Grand Prix
@@ -198,7 +201,7 @@ function sessionsFor0(save, round, step) {
   if (roundSteps(s, round, st).length > 1) return fmt === 'race' ? [R] : [Q, R];
   if (fmt === 'race') return [R];
   if (fmt === 'qr') return [Q, R];
-  if (fmt === 'short') return [Object.assign({}, P, { minutes: 15 }), Object.assign({}, Q, { minutes: 12 }), R];
+  if (fmt === 'short') return [Object.assign({}, P, { minutes: 15 }), Qshort, R];
   return [P, Q, R];
 }
 
@@ -337,6 +340,8 @@ function storeResult(save, ev, data) {
   round.results[ev.step] = res;
   if (round.resume && round.resume.step === ev.step) { if (round.resume.quali && !data.quali) res.quali = round.resume.quali; delete round.resume; }
   if (ev.step === 'sprint' && s.year <= 2022) round.gpGrid = res.order.map(x => x.id);
+  const phases = (ev.sessions || []).find(x => x.type === 'Q' && x.stages);
+  if (phases && ev.entries) res.cuts = QUALIFS.cuts(ev.entries.length); // places gardees apres Q1 et Q2
   if (ev.step === 'gp' && round.qualif) { res.quali = round.qualif.quali; res.grid = round.gpGrid; if (round.qualif.qualiBest && !Object.keys(res.qualiBest || {}).length) res.qualiBest = round.qualif.qualiBest; }
   if (ev.step === 'gp' && round.gridPens) res.gridPens = round.gridPens;
   const steps = roundSteps(s, round, save.settings);
