@@ -19,8 +19,9 @@ function ecrireIni(f, txt) {
 }
 
 // trace() : fichier { file, ch, ... } present tant que des valeurs du launcher peuvent etre dans le fichier du jeu
+// avantRangement() : appele une fois le jeu ferme, avant de remettre les valeurs du joueur
 // remplace(t) : appele si ces valeurs ne sont plus la quand le jeu tourne
-function creer({ nom, trace, remplace }) {
+function creer({ nom, trace, remplace, avantRangement }) {
   let suivi = null, repasses = [];
   const essai = f => { try { return f(); } catch (e) { console.error(nom, e.message); return null; } };
   const lireTrace = () => U.readJson(trace(), null);
@@ -36,6 +37,7 @@ function creer({ nom, trace, remplace }) {
   }
   function finir() {
     arreter();
+    if (avantRangement) essai(avantRangement);
     essai(() => ranger(false));
     repasses = REPASSES.map((ms, i) => {
       const t = setTimeout(() => essai(() => {

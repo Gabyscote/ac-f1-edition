@@ -81,6 +81,7 @@ function fitUnpage(v) {
 function fitView() {
   const v = $('#view'); if (!v || FIT_BUSY) return;
   FIT_BUSY = true;
+  vitrineOff(v);
   footUnpin(v);
   try {
     v.querySelectorAll('[data-fz]').forEach(x => { x.style.zoom = ''; delete x.dataset.fz; });
@@ -109,7 +110,7 @@ function fitView() {
         main.style.zoom = nz.toFixed(3); main.dataset.fz = '1';
       }
     }
-  } finally { footPin(v); FIT_OBS.takeRecords(); FIT_BUSY = false; }
+  } finally { footPin(v); vitrinePose(v); FIT_OBS.takeRecords(); FIT_BUSY = false; }
 }
 // barre des boutons du bas (« ◂ Accueil », « ◂ Catégories »...) : toujours collee en bas de l'ecran,
 // a la meme place sur toutes les pages, meme quand la page est courte

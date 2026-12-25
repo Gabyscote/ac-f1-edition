@@ -261,3 +261,24 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 .fin-next { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; } .fin-next img { max-width: 100%; max-height: 380px; filter: brightness(0) invert(1); justify-self: center; } .fin-next > div:only-child { grid-column: 1 / -1; text-align: center; }
 .fin-gp { font: italic 800 46px/1.05 var(--cond); text-transform: uppercase; margin: 6px 0 10px; }
 .fin-next > div:only-child .row { justify-content: center; }
+
+/* pages d'options reunies : une seule barre pour passer de l'une a l'autre */
+.optnav { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.optnav .cp-chip { height: 32px; }
+#view.tight .optnav { margin-bottom: 8px; }
+
+/* affichage en course */
+.aff { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(420px, 1fr) minmax(0, 1.35fr); gap: 32px; align-items: start; }
+.aff-l { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; } .aff-l .check { padding: 8px 0; }
+.aff-e { position: relative; width: min(100%, calc((100vh / var(--z, 1) - 580px) * 1.78)); justify-self: end; background: linear-gradient(180deg, #171a22 0 48%, #0d0f14 48%); border: 1px solid rgba(255,255,255,.16); overflow: hidden; }
+.aff-e i { position: absolute; display: grid; place-items: start; padding: 5px 7px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.35); font-style: normal; overflow: hidden; }
+.aff-e span { font-size: 12px; line-height: 1.15; color: #fff; }
+
+/* vitrine : la place libre des ecrans courts */
+.vitrine { position: absolute; left: var(--safe); right: var(--safe); display: flex; align-items: stretch; justify-content: space-between; gap: 40px; pointer-events: none; }
+#view:has(> .vitrine) { position: relative; }
+.vitrine img { height: 100%; aspect-ratio: 16 / 9; object-fit: cover; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%); }
+.vt-t { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-width: 0; }
+.vt-t span { font: 700 13px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--red2, var(--red)); }
+.vt-t b { font: italic 800 clamp(30px, 4.6vh, 54px)/1.02 var(--cond); text-transform: uppercase; } .vt-t small { font-size: 15px; color: var(--mut); }
+#view > .vitrine { animation: none; }

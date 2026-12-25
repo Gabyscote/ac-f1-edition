@@ -14,6 +14,7 @@ const Liv = require('../liveries');
 const Apps = require('../apps');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
+const Affichage = require('../affichage');
 const Replays = require('../replays');
 const CATS = require('../categories');
 const { S, store, CFG, ctx, PORT, APP, DATA } = require('./etat');
@@ -153,6 +154,7 @@ function launchNext(save, opts) {
   const iniFile = path.join(DATA, 'courses', ev.id + '.ini');
   Volant.debut({ car: (ev.entries.find(e => e.isPlayer) || {}).model, cat: CATS.ofLevel(save.season.level) }); // retour de force de la categorie
   Replays.debut({ voitures: ev.entries.length, sessions: ev.sessions, longueur: trackLay && trackLay.length });
+  Affichage.debut({ cat: CATS.ofLevel(save.season.level), voitures: ev.entries.length });
   Graphismes.debut({ voitures: ev.entries.length, pluie: RI.isWet(built.weather, wPlan && wPlan.phases) });
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher

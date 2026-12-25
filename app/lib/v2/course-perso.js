@@ -15,6 +15,7 @@ const Game = require('../game');
 const Apps = require('../apps');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
+const Affichage = require('../affichage');
 const Replays = require('../replays');
 const Steam = require('../steam');
 
@@ -277,6 +278,7 @@ module.exports = function coursePerso(o) {
     const iniFile = path.join(o.data, 'courses', 'perso_' + Date.now() + '.ini');
     Volant.debut({ car: cfg.car });
     Replays.debut({ voitures: entries.length, sessions, longueur: L.length });
+    Affichage.debut({ car: cfg.car, voitures: entries.length });
     Graphismes.debut({ voitures: entries.length, pluie: RI.isWet(built.weather) });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
@@ -356,7 +358,7 @@ module.exports = function coursePerso(o) {
     return view();
   }
   function deletePreset(id) { const d = load(); d.presets = (d.presets || []).filter(p => p.id !== id); persist(d); return view(); }
-  function cancel() { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Replays.annuler(); const d = load(); d.pending = null; persist(d); return view(); }
+  function cancel() { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Affichage.annuler(); Replays.annuler(); const d = load(); d.pending = null; persist(d); return view(); }
 
   return { catalog, liveries, view, races, launch, status, finish, cancel, savePreset, deletePreset, buildEntries, GROUPS };
 };

@@ -43,7 +43,7 @@ function decoratePage() {
   const ctx = pageContext();
   const parts = Array.from($('#crumbs').children).filter(x => !x.classList.contains('sep')).map(x => x.textContent).filter(x => x !== 'Accueil');
   const sect = parts.length > 1 ? parts.slice(0, -1).join(' · ') : '';
-  const eb = h('div', { class: 'peyebrow', style: ctx.color ? { '--cc': ctx.color } : null }, h('i'), h('span', null, ctx.label), sect && sect !== ctx.label ? h('b', null, sect) : null);
+  const eb = OPTIONS.some(o => o[0] === location.hash) ? optNav() : h('div', { class: 'peyebrow', style: ctx.color ? { '--cc': ctx.color } : null }, h('i'), h('span', null, ctx.label), sect && sect !== ctx.label ? h('b', null, sect) : null);
   (h1.parentElement && h1.parentElement.classList.contains('row') ? h1.parentElement : h1).before(eb);
 }
 

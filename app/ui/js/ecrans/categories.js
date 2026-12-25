@@ -189,7 +189,7 @@ async function askCatsModal(tries) {
   const ov = h('div', { class: 'overlay' });
   ov.append(h('div', { class: 'modal rmodal askcats' },
     h('div', { class: 'gm-k' }, 'Contenu reconnu'), h('h2', null, ask.length > 1 ? 'Nouvelles catégories détectées' : 'Nouvelle catégorie détectée'),
-    h('p', { class: 'muted' }, 'Des voitures de ces catégories sont installées. Coche celles que tu veux voir sur l\'accueil, avec leurs règles de course. Tu pourras changer d\'avis dans Menu › Catégories.'),
+    h('p', { class: 'muted' }, 'Des voitures de ces catégories sont installées. Coche celles que tu veux voir sur l\'accueil, avec leurs règles de course. Tu pourras changer d\'avis dans Catégories et règles.'),
     h('div', { class: 'askgrid' }, ask.map(c => h('label', { class: 'askc', style: { '--cc': c.color } }, h('input', { type: 'checkbox', checked: true, onchange: e => { pick[c.id] = e.target.checked; } }),
       h('span', { class: 'grow' }, h('b', null, c.name), h('span', { class: 'muted small' }, ' · ' + c.cars + ' voiture' + (c.cars > 1 ? 's' : '')))))),
     h('div', { class: 'row mt' }, h('div', { class: 'grow' }),

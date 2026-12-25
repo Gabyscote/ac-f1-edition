@@ -72,6 +72,7 @@ function start() {
     try { Apps.demarrage(CFG.acRoot); } catch (e) { console.error('Séparation des applis', e.message); }
     try { Volant.demarrage(); } catch (e) { console.error('Volant', e.message); }
     Graphismes.demarrage();
+    require('./lib/affichage').demarrage();
     Replays.demarrage();
     MOMENTS.watch();
     try { MP.resume(); } catch (e) { /* */ }
