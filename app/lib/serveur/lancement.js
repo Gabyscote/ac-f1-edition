@@ -14,6 +14,7 @@ const Liv = require('../liveries');
 const Apps = require('../apps');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
+const Affichage = require('../affichage');
 const Replays = require('../replays');
 const CATS = require('../categories');
 const { S, store, CFG, ctx, PORT, APP, DATA } = require('./etat');
@@ -117,7 +118,7 @@ function launchNext(save, opts) {
     if (pl && pl.fail) ev.puFail = pl.fail;
     ev.puLoss = pl ? pl.loss : 0;
   } catch (e) { console.error('Pieces', e.message); }
-  try { Apps.writeAiConfig(CFG.acRoot, { player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
+  try { Apps.writeAiConfig(CFG.acRoot, { endu: { rolling: st.depart === 'lance' && save.season.level === 'INDY' }, quali: (ev.sessions.find(x => x.type === 'Q') || {}).stages, player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: -1, // maj161 : plus de regles coequipier, il conduit comme les autres IA
     teammate: (() => { const me = ev.entries.find(e => e.isPlayer); return me ? ev.entries.findIndex(e => !e.isPlayer && e.teamId === me.teamId) : -1; })(),
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
@@ -153,6 +154,7 @@ function launchNext(save, opts) {
   const iniFile = path.join(DATA, 'courses', ev.id + '.ini');
   Volant.debut({ car: (ev.entries.find(e => e.isPlayer) || {}).model, cat: CATS.ofLevel(save.season.level) }); // retour de force de la categorie
   Replays.debut({ voitures: ev.entries.length, sessions: ev.sessions, longueur: trackLay && trackLay.length });
+  Affichage.debut({ cat: CATS.ofLevel(save.season.level), voitures: ev.entries.length });
   Graphismes.debut({ voitures: ev.entries.length, pluie: RI.isWet(built.weather, wPlan && wPlan.phases) });
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher

@@ -7,6 +7,7 @@ const SERIES = {
     title: 'Formule 2', short: 'F2', ladder: true,
     cars: [['rss_formula_rss_2_v6_2024', 2024], ['vrc_formula_beta_2024_csp', 2024], ['rss_formula_rss_2_v6_2020', 2018], ['rss_formula_rss_2_v8', 2011], ['vrc_formula_beta_2008', 2008]],
     rounds: 'bahrain@03-02 jeddah@03-09 melbourne@03-16 emilia@05-18 monaco@05-25 barcelona@06-01 austria@06-29 silverstone@07-06 spa@07-27 hungaroring@08-03 monza@09-07 baku@09-21 losail@11-30 abudhabi@12-07',
+    sprint: { reverse: 10, points: [10, 8, 6, 5, 4, 3, 2, 1] }, // course courte, grille inversee
     km: 170, points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], pole: 2, fastestLap: 1, drs: true, vsc: true,
     tyres: 'Deux gommes par week-end, arrêt obligatoire',
     desc: 'L\'antichambre de la F1 (GP2 avant 2017) : DRS, arrêt au stand obligatoire.',
@@ -15,6 +16,7 @@ const SERIES = {
     title: 'Formule 3', short: 'F3', ladder: true,
     cars: [['rss_formula_rss_3_v6_2026', 2025], ['rss_formula_rss_3_v6', 2019]],
     rounds: 'bahrain@03-02 melbourne@03-16 emilia@05-18 monaco@05-25 barcelona@06-01 austria@06-29 silverstone@07-06 spa@07-27 hungaroring@08-03 monza@09-07',
+    sprint: { reverse: 12, points: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1] },
     km: 120, points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], pole: 2, fastestLap: 1, drs: true, vsc: true,
     tyres: 'Durs et tendres (Pirelli) + pneus pluie',
     desc: 'Le plateau des Grands Prix, avec DRS et 30 pilotes au départ.',
@@ -39,6 +41,7 @@ const SERIES = {
     title: 'IndyCar', short: 'IndyCar',
     cars: [['vrc_formula_na_2021_road', 2021], ['rss_formula_americas_2020', 2020], ['vrc_formula_na_2018_road', 2018], ['vrc_formula_na_2012_road', 2012], ['vrc_formula_na_1999_road', 1999]],
     rounds: 'interlagos@03-16 cota@03-23 lagunaseca@04-13 indianapolis@05-10 montreal@06-15 daytona@07-20 mexico@08-17 lasvegas@10-12',
+    ovals: 'southstar@04-27 mexico_oval@06-29 daytona_oval@08-31', // manches ajoutees si la partie veut des ovales
     km: 250, points: [50, 40, 35, 32, 30, 28, 26, 24, 22, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5], pole: 1, fastestLap: 0, drs: false, vsc: false,
     tyres: 'Pneus durs (noirs) et tendres (rouges)',
     desc: 'Le championnat américain sur circuits routiers : longues courses, barème de points IndyCar.',
@@ -76,10 +79,10 @@ const SERIES = {
 function get(level) { return SERIES[level] || null; }
 function ids() { return Object.keys(SERIES); }
 
-function calendar(level, year) {
+function calendar(level, year, ovals) {
   const s = SERIES[level];
   if (!s) return [];
-  return s.rounds.split(/\s+/).filter(Boolean).map(tok => { const [id, md] = tok.split('@'); return { event: id, date: year + '-' + md }; });
+  return (s.rounds + (ovals && s.ovals ? ' ' + s.ovals : '')).split(/\s+/).filter(Boolean).map(tok => { const [id, md] = tok.split('@'); return { event: id, date: year + '-' + md }; });
 }
 
 // Resume des regles pour l'interface (meme forme que les regles F1)

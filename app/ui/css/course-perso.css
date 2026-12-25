@@ -17,8 +17,8 @@
 .cp-q:focus { outline: none; border-color: #fff; background: rgba(255,255,255,.08); }
 .cp-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
 .cp-chip { display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 11px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); color: #d6d9e0;
-  font: 700 11.5px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; clip-path: var(--cut-s); }
-.cp-chip small { margin-left: 7px; color: var(--mut); font-weight: 600; letter-spacing: 0; }
+  font: 700 12.5px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; clip-path: var(--cut-s); }
+.cp-chip small { margin-left: 7px; font-size: 12px; color: var(--mut); font-weight: 600; letter-spacing: 0; }
 .cp-chip:hover { border-color: rgba(255,255,255,.35); color: #fff; }
 .cp-chip.on { background: #f4f5f7; color: var(--ink); border-color: #fff; box-shadow: inset 0 -3px 0 var(--c, var(--red)); }
 .cp-chip.on small { color: #555; }
@@ -40,7 +40,7 @@
 .cp-card .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .cp-num { color: var(--red); margin-right: 6px; }
 .cp-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
-.cp-badge { position: absolute; top: 12px; right: 12px; padding: 3px 7px; background: #b8860b; color: #000; font: 700 10.5px/1 var(--cond); letter-spacing: .12em; }
+.cp-badge { position: absolute; top: 12px; right: 12px; padding: 3px 7px; background: #b8860b; color: #000; font: 700 12px/1 var(--cond); letter-spacing: .08em; }
 
 /* encadres de reglages */
 .cp-panel { flex: none; padding: 16px 20px; background: rgba(14,15,21,.78); border: 1px solid rgba(255,255,255,.07); }
@@ -48,7 +48,7 @@
 .cp-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; align-items: start; }
 .cp-span { grid-column: 1 / -1; }
 .cp-f { display: flex; flex-direction: column; gap: 6px; margin: 0; }
-.cp-fl { font: 700 11.5px/1.2 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: #c9ccd4; }
+.cp-fl { font: 700 12.5px/1.2 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: #c9ccd4; }
 .cp-f .seg { flex-wrap: wrap; }
 .cp-f input[type=range] { flex: 1; }
 .cp-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
@@ -76,8 +76,8 @@
 .cp-rc-car, .cp-rc-row, .cp-rc-line { cursor: pointer; }
 .cp-rc-car:hover .cp-rc-v, .cp-rc-row:hover .cp-rc-v, .cp-rc-line:hover b { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 .cp-rc-img { aspect-ratio: 16 / 8.2; background: #0c0d12 center / cover no-repeat; margin-bottom: 8px; display: flex; align-items: center; justify-content: center; color: var(--mut); }
-.cp-rc-img.none { border: 1px dashed rgba(255,255,255,.18); font: 700 12px/1 var(--cond); letter-spacing: .18em; text-transform: uppercase; }
-.cp-rc-k { font: 700 10.5px/1.2 var(--cond); letter-spacing: .2em; color: var(--mut); }
+.cp-rc-img.none { border: 1px dashed rgba(255,255,255,.18); font: 700 13px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; }
+.cp-rc-k { font: 700 12px/1.2 var(--cond); letter-spacing: .1em; color: var(--mut); }
 .cp-rc-v { font: 700 18px/1.15 var(--cond); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-rc-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.07); }
 .cp-rc-out { width: 74px; height: 52px; object-fit: contain; filter: drop-shadow(0 0 5px rgba(255,255,255,.2)); }
@@ -116,3 +116,22 @@
 .cp-mix .cp-q, .cp-mix .cv-picks select { height: 34px; padding-top: 0; padding-bottom: 0; }
 /* annee lisible sur une photo claire */
 .cp-card:not(.trk) .cp-badge.trk-n { background: rgba(8,9,14,.8); }
+
+/* contre-la-montre : la liste des voitures prend toute la place entre les etapes et le bas de l'ecran */
+.tt > .tt-cars { flex: 1; margin-top: 18px; }
+.tt > .row, .tt > .steps { flex: none; }
+
+/* defis et championnat sur mesure */
+.medal { display: inline-block; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); flex: none; }
+.medal.or { background: #f5c518; border-color: #ffe27a; } .medal.argent { background: #c3c9d2; border-color: #eef1f5; } .medal.bronze { background: #b9783f; border-color: #dfa671; }
+.medal.big { width: 120px; height: 120px; border-width: 8px; }
+.cp-card.def { border-left: 4px solid var(--c); } .cp-card.def.off { opacity: .45; } .cp-card.def > .medal { position: absolute; top: 16px; right: 16px; }
+.def-c { position: absolute; top: 14px; left: 14px; padding: 4px 8px; background: rgba(8,9,14,.82); font: 700 12px/1.2 var(--cond); letter-spacing: .06em; text-transform: uppercase; }
+.def-t { display: flex; align-items: center; gap: 22px; } .def-t span { display: flex; align-items: center; gap: 8px; } .def-t b { font-size: 20px; }
+.def-out { height: 24vh; max-height: 220px; object-fit: contain; filter: brightness(0) invert(1); opacity: .9; }
+.def-m { display: grid; gap: 6px; } .def-m > div { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: rgba(255,255,255,.04); } .def-m > .on { background: rgba(255,255,255,.14); } .def-m span { margin-left: auto; }
+.fin-box.def-fin { width: min(620px, 92vw); height: auto; align-items: center; text-align: center; gap: 16px; }
+.sm-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; } .sm-2 > .cp-panel { display: flex; flex-direction: column; min-height: 0; gap: 10px; }
+.cp-mrow.me { background: rgba(225,6,0,.22); }
+.sm-r .cp-chip { cursor: default; gap: 6px; } .sm-r button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 4px; }
+.sm-p { display: flex; flex-wrap: wrap; gap: 8px; } .sm-p label { display: grid; gap: 4px; justify-items: center; min-width: 58px; padding: 8px; background: rgba(255,255,255,.04); } .sm-p input { width: 62px; min-width: 0; text-align: center; } .sm-p b { font-size: 20px; }

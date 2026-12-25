@@ -3,11 +3,14 @@
 
 // ------------------------------------------------------------------ menu general
 const GMENU = [
-  ['Jouer', [['perso', 'Course perso', '#/course-perso', 'Toutes les voitures, tous les circuits'], ['wheel', 'Course libre', '#/course-libre', 'Seul en piste, sans adversaire'], ['clock', 'Contre-la-montre', '#/contre-la-montre', 'Bats ton fantôme'], ['multi', 'Multijoueur', '#/multi', 'En direct ou carrière à deux'], ['saves', 'Mes parties', '#/parties', 'Reprendre, ranger, supprimer']]],
+  ['Jouer', [['perso', 'Course perso', '#/course-perso', 'Toutes les voitures, tous les circuits'], ['wheel', 'Course libre', '#/course-libre', 'Seul en piste, sans adversaire'], ['clock', 'Contre-la-montre', '#/contre-la-montre', 'Bats ton fantôme'], ['flag', 'Défis', '#/defis', 'Des situations courtes, des médailles'], ['champ', 'Championnat sur mesure', '#/sur-mesure', 'Tes voitures, tes circuits, ton barème'], ['multi', 'Multijoueur', '#/multi', 'En direct ou carrière à deux'], ['saves', 'Mes parties', '#/parties', 'Reprendre, ranger, supprimer']]],
   ['Mon garage', [['car', 'Showroom', '#/showroom', 'Tes voitures et leurs livrées'], ['driver', 'Mon pilote', '#/pilote', 'Nom, numéro et casque'], ['stats', 'Statistiques', '#/stats', 'Victoires, titres et records'], ['track', 'Où je perds du temps', '#/temps-perdu', 'Tes virages à travailler'], ['play', 'Moments forts', '#/moments', 'Dépassements et accrochages en replay'], ['book', 'Bibliothèque', '#/bibliotheque', 'Voitures et circuits installés']]],
-  ['Contenu', [['search', 'Trouver', '#/trouver', 'Chercher voitures et circuits'], ['box', 'À installer', '#/contenu', 'Ce qui manque au jeu'], ['menu', 'Catégories', '#/categories', 'Afficher, masquer, règles']]],
-  ['Options', [['settings', 'Réglages', '#/reglages', 'Course, voix, son, dossiers'], ['wheel', 'Volant et caméras', '#/volant', 'Réglés par catégorie'], ['screen', 'Graphismes', '#/graphismes', 'Fluide en peloton, plus beau seul'], ['ai', 'Analyse des IA', '#/analyse-ia', 'Leur niveau face à toi'], ['diag', 'Diagnostic', '#/diag', 'Ce que le launcher a trouvé']]],
+  ['Contenu', [['search', 'Trouver', '#/trouver', 'Chercher voitures et circuits'], ['box', 'À installer', '#/contenu', 'Ce qui manque au jeu']]],
+  ['Options', [['settings', 'Réglages', '#/reglages', 'Course, volant, image, affichage, règles'], ['ai', 'Analyse des IA', '#/analyse-ia', 'Leur niveau face à toi'], ['diag', 'Diagnostic', '#/diag', 'Ce que le launcher a trouvé']]],
 ];
+// tous les reglages au meme endroit : ces pages partagent une barre, en haut
+const OPTIONS = [['#/reglages', 'Course et launcher'], ['#/volant', 'Volant et caméras'], ['#/graphismes', 'Graphismes'], ['#/affichage', 'Affichage en course'], ['#/categories', 'Catégories et règles']];
+const optNav = () => h('div', { class: 'optnav' }, OPTIONS.map(([href, t]) => h('button', { class: 'cp-chip' + (location.hash === href ? ' on' : ''), onclick: () => { FX.play('tab'); go(href); } }, t)));
 // modes de la categorie choisie, en premiere colonne du menu general
 function catSection() {
   const c = catById(homeCat());

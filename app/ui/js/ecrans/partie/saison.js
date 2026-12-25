@@ -189,7 +189,8 @@ function showRound(s, i) {
   const r = s.season.calendar[i];
   const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
   const m = h('div', { class: 'modal' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, r.gp), h('button', { class: 'btn sm', onclick: () => ov.remove() }, 'Fermer')));
-  for (const k of ['sprint', 'gp']) if (r.results[k]) m.append(h('h3', { class: 'mt' }, k === 'sprint' ? 'Sprint' : 'Grand Prix', r.results[k].simulated ? ' (simulé)' : ''),
+  const two = s.season.level !== 'F1'; // F2 et F3 : la longue d'abord
+  for (const k of two ? ['gp', 'sprint'] : ['sprint', 'gp']) if (r.results[k]) m.append(h('h3', { class: 'mt' }, k === 'sprint' ? (two ? 'Course courte' : 'Sprint') : two ? 'Course longue' : 'Grand Prix', r.results[k].simulated ? ' (simulé)' : ''),
     r.results[k].report && r.results[k].report.me ? reportView(r.results[k].report) : null, h('div', { class: 'mt' }, resultTable(r.results[k], { grid: true })));
   ov.append(m); document.body.append(ov);
 }

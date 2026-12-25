@@ -53,6 +53,27 @@ function slider(min, max, value, onChange, fmt) {
 }
 function diffLabel(v) { return v + (v >= 105 ? ' · Légende' : v >= 95 ? ' · Expert' : v >= 85 ? ' · Pro' : v >= 70 ? ' · Amateur' : ' · Débutant'); }
 
+// durees de Q1, Q2 et Q3 : trois champs cote a cote, avec le total
+function phasesField(o, keys, onchange) {
+  const total = h('span', { class: 'muted small' });
+  const draw = () => { total.textContent = 'Total ' + keys.reduce((n, k) => n + (+o[k] || 0), 0) + ' min'; };
+  keys.forEach((k, i) => { if (!(+o[k] > 0)) o[k] = [5, 4, 3][i]; });
+  draw();
+  return h('div', { class: 'phases' }, keys.map((k, i) => h('span', { class: 'phase' }, 'Q' + (i + 1), h('input', { type: 'number', min: 2, max: 60, value: o[k], onchange: e => { o[k] = Math.min(60, Math.max(2, +e.target.value || 2)); e.target.value = o[k]; draw(); if (onchange) onchange(); } }))), total);
+}
+// format des qualifications : une seule seance, Q1 Q2 Q3 officielles, ou durees au choix
+function qualiFields(st, f1) {
+  const box = h('label', { class: 'f' });
+  const min = t => box.replaceChildren(t, h('input', { type: 'number', min: 5, max: 60, value: st.qualiMin, onchange: e => { st.qualiMin = +e.target.value; } }));
+  if (!f1) { min('Durée qualifs (min)'); return box; }
+  const draw = () => {
+    const v = st.qualiFormat || 'single';
+    if (v === 'custom') box.replaceChildren('Durée de chaque phase (min)', phasesField(st, ['q1Min', 'q2Min', 'q3Min']));
+    else min(v === 'q3' ? 'Durée qualifs hors F1 (min)' : 'Durée qualifs (min)');
+  };
+  draw();
+  return [h('label', { class: 'f' }, 'Format des qualifications (F1 depuis 2006)', selectEl(QUALI_FORMATS, st.qualiFormat || 'single', v => { st.qualiFormat = v; draw(); })), box];
+}
 // tous les reglages d'une course, ranges par sujet : a donner a sections()
 // opts : noWeather (la meteo est choisie ailleurs), redraw (propose un defi, qui change d'autres reglages)
 function raceSections(st, opts) {
@@ -71,11 +92,12 @@ function raceSections(st, opts) {
       })) : null,
       h('label', { class: 'f' }, 'Distance de course (Grand Prix)', seg(DIST, st.distancePct, v => { st.distancePct = +v; })),
       h('label', { class: 'f' }, 'Durée essais (min)', h('input', { type: 'number', min: 5, max: 120, value: st.practiceMin, onchange: e => { st.practiceMin = +e.target.value; } })),
-      h('label', { class: 'f' }, 'Durée qualifs (min)', h('input', { type: 'number', min: 5, max: 60, value: st.qualiMin, onchange: e => { st.qualiMin = +e.target.value; } })),
+      qualiFields(st, !opts.level || opts.level === 'F1'),
       opts.noWeather ? null : h('label', { class: 'f' }, 'Météo', selectEl(WEATHER, st.weather, v => { st.weather = v; })),
       opts.noWeather ? null : h('label', { class: 'f' }, 'Météo qui change en course', selectEl([['auto', 'Réaliste (selon le circuit)'], ['often', 'Souvent'], ['off', 'Jamais']], st.weatherChange || 'auto', v => { st.weatherChange = v; })),
       checks(
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.sprints !== false, onchange: e => { st.sprints = e.target.checked; } }), 'Week-ends sprint (saisons 2021+)'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.sprints !== false, onchange: e => { st.sprints = e.target.checked; } }), 'Week-ends sprint (F1, saisons 2021+)'),
+        opts.level && !['F2', 'F3', 'f2', 'f3'].includes(opts.level) ? null : h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.deuxCourses, onchange: e => { st.deuxCourses = e.target.checked; } }), 'F2 et F3 : deux courses par week-end (une longue, puis une courte où les premiers partent en ordre inverse)'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.specialLiveries !== false, onchange: e => { st.specialLiveries = e.target.checked; } }), 'Livrées spéciales des Grands Prix'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.repaintNumbers !== false, onchange: e => { st.repaintNumbers = e.target.checked; } }), 'Repeindre mon numéro sur la livrée du pilote remplacé')))],
     ['Adversaires', h('div', { class: 'form' },

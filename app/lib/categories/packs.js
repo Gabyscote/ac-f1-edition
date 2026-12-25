@@ -61,12 +61,14 @@ function items(S, cat, catalogue) {
 function overview(S, state, catalogue) {
   const st = emptyState(state);
   const list = CATS.list(S);
+  // le nombre affiche est celui du Showroom : une voiture compte dans une seule categorie (carsOf, lui, dit ce que « Retirer » deplace)
+  const garage = require('./showroom').garage(S).families, count = id => (garage.find(f => f.id === (id === 'endurance' ? 'endu' : id)) || { cars: 0 }).cars;
   const cats = list.map(c => {
     const decided = typeof st.enabled[c.id] === 'boolean';
     const it = items(S, c.id, catalogue);
     return { id: c.id, name: c.name, short: c.short, color: c.color, engine: c.engine, tagline: c.tagline,
       available: !!c.available, decided, enabled: decided ? st.enabled[c.id] : !!c.available,
-      ask: !decided && !!c.available, cars: carsOf(S, c.id).length, removed: (st.removed[c.id] || []).length,
+      ask: !decided && !!c.available, cars: count(c.id), removed: (st.removed[c.id] || []).length,
       have: it.filter(x => x.ok).length, total: it.length, canRemove: c.id !== 'f1' };
   });
   return { cats, ask: cats.filter(c => c.ask).map(c => c.id) };

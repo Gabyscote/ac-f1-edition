@@ -21,7 +21,15 @@ function enduOverlay(id) {
   let last = null;
   const sid = encodeURIComponent(id);
   function close() { FX.setRace(false); if (POLL) clearInterval(POLL); POLL = null; POLL_HASH = null; ov.remove(); route(); }
-  async function act(path) { await safe(async () => { await API.post('/v2/endurance/save/' + sid + path, {}); close(); if (path === '/apply') checkTrophies(); }); }
+  async function act(path) {
+    await safe(async () => {
+      const avant = path === '/apply' ? await API.get('/v2/endurance/save/' + sid).catch(() => null) : null;
+      const r = await API.post('/v2/endurance/save/' + sid + path, {}); close();
+      if (path !== '/apply') return;
+      checkTrophies();
+      if (avant) finEndurance(id, avant, r.save || r);
+    });
+  }
   async function tick() {
     let st; try { st = await API.get('/v2/endurance/save/' + sid + '/event'); } catch (e) { return; }
     if (st.status === 'none') { close(); return; }
@@ -48,6 +56,18 @@ function enduOverlay(id) {
         st.status !== 'running' ? h('button', { class: 'btn ghost', onclick: () => act('/cancel') }, 'Annuler la course') : null)].filter(Boolean));
   }
   tick(); POLL = setInterval(tick, 2500); POLL_HASH = location.hash;
+}
+
+// fin d'une course d'endurance ou de GT : le podium et le classement de ta classe
+function finEndurance(id, avant, s) {
+  const p = avant.pending, rd = p && s.calendar && s.calendar[p.roundIdx], rows = rd && rd.results.race;
+  const me = rows && rows.find(x => x.isPlayer);
+  if (!me) return;
+  const cls = me.cls, of = rows.filter(x => x.cls === cls), quick = s.type === 'quick', n = s.next, label = ECLS[cls].label;
+  const std = v => ((v.standings || {})[cls] || []).map(x => Object.assign({}, x, { me: x.isPlayer }));
+  finDeCourse({ title: rd.name, since: p.launchedAt, podium: of.filter(x => !x.dnf).sort((a, b) => a.posClass - b.posClass).slice(0, 3).map(x => ({ name: x.name, team: x.car, color: ECLS[cls].color, me: x.isPlayer })),
+    me: { pos: me.posClass, dnf: me.dnf, of: of.length, cls: label }, before: quick ? null : std(avant), after: quick ? null : std(s), stdTitle: 'Championnat ' + label,
+    next: n ? { gp: n.name, name: n.trackName, flag: n.flag, date: n.date, track: n.track, layout: n.layout, label: 'Manche ' + n.round + ' / ' + s.calendar.length } : null, over: !quick && !n, poster: () => openPoster(id) });
 }
 
 function enduTable(rows, live) {

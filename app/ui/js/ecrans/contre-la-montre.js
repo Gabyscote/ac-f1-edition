@@ -3,34 +3,49 @@
 
 // ------------------------------------------------------------------ contre-la-montre
 let TT_LAST = null, TT_SEL = null;
+const TT_CARS = { fam: null, by: {}, open: null, q: '', page: 0 };
 async function renderTimeTrial() {
   crumbs('Accueil', 'Contre-la-montre');
-  let D = await API.get('/tt');
+  let [D, CAT] = await Promise.all([API.get('/tt'), API.get('/v2/perso/catalog')]);
   if (D.pending && !POLL && !OV_DISMISSED.tt) ttOverlay();
   // reprend la derniere voiture choisie : on arrive directement au choix du circuit
-  const W = { step: D.carInfo ? (TT_SEL ? 3 : 2) : 0, pack: null, sel: D.carInfo ? TT_SEL : null, wx: TT_LAST ? { weather: TT_LAST.weather, hour: TT_LAST.hour, ghost: TT_LAST.ghost } : { weather: 'clear', hour: 14, ghost: true } };
+  const W = { step: D.carInfo ? (TT_SEL ? 3 : 2) : 0, liv: null, livPage: 0, sel: D.carInfo ? TT_SEL : null, wx: TT_LAST ? { weather: TT_LAST.weather, hour: TT_LAST.hour, ghost: TT_LAST.ghost } : { weather: 'clear', hour: 14, ghost: true } };
   let ALL = null;
+  async function openCar(id) {
+    W.liv = await API.get('/v2/perso/car?id=' + encodeURIComponent(id)); W.livPage = 0;
+    FX.play('select');
+    if (W.liv.liveries.length === 1) return pickCar(id, W.liv.liveries[0].skin);
+    W.step = 1; draw();
+  }
+  async function pickCar(car, skin) { D = await API.post('/tt/car', { car, skin }); W.sel = null; TT_SEL = null; W.step = 2; draw(); }
   async function draw() {
     const body = h('div');
-    view(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h1', null, 'Contre-la-montre'), h('div', { class: 'sub' }, 'Tu choisis une saison, une voiture et un circuit, et tu pars seul en piste contre le fantôme de ton meilleur tour.')),
+    const root = h('div', { class: W.step < 2 ? 'cp tt' : '' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h1', null, 'Contre-la-montre'), h('div', { class: 'sub' }, 'Une voiture, un circuit, et tu pars seul en piste contre le fantôme de ton meilleur tour.')),
       D.pending ? h('button', { class: 'btn pri', onclick: () => ttOverlay() }, 'Reprendre la séance ▸') : null),
-      wizardSteps(['Saison', 'Voiture', 'Circuit', 'Départ'], W.step, i => { W.step = i; draw(); }), body);
+      wizardSteps(['Voiture', 'Livrée', 'Circuit', 'Départ'], W.step, i => { W.step = i; draw(); }), body);
+    view(root);
     BACK = W.step > 0 ? () => { W.step--; draw(); } : null;
     const ci = D.carInfo;
+    // toutes les voitures installees, rangees comme dans Course perso
     if (W.step === 0) {
-      body.append(seasonPicker(async p => { W.pack = await API.get('/pack/' + encodeURIComponent(p.id)); W.step = 1; draw(); }, { selected: D.car && D.car.packId, series: false }));
+      TT_CARS.fam = TT_CARS.fam == null ? (CAT.cars.find(c => ci && c.id === ci.car) || {}).fam || '' : TT_CARS.fam;
+      body.className = 'cp-main tt-cars';
+      body.append(...carBrowser({ cat: CAT, st: TT_CARS, draw, on: c => !!ci && c.id === ci.car, pick: c => safe(() => openCar(c.id)) }));
     }
     if (W.step === 1) {
-      if (!W.pack && D.car) W.pack = await API.get('/pack/' + encodeURIComponent(D.car.packId));
-      if (!W.pack) { W.step = 0; return draw(); }
-      body.append(h('h2', { class: 'mb' }, W.pack.title || W.pack.label),
-        teamPicker(W.pack, D.car && D.car.packId === W.pack.id ? D.car : null, (t, seat) => safe(async () => {
-          D = await API.post('/tt/car', { packId: W.pack.id, team: t.id, seat }); W.sel = null; TT_SEL = null; W.step = 2; draw();
-        })));
+      if (!W.liv && ci) W.liv = await API.get('/v2/perso/car?id=' + encodeURIComponent(ci.car));
+      if (!W.liv) { W.step = 0; return draw(); }
+      const L = W.liv;
+      body.className = 'cp-main tt-cars';
+      body.append(h('div', { class: 'cp-tools' }, h('div', { class: 'grow' }, h('h2', { style: { margin: 0 } }, L.name), h('div', { class: 'muted small' }, 'Choisis ta livrée'))),
+        cpPaged(L.liveries, l => h('div', { class: 'cp-card liv' + (D.car && D.car.car === L.car && D.car.skin === l.skin ? ' sel' : ''), tabindex: 0, onclick: () => safe(() => pickCar(L.car, l.skin)) },
+          h('div', { class: 'cp-img', style: { backgroundImage: 'url("' + l.preview + '")' } }),
+          h('div', { class: 'cp-ti' }, l.number ? h('b', { class: 'cp-num' }, '#' + l.number) : null, l.driver || l.team || l.name || l.skin),
+          h('div', { class: 'muted small' }, l.driver && l.team ? l.team : '')), { state: W, key: 'livPage', w: 230, h: 150, count: n => n + ' livrée' + (n > 1 ? 's' : '') }));
     }
     if (W.step >= 2 && !ci) { W.step = 0; return draw(); }
     if (W.step >= 2) body.append(h('div', { class: 'row carbar' }, ci.preview ? h('img', { src: ci.preview, onerror: 'this.remove()' }) : null,
-      h('div', { class: 'grow' }, h('div', { class: 'muted small' }, ci.year + ' · ' + ci.pack), h('div', { class: 'h', style: { fontSize: '26px', fontStyle: 'italic' } }, h('span', { class: 'tm' }, h('i', { style: { background: ci.color } }), ci.team)), h('div', { class: 'muted' }, ci.carName)),
+      h('div', { class: 'grow' }, h('div', { class: 'muted small' }, [ci.year, ci.pack].filter(Boolean).join(' · ')), h('div', { class: 'h', style: { fontSize: '26px', fontStyle: 'italic' } }, h('span', { class: 'tm' }, h('i', { style: { background: ci.color } }), ci.team)), h('div', { class: 'muted' }, ci.carName)),
       h('button', { class: 'btn', onclick: () => { W.step = 0; draw(); } }, 'Changer de voiture')));
     const recOf = c => (D.records[c.track + '|' + (c.layout || '') + '|' + ci.car] || []);
     if (W.step === 2) {
@@ -40,7 +55,7 @@ async function renderTimeTrial() {
           return h('div', { class: 'card', onclick: () => { W.sel = c; W.step = 3; draw(); } },
             h('div', { class: 'row' }, flag(c.flag), h('div', { class: 'ti grow' }, c.gp.replace('Grand Prix ', 'GP '))), h('div', { class: 'muted small' }, c.name),
             h('div', { class: 'h mt', style: { fontSize: '22px', fontStyle: 'italic' } }, r ? fmtT(r.time) : h('span', { class: 'muted', style: { fontSize: '14px' } }, 'pas encore de temps')));
-        })) : h('div', { class: 'muted' }, 'Aucun circuit du calendrier ' + ci.year + ' installé : choisis-en un dans la liste ci-dessous.'));
+        })) : h('div', { class: 'muted' }, 'Aucun circuit de ce calendrier installé : choisis-en un dans la liste ci-dessous.'));
       if (!ALL) ALL = await API.get('/tracks');
       body.append(h('div', { class: 'row mt2' }, h('span', { class: 'muted' }, 'Ou n\'importe quel circuit :'), trackButton(ALL.tracks, t => { W.sel = { track: t.track, layout: t.layout || '', name: t.name, gp: t.name, flag: '' }; W.step = 3; draw(); }, 'Voir tous mes circuits ▸')));
     }
@@ -55,11 +70,11 @@ async function renderTimeTrial() {
             h('label', { class: 'f' }, 'Heure', selectEl([9, 11, 14, 17, 19, 21].map(x => [x, x + ' h']), wx.hour, v => { wx.hour = +v; }))),
           h('label', { class: 'check mt' }, h('input', { type: 'checkbox', checked: wx.ghost, onchange: e => { wx.ghost = e.target.checked; } }), 'Fantôme de mon meilleur tour'),
           h('div', { class: 'row mt2' }, h('button', { class: 'btn pri big', onclick: () => { TT_SEL = sel; ttLaunch(Object.assign({ track: sel.track, layout: sel.layout || '', date: sel.date }, wx)); } }, 'Partir en piste ▸'))),
-        h('div', { class: 'panel' }, h('h3', null, 'Tes meilleurs temps ici — ' + ci.team + ' ' + ci.year), recs.length ? h('table', { class: 'tb mt' }, recs.map((r, i) => h('tr', { class: i === 0 ? 'me' : '' },
+        h('div', { class: 'panel' }, h('h3', null, 'Tes meilleurs temps ici avec ' + ci.carName), recs.length ? h('table', { class: 'tb mt' }, recs.map((r, i) => h('tr', { class: i === 0 ? 'me' : '' },
           h('td', { class: 'pos ' + (i < 3 ? 'p' + (i + 1) : '') }, i + 1), h('td', { class: 'h', style: { fontSize: '18px' } }, fmtT(r.time)), h('td', { class: 'muted small' }, i ? '+' + ((r.time - recs[0].time) / 1000).toFixed(3) : ''),
           h('td', { class: 'muted small' }, r.weather || ''), h('td', { class: 'muted small' }, new Date(r.date).toLocaleDateString('fr-FR'))))) : h('div', { class: 'muted mt' }, 'Aucun tour pour l\'instant. À toi de poser le premier temps !'))));
     }
-    body.append(h('div', { class: 'footer-actions' }, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')));
+    root.append(h('div', { class: 'footer-actions' }, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')));
   }
   draw();
 }
@@ -88,7 +103,7 @@ function ttOverlay() {
     last = seen;
     const ev = st.event;
     m.innerHTML = '';
-    m.append(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'rnd red h' }, ev.title), h('h2', null, ev.team + ' ' + ev.year)), h('span', { class: 'muted small' }, ev.weatherLabel + ' · ' + ev.ambient + '°C air / ' + ev.road + '°C piste')));
+    m.append(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'rnd red h' }, ev.title), h('h2', null, ev.carName)), h('span', { class: 'muted small' }, ev.weatherLabel + ' · ' + ev.ambient + '°C air / ' + ev.road + '°C piste')));
     if (st.status === 'waiting' || st.status === 'running') {
       if (st.status === 'waiting') FX.setScene('loading');
       m.append(h('div', { class: 'lights ' + (st.status === 'running' ? 'go' : 'on') }, h('i'), h('i'), h('i'), h('i'), h('i')),

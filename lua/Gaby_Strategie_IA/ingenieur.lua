@@ -12,6 +12,7 @@ local I = {}
 
 local R = nil
 local st = nil
+local brief = { t = 0 }
 local clock = 0
 local lastCtx = nil
 local penAt, penMsg = -99, nil
@@ -571,6 +572,20 @@ local function raceLap(sim, ctx, me, list, idx, pos, a, b, left)
   end
 end
 
+-- briefing sur la grille, feux pas encore eteints : une fois par depart. brief.pos (place de depart) sert au bilan d'arrivee
+local function briefing(dt, sim, ctx, me)
+  if not ctx.isRace or sim.isSessionStarted then brief.t = 0; return end
+  if me.lapCount > 0 or (me.speedKmh or 0) > 10 then return end
+  brief.t = brief.t + dt
+  if brief.t < 4 or brief.t - dt >= 4 then return end
+  local pos = myPos(ctx)
+  if not pos then return end
+  brief.pos = pos
+  local wet = (sim.rainWetness or 0) > 0.05
+  R.push(3, { { f = 'brief' }, { p = pos }, { x = '.' }, { f = wet and 'brief_wet' or 'brief_dry' },
+    { f = pos == 1 and 'brief_pole' or pos <= 5 and 'brief_front' or pos <= 12 and 'brief_mid' or 'brief_back' } }, 'brief', 60, { ok = function() return not ac.getSim().isSessionStarted end })
+end
+
 local function racePart(dt, sim, ctx, me)
   local list, idx = standings(sim, true, scOf(ctx))
   if not idx then return end
@@ -587,7 +602,12 @@ local function racePart(dt, sim, ctx, me)
       elseif pos <= 3 then R.push(4, { { p = pos }, { x = '!' }, { f = 'podium' } }, 'end', 999)
       elseif pos <= cfg('PTS', 10) then R.push(4, { { p = pos }, { x = '.' }, { f = 'points' } }, 'end', 999)
       else R.push(4, { { p = pos }, { x = '.' }, { f = 'finish' } }, 'end', 999) end
-      if R.onFinish then pcall(R.onFinish, pos) end
+      if brief.pos and R.level >= 2 then
+        local d = brief.pos - pos
+        local segs = { { f = d == 1 and 'bilan_up1' or d == -1 and 'bilan_dn1' or d > 0 and 'bilan_up' or d < 0 and 'bilan_dn' or 'bilan_eq' } }
+        if math.abs(d) > 1 then table.insert(segs, 1, { num = math.abs(d) }) end
+        R.push(2, segs, 'bilan', 999, { ttl = 30 })
+      end
     end
     return
   end
@@ -691,6 +711,7 @@ function I.standings(race) return standings(ac.getSim(), race, scOf(lastCtx)) en
 
 -- ---------- boucle ----------
 function I.reset()
+  brief = { t = 0 }
   st = nil; lastCtx = nil; wearInv = nil; penAt = -99; penMsg = nil
 end
 
@@ -700,6 +721,7 @@ function I.update(dt, sim, ctx, radio)
   lastCtx = ctx
   local me = ac.getCar(0)
   if not me then return end
+  briefing(dt, sim, ctx, me)
   if not sim.isSessionStarted then return end
   -- nouvelle seance, ou seance redemarree
   if not st or st.sess ~= sim.currentSessionIndex or st.race ~= ctx.isRace or me.lapCount < st.lap then

@@ -17,6 +17,7 @@ const Game = require('../game');
 const Apps = require('../apps');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
+const Affichage = require('../affichage');
 const Replays = require('../replays');
 const ECURIE = require('../ecurie');
 const GRID = require('../grid');
@@ -125,7 +126,7 @@ module.exports = function enduranceMode(o) {
     const s = { id, type, category: gt ? 'gt' : 'endurance', created: Date.now(), year, roster, calendar, career: body.career || null, team: body.team || undefined,
       name: String(body.name || '').slice(0, 60) || (type === 'quick' ? (gt ? 'GT — ' : 'Endurance — ') + calendar[0].name : type === 'career' ? (gt ? 'Carrière GT — ' : 'Carrière Endurance — ') + ((o.profile() || {}).name || 'Pilote') : (gt ? 'Championnat GT ' : 'Championnat d\'endurance ') + year),
       cfg: { realMinutes: tm.realMin, raceHours: body.raceHours ? tm.raceHours : null, startHour: body.startHour != null && body.startHour !== '' ? +body.startHour : null,
-        weather: body.weather || 'auto', practice: !!rules.practice, quali: rules.quali !== false, rules, difficulty: +body.difficulty || 92, aggression: +body.aggression || 30 } };
+        weather: body.weather || 'auto', practice: !!rules.practice, quali: rules.quali !== false, rules, difficulty: +body.difficulty || 92, aggression: +body.aggression || 30, copilot: String(body.copilot || '').replace(/[\r\n;=\[\]]/g, ' ').trim().slice(0, 40) } };
     if (type === 'career') s.pro = { rep: startRep, start: pcls, history: [], counts: Object.assign({}, body.counts || {}), events: calendar.map(r => r.event).filter(e => e !== 'custom'), feed: [] };
     if (type === 'career') LIFE.start(s);
     dressTeam(s);
@@ -142,7 +143,7 @@ module.exports = function enduranceMode(o) {
     const repAfter = r ? EC.nextRep(s.pro.rep, r) : null;
     const dropped = over && LIFE.dropped(s);
     const offers = over ? EC.offers(det, Object.assign({}, s, { pro: Object.assign({}, s.pro, { rep: repAfter }) }), { dropped }) : [];
-    return { rep: s.pro.rep, repAfter, over, review: r, history: s.pro.history, offers, need: EC.NEED, ladder: EC.LADDER[EC.series(s)], season: s.pro.history.length + 1, year: s.year, dropped, life: LIFE.view(s), stats: REC.compute(LIFE.allRaces(s)) };
+    return { rep: s.pro.rep, repAfter, over, review: r, history: s.pro.history, offers, need: EC.needs(det, EC.series(s)), ladder: EC.ladder(det, EC.series(s)), season: s.pro.history.length + 1, year: s.year, dropped, life: LIFE.view(s), stats: REC.compute(LIFE.allRaces(s)) };
   }
 
   function nextSeason(s, b) {
@@ -218,13 +219,13 @@ module.exports = function enduranceMode(o) {
     // applis en jeu : regles neutres (pas de DRS, pas de regles F1 de pneus / pieces / parc ferme)
     try { Apps.applyF1Rules(CFG.acRoot, { drsLap: 999, sc: false, vsc: true }); } catch (e) { /* applis facultatives */ }
     try { Apps.ensureTrackPhysics(CFG.acRoot, rd.track, rd.layout); } catch (e) { /* */ }
-    try { Apps.writeAiConfig(CFG.acRoot, { player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: penOn, tyreRule: false, mate: -1,
+    try { Apps.writeAiConfig(CFG.acRoot, { endu: ENDU.rulesIni(s.cfg.rules || {}, s), player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: penOn, tyreRule: false, mate: -1,
       baseMult: tm.timeMult, raceMult: tm.timeMult, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto',
       enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, setup: false, parcFerme: false, sprint: false, vsc: (s.cfg.rules || {}).fcy !== false, trackKey: s.id + '_' + ri,
       refuel: true, classes: roster.map(e => e.cls), pts: ENDU.POINTS.length,
       mode: s.type === 'career' ? 'career' : 'endurance', career: s.type === 'career', cat: s.category || 'endurance', track: rd.track, car: s.roster[0].car }); } catch (e) { /* */ }
     // fenetre Objectifs : ceux de la carriere d'endurance, rien pour une course ou un championnat simple
-    try { const ob = s.type === 'career' ? EC.objectives(s, ri, roster) : { title: '', list: [] }; Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { /* */ }
+    try { const ob = s.type === 'career' ? EC.objectives(s, ri, roster, ENDU.detect(content)) : { title: '', list: [] }; Apps.writeObjectives(CFG.acRoot, ob.title, ob.list); } catch (e) { /* */ }
     const rules = s.cfg.rules || {};
     const assists = Object.assign({}, st.assists || {}, rules.TYRE_BLANKETS != null ? { TYRE_BLANKETS: rules.TYRE_BLANKETS ? 1 : 0 } : {});
     try { if (Object.keys(assists).length) Apps.writeAssists(CFG.docsAc, assists); } catch (e) { /* */ }
@@ -237,6 +238,7 @@ module.exports = function enduranceMode(o) {
     const iniFile = path.join(o.data, 'courses', 'endu_' + s.id + '_' + ri + '.ini');
     Volant.debut({ car: s.roster[0].car });
     Replays.debut({ voitures: roster.length, sessions, longueur: L.length });
+    Affichage.debut({ car: s.roster[0].car, voitures: roster.length });
     Graphismes.debut({ voitures: roster.length, pluie: RI.isWet(built.weather) });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
@@ -296,7 +298,7 @@ module.exports = function enduranceMode(o) {
       if (!parsed.race || !parsed.race.rows) throw new Error('La course n\'a pas été courue');
       rd.results = { race: ENDU.classify(roster, parsed.race.rows.map(x => Object.assign({}, x, { best: Game.fmtTime(x.best), penalty: Game.penaltyOf(parsed, x.car) })), ev.hours), pole: poleOf(roster, parsed), start: startOf(roster, parsed), wet: !!ev.wet, at: Date.now() };
       rd.status = 'done';
-      LIFE.afterRound(s, ev.roundIdx);
+      LIFE.afterRound(s, ev.roundIdx, ENDU.detect(o.content() || {}));
     }
     s.pending = null;
     return save(s);
@@ -319,12 +321,12 @@ module.exports = function enduranceMode(o) {
     rows.sort((a, b) => (a.dnf - b.dnf) || b.laps - a.laps); rows.forEach((r, k) => { r.pos = k + 1; });
     rd.results = { race: ENDU.classify(s.roster, rows, hours), pole: null, simulated: true, at: Date.now() };
     rd.status = 'done';
-    LIFE.afterRound(s, ri);
+    LIFE.afterRound(s, ri, ENDU.detect(o.content() || {}));
     s.pending = null;
     return save(s);
   }
 
-  function cancel(s) { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Replays.annuler(); s.pending = null; return save(s); }
+  function cancel(s) { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Affichage.annuler(); Replays.annuler(); s.pending = null; return save(s); }
 
   return { list, load, save, create, view, launch, status, apply, simulate, cancel, remove, careerInfo, nextSeason };
 };

@@ -339,7 +339,7 @@ function detectSeasons(content, opts) {
     p.expectedTeams = ((T.ORDER[p.year] || '').split(' ').filter(Boolean)).length || 10;
     p.complete = p.officialTeams >= p.expectedTeams;
     p.hasCalendar = CI.hasCalendar(p.year);
-    p.title = p.year + ' — ' + p.label;
+    p.title = NOMS.saison(p.year, p.label);
     p.drivers = p.teams.reduce((n, t) => n + t.drivers.length, 0);
   }
   packs.sort((a, b) => b.year - a.year || (b.kind === 'multi') - (a.kind === 'multi') || b.officialTeams - a.officialTeams);
@@ -348,6 +348,7 @@ function detectSeasons(content, opts) {
 
 // Autres championnats de monoplaces (F4, F3, F2, Super Formula, IndyCar, Formula E) : voir data/series.js
 const SER = require('./data/series');
+const NOMS = require('./noms');
 const JUNIOR_DEFS = SER.ids().map(level => ({ level, title: SER.get(level).title, cars: SER.get(level).cars }));
 
 const FIRST = ['Lucas', 'Hugo', 'Matteo', 'Leo', 'Oliver', 'Noah', 'Mateo', 'Thomas', 'Luca', 'Nathan', 'Arthur', 'Diego', 'Kai', 'Jonas', 'Rafael',

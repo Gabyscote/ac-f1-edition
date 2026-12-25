@@ -19,9 +19,9 @@ const CATEGORIES = [
   { id: 'sf', name: 'Super Formula', short: 'SF', color: '#ff2d55', level: 'SF', engine: 'legacy', modes: MONO, tagline: SER.get('SF').desc },
   { id: 'fe', name: 'Formula E', short: 'FE', color: '#00c389', level: 'FE', engine: 'legacy', modes: MONO, tagline: SER.get('FE').desc },
   { id: 'classic', name: 'F1 classiques', short: 'Classiques', color: '#c9a86a', level: 'CLASSIC', engine: 'legacy', modes: ['championship', 'quick', 'timetrial', 'multi'], tagline: SER.get('CLASSIC').desc },
-  { id: 'endurance', name: 'Endurance', short: 'WEC', color: '#0a7cff', engine: 'endurance', modes: ['career', 'endu-champ', 'endu-quick', 'saves'],
+  { id: 'endurance', name: 'Endurance', short: 'WEC', color: '#0a7cff', engine: 'endurance', modes: ['career', 'endu-champ', 'endu-quick', 'timetrial', 'saves'],
     tagline: 'Hypercar, LMP2, LMP3 et GT3 sur la même piste : courses de 6 h à 24 h accélérées, nuit, classement par classe.' },
-  { id: 'gt', name: 'GT', short: 'GT', color: '#f39200', engine: 'gt', modes: ['career', 'endu-champ', 'endu-quick', 'saves'],
+  { id: 'gt', name: 'GT', short: 'GT', color: '#f39200', engine: 'gt', modes: ['career', 'endu-champ', 'endu-quick', 'timetrial', 'saves'],
     tagline: 'Les GT3 entre elles : courses sprint d\'une heure, manches de 3 h et les 24 Heures de Spa.' },
 ];
 const BY_LEVEL = Object.fromEntries(CATEGORIES.filter(c => c.level).map(c => [c.level, c.id]));

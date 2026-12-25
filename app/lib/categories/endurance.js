@@ -6,7 +6,7 @@ const U = require('../util');
 // Classes, de la plus rapide a la plus lente (ordre de la grille de depart)
 const CLASSES = [
   { id: 'HYPERCAR', label: 'Hypercar', color: '#e4002b', kmh: 205, desc: 'Prototypes de pointe (LMH, LMDh, anciennes LMP1)',
-    re: /\blmh\b|\blmdh\b|\bgtp\b|\blmp1\b|\b963\b|499 ?p|gr010|ts0[45]0|\b919\b|\br18\b|v-?series\.?r|9x8|m hybrid|valkyrie.*lm|scg ?007|glickenhaus|vanwall|alpine a42\d|sc63|arx-?06|isotta|tipo 6/ },
+    re: /\blmh\b|\blmdh\b|\bgtp\b|\blmp1\b|\b963\b|499 ?p|gr010|ts0[45]0|\b919\b|\br18\b|v-?series\.?r|9x8|m hybrid|valkyrie.*lm|(scg|glickenhaus) ?007|vanwall|alpine a42\d|sc63|arx-?06|isotta|tipo 6/ },
   { id: 'LMP2', label: 'LMP2', color: '#0072ce', kmh: 192, desc: 'Prototypes clients (Oreca 07 et voisines)',
     re: /\blmp2\b|oreca ?07|js ?p217|dallara ?p217|riley ?mk ?30|\bp217\b/ },
   { id: 'LMP3', label: 'LMP3', color: '#8e44ad', kmh: 175, desc: 'Prototypes d\'entrée (Ligier JS P320, Duqueine D08, Ginetta G61…)',
@@ -193,4 +193,12 @@ function standings(calendar) {
   return res;
 }
 
-module.exports = { GT_CALENDAR, CLASSES, BY_ID, CALENDAR, POINTS, POLE_POINTS, classOf, detect, summary, buildRoster, startingGrid, timing, classify, standings, pointsFor, fictional, personLike, carText };
+// regles propres a l'endurance, pour l'appli en jeu : depart lance, changement de pilote.
+// Le deuxieme pilote est celui choisi, sinon un pilote invente (jamais l'ami qui roule deja dans l'autre voiture)
+function rulesIni(rules, s) {
+  const me = s.roster[0] || {}, relay = rules.relais === 'reel' ? 2 : rules.relais === 'nom' ? 1 : 0;
+  const p = (s.cfg && s.cfg.copilot) ? { name: s.cfg.copilot, nat: me.nat } : fictional('copilote_' + s.id, new Set(s.roster.map(e => e.name)));
+  return { rolling: rules.depart === 'lance', relay, copilot: relay ? p.name : '', copilotNat: relay ? p.nat : '', playerNat: me.nat || '' };
+}
+
+module.exports = { rulesIni, GT_CALENDAR, CLASSES, BY_ID, CALENDAR, POINTS, POLE_POINTS, classOf, detect, summary, buildRoster, startingGrid, timing, classify, standings, pointsFor, fictional, personLike, carText };

@@ -5,6 +5,7 @@ const path = require('path');
 const U = require('../util');
 const Content = require('../content');
 const Seasons = require('../seasons');
+const NOMS = require('../noms');
 const SC = require('../safetycar');
 const T = require('../data/teams');
 const D = require('../data/drivers');
@@ -20,6 +21,7 @@ function playerTokens(profile) {
 // calculs qui dependent du contenu (saisons, juniors, skins du joueur...) : rapides, refaits a chaque changement
 function applyContent(prof) {
   const toks = playerTokens(prof);
+  NOMS.contenu(S.content);
   S.packs = Seasons.detectSeasons(S.content, { playerTokens: toks });
   S.juniors = Seasons.detectJuniors(S.content, { playerTokens: toks });
   S.playerSkins = [];

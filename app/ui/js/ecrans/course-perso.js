@@ -7,6 +7,8 @@ let CP_PRE = null; // voiture, livree ou circuit choisis sur un autre ecran (per
 // etapes : [cle, titre, contenu]. Course libre : meme ecran, seul en piste, donc ni adversaires ni format de course
 const CP_STEPS = [['car', 'Voiture', b => cpStepCar(b)], ['track', 'Circuit', b => cpStepTrack(b)], ['grid', 'Adversaires', b => cpStepGrid(b)], ['format', 'Format', b => cpStepFormat(b)], ['rules', 'Règles et aides', b => cpStepRules(b)]];
 const CP_FREE_STEPS = [CP_STEPS[0], CP_STEPS[1], ['format', 'Durée et météo', b => cpStepFormat(b)], CP_STEPS[4]];
+// championnat sur mesure (sur-mesure.js) : le meme parcours, avec plusieurs circuits et un bareme
+const CP_CHAMP_STEPS = [CP_STEPS[0], ['track', 'Circuits', b => smStepRounds(b)], CP_STEPS[2], CP_STEPS[3], CP_STEPS[4], ['points', 'Barème', b => smStepPoints(b)]];
 const CP_WX = [['auto', 'Réaliste'], ['clear', 'Soleil'], ['few', 'Peu nuageux'], ['broken', 'Nuageux'], ['overcast', 'Couvert'], ['drizzle', 'Bruine'], ['lightrain', 'Pluie légère'], ['rain', 'Pluie'], ['heavyrain', 'Forte pluie'], ['storm', 'Orage']];
 const CP_MODES = [['solo', 'Seul en piste'], ['same', 'Même voiture'], ['group', 'Même catégorie'], ['mix', 'À la carte']];
 const CP_STATUS = { waiting: 'La course se prépare…', running: 'Course en cours dans Assetto Corsa', finished: 'Course terminée : résultats prêts', closed: 'Jeu fermé sans résultat', notStarted: 'Le jeu n\'a pas démarré' };
@@ -19,21 +21,24 @@ const cpLen = t => t.km ? String(t.km).replace('.', ',') + ' km' : '';
 const cpOutline = t => '/img/track/' + encodeURIComponent(t.track) + '/' + encodeURIComponent(t.layout || '-') + '/outline.png';
 const cpCarImg = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
 
-async function renderPerso(free) {
+async function renderPerso(free, champ) {
   free = !!free;
-  crumbs('Accueil', free ? 'Course libre' : 'Course perso');
+  const cle = champ ? 'champ' : free ? 'free' : 'race';
+  crumbs('Accueil', champ ? 'Championnat sur mesure' : free ? 'Course libre' : 'Course perso');
   FX.setScene('grand_prix');
   catTheme('#e10600');
   const [cat, v] = await Promise.all([API.get('/v2/perso/catalog'), API.get('/v2/perso')]);
   const defs = free ? v.defaultsFree : v.defaults;
-  CP = CP_KEEP[free ? 'free' : 'race'];
+  CP = CP_KEEP[cle];
   if (!CP) {
-    const cfg = JSON.parse(JSON.stringify((free ? v.lastFree : v.last) || defs));
+    const cfg = JSON.parse(JSON.stringify((free ? v.lastFree : champ ? null : v.last) || defs));
+    if (champ) { cfg.rounds = []; cfg.bareme = 'f1'; cfg.name = ''; }
     // reglages ajoutes depuis la derniere course : valeurs par defaut
     for (const k of Object.keys(defs)) if (defs[k] && typeof defs[k] === 'object' && !Array.isArray(defs[k])) cfg[k] = Object.assign({}, defs[k], cfg[k] || {});
-    CP = CP_KEEP[free ? 'free' : 'race'] = { free, cfg, step: 0, fam: null, by: {}, open: null, q: '', page: 0, pick: 'car', liv: null, livPage: 0, tq: '', tf: free ? 'all' : 'ai', tpage: 0, trkpage: 0, mixFam: '', mixBrand: '', mixYear: '', mq: '', mpage: 0, saveName: '' };
+    CP = CP_KEEP[cle] = { free, champ: !!champ, cfg, step: 0, fam: null, by: {}, open: null, q: '', page: 0, pick: 'car', liv: null, livPage: 0, tq: '', tf: free ? 'all' : 'ai', tpage: 0, trkpage: 0, mixFam: '', mixBrand: '', mixYear: '', mq: '', mpage: 0, saveName: '' };
   }
   CP.cat = cat; CP.view = v;
+  if (champ) CP.baremes = (await API.get('/v2/sur-mesure')).baremes;
   if (CP_SWAP) {
     if (CP_SWAP.car) { CP.cfg.car = CP_SWAP.car; CP.cfg.skin = CP_SWAP.skin; CP.fam = CP.open = null; }
     if (CP_SWAP.track) { CP.cfg.track = CP_SWAP.track; CP.cfg.layout = CP_SWAP.layout; }
@@ -69,7 +74,7 @@ function cpGridSize() {
 }
 // seul en piste : choisi (« Seul en piste », course libre) ou aucun adversaire dans le plateau
 function cpSolo() { return cpGridSize() === 1; }
-const cpSteps = () => CP.free ? CP_FREE_STEPS : CP_STEPS;
+const cpSteps = () => CP.champ ? CP_CHAMP_STEPS : CP.free ? CP_FREE_STEPS : CP_STEPS;
 // lignes du recapitulatif : on revient a une etape deja passee, on n'en saute pas
 const cpAt = key => { const i = cpSteps().findIndex(s => s[0] === key); if (i >= 0 && i <= CP.step) cpGo(i); };
 function cpGo(step) { CP.step = step; CP.site = null; FX.play('tab'); cpDraw(); }
@@ -82,8 +87,8 @@ function cpDraw() {
   const recap = h('aside', { class: 'cp-recap' });
   const root = h('div', { class: 'cp' },
     h('div', { class: 'cp-head' },
-      h('h1', null, CP.free ? 'Course libre' : 'Course perso'),
-      h('div', { class: 'grow' }, seg([['race', 'Course'], ['free', 'Course libre, seul']], CP.free ? 'free' : 'race', v => { FX.play('tab'); CP_SWAP = CP.cfg; go(v === 'free' ? '#/course-libre' : '#/course-perso'); })),
+      h('h1', null, CP.champ ? 'Sur mesure' : CP.free ? 'Course libre' : 'Course perso'),
+      h('div', { class: 'grow' }, CP.champ ? null : seg([['race', 'Course'], ['free', 'Course libre, seul']], CP.free ? 'free' : 'race', v => { FX.play('tab'); CP_SWAP = CP.cfg; go(v === 'free' ? '#/course-libre' : '#/course-perso'); })),
       wizardSteps(steps.map(s => s[1]), CP.step, i => cpGo(i))),
     h('div', { class: 'cp-body' }, body, recap),
     h('div', { class: 'footer-actions' },
@@ -102,25 +107,25 @@ function cpMainButton() {
   const steps = cpSteps(), key = steps[CP.step][0], next = steps[CP.step + 1], t = cpTrack();
   const miss = !cpCar() ? 'Choisis ta voiture' : key === 'car' ? (CP.pick === 'liv' ? 'Choisis ta livrée' : '') : !t ? 'Choisis un circuit' : '';
   const noAi = t && !t.ai && !cpSolo() && key !== 'car' && key !== 'track'; // corrigeable a l'etape Adversaires
-  const go = next ? next[1] + ' ▸' : cpSolo() && CP.cfg.sessions.raceMode === 'none' ? 'Prendre la piste ▸' : 'Lancer la course ▸';
-  return h('button', { class: 'btn pri big cp-go', disabled: !!miss || noAi, onclick: () => next ? cpGo(CP.step + 1) : safe(cpLaunch) }, miss || go);
+  const go = next ? next[1] + ' ▸' : CP.champ ? 'Créer le championnat ▸' : cpSolo() && CP.cfg.sessions.raceMode === 'none' ? 'Prendre la piste ▸' : 'Lancer la course ▸';
+  return h('button', { class: 'btn pri big cp-go', disabled: !!miss || noAi, onclick: () => next ? cpGo(CP.step + 1) : safe(CP.champ ? smCreer : cpLaunch) }, miss || go);
 }
 
 function cpRecap(el) {
   el = el || document.querySelector('.cp-recap'); if (!el) return;
   const car = cpCar(), t = cpTrack(), c = CP.cfg, g = c.grid, se = c.sessions, co = c.conditions;
   const n = cpGridSize(), solo = cpSolo(), noRace = solo && se.raceMode === 'none';
-  const fmt = CP.free ? (se.practice ? se.practice + ' min' : 'Sans limite de temps') : [se.practice || noRace ? 'Essais ' + (se.practice || 30) + ' min' : '', se.quali && !solo ? 'Qualifs ' + se.quali + ' min' : '', noRace ? '' : se.raceMode === 'time' ? 'Course ' + se.minutes + ' min' : 'Course ' + se.laps + ' tour' + (se.laps > 1 ? 's' : '')].filter(Boolean).join(' · ');
+  const fmt = CP.free ? (se.practice ? se.practice + ' min' : 'Sans limite de temps') : [se.practice || noRace ? 'Essais ' + (se.practice || 30) + ' min' : '', se.quali && !solo ? 'Qualifs ' + (se.quali === 'q3' ? phasesLabel([18, 15, 12]) : se.quali === 'custom' ? phasesLabel([se.q1 || 5, se.q2 || 4, se.q3 || 3]) : se.quali + ' min') : '', noRace ? '' : se.raceMode === 'time' ? 'Course ' + se.minutes + ' min' : 'Course ' + se.laps + ' tour' + (se.laps > 1 ? 's' : '')].filter(Boolean).join(' · ');
   const wx = (CP_WX.find(x => x[0] === co.weather) || CP_WX[0])[1];
   const noAi = t && !t.ai && n > 1;
-  const presets = (CP.view.presets || []).filter(p => !!p.cfg.free === CP.free).slice(0, 4);
+  const presets = (CP.champ ? [] : CP.view.presets || []).filter(p => !!p.cfg.free === CP.free).slice(0, 4);
   el.replaceChildren(
     h('div', { class: 'cp-rc-car', onclick: () => cpAt('car') },
       car ? h('div', { class: 'cp-rc-img', style: { backgroundImage: 'url("' + cpCarImg(car.id, c.skin || car.skin) + '")' } }) : h('div', { class: 'cp-rc-img none' }, 'Choisis ta voiture'),
       h('div', { class: 'cp-rc-k' }, 'TA VOITURE'), h('div', { class: 'cp-rc-v' }, car ? carName(car) : '—')),
     h('div', { class: 'cp-rc-row' + (t ? '' : ' none'), onclick: () => cpAt('track') },
       t ? h('img', { class: 'cp-rc-out', src: cpOutline(t), onerror: 'this.style.visibility="hidden"' }) : null,
-      h('div', null, h('div', { class: 'cp-rc-k' }, 'CIRCUIT'), h('div', { class: 'cp-rc-v' }, t ? trackTitle(t) : '—'), h('div', { class: 'muted small' }, t ? [t.version, t.mod, cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ') : 'Choisis un circuit'))),
+      h('div', null, h('div', { class: 'cp-rc-k' }, CP.champ ? 'CIRCUITS' : 'CIRCUIT'), h('div', { class: 'cp-rc-v' }, CP.champ ? (CP.cfg.rounds.length || 'Aucune') + ' manche' + (CP.cfg.rounds.length > 1 ? 's' : '') : t ? trackTitle(t) : '—'), h('div', { class: 'muted small' }, CP.champ ? (t ? cpMaxOpp() + 1 + ' voitures au plus' : 'Choisis tes circuits') : t ? [t.version, t.mod, cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ') : 'Choisis un circuit'))),
     h('div', { class: 'cp-rc-line', onclick: () => cpAt('grid') }, h('span', { class: 'cp-rc-k' }, 'PLATEAU'), solo ? h('b', null, 'Seul en piste') : [h('b', null, n + ' voitures'), h('span', { class: 'muted' }, (CP_MODES.find(m => m[0] === g.mode) || [])[1] || '')]),
     h('div', { class: 'cp-rc-line', onclick: () => cpAt('format') }, h('span', { class: 'cp-rc-k' }, CP.free ? 'DURÉE' : 'FORMAT'), h('span', null, fmt)),
     h('div', { class: 'cp-rc-line', onclick: () => cpAt('format') }, h('span', { class: 'cp-rc-k' }, 'CONDITIONS'), h('span', null, wx + ' · ' + co.hour + ' h' + (+co.timeMult > 1 ? ' · temps x' + co.timeMult : ''))),
@@ -188,7 +193,7 @@ function cpStepGrid(body) {
   const grp = car ? (CP.cat.groups.find(x => x.id === car.group) || {}) : {};
   const desc = { solo: 'Toi seul sur la piste : essais, réglages, chrono.', same: 'Tout le plateau sur ta voiture, chacun avec une autre livrée.', group: 'Des voitures de la même catégorie que la tienne' + (grp.label ? ' (' + grp.label + ', ' + grp.cars + ' modèles)' : '') + ', livrées variées.' };
   const top = h('div', { class: 'cp-panel' },
-    cpField('Adversaires', seg(CP_MODES, g.mode, v => { g.mode = v; if (v === 'mix' && !(g.list || []).length && CP.cfg.car) g.list = [{ car: CP.cfg.car, n: 5 }]; cpDraw(); })),
+    cpField('Adversaires', seg(CP.champ ? CP_MODES.slice(1) : CP_MODES, g.mode, v => { g.mode = v; if (v === 'mix' && !(g.list || []).length && CP.cfg.car) g.list = [{ car: CP.cfg.car, n: 5 }]; cpDraw(); })),
     g.mode === 'mix' ? null : h('div', { class: 'muted' }, desc[g.mode]));
   body.append(top);
   if (g.mode === 'solo') { body.append(h('div', { class: 'cp-panel' }, h('div', { class: 'muted' }, 'Aucune IA. Pour rouler sans course du tout, choisis « Sans course » à l\'étape Format, ou passe en Course libre.'), h('button', { class: 'btn mt', onclick: () => go('#/course-libre') }, 'Course libre ▸'))); return; }
@@ -250,7 +255,8 @@ function cpStepFormat(body) {
     : h('div', { class: 'cp-panel cp-cols' },
       h('h3', { class: 'cp-span' }, 'SÉANCES'),
       cpField('Essais libres', seg([[0, 'Non'], [10, '10 min'], [20, '20 min'], [30, '30 min'], [60, '1 h']], se.practice, v => { se.practice = +v; up(); })),
-      solo ? null : cpField('Qualifications', seg([[0, 'Non'], [10, '10 min'], [15, '15 min'], [20, '20 min'], [30, '30 min']], se.quali, v => { se.quali = +v; up(); cpDraw(); })),
+      solo ? null : cpField('Qualifications', seg([[0, 'Non'], [10, '10 min'], [15, '15 min'], [20, '20 min'], [30, '30 min'], ['q3', 'Q1 Q2 Q3'], ['custom', 'Au choix']], se.quali, v => { se.quali = +v || (v === 'q3' || v === 'custom' ? v : 0); up(); cpDraw(); }), 'Q1 Q2 Q3 : les derniers sont éliminés à la fin de Q1 puis de Q2.'),
+      !solo && se.quali === 'custom' ? cpField('Durées (min)', phasesField(se, ['q1', 'q2', 'q3'], up)) : null,
       cpField('Course', seg([['laps', 'En tours'], ['time', 'En temps']].concat(solo ? [['none', 'Sans course']] : []), se.raceMode, v => { se.raceMode = v; if (v === 'none' && !se.practice) { se.practice = 30; cpDraw(); return; } drawRace(); up(); })),
       race,
       solo || se.quali || se.practice ? null : cpField('Ta place au départ', selectEl([['quali', 'Au hasard des IA (AC)'], ['1', 'Pole position'], ['last', 'Dernier'], ['random', 'Tirée au sort']].concat([2, 3, 5, 10, 15, 20].map(x => [String(x), 'P' + x])), se.start || 'quali', v => { se.start = v; }))),
@@ -291,7 +297,7 @@ function cpStepRules(body) {
         cpCheck('Talon-pointe automatique', !!+a.AUTO_BLIP, v => set('AUTO_BLIP', v ? 1 : 0)),
         cpCheck('Freinage automatique', !!+a.AUTO_BRAKE, v => set('AUTO_BRAKE', v ? 1 : 0)),
         cpCheck('Trajectoire idéale', !!+a.IDEAL_LINE, v => set('IDEAL_LINE', v ? 1 : 0))))),
-  h('div', { class: 'cp-panel cp-save' },
+  CP.champ ? '' : h('div', { class: 'cp-panel cp-save' },
     h('div', { class: 'grow' }, h('h3', { style: { margin: 0 } }, CP.free ? 'ENREGISTRER CETTE SÉANCE' : 'ENREGISTRER CETTE COURSE'), h('div', { class: 'muted small' }, CP.free ? 'Voiture, circuit, météo et aides : tu la retrouves ensuite dans « Mes séances ».' : 'Voiture, circuit, plateau, format et règles : tu la relances ensuite en un clic depuis « Mes courses ».')),
     h('input', { type: 'text', maxlength: 50, value: CP.saveName, placeholder: 'Nom (ex. GT3 à Spa de nuit)', oninput: e => { CP.saveName = e.target.value; } }),
     h('button', { class: 'btn', onclick: () => safe(async () => { CP.view = await API.post('/v2/perso/preset', { name: CP.saveName, cfg: CP.cfg }); FX.play('ok'); toast(CP.free ? 'Séance enregistrée' : 'Course enregistrée', true); CP.saveName = ''; cpDraw(); }) }, 'Enregistrer')));
@@ -299,34 +305,55 @@ function cpStepRules(body) {
 
 // ------------------------------------------------------------------ lancement et suivi
 async function cpLaunch() {
-  document.querySelectorAll('.overlay').forEach(o => o.remove());
   const t = cpTrack(), car = cpCar();
+  await cpAttente(() => API.post('/v2/perso/launch', CP.cfg), (car ? car.name : '') + (t ? ' à ' + t.name : '') + ' · ' + (cpSolo() ? 'seul en piste' : cpGridSize() + ' voitures') + '. ', CP.free);
+}
+// ecran d'attente pendant la preparation, puis suivi de la course (Course perso, defis, championnat sur mesure)
+async function cpAttente(lancer, texte, free) {
+  document.querySelectorAll('.overlay').forEach(o => o.remove());
   const wait = h('div', { class: 'overlay' }, h('div', { class: 'modal' }, h('div', { class: 'lights on' }, h('i'), h('i'), h('i'), h('i'), h('i')),
-    h('h2', null, CP.free ? 'Préparation de la piste…' : 'Préparation de la course…'), h('div', { class: 'muted mt' }, (car ? car.name : '') + (t ? ' à ' + t.name : '') + ' · ' + (cpSolo() ? 'seul en piste' : cpGridSize() + ' voitures') + '. Le jeu se lance dès que Steam est prêt.')));
+    h('h2', null, free ? 'Préparation de la piste…' : 'Préparation de la course…'), h('div', { class: 'muted mt' }, (texte || '') + 'Le jeu se lance dès que Steam est prêt.')));
   document.body.append(wait);
   FX.play('launch'); FX.setScene('loading');
-  try { await API.post('/v2/perso/launch', CP.cfg); } finally { wait.remove(); }
+  try { await lancer(); } finally { wait.remove(); }
   cpOverlay();
 }
 function cpOverlay() {
   if (POLL) { clearInterval(POLL); POLL = null; }
   document.querySelectorAll('.overlay').forEach(o => o.remove());
   const m = h('div', { class: 'modal cp-modal' });
-  const ov = h('div', { class: 'overlay' }, h('div', { class: 'modal-wrap' }, overlayCloseBtn(() => { close(); toast('Course gardée en attente : elle revient quand tu rouvres « Course perso »', true); }), m));
+  const ov = h('div', { class: 'overlay' }, h('div', { class: 'modal-wrap' }, overlayCloseBtn(() => { close(); toast('Course gardée en attente : elle revient quand tu rouvres cette page', true); }), m));
   document.body.append(ov);
-  let last = null;
+  let last = null, fini = null, vu = null;
   function close() { FX.setRace(false); if (POLL) clearInterval(POLL); POLL = null; POLL_HASH = null; ov.remove(); FX.setScene('grand_prix'); }
   async function act(p, again) {
-    await safe(async () => { CP.view = await API.post('/v2/perso/' + p, {}); close(); if (again) await cpLaunch(); else { cpDraw(); if (p === 'finish') checkTrophies(); } });
+    await safe(async () => {
+      const ev = (vu || {}).event || {}, v = await API.post('/v2/perso/' + p, {});
+      close();
+      if (ev.defi || ev.champ) return apresSerie(ev, p, again, v.bilan);
+      CP.view = v;
+      if (again) await cpLaunch(); else { cpDraw(); if (p === 'finish') { checkTrophies(); finPerso(fini); } }
+    });
+  }
+  // defi ou championnat : retour a sa page, avec la medaille ou le classement
+  async function apresSerie(ev, p, again, bilan) {
+    if (again) return ev.defi ? defiLance(ev.defi) : smLance(ev.champ);
+    const page = ev.defi ? '#/defis' : smUrl(ev.champ);
+    if (location.hash !== page) go(page); else await (ev.defi ? renderDefis() : renderSurMesureHub(ev.champ, true));
+    if (p !== 'finish') return;
+    checkTrophies();
+    if (ev.defi) finDefi(bilan); else if (bilan) finSurMesure(fini, bilan); else toast('Course sans résultat : la manche reste à courir');
   }
   async function tick() {
     let st; try { st = await API.get('/v2/perso/event'); } catch (e) { return; }
     if (st.status === 'none') { close(); return; }
+    vu = st;
     FX.setRace(st.status === 'running');
     const seen = st.status + (st.note || '');
     if (seen === last) return;
     if (st.status === 'finished') { FX.play('result'); const me = ((st.results || {}).rows || []).find(r => r.isPlayer); FX.setScene(me && st.results.kind === 'race' && !me.dnf && me.pos <= 3 ? 'podium_premium' : 'podium'); }
     last = seen;
+    if (st.status === 'finished') fini = st;
     const ev = st.event, res = st.results;
     const kindTxt = res ? ({ race: 'Classement de la course', quali: 'Qualifications', practice: 'Meilleurs tours' })[res.kind] : '';
     m.replaceChildren(...[
@@ -338,10 +365,17 @@ function cpOverlay() {
       st.status === 'finished' ? lostTimeCard(ev.launchedAt) : null,
       h('div', { class: 'row mt sticky-act' },
         st.status === 'finished' ? h('button', { class: 'btn pri big', onclick: () => act('finish') }, 'Terminer ▸') : null,
-        st.status !== 'running' && !!ev.free === CP.free ? h('button', { class: 'btn', onclick: () => act('finish', true) }, ev.free ? (st.status === 'finished' || st.status === 'closed' ? 'Reprendre la piste' : 'Relancer') : 'Relancer la même course') : null,
+        st.status !== 'running' && (ev.defi || (ev.champ ? st.status !== 'finished' : CP && !!ev.free === CP.free)) ? h('button', { class: 'btn', onclick: () => act('finish', true) }, ev.free ? (st.status === 'finished' || st.status === 'closed' ? 'Reprendre la piste' : 'Relancer') : 'Relancer la même course') : null,
         st.status !== 'running' && st.status !== 'finished' ? h('button', { class: 'btn ghost', onclick: () => act('cancel') }, ev.free ? (st.status === 'closed' ? 'Fermer' : 'Annuler') : 'Annuler la course') : null)].filter(Boolean));
   }
   tick(); POLL = setInterval(tick, 2500); POLL_HASH = location.hash;
+}
+// fin d'une course perso : podium, moments forts, virage a travailler
+function finPerso(st) {
+  const res = st && st.results;
+  if (!res || res.kind !== 'race' || res.rows.length < 3) return;
+  const me = res.rows.find(r => r.isPlayer);
+  finDeCourse({ title: st.event.title || 'Course perso', since: st.event.launchedAt, podium: res.rows.filter(r => !r.dnf).slice(0, 3).map(r => ({ name: r.name, team: r.car, me: r.isPlayer })), me: me ? { pos: me.pos, dnf: me.dnf, of: res.rows.length } : null });
 }
 function cpTable(res) {
   const race = res.kind === 'race';

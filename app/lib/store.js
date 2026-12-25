@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const U = require('./util');
+const NOMS = require('./noms');
 
 class Store {
   constructor(dataDir) {
@@ -49,7 +50,7 @@ class Store {
       const c = cache.get(file);
       if (c && c.key === key) return c.v;
       const s = U.readJson(file, null) || this.load(f.replace(/\.json$/, '')); // abimee : sa copie de secours
-      const v = s ? { id: s.id, type: s.type, name: s.name, updated: s.updated, created: s.created, summary: s.summary || '', card: s.card || null, parent: s.parent || null } : null;
+      const v = s ? { id: s.id, type: s.type, name: s.name, updated: s.updated, created: s.created, summary: NOMS.resume(s.summary || ''), card: s.card ? Object.assign({}, s.card, { season: NOMS.resume(s.card.season) }) : null, parent: s.parent || null } : null;
       cache.set(file, { key, v });
       return v;
     }).filter(Boolean).sort((a, b) => b.updated - a.updated);
@@ -77,6 +78,7 @@ class Store {
   load(id) {
     const slug = U.slug(id);
     const v = U.readJson(path.join(this.savesDir, slug + '.json'), null);
+    if (v && v.season) v.season.label = NOMS.titre(v.season.label); // parties d'avant : l'annee n'est plus dite deux fois
     if (v || !fs.existsSync(path.join(this.savesDir, slug + '.json'))) return v;
     for (let i = 1; i <= 3; i++) { const b = U.readJson(path.join(this.savesDir, 'secours', slug + '.' + i + '.json'), null); if (b) { console.error('Partie ' + id + ' illisible : copie de secours n°' + i + ' reprise'); return b; } }
     return null;

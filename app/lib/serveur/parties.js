@@ -98,7 +98,7 @@ function customRound(c, season, body) {
   const year = season.year;
   let r = null;
   if (body.event) {
-    const cal = Modes.buildCalendar(c, year, season.level, Modes.getPack(c, season), { keepMissing: true }).rounds;
+    const cal = Modes.buildCalendar(c, year, season.level, Modes.getPack(c, season), { keepMissing: true, ovals: true }).rounds;
     r = cal.find(x => x.event === body.event) || null;
     if (!r) {
       const ci = CI.circuit(body.event);

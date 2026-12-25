@@ -572,6 +572,11 @@ function writeAiConfig(acRoot, o) {
     'CALM_AGGRESSION=' + (o.calmAggression != null ? o.calmAggression : 0.25), 'FUEL_RACE=' + (o.fuelRace > 0 ? o.fuelRace : 0), 'PENALTIES=' + (o.penalties ? 1 : 0), 'MATE=' + (o.mate != null && o.mate >= 0 ? o.mate : -1), 'MPGHOST=' + (o.mpGhost > 0 ? o.mpGhost : -1), 'PUFAIL=' + (o.puFail ? o.puFail.frac : -1), 'PUKIND=' + (o.puFail ? o.puFail.kind : ''), 'BASEMULT=' + (o.baseMult > 0 ? o.baseMult : 1), 'RACEMULT=' + (o.raceMult > 0 ? o.raceMult : 1), 'RADIO=' + (o.radio != null ? o.radio : 2), 'LAPS=' + (o.laps > 0 ? o.laps : 0), 'VOICE=' + (o.voice === false ? 0 : 1), 'ENG_AI=' + (o.engAi === 'off' ? 0 : o.engAi === 'local' ? 2 : 1), 'ENG_PORT=' + (o.enginePort || 8726), 'VOICE_VOL=' + (o.voiceVol != null ? o.voiceVol : 80), 'STATUS=' + (o.status || 0), 'DRSLAP=' + (o.drsLap != null ? o.drsLap : 0), 'WEAR=' + (o.wear > 0 ? o.wear : 1), 'DUEL=0', 'VSC=' + (o.vsc ? 1 : 0), 'DC_ONLY=' + (o.dcOnly ? 1 : 0), 'SETUP=' + (o.setup === false ? 0 : 1), 'DOWNFORCE=' + (o.downforce || 'med'), 'PARCFERME=' + (o.parcFerme ? 1 : 0), 'SPRINT=' + (o.sprint ? 1 : 0), 'TYRERULE=' + (o.tyreRule === false ? 0 : 1), 'GPLAPS=' + (o.gpLaps > 0 ? o.gpLaps : 0), 'REDFLAG=' + (o.redFlag ? 1 : 0), 'TRACKKEY=' + String(o.trackKey || '').replace(/[^\w.-]/g, '_'),
     // partie lancee : l'appli verifie que la session en jeu est bien celle-ci (circuit, voiture, heure) avant d'appliquer quoi que ce soit
     // ingenieur : ravitaillement autorise, nombre de places qui marquent, classe de chaque voiture (une lettre par voiture)
+    // endurance : depart lance et changement de pilote (depart.lua, relais.lua)
+    'ROLLING=' + (o.endu && o.endu.rolling ? 1 : 0), 'RELAY=' + ((o.endu || {}).relay || 0), 'COPILOT=' + ((o.endu || {}).copilot || ''),
+    'COPILOT_NAT=' + ((o.endu || {}).copilotNat || ''), 'PLAYER_NAT=' + ((o.endu || {}).playerNat || ''),
+    // qualifications en trois phases : duree de chacune (minutes), vide = une seule seance
+    'QSTAGES=' + (o.quali || []).join(','),
     'REFUEL=' + (o.refuel ? 1 : 0), 'PTS=' + (o.pts > 0 ? o.pts : 10), 'CLS=' + classLetters(o.classes),
     // trace des tours : coequipier (pour comparer, sans aucune consigne en course) ; contre-la-montre : l'appli note les tours et rien d'autre
     'TMATE=' + (o.teammate > 0 ? o.teammate : -1), 'TRACE_ONLY=' + (o.traceOnly ? 1 : 0),

@@ -20,6 +20,8 @@ async function renderEnduNew(type, series) {
   // carriere : un debutant commence en LMP3 ou en GT3 (ou dans la classe la plus accessible installee)
   const START_OK = ['LMP3', 'GT3'];
   const beginnerCls = () => { const ok = allCars.filter(c => START_OK.includes(c.id)); return ok.length ? ok : allCars.slice().sort((a, b) => ['LMP3', 'GT3', 'LMP2', 'HYPERCAR'].indexOf(a.id) - ['LMP3', 'GT3', 'LMP2', 'HYPERCAR'].indexOf(b.id)).slice(0, 1); };
+  // les marches annoncees sont celles des classes installees
+  const paliers = () => { const l = Object.entries(ec.needs || {}).filter(x => x[1] > 0).map(x => clsOf(x[0]).label + ' dès ' + x[1]); return l.length ? ' : ' + l.join(', ').replace(/ dès (\d+)/, ' dès $1 de réputation') : ''; };
   let withCars = career ? beginnerCls() : allCars;
   const RU = await API.get('/v2/rules?cat=' + (gt ? 'gt' : 'endurance')).catch(() => null);
   if (!withCars.length) {
@@ -45,7 +47,7 @@ async function renderEnduNew(type, series) {
   function draw() {
     const body = h('div');
     view(h('h1', null, career ? (gt ? 'Carrière GT' : 'Carrière Endurance') : gt ? (champ ? 'Championnat GT' : 'Course GT') : champ ? 'Championnat du monde d\'endurance' : 'Course d\'endurance'),
-      h('div', { class: 'sub' }, career ? (gt ? 'Ton pilote en GT3, saison après saison. À chaque fin de saison, les écuries te font leurs offres selon ta réputation.' : 'Ton pilote démarre en bas de l\'affiche. Chaque fin de saison, les écuries te font leurs offres : LMP2 dès 40 de réputation, Hypercar dès 60.') : gt ? 'Un plateau de GT3 : sprints, courses de 3 heures et 24 Heures de Spa, avec le temps qui défile plus vite.' : 'Toutes les classes roulent ensemble : les prototypes partent devant, et tu es classé dans ta catégorie.'),
+      h('div', { class: 'sub' }, career ? (gt ? 'Ton pilote en GT3, saison après saison. À chaque fin de saison, les écuries te font leurs offres selon ta réputation.' : 'Ton pilote démarre en bas de l\'affiche. Chaque fin de saison, les écuries te font leurs offres' + paliers() + '.') : gt ? 'Un plateau de GT3 : sprints, courses de 3 heures et 24 Heures de Spa, avec le temps qui défile plus vite.' : 'Toutes les classes roulent ensemble : les prototypes partent devant, et tu es classé dans ta catégorie.'),
       wizardSteps(steps, W.step, i => { W.step = i; draw(); }), body);
 
     if (W.step === 0) {
@@ -118,6 +120,8 @@ async function renderEnduNew(type, series) {
           h('label', { class: 'f' }, 'Agressivité des IA', slider(0, 100, W.aggression, v => { W.aggression = v; }, v => v + ' %')),
           h('div', { class: 'row' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: W.practice, onchange: e => { W.practice = e.target.checked; } }), 'Essais libres (20 min)'),
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: W.quali, onchange: e => { W.quali = e.target.checked; } }), 'Qualifications (15 min, pole par classe)')),
+          RU ? RU.fields.filter(f => ['depart', 'relais'].includes(f.key)).map(f => h('label', { class: 'f' }, f.label, ruleField(f, RU.values))) : null,
+          h('label', { class: 'f' }, 'Ton deuxième pilote (facultatif)', h('input', { type: 'text', maxlength: 40, value: W.copilot || '', placeholder: 'Un pilote inventé', oninput: e => { W.copilot = e.target.value; } })),
           h('label', { class: 'f' }, 'Nom de la partie (facultatif)', h('input', { type: 'text', maxlength: 60, value: W.name, placeholder: career ? 'Carrière ' + (gt ? 'GT' : 'Endurance') : champ ? 'Championnat d\'endurance' : 'Endurance', oninput: e => { W.name = e.target.value; } }))));
     }
 
@@ -131,7 +135,7 @@ async function renderEnduNew(type, series) {
 
   async function create() {
     const b = { type, series: gt ? 'gt' : 'endurance', name: W.name, counts: W.counts, player: { cls: W.cls, car: W.car, skin: W.skin }, realMinutes: W.realMinutes, raceHours: W.raceHours || undefined,
-      startHour: W.startHour, weather: W.weather, difficulty: W.difficulty, aggression: W.aggression, practice: W.practice, quali: W.quali, rules: RU ? RU.values : undefined, realistic: career ? W.realistic : undefined };
+      startHour: W.startHour, weather: W.weather, difficulty: W.difficulty, aggression: W.aggression, practice: W.practice, quali: W.quali, copilot: W.copilot, rules: RU ? RU.values : undefined, realistic: career ? W.realistic : undefined };
     if (champ) b.events = W.events; else if (W.track) Object.assign(b, { track: W.track, layout: W.layout }); else b.event = W.event;
     const s = await API.post('/v2/endurance/new', b);
     if (champ) { FX.play('ok'); go('#/endurance/' + encodeURIComponent(s.id)); return; }

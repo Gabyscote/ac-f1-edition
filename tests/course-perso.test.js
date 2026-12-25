@@ -94,5 +94,11 @@ test('course libre : seul, une seule seance, sans course', () => {
     const types = s => go({ grid: { mode: 'solo' }, sessions: Object.assign({ practice: 20, quali: 10, laps: 5 }, s) }).ev.sessions.map(x => x.type);
     assert.deepStrictEqual(types({ raceMode: 'laps' }), ['P', 'R']);
     assert.deepStrictEqual(types({ raceMode: 'none' }), ['P']);
+    // qualifications en trois phases : une seule seance du jeu, durees choisies
+    S.content.tracks.piste.layouts[''].ai = true;
+    const q = s => go({ grid: { mode: 'same', opponents: 7 }, sessions: Object.assign({ practice: 0, raceMode: 'laps', laps: 5 }, s) }).ev.sessions.find(x => x.type === 'Q');
+    assert.deepStrictEqual([q({ quali: 'q3' }).minutes, q({ quali: 'q3' }).stages], [45, [18, 15, 12]]);
+    const court = q({ quali: 'custom', q1: 5, q2: 4, q3: 3 }); assert.deepStrictEqual([court.minutes, court.stages], [12, [5, 4, 3]]);
+    assert.deepStrictEqual([q({ quali: 15 }).minutes, q({ quali: 15 }).stages], [15, undefined]);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

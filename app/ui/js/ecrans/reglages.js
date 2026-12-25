@@ -7,7 +7,7 @@ function renderSettings() {
   const st = Object.assign({}, STATE.settings);
   const cfg = Object.assign({}, STATE.config);
   const [week, ia, regles, inge] = raceSections(st);
-  view(h('h1', null, 'Réglages'), h('div', { class: 'sub' }, 'Valeurs par défaut des nouvelles parties. Chaque catégorie a en plus ses propres règles : ', h('a', { href: '#/categories' }, 'Menu › Catégories'), '.'),
+  view(h('h1', null, 'Réglages'), h('div', { class: 'sub' }, 'Valeurs par défaut des nouvelles parties. Chaque catégorie a en plus ses propres règles, dans ', h('a', { href: '#/categories' }, 'Catégories et règles'), '.'),
     sections('reglages', [week, ia, regles,
     [...inge,
     h('div', { class: 'form' },

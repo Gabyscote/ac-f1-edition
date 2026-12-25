@@ -114,6 +114,12 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   assert.match(ini, /\[CAR_0\][\s\S]*MODEL=ferrari_296_gt3/);
   assert.match(ini, /DURATION_MINUTES=30/);
   assert.match(ini, /TIME_MULT=12\.0/);
+  // depart lance et changement de pilote : proposes d'office, transmis a l'appli en jeu
+  assert.strictEqual(created.json.cfg.rules.depart, 'lance'); assert.strictEqual(created.json.cfg.rules.relais, 'nom');
+  const DC = o => require('../app/lib/categories/endurance').rulesIni(o, { id: 'x', roster: [{ name: 'Gaby Test', nat: 'FRA', isPlayer: true }, { name: 'Sam V', mate: true }] });
+  assert.deepStrictEqual(DC({ depart: 'lance', relais: 'reel' }).rolling, true); assert.strictEqual(DC({ depart: 'lance', relais: 'reel' }).relay, 2);
+  assert.ok(DC({ relais: 'nom' }).copilot && DC({ relais: 'nom' }).copilot !== 'Sam V', 'Sam roule deja dans l\'autre voiture');
+  assert.deepStrictEqual([DC({}).rolling, DC({}).relay], [false, 0], 'une partie deja commencee ne change pas');
   // resultat ecrit par « AC »
   fs.mkdirSync(path.join(tmp, 'docs', 'out'), { recursive: true });
   const n = launched.json.save.roster.length;

@@ -1,4 +1,5 @@
 'use strict';
+const QUALIFS = require('../qualifs');
 // Course perso : n'importe quelle voiture installee, n'importe quel circuit, ses propres regles (comme Content Manager,
 // dans l'interface d'AC Paddock). Etat garde dans data/course_perso.json : { last, lastFree, presets[], pending, history[] }.
 // Course libre (cfg.free) : le meme ecran, seul en piste, une seule seance d'essais, sans course ni qualifications.
@@ -14,6 +15,7 @@ const Game = require('../game');
 const Apps = require('../apps');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
+const Affichage = require('../affichage');
 const Replays = require('../replays');
 const Steam = require('../steam');
 
@@ -75,6 +77,8 @@ function drsLapOf(group, car) {
   if (!sd || !sd.drs) return 999;
   return sd.drs === 'year' ? RU.drsLap((car && car.year) || 0) || 999 : 3;
 }
+// categorie du launcher (ingenieur, temps perdu) d'un groupe de voitures
+function catId(grp) { return ['HYPERCAR', 'LMP2', 'LMP3'].includes(grp) ? 'endurance' : grp === 'GT3' ? 'gt' : grp; }
 function groupIndex(S) {
   const idx = {};
   for (const p of (S && S.packs) || []) if (!p.custom) for (const c of p.cars || []) idx[c] = 'f1';
@@ -184,14 +188,17 @@ module.exports = function coursePerso(o) {
       tickets.length = 0; for (const [c, k] of Object.entries(per)) take(c, k);
     } else take(car.id, n);
     const used = new Set([String(prof.name || '')]);
+    // « Alex Albon » et « Alexander Albon » : meme nom, meme initiale
+    const cle = x => { const p = String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().split(/\s+/); return p[0][0] + ' ' + p[p.length - 1]; };
+    const vus = new Set(prof.name ? [cle(prof.name)] : []);
     const diff = num(g.difficulty, 92, 40, 110), spread = num(g.spread, 4, 0, 15), aggr = num(g.aggression, 30, 0, 100);
     const ai = shuffle(tickets).map((t, i) => {
       const s = t.skin;
       // equipages d'endurance (« A. Pilote, B. Autre ») : le premier nom
       const d0 = String(s.driver || '').split(/[,/&;]| - /)[0].trim();
       let name = ENDU.personLike(d0) ? d0 : null, nat = '';
-      if (!name || used.has(name)) { const f = ENDU.fictional(seed + i, used); name = f.name; nat = f.nat; }
-      used.add(name);
+      if (!name || used.has(name) || vus.has(cle(name))) { const f = ENDU.fictional(seed + i, used); name = f.name; nat = f.nat; }
+      used.add(name); vus.add(cle(name));
       const lvl = Math.max(30, Math.min(110, diff - spread / 2 + r() * spread));
       return { model: t.car, skin: s.id, name, nat, natName: '', level: Math.round(lvl * 10) / 10, aggression: aggr, team: s.team || '', number: s.number || '' };
     });
@@ -200,7 +207,8 @@ module.exports = function coursePerso(o) {
   }
 
   // ---------------------------------------------------------------- lancement
-  function launch(body) {
+  // x : course d'un defi ({ defi }) ou d'un championnat sur mesure ({ champ, manche, entries }), avec son titre ; elle ne remplace pas la derniere course perso
+  function launch(body, x) {
     const d = load();
     if (d.pending && d.pending.status !== 'done' && Game.isAcRunning()) throw new Error('Assetto Corsa est encore ouvert : ferme-le avant de relancer.');
     const free = !!(body && body.free);
@@ -211,7 +219,7 @@ module.exports = function coursePerso(o) {
     const tr = content.tracks[cfg.track];
     const L = tr && tr.layouts[cfg.layout || ''];
     if (!L) throw new Error('Choisis un circuit');
-    let entries = buildEntries(cfg);
+    let entries = x && x.entries ? x.entries : buildEntries(cfg);
     // pas de ligne d'IA sur ce trace : les adversaires ne sauraient pas rouler
     if (!L.ai && entries.length > 1) throw new Error('Ce circuit n\'a pas de trajectoire pour les IA (fast_lane.ai) : choisis « Seul en piste » ou un autre circuit.');
     const boxes = L.pitboxes || 0;
@@ -220,12 +228,12 @@ module.exports = function coursePerso(o) {
     const sessions = [];
     const alone = entries.length === 1;
     // seul en piste : pas de qualifications (l'ecran ne les propose pas)
-    const pMin = num(se.practice, 0, 0, 180) || (free ? FREE_MINUTES : 0), qMin = alone ? 0 : num(se.quali, 0, 0, 120);
+    const pMin = num(se.practice, 0, 0, 180) || (free ? FREE_MINUTES : 0), phases = alone ? null : QUALIFS.stages({ qualiFormat: se.quali, q1Min: se.q1, q2Min: se.q2, q3Min: se.q3 }), qMin = alone ? 0 : phases ? QUALIFS.total(phases) : num(se.quali, 0, 0, 120);
     if (pMin) sessions.push({ type: 'P', minutes: pMin, name: free ? 'Course libre' : 'Essais libres' });
-    if (qMin) sessions.push({ type: 'Q', minutes: qMin, name: 'Qualifications' });
+    if (qMin) sessions.push(Object.assign({ type: 'Q', minutes: qMin, name: 'Qualifications' }, phases ? { stages: phases } : {}));
     const timed = se.raceMode === 'time';
     const laps = timed ? 0 : num(se.laps, 10, 1, 200), minutes = timed ? num(se.minutes, 20, 2, 1440) : 0;
-    if (!(alone && se.raceMode === 'none')) sessions.push(timed ? { type: 'R', minutes, name: 'Course' } : { type: 'R', laps, name: 'Course' });
+    if (!((alone || (x && x.defi)) && se.raceMode === 'none')) sessions.push(timed ? { type: 'R', minutes, name: 'Course' } : { type: 'R', laps, name: 'Course' });
     if (!sessions.length) sessions.push({ type: 'P', minutes: 30, name: 'Essais libres' });
     // position de depart (sans qualifications) : AC place le joueur, les IA gardent leur ordre
     let startingPosition = null;
@@ -248,9 +256,9 @@ module.exports = function coursePerso(o) {
       const grp = groupOf(content.cars[cfg.car], groupIndex(S));
       const vsc = (cfg.rules || {}).vsc !== false;
       Apps.applyF1Rules(CFG.acRoot, { drsLap: drsLapOf(grp, content.cars[cfg.car]), sc: false, vsc });
-      Apps.writeAiConfig(CFG.acRoot, { dcOnly: true, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
+      Apps.writeAiConfig(CFG.acRoot, { dcOnly: true, quali: phases, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
         radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, drsLap: drsLapOf(grp, content.cars[cfg.car]),
-        cat: ['HYPERCAR', 'LMP2', 'LMP3'].includes(grp) ? 'endurance' : grp === 'GT3' ? 'gt' : grp, track: cfg.track, car: cfg.car, setup: false });
+        cat: catId(grp), track: cfg.track, car: cfg.car, setup: false });
     } catch (e) { console.error('Direction de course', e.message); }
     try { Apps.ensureTrackPhysics(CFG.acRoot, cfg.track, cfg.layout || ''); } catch (e) { /* facultatif */ }
     try { if (Object.keys(assists).length) Apps.writeAssists(CFG.docsAc, assists); } catch (e) { console.error('Aides', e.message); }
@@ -274,15 +282,16 @@ module.exports = function coursePerso(o) {
     const iniFile = path.join(o.data, 'courses', 'perso_' + Date.now() + '.ini');
     Volant.debut({ car: cfg.car });
     Replays.debut({ voitures: entries.length, sessions, longueur: L.length });
+    Affichage.debut({ car: cfg.car, voitures: entries.length });
     Graphismes.debut({ voitures: entries.length, pluie: RI.isWet(built.weather) });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
     try { if (Object.keys(assists).length) Apps.enforceAssists(CFG.docsAc, assists); } catch (e) { /* */ }
     const carName = id => (content.cars[id] || {}).name || id;
-    if (free) d.lastFree = cfg; else d.last = cfg;
-    d.pending = { status: 'launched', free, launchedAt: info.started, simulated: !!info.simulated, iniFile, title: (free ? 'Course libre — ' : 'Course perso — ') + L.name, trackName: L.name, track: cfg.track, layout: cfg.layout || '',
+    if (free) d.lastFree = cfg; else if (!x) d.last = cfg;
+    d.pending = Object.assign({ status: 'launched', free, launchedAt: info.started, simulated: !!info.simulated, iniFile, title: (free ? 'Course libre — ' : 'Course perso — ') + L.name, trackName: L.name, track: cfg.track, layout: cfg.layout || '',
       carName: carName(cfg.car), sessions, laps, minutes, penalties: penOn, weatherLabel: built.weatherLabel, wet: RI.isWet(built.weather), ambient: built.ambient, road: built.road, startHour: built.startHour, sawRunning: false,
-      entries: entries.map(e => ({ name: e.name, car: carName(e.model), model: e.model, skin: e.skin, isPlayer: !!e.isPlayer })) };
+      entries: entries.map(e => ({ name: e.name, car: carName(e.model), model: e.model, skin: e.skin, isPlayer: !!e.isPlayer })) }, x ? { defi: x.defi, champ: x.champ, manche: x.manche, title: x.title } : null);
     persist(d);
     return d.pending;
   }
@@ -323,9 +332,10 @@ module.exports = function coursePerso(o) {
       d.log = d.log.concat([one]).slice(-2000);
       d.history = [one].concat(d.history || []).slice(0, 20);
     }
+    const bilan = keep && st.results && d.pending && o.fin ? o.fin(d.pending, st.results) : null;
     d.pending = null;
     persist(d);
-    return view();
+    return Object.assign(view(), { bilan });
   }
 
   // courses perso terminees, pour les statistiques (les essais et qualifications seules ne comptent pas)
@@ -337,7 +347,7 @@ module.exports = function coursePerso(o) {
 
   function view() {
     const d = load();
-    return { last: d.last, defaults: defaults(), lastFree: d.lastFree || null, defaultsFree: defaultsFree(), presets: d.presets || [], history: d.history || [], pending: d.pending ? { title: d.pending.title, status: d.pending.status } : null };
+    return { last: d.last, defaults: defaults(), lastFree: d.lastFree || null, defaultsFree: defaultsFree(), presets: d.presets || [], history: d.history || [], pending: d.pending ? { title: d.pending.title, status: d.pending.status, defi: d.pending.defi, champ: d.pending.champ } : null };
   }
 
   function savePreset(b) {
@@ -353,10 +363,12 @@ module.exports = function coursePerso(o) {
     return view();
   }
   function deletePreset(id) { const d = load(); d.presets = (d.presets || []).filter(p => p.id !== id); persist(d); return view(); }
-  function cancel() { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Replays.annuler(); const d = load(); d.pending = null; persist(d); return view(); }
+  function cancel() { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Affichage.annuler(); Replays.annuler(); const d = load(); d.pending = null; persist(d); return view(); }
 
   return { catalog, liveries, view, races, launch, status, finish, cancel, savePreset, deletePreset, buildEntries, GROUPS };
 };
 module.exports.groupOf = groupOf;
+module.exports.GROUPS = GROUPS;
+module.exports.catId = catId;
 module.exports.groupIndex = groupIndex;
 module.exports.GROUPS = GROUPS;

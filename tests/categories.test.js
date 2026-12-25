@@ -65,7 +65,7 @@ test('vue des packs : detectee, demandee, affichee', () => {
   assert.strictEqual(by('f3').enabled, true);   // pas encore choisi : affichee si elle a du contenu
   assert.strictEqual(by('f4').enabled, false);
   assert.strictEqual(by('gt').cars, 1);
-  assert.strictEqual(by('endurance').cars, 2);  // LMP2 + GT3
+  assert.strictEqual(by('endurance').cars, 1);  // LMP2 (la GT3 compte en GT, comme au Showroom)
   ov = PACKS.overview(S, PACKS.setEnabled({}, { f3: false, gt: true }), null);
   assert.strictEqual(by('f3').enabled, false); assert.strictEqual(by('f3').ask, false);
   assert.ok(!PACKS.enabledIds(S, PACKS.setEnabled({}, { f3: false, gt: true })).includes('f3'));

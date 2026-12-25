@@ -13,6 +13,9 @@ const SCAR = require('./safetycar');
 const DEV = require('./dev');
 const EXTRA = require('./extra');
 const ECURIE = require('./ecurie');
+const NOMS = require('./noms');
+const OVALES = require('./ovales');
+const QUALIFS = require('./qualifs');
 
 const SER = require('./data/series');
 const JUNIOR_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -71,9 +74,9 @@ function buildCalendar(ctx, year, level, pack, opts) {
   if (!level || level === 'F1' || (SER.get(level) || {}).f1) base = CI.calendar(year);
   else {
     const sd = SER.get(level) || SER.get('F2');
-    base = SER.calendar(SER.get(level) ? level : 'F2', year).map(x => {
+    base = SER.calendar(SER.get(level) ? level : 'F2', year, opts.ovals).map(x => {
       const c = CI.circuit(x.event);
-      return c && { event: x.event, circuit: c.id, gp: sd.short + ' · ' + c.name, name: c.name, country: c.country, flag: c.flag, date: x.date, sprint: false };
+      return c && { event: x.event, circuit: c.id, gp: sd.short + ' · ' + c.name, name: c.name, country: c.country, flag: c.flag, date: x.date, sprint: false, oval: c.oval || undefined };
     }).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
     if (sd.maxRounds) base = base.filter(r => TR.resolve(ctx.content, r.event, year, { gridSize })).slice(0, sd.maxRounds);
   }
@@ -111,7 +114,7 @@ function newSeason(ctx, o) {
   const pack = level === 'F1' ? ctx.packs.find(p => p.id === o.packId) : juniorPack(ctx, level, o.year, o.car);
   if (!pack) throw new Error('Saison introuvable : ' + (o.packId || level));
   const year = level === 'F1' ? pack.year : (o.year || pack.year);
-  const cal = buildCalendar(ctx, year, level, pack);
+  const cal = buildCalendar(ctx, year, level, pack, { ovals: Array.isArray(o.rounds) });
   if (o.rounds && Array.isArray(o.rounds)) {
     const set = new Set(o.rounds);
     cal.rounds = cal.rounds.filter(r => set.has(r.event));
@@ -122,17 +125,23 @@ function newSeason(ctx, o) {
   cfg.player = { team: o.team, seat: o.seat != null ? +o.seat : 1 };
   if (o.extraTeam) cfg.extraTeams = [o.extraTeam];
   return {
-    level, year, packId: pack.id, car: level === 'F1' ? undefined : pack.car, label: (level === 'F1' ? 'F1 ' + year + ' — ' + pack.label : pack.label + ' ' + year),
+    level, year, packId: pack.id, car: level === 'F1' ? undefined : pack.car, label: (level === 'F1' ? NOMS.saison('F1 ' + year, pack.label) : pack.label + ' ' + year),
     cfg, calendar: cal.rounds, missing: cal.missing, created: Date.now(),
   };
 }
 
+// week-end a deux courses : championnats qui en ont une courte, si la partie le demande
+function doubleRace(level, st) { const sd = SER.get(level); return !!(sd && sd.sprint && st && st.deuxCourses); }
+// grille de la course courte : les premiers de la longue dans l'ordre inverse, les autres a leur place
+function reverseGrid(order, n) { const ids = order.map(o => o.id); return ids.slice(0, n).reverse().concat(ids.slice(n)); }
 function roundSteps(season, round, settings) {
   const sprint = round.sprint && settings.sprints !== false && season.level === 'F1' && season.year >= 2021;
   if (sprint) return ['sprint', 'gp'];
+  // F2 et F3 : la longue course (avec qualifications), puis la courte sur la grille inversee
+  const two = doubleRace(season.level, settings);
   // penalites de grille (moteur / boite) avec qualifs : week-end en deux lancements (essais + qualifs, puis course sur la grille penalisee)
-  if (round.gridPens && Object.keys(round.gridPens).length && (settings.format || 'full') !== 'race') return ['qualif', 'gp'];
-  return ['gp'];
+  if (round.gridPens && Object.keys(round.gridPens).length && (settings.format || 'full') !== 'race') return ['qualif', 'gp'].concat(two ? ['sprint'] : []);
+  return two ? ['gp', 'sprint'] : ['gp'];
 }
 function stepDone(round, st) { return st === 'qualif' ? !!round.qualif : !!(round.results && round.results[st]); }
 
@@ -176,9 +185,12 @@ function sessionsFor0(save, round, step) {
   const pct = level && level !== 'F1' && !(SER.get(level) || {}).f1 ? Math.max(st.distancePct || 25, st.juniorDistancePct || 50) : (st.distancePct || 25);
   const laps = lapsFor(round, pct, step === 'sprint', level);
   const P = { type: 'P', minutes: st.practiceMin || 30, name: 'Practice' };
-  const Q = { type: 'Q', minutes: st.qualiMin || 18, name: 'Qualifying' };
+  const phases = QUALIFS.stages(st, level, s.year);
+  const Q = phases ? { type: 'Q', minutes: QUALIFS.total(phases), name: 'Qualifying', stages: phases } : { type: 'Q', minutes: st.qualiMin || 18, name: 'Qualifying' };
+  const Qshort = phases ? Q : Object.assign({}, Q, { minutes: 12 });
   const R = { type: 'R', laps, name: step === 'sprint' ? 'Sprint' : 'Race' };
   const oldSprint = s.year <= 2022;
+  if (step === 'sprint' && doubleRace(level, st)) return [R];
   if (step === 'sprint') {
     const SQ = { type: 'Q', minutes: Math.max(8, Math.round((st.qualiMin || 18) * 0.6)), name: oldSprint ? 'Qualifying' : 'Sprint Qualifying' };
     if (fmt === 'race') return [R];
@@ -188,16 +200,16 @@ function sessionsFor0(save, round, step) {
   }
   if (step === 'qualif') {
     if (fmt === 'qr') return [Q];
-    if (fmt === 'short') return [Object.assign({}, P, { minutes: 15 }), Object.assign({}, Q, { minutes: 12 })];
+    if (fmt === 'short') return [Object.assign({}, P, { minutes: 15 }), Qshort];
     return [P, Q];
   }
   // Grand Prix
   if (round.qualif && round.gpGrid) return [R];
   if (round.gpGrid) return fmt === 'race' || oldSprint ? [R] : [Q, R];
-  if (roundSteps(s, round, st).length > 1) return fmt === 'race' ? [R] : [Q, R];
+  if (roundSteps(s, round, st)[0] === 'sprint') return fmt === 'race' ? [R] : [Q, R];
   if (fmt === 'race') return [R];
   if (fmt === 'qr') return [Q, R];
-  if (fmt === 'short') return [Object.assign({}, P, { minutes: 15 }), Object.assign({}, Q, { minutes: 12 }), R];
+  if (fmt === 'short') return [Object.assign({}, P, { minutes: 15 }), Qshort, R];
   return [P, Q, R];
 }
 
@@ -231,6 +243,8 @@ function prepareEvent(ctx, save, opts) {
     pack, cfg: Object.assign({ specialLiveries: st.specialLiveries, liveryPlayer: st.liveryPlayer, liveryMate: st.liveryMate, liveryCustom: st.liveryCustom }, ECURIE.dress(ctx, save, s.cfg, round, st.specialLiveries), { allTeams: st.allTeams }), profile: ctx.profile, circuitId: round.circuit,
     seed, playerSkins: ctx.playerSkins || [], settings: { difficulty: st.difficulty, spread: st.spread, aggression: st.aggression, maxCars, perfMode: st.perfMode, perfScale: st.perfScale },
   });
+  // manche sur ovale : version ovale de chaque voiture
+  OVALES.swap(ctx.content, g.entries, round.track, round.layout, g.jobs);
   let entries = g.entries;
   entries.forEach(e => { e.id = e.driverId; });
   // grille imposee si pas de qualification dans ce lancement
@@ -238,6 +252,7 @@ function prepareEvent(ctx, save, opts) {
   if (!sessions.some(x => x.type === 'Q')) {
     let order = null;
     if (round.resume && round.resume.step === ns.step && round.resume.grid) order = round.resume.grid;
+    else if (ns.step === 'sprint' && round.results.gp && doubleRace(s.level, st)) order = reverseGrid(round.results.gp.order, SER.get(s.level).sprint.reverse);
     else if (ns.step === 'gp' && round.gpGrid) order = round.gpGrid;
     else if (ns.step === 'gp' && round.results.sprint && round.results.sprint.quali && s.year >= 2023) order = null;
     if (!order) order = SIM.quali(simEntries(entries, save), seed, {});
@@ -264,7 +279,7 @@ function prepareEvent(ctx, save, opts) {
     id: U.uid('ev'), saveId: save.id, roundIdx: ns.roundIdx, step: ns.step, circuitId: round.event, track: round.track, layout: round.layout,
     date: round.date, sessions, entries, jobs: g.jobs, dropped: g.dropped.map(e => e.name), startingPosition,
     weather: wkey, weatherSeed: seed + (round.weatherSeed || ''), hour: round.hour != null ? round.hour : null,
-    title: (ns.step === 'sprint' ? 'Sprint — ' : '') + round.gp, created: Date.now(),
+    title: (ns.step === 'sprint' ? (s.level === 'F1' ? 'Sprint — ' : 'Course courte — ') : '') + round.gp, created: Date.now(),
     safetyCar: scSpec ? { model: scSpec.car, skin: scSpec.skin, label: scSpec.label, name: 'Bernd Mayländer', nat: 'DEU', natName: 'Germany', level: 60, aggression: 0, ballast: 100, restrictor: 0 } : null,
   };
 }
@@ -335,7 +350,9 @@ function storeResult(save, ev, data) {
   if (mine.model) res.car = { car: mine.model, skin: mine.skin };
   round.results[ev.step] = res;
   if (round.resume && round.resume.step === ev.step) { if (round.resume.quali && !data.quali) res.quali = round.resume.quali; delete round.resume; }
-  if (ev.step === 'sprint' && s.year <= 2022) round.gpGrid = res.order.map(x => x.id);
+  if (ev.step === 'sprint' && s.level === 'F1' && s.year <= 2022) round.gpGrid = res.order.map(x => x.id);
+  const phases = (ev.sessions || []).find(x => x.type === 'Q' && x.stages);
+  if (phases && ev.entries) res.cuts = QUALIFS.cuts(ev.entries.length); // places gardees apres Q1 et Q2
   if (ev.step === 'gp' && round.qualif) { res.quali = round.qualif.quali; res.grid = round.gpGrid; if (round.qualif.qualiBest && !Object.keys(res.qualiBest || {}).length) res.qualiBest = round.qualif.qualiBest; }
   if (ev.step === 'gp' && round.gridPens) res.gridPens = round.gridPens;
   const steps = roundSteps(s, round, save.settings);
@@ -507,8 +524,9 @@ function standings(season) {
       } else {
         pts = {};
         const sd = SER.get(season.level) || { points: JUNIOR_POINTS, pole: 2, fastestLap: 0 };
-        res.order.forEach((o, i) => { if (!o.dnf && i < sd.points.length) pts[o.id] = sd.points[i]; });
-        if (sd.pole && res.quali && res.quali[0]) pts[res.quali[0]] = (pts[res.quali[0]] || 0) + sd.pole;
+        const scale = sprint && sd.sprint ? sd.sprint.points : sd.points;
+        res.order.forEach((o, i) => { if (!o.dnf && i < scale.length) pts[o.id] = scale[i]; });
+        if (sd.pole && !sprint && res.quali && res.quali[0]) pts[res.quali[0]] = (pts[res.quali[0]] || 0) + sd.pole;
         // meilleur tour : seulement dans les 10 premiers
         if (sd.fastestLap && res.fastest && res.order.slice(0, 10).some(o => o.id === res.fastest && !o.dnf)) pts[res.fastest] = (pts[res.fastest] || 0) + sd.fastestLap;
       }

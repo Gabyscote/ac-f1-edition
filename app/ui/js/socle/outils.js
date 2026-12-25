@@ -41,6 +41,8 @@ const fmtDate = d => { if (!d) return ''; const [y, m, dd] = d.split('-'); retur
 const KIND = { multi: 'Voitures d\'époque (1 modèle par écurie)', single: 'Mono-modèle (même voiture pour tous)' };
 const WEATHER = [['auto', 'Réaliste (selon le circuit)'], ['clear', 'Ensoleillé'], ['few', 'Quelques nuages'], ['scattered', 'Nuages épars'], ['broken', 'Nuageux'], ['overcast', 'Couvert'], ['drizzle', 'Bruine'], ['lightrain', 'Pluie légère'], ['rain', 'Pluie'], ['heavyrain', 'Forte pluie'], ['storm', 'Orage']];
 const FORMATS = [['full', 'Week-end complet', 'Essais + Qualifs + Course'], ['short', 'Week-end court', 'Essais 15 min + Qualifs courtes + Course'], ['qr', 'Qualifs + Course', ''], ['race', 'Course seule', 'Grille selon une qualif simulée']];
+const QUALI_FORMATS = [['single', 'Une seule séance'], ['q3', 'Q1, Q2, Q3 officielles (18, 15 et 12 min)'], ['custom', 'Q1, Q2, Q3, durées au choix']];
+const phasesLabel = s => s.map((m, i) => 'Q' + (i + 1) + ' ' + m).join(' · ') + ' min';
 const DIST = [[5, '5 %'], [25, '25 %'], [35, '35 %'], [50, '50 %'], [100, '100 %']];
 const NATS = { FRA: 'France', BEL: 'Belgique', CHE: 'Suisse', ITA: 'Italie', ESP: 'Espagne', GBR: 'Royaume-Uni', DEU: 'Allemagne', NLD: 'Pays-Bas', MCO: 'Monaco', PRT: 'Portugal', AUT: 'Autriche', FIN: 'Finlande', DNK: 'Danemark', SWE: 'Suède', POL: 'Pologne', USA: 'États-Unis', CAN: 'Canada', MEX: 'Mexique', BRA: 'Brésil', ARG: 'Argentine', AUS: 'Australie', NZL: 'Nouvelle-Zélande', JPN: 'Japon', CHN: 'Chine', THA: 'Thaïlande', MAR: 'Maroc', DZA: 'Algérie', TUN: 'Tunisie', SEN: 'Sénégal', CIV: 'Côte d\'Ivoire', LUX: 'Luxembourg', IRL: 'Irlande' };
 

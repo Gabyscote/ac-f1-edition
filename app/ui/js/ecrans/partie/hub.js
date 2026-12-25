@@ -33,7 +33,7 @@ async function renderHub(id, tab) {
   const hst = (k, v) => h('div', null, h('b', null, v == null || v === '' ? '—' : v), h('small', null, k));
   view(h('div', { class: 'hhero', style: { '--tc': cd.color || 'var(--red)' } },
       cd.preview ? h('div', { class: 'hh-img', style: { backgroundImage: 'url("' + cd.preview + '")' } }) : null,
-      h('div', { class: 'hh-l' }, h('h1', null, s.type === 'quick' ? s.season.label : (cd.team || s.season.label)), h('div', { class: 'sub' }, (s.type === 'quick' ? s.name : s.season.label + ' · ' + s.name))),
+      h('div', { class: 'hh-l' }, h('h1', null, s.type === 'quick' ? s.season.label : (cd.team || s.season.label)), h('div', { class: 'sub' }, (s.type === 'quick' ? s.name : s.name.includes(s.season.label) ? s.name : s.season.label + ' · ' + s.name))),
       h('div', { class: 'hh-stats' }, s.type === 'quick' ? null : hst('Classement', cd.pos ? 'P' + cd.pos : null), s.type === 'quick' ? null : hst('Points', cd.points), s.type === 'quick' ? null : hst('Manche', (s.seasonOver || !s.next ? s.standings.total : (s.next.round || s.next.roundIdx + 1)) + ' / ' + s.standings.total),
         cd.money != null ? hst('Budget', String(Math.round(cd.money * 10) / 10).replace('.', ',') + ' M€') : null, cd.rep != null ? hst('Réputation', cd.rep) : null),
       s.pending ? h('button', { class: 'btn pri', onclick: () => raceOverlay(s.id) }, 'Reprendre la course ▸') : null),
@@ -64,7 +64,8 @@ function hubNext(s, body) {
   if (mateId && s.pack) for (const t of s.pack.teams) for (const d of t.drivers.concat(t.reserves || [])) if (d.id === mateId) mate = d.name;
   if (mateId && !mate) { const x = (s.season.cfg.extraDrivers || []).find(d => d.id === mateId); mate = x ? x.name : mateId; }
   const wx = WEATHER.find(w => w[0] === (r.weather || s.settings.weather || 'auto'));
-  const stepLabel = n.step === 'sprint' ? 'Sprint' : n.step === 'qualif' ? 'Essais + qualifications (grille pénalisée ensuite)' : n.steps.includes('sprint') ? 'Grand Prix (après le sprint)' : n.steps.includes('qualif') ? 'Course (grille avec pénalités)' : 'Week-end';
+  const two = s.season.level !== 'F1' && n.steps.includes('sprint');
+  const stepLabel = two ? (n.step === 'sprint' ? 'Course courte, grille inversée' : n.step === 'gp' ? 'Course longue' : 'Essais + qualifications') : n.step === 'sprint' ? 'Sprint' : n.step === 'qualif' ? 'Essais + qualifications (grille pénalisée ensuite)' : n.steps.includes('sprint') ? 'Grand Prix (après le sprint)' : n.steps.includes('qualif') ? 'Course (grille avec pénalités)' : 'Week-end';
   const outline = r.track ? '/img/track/' + encodeURIComponent(r.track) + '/' + encodeURIComponent(r.layout || '-') + '/outline.png' : null;
   const parts = componentsPanel(s, r);
   body.append(h('div', { class: 'next' },
@@ -77,7 +78,7 @@ function hubNext(s, body) {
         h('b', null, 'Format'), h('span', null, (FORMATS.find(f => f[0] === s.settings.format) || FORMATS[0])[1] + ' · ' + s.settings.distancePct + ' % de distance'),
         h('b', null, 'Météo'), h('span', null, wx ? wx[1] : r.weather, n.rainRisk ? h('span', { class: 'muted' }, ' · météo changeante possible en course (' + n.rainRisk + ' %)') : null), h('b', null, 'Niveau IA'), h('span', null, diffLabel(s.settings.difficulty))),
       h('div', { class: 'row mt2' },
-        h('button', { class: 'btn pri big', onclick: () => launch(s.id) }, 'Lancer ' + (r.resume && r.resume.step === n.step ? (r.resume.at === 'race' ? (n.step === 'sprint' ? 'le sprint (grille de tes qualifs)' : 'la course (grille de tes qualifs)') : 'les qualifications') : n.step === 'sprint' ? 'le sprint' : n.step === 'qualif' ? 'les essais et qualifications' : 'le Grand Prix') + ' ▸'),
+        h('button', { class: 'btn pri big', onclick: () => launch(s.id) }, 'Lancer ' + (r.resume && r.resume.step === n.step ? (r.resume.at === 'race' ? (n.step === 'sprint' ? 'le sprint (grille de tes qualifs)' : 'la course (grille de tes qualifs)') : 'les qualifications') : n.step === 'sprint' ? (two ? 'la course courte' : 'le sprint') : n.step === 'qualif' ? 'les essais et qualifications' : 'le Grand Prix') + ' ▸'),
         h('button', { class: 'btn', onclick: () => { if (confirm('Simuler cette séance sans la jouer ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate'); renderHub(s.id); }); } }, 'Simuler'),
         h('select', { onchange: e => safe(async () => { await API.post('/save/' + s.id + '/round/' + n.roundIdx, { weather: e.target.value === 'auto' ? 'reset' : e.target.value }); renderHub(s.id); }) },
           WEATHER.map(([v, l]) => h('option', { value: v, selected: (r.weather || 'auto') === v }, 'Météo : ' + l))))),

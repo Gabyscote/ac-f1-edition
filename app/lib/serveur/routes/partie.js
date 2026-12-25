@@ -9,6 +9,7 @@ const Game = require('../../game');
 const Steam = require('../../steam');
 const Volant = require('../../volant');
 const Graphismes = require('../../graphismes');
+const Affichage = require('../../affichage');
 const Replays = require('../../replays');
 const Store = require('../../store');
 const CATS = require('../../categories');
@@ -198,7 +199,7 @@ module.exports = async function (req, res, url) {
       store.save(save);
       return send(res, 200, saveView(save));
     }
-    if (sub === '/event/cancel') { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Replays.annuler(); try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
+    if (sub === '/event/cancel') { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Affichage.annuler(); Replays.annuler(); try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
     if (sub === '/dev') { Modes.ensureCareerDev(save); const r = Modes.DEV.buy(save, b.area); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
     if ((mm = sub.match(/^\/ecurie\/(piece|installation|sponsor|livree)$/)) && req.method === 'POST') {
       if (!save.myteam) return fail(res, 'Réservé à Mon Écurie');

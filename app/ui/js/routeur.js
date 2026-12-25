@@ -3,7 +3,7 @@
 
 // musique de chaque ecran (bande originale F1 2021)
 const SCENES = { '#/': 'main_theme', '#/parties': 'main_menu', '#/carriere': 'career', '#/ecurie': 'career', '#/championnat': 'grand_prix', '#/rapide': 'grand_prix',
-  '#/contre-la-montre': 'time_trial', '#/pilote': 'customization', '#/reglages': 'options', '#/course-libre': 'time_trial', '#/diag': 'options', '#/volant': 'options', '#/graphismes': 'options', '#/showroom': 'showroom' };
+  '#/contre-la-montre': 'time_trial', '#/pilote': 'customization', '#/reglages': 'options', '#/course-libre': 'time_trial', '#/diag': 'options', '#/volant': 'options', '#/graphismes': 'options', '#/affichage': 'options', '#/showroom': 'showroom' };
 function sceneForHub(s) {
   if (s.seasonOver) { const h2 = (s.history || [])[(s.history || []).length - 1] || {}; return h2.champion || (h2.pos && h2.pos <= 3) ? 'podium_premium' : 'podium'; }
   return s.type === 'career' || s.type === 'myteam' ? 'career' : 'grand_prix';
@@ -30,6 +30,10 @@ const ROUTES = [
   [/^#\/ecurie$/, () => renderMyTeam()],
   [/^#\/course-perso$/, () => renderPerso()],
   [/^#\/course-libre$/, () => renderPerso(true)],
+  [/^#\/defis$/, () => renderDefis()],
+  [/^#\/sur-mesure$/, () => renderSurMesure()],
+  [/^#\/sur-mesure\/nouveau$/, () => renderPerso(false, true)],
+  [/^#\/sur-mesure\/([^/]+)$/, m => renderSurMesureHub(decodeURIComponent(m[1]))],
   [/^#\/contre-la-montre$/, () => renderTimeTrial()],
   [/^#\/multi$/, () => renderMulti()],
   // endurance et GT
@@ -52,6 +56,7 @@ const ROUTES = [
   [/^#\/reglages$/, () => renderSettings()],
   [/^#\/volant$/, () => renderVolant()],
   [/^#\/graphismes$/, () => renderGraphismes()],
+  [/^#\/affichage$/, () => renderAffichage()],
   [/^#\/analyse-ia$/, () => renderAiAnalysis()],
   [/^#\/diag$/, () => renderDiag()],
 ];
