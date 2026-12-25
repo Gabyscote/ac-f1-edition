@@ -116,3 +116,7 @@
 .cp-mix .cp-q, .cp-mix .cv-picks select { height: 34px; padding-top: 0; padding-bottom: 0; }
 /* annee lisible sur une photo claire */
 .cp-card:not(.trk) .cp-badge.trk-n { background: rgba(8,9,14,.8); }
+
+/* contre-la-montre : la liste des voitures prend toute la place entre les etapes et le bas de l'ecran */
+.tt > .tt-cars { flex: 1; margin-top: 18px; }
+.tt > .row, .tt > .steps { flex: none; }

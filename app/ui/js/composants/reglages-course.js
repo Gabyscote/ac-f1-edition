@@ -96,7 +96,8 @@ function raceSections(st, opts) {
       opts.noWeather ? null : h('label', { class: 'f' }, 'Météo', selectEl(WEATHER, st.weather, v => { st.weather = v; })),
       opts.noWeather ? null : h('label', { class: 'f' }, 'Météo qui change en course', selectEl([['auto', 'Réaliste (selon le circuit)'], ['often', 'Souvent'], ['off', 'Jamais']], st.weatherChange || 'auto', v => { st.weatherChange = v; })),
       checks(
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.sprints !== false, onchange: e => { st.sprints = e.target.checked; } }), 'Week-ends sprint (saisons 2021+)'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.sprints !== false, onchange: e => { st.sprints = e.target.checked; } }), 'Week-ends sprint (F1, saisons 2021+)'),
+        opts.level && !['F2', 'F3', 'f2', 'f3'].includes(opts.level) ? null : h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.deuxCourses, onchange: e => { st.deuxCourses = e.target.checked; } }), 'F2 et F3 : deux courses par week-end (une longue, puis une courte où les premiers partent en ordre inverse)'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.specialLiveries !== false, onchange: e => { st.specialLiveries = e.target.checked; } }), 'Livrées spéciales des Grands Prix'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.repaintNumbers !== false, onchange: e => { st.repaintNumbers = e.target.checked; } }), 'Repeindre mon numéro sur la livrée du pilote remplacé')))],
     ['Adversaires', h('div', { class: 'form' },

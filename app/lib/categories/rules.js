@@ -18,6 +18,7 @@ const LEGACY_FIELDS = [
   { key: 'q2Min', label: 'Durée de Q2 (min)', type: 'num', min: 2, max: 60, only: ['f1'], when: { qualiFormat: 'custom' } },
   { key: 'q3Min', label: 'Durée de Q3 (min)', type: 'num', min: 2, max: 60, only: ['f1'], when: { qualiFormat: 'custom' } },
   { key: 'sprints', label: 'Week-ends sprint (F1 2021+)', type: 'bool', only: ['f1'] },
+  { key: 'deuxCourses', label: 'Deux courses par week-end', type: 'bool', only: ['f2', 'f3'] },
   { key: 'drsLap', label: 'DRS', type: 'select', options: [['auto', 'Selon le règlement'], [1, 'Dès le tour 1'], [2, 'À partir du tour 2'], [3, 'À partir du tour 3'], ['off', 'Pas de DRS']] },
   { key: 'vsc', label: 'Voiture de sécurité virtuelle', type: 'select', options: [['auto', 'Selon le règlement'], ['on', 'Oui'], ['off', 'Non']] },
   { key: 'penalties', label: 'Pénalités (limites de piste, contacts)', type: 'bool' },
@@ -41,8 +42,8 @@ const ENDU_FIELDS = [
 const MONO = { format: 'full', practiceMin: 30, qualiMin: 18, sprints: false, drsLap: 'auto', vsc: 'auto', penalties: true, tyreRule: false, jumpStart: 2, parcFerme: true, components: true, TYRE_BLANKETS: false, trackState: 'auto' };
 const PRESETS = {
   f1: Object.assign({}, MONO, { qualiFormat: 'custom', q1Min: 5, q2Min: 4, q3Min: 3, sprints: true, tyreRule: true, TYRE_BLANKETS: true }),
-  f2: Object.assign({}, MONO, { practiceMin: 45, qualiMin: 30, tyreRule: true, TYRE_BLANKETS: true, components: false }),
-  f3: Object.assign({}, MONO, { practiceMin: 45, qualiMin: 30, TYRE_BLANKETS: true, components: false }),
+  f2: Object.assign({}, MONO, { deuxCourses: true, practiceMin: 45, qualiMin: 30, tyreRule: true, TYRE_BLANKETS: true, components: false }),
+  f3: Object.assign({}, MONO, { deuxCourses: true, practiceMin: 45, qualiMin: 30, TYRE_BLANKETS: true, components: false }),
   f4: Object.assign({}, MONO, { format: 'short', practiceMin: 25, qualiMin: 15, components: false }),
   indy: Object.assign({}, MONO, { practiceMin: 45, qualiMin: 20, tyreRule: true, components: false }),
   sf: Object.assign({}, MONO, { practiceMin: 60, qualiMin: 20, components: false }),

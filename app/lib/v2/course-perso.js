@@ -76,6 +76,8 @@ function drsLapOf(group, car) {
   if (!sd || !sd.drs) return 999;
   return sd.drs === 'year' ? RU.drsLap((car && car.year) || 0) || 999 : 3;
 }
+// categorie du launcher (ingenieur, temps perdu) d'un groupe de voitures
+function catId(grp) { return ['HYPERCAR', 'LMP2', 'LMP3'].includes(grp) ? 'endurance' : grp === 'GT3' ? 'gt' : grp; }
 function groupIndex(S) {
   const idx = {};
   for (const p of (S && S.packs) || []) if (!p.custom) for (const c of p.cars || []) idx[c] = 'f1';
@@ -251,7 +253,7 @@ module.exports = function coursePerso(o) {
       Apps.applyF1Rules(CFG.acRoot, { drsLap: drsLapOf(grp, content.cars[cfg.car]), sc: false, vsc });
       Apps.writeAiConfig(CFG.acRoot, { dcOnly: true, quali: phases, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
         radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, drsLap: drsLapOf(grp, content.cars[cfg.car]),
-        cat: ['HYPERCAR', 'LMP2', 'LMP3'].includes(grp) ? 'endurance' : grp === 'GT3' ? 'gt' : grp, track: cfg.track, car: cfg.car, setup: false });
+        cat: catId(grp), track: cfg.track, car: cfg.car, setup: false });
     } catch (e) { console.error('Direction de course', e.message); }
     try { Apps.ensureTrackPhysics(CFG.acRoot, cfg.track, cfg.layout || ''); } catch (e) { /* facultatif */ }
     try { if (Object.keys(assists).length) Apps.writeAssists(CFG.docsAc, assists); } catch (e) { console.error('Aides', e.message); }
@@ -359,5 +361,7 @@ module.exports = function coursePerso(o) {
   return { catalog, liveries, view, races, launch, status, finish, cancel, savePreset, deletePreset, buildEntries, GROUPS };
 };
 module.exports.groupOf = groupOf;
+module.exports.GROUPS = GROUPS;
+module.exports.catId = catId;
 module.exports.groupIndex = groupIndex;
 module.exports.GROUPS = GROUPS;

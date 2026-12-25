@@ -7,6 +7,7 @@ const SERIES = {
     title: 'Formule 2', short: 'F2', ladder: true,
     cars: [['rss_formula_rss_2_v6_2024', 2024], ['vrc_formula_beta_2024_csp', 2024], ['rss_formula_rss_2_v6_2020', 2018], ['rss_formula_rss_2_v8', 2011], ['vrc_formula_beta_2008', 2008]],
     rounds: 'bahrain@03-02 jeddah@03-09 melbourne@03-16 emilia@05-18 monaco@05-25 barcelona@06-01 austria@06-29 silverstone@07-06 spa@07-27 hungaroring@08-03 monza@09-07 baku@09-21 losail@11-30 abudhabi@12-07',
+    sprint: { reverse: 10, points: [10, 8, 6, 5, 4, 3, 2, 1] }, // course courte, grille inversee
     km: 170, points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], pole: 2, fastestLap: 1, drs: true, vsc: true,
     tyres: 'Deux gommes par week-end, arrêt obligatoire',
     desc: 'L\'antichambre de la F1 (GP2 avant 2017) : DRS, arrêt au stand obligatoire.',
@@ -15,6 +16,7 @@ const SERIES = {
     title: 'Formule 3', short: 'F3', ladder: true,
     cars: [['rss_formula_rss_3_v6_2026', 2025], ['rss_formula_rss_3_v6', 2019]],
     rounds: 'bahrain@03-02 melbourne@03-16 emilia@05-18 monaco@05-25 barcelona@06-01 austria@06-29 silverstone@07-06 spa@07-27 hungaroring@08-03 monza@09-07',
+    sprint: { reverse: 12, points: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1] },
     km: 120, points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], pole: 2, fastestLap: 1, drs: true, vsc: true,
     tyres: 'Durs et tendres (Pirelli) + pneus pluie',
     desc: 'Le plateau des Grands Prix, avec DRS et 30 pilotes au départ.',

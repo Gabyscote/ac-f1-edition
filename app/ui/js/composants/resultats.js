@@ -5,7 +5,7 @@ function lastResults(s) {
   for (let i = s.season.calendar.length - 1; i >= 0; i--) {
     const r = s.season.calendar[i];
     const keys = Object.keys(r.results || {});
-    if (keys.length) { const k = keys.includes('gp') ? 'gp' : keys[0]; return { round: r, res: r.results[k], step: k }; }
+    if (keys.length) { const k = keys.includes('gp') && !(keys.includes('sprint') && s.season.level !== 'F1') ? 'gp' : keys[0] === 'gp' && keys.length > 1 ? 'sprint' : keys[0]; return { round: r, res: r.results[k], step: k }; }
   }
   return null;
 }
