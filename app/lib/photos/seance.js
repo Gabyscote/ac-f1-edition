@@ -51,7 +51,7 @@ function plan(voitures, dossierLivree, max) {
   return out;
 }
 
-/* o : { joueur : voiture du joueur, jamais photographiee ; acRoot, dataDir, dirOf(car, skin), voitures: [{ car, cfg, items: [{ skin, renderSkin, bandes, sig }] }], reglage, essai : ne touche pas aux apercus des livrees ; rendre() : remet les reglages du jeu, une fois ferme } */
+/* o : { joueur : voiture du joueur, jamais photographiee ; acRoot, dataDir, dirOf(car, skin), voitures: [{ car, cfg, items: [{ skin, renderSkin, bandes, sig }] }], reglage, essai : ne touche pas aux apercus des livrees ; rendre() : remet les reglages du jeu, une fois ferme ; figee : lumiere du filtre figee } */
 function preparer(o) {
   if (cur) throw new Error('Une séance de photos est déjà en cours');
   const src = path.join(__dirname, '..', '..', 'assets', 'F1E_Rendu'), app = path.join(o.acRoot, 'apps', 'lua', 'F1E_Rendu');
@@ -82,7 +82,7 @@ async function assembler(s, l) {
   // l'apercu fourni avec la livree est garde une fois pour toutes : il revient si la livree change, et sa couleur sert au fond
   const nom = x => String(x).replace(/[^\w.-]/g, '_'), orig = path.join(o.dataDir, 'preview_orig', nom(l.car), nom(l.skin) + '.jpg');
   if (!o.essai && fs.existsSync(pv) && !fs.existsSync(orig)) { fs.mkdirSync(path.dirname(orig), { recursive: true }); fs.copyFileSync(pv, orig); }
-  await Atelier.assembler({ src: l.dossier, dst, sol: info.sol || 0.7, plein: l.plein, decor: Decor.texte(l.bandes), vignette: path.join(dst, 'thumb.jpg'), apercu: !o.essai && fs.existsSync(sd) ? pv : '' });
+  await Atelier.assembler({ src: l.dossier, dst, sol: info.sol || 0.7, plein: l.plein, figee: o.figee, decor: Decor.texte(l.bandes), vignette: path.join(dst, 'thumb.jpg'), apercu: !o.essai && fs.existsSync(sd) ? pv : '' });
   for (const f of fs.readdirSync(dst)) if (/^(000_m(_a)?\.jpg|(?!000)\d{2,3}(_m)?(_a)?\.(jpg|png)|rot\.f1v)$/.test(f)) fs.unlinkSync(path.join(dst, f)); // restes de l'ancienne photo
   const ecrire = (f, v) => fs.writeFileSync(path.join(dst, f), JSON.stringify(v));
   ecrire('meta.json', { detour: true, ms: info.ms, dist: info.dist, expo: info.expo, mesure: info.mesure, lumiere: info.lumiere });

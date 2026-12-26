@@ -229,7 +229,7 @@ function photographier(voitures, reglage, essai) {
   const lumiere = figerLumiere();
   fs.writeFileSync(REGLAGES, JSON.stringify({ fichiers: avant.map(([p, t]) => [p, t.toString('base64')]), lumiere: lumiere && { f: lumiere.f, v: lumiere.v } })); // sur le disque : le PC peut s'eteindre pendant la seance
   if (lumiere) lumiere.poser();
-  Seance.preparer({ joueur: joueur.id, acRoot: CFG.acRoot, dataDir: DATA, dirOf: (car, skin) => AR.dirOf(DATA, car, skin), voitures: liste, reglage, essai, rendre: remettre,
+  Seance.preparer({ joueur: joueur.id, acRoot: CFG.acRoot, dataDir: DATA, dirOf: (car, skin) => AR.dirOf(DATA, car, skin), voitures: liste, reglage, essai, figee: !!lumiere, rendre: remettre,
     faite: l => { AR.neuve(l.car, l.skin, Decor.cle(l.bandes)); RQ_MEMO.clear(); } });
   shimmerOff();
   const base = U.readIni(path.join(CFG.docsAc, 'cfg', 'race.ini')) || {};

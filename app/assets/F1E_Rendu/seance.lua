@@ -133,7 +133,7 @@ end
 
 local function photo(fichier, n)
   local fait, err = false, nil
-  ac.makeScreenshot(fichier, { format = ac.ScreenshotFormat.JPG, accumulation = true, iterations = n }, function(e) fait = true; err = e end)
+  ac.makeScreenshot(fichier, { format = fichier:match('png$') and ac.ScreenshotFormat.PNG or ac.ScreenshotFormat.JPG, accumulation = true, iterations = n }, function(e) fait = true; err = e end)
   local t = clock()
   while not fait do
     if clock() - t > 20 then error('photo trop longue') end
@@ -174,7 +174,7 @@ local function livree(i, it, c, v, sol, aspect)
   pose = it.expo or expo
   fond = { centre = c.centre, fwd = v.fwd, rayon = c.rayon, sol = sol, gris = 0 }
   placer(v, sol, false); images(3)
-  photo(it.dossier .. '\\n.jpg', job.n or 16)
+  photo(it.dossier .. '\\n.png', job.n or 16) -- sans compression : les voitures sombres sont beaucoup eclaircies ensuite
   fond.gris = GRIS; images(3)
   photo(it.dossier .. '\\g.jpg', job.n or 16) -- autant d'images melangees que la premiere : bords identiques
   fond.gris = 0; fond.reflet = true

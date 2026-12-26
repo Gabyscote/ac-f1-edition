@@ -128,25 +128,31 @@ public static class Atelier {
   // part de l'image occupee par la voiture : sert a ecarter une photo ratee
   static double Part(byte[] k) { long s = 0; foreach (var v in k) if (v < 128) s++; return s / (double)k.Length; }
 
-  // meme clarte pour toutes : les voitures sombres sont eclaircies sans pousser leurs parties claires, les tres claires sont un peu baissees pour garder leur relief
-  static byte[] Courbe(Img n, byte[] k) {
+  // la lumiere figee du filtre donne une image sombre : cette courbe, la meme pour toutes, lui rend la clarte du jeu (les noirs restent noirs)
+  static double Clarte(double x) { return 0.97 * (1 - Math.Pow(1 - x, 2.9)) * x * x / (x * x + 0.0004); }
+
+  // puis meme clarte pour toutes : les voitures sombres sont eclaircies sans pousser leurs parties claires, les tres claires sont un peu baissees pour garder leur relief
+  static byte[] Courbe(Img n, byte[] k, bool figee) {
     var h = new int[256]; int m = 0;
     for (int i = 0; i < k.Length; i++) if (k[i] < 13) { h[Math.Max(n.D[i * 3], Math.Max(n.D[i * 3 + 1], n.D[i * 3 + 2]))]++; m++; }
     int s = 0, p = 0; while (p < 255 && s + h[p] < m * 0.85) s += h[p++];
-    double v = Math.Max(4, Math.Min(250, p)) / 255.0, g = Math.Min(3.2, Math.Log(1 - 0.75) / Math.Log(1 - v));
+    double v = Math.Max(4, Math.Min(250, p)) / 255.0; if (figee) v = Clarte(v);
+    double g = Math.Min(2.1, Math.Log(1 - 0.75) / Math.Log(1 - v));
     if (g < 1) g = Math.Max(0.75, Math.Min(1, Math.Log(1 - 0.88) / Math.Log(1 - v)));
-    var c = new byte[256]; for (int i = 0; i < 256; i++) {
-      double x = i / 255.0, e = 1 - Math.Pow(1 - x, g);
+    var c = new byte[256];
+    for (int i = 0; i < 256; i++) {
+      double x = i / 255.0; if (figee) x = Clarte(x);
+      double e = 1 - Math.Pow(1 - x, g);
       if (g > 1) e = x + (e - x) * Math.Sqrt(1 - x);
       c[i] = (byte)(255 * e + 0.5);
     }
     return c;
   }
 
-  // une livree : n.jpg, g.jpg, m.jpg -> 000.jpg (voiture et reflet sur noir), 000_a.jpg (fond visible), vignettes
-  static void Assembler(string src, string dst, double sol, string decor, string vignette, string apercu, string plein) {
+  // une livree : n.png, g.jpg, m.jpg -> 000.jpg (voiture et reflet sur noir), 000_a.jpg (fond visible), vignettes
+  static void Assembler(string src, string dst, double sol, string decor, string vignette, string apercu, string plein, bool figee) {
     Img n = null, g = null, m = null; byte[] pl = null;
-    Parallel.Invoke(() => { n = Lire(Path.Combine(src, "n.jpg")); }, () => { g = Lire(Path.Combine(src, "g.jpg")); }, () => { m = Lire(Path.Combine(src, "m.jpg")); });
+    Parallel.Invoke(() => { n = Lire(Path.Combine(src, "n.png")); }, () => { g = Lire(Path.Combine(src, "g.jpg")); }, () => { m = Lire(Path.Combine(src, "m.jpg")); });
     pl = Plein(plein, n.W, n.H);
     if (g.W != n.W || g.H != n.H || m.W != n.W || m.H != n.H) throw new Exception("tailles differentes");
     var k = FondVisible(n, g);
@@ -154,7 +160,8 @@ public static class Atelier {
     if (pl != null) pl = Bords(pl, k, n.W);
     double part = Part(k);
     if (part < 0.03 || part > 0.7) throw new Exception("voiture mal cadree (" + (part * 100).ToString("0", Inv) + " %)");
-    var c = Courbe(n, k);
+    var c = Courbe(n, k, figee);
+    if (figee) { var cl = new byte[256]; for (int i = 0; i < 256; i++) cl[i] = (byte)(255 * Clarte(i / 255.0) + 0.5); for (int i = 0; i < m.D.Length; i++) m.D[i] = cl[m.D[i]]; }
     // reflet : image du dessous retournee, de plus en plus floue et sombre en s'eloignant des roues
     int W = n.W, HH = n.H;
     var flou = Taille(Taille(m, W / 10, HH / 10), W, HH);
@@ -221,12 +228,12 @@ public static class Atelier {
   }
 
   // ---- demandes : une ligne par photo, champs separes par une tabulation ; une ligne de reponse chacune
-  //   A  numero  dossier source  dossier final  sol  decor  vignette  apercu  plein.png
+  //   A  numero  dossier source  dossier final  sol  decor  vignette  apercu  plein.png  lumiere figee (1 ou 0)
   //   V  numero  dossier final  decor  vignette  apercu   (nouveau fond, sans refaire la photo)
   static string Une(string ligne) {
     var p = ligne.Split('\t');
     try {
-      if (p[0] == "A") Assembler(p[2], p[3], double.Parse(p[4], Inv), p[5], p[6], p[7], p[8]);
+      if (p[0] == "A") Assembler(p[2], p[3], double.Parse(p[4], Inv), p[5], p[6], p[7], p[8], p[9] == "1");
       else Vignettes(Lire(Path.Combine(p[2], "000.jpg")), Lire(Path.Combine(p[2], "000_a.jpg")), p[3], p[4], p[5]);
       return "OK\t" + p[1];
     } catch (Exception e) { return "KO\t" + (p.Length > 1 ? p[1] : "") + "\t" + e.Message.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }

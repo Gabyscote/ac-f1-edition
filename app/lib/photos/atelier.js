@@ -57,7 +57,7 @@ function demander(type, champs) {
 }
 
 // une livree photographiee (dossier src) -> ses fichiers definitifs dans dst
-const assembler = o => demander('A', [o.src, o.dst, o.sol, o.decor, o.vignette, o.apercu || '', o.plein || '']);
+const assembler = o => demander('A', [o.src, o.dst, o.sol, o.decor, o.vignette, o.apercu || '', o.plein || '', o.figee ? 1 : 0]);
 // memes photos, nouveau fond : seules les vignettes sont redessinees
 const vignettes = o => demander('V', [o.dst, o.decor, o.vignette, o.apercu || '']);
 

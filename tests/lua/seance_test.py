@@ -36,7 +36,7 @@ local noeud = function(s) return setmetatable({ s = s }, { __index = { setVisibl
 CAM = { transform = { position = vec3(), look = vec3(), up = vec3() }, exposureOriginal = 30, dispose = function() CAM.rendue = true end }
 physics = { allowed = function() return true end, setAITyres = function() end, setAIThrottleLimit = function(i, v) FREIN = (FREIN or 0) + 1 end }
 render = { BlendMode = {}, CullMode = {}, setBlendMode = function() end, setCullMode = function() end, quad = function(a, b, c, d, col) DESSINS[#DESSINS + 1] = col.r end }
-ac = { FolderID = {}, ImageFormat = { PNG = 2 }, ScreenshotFormat = { JPG = 2 }, LightType = {}, getCarID = function(i) return ({ [0] = 'joueur', 'f1', 'mini', 'camion' })[i] end, log = function(t) JOURNAL = t end,
+ac = { FolderID = {}, ImageFormat = { PNG = 2 }, ScreenshotFormat = { JPG = 2, PNG = 1 }, LightType = {}, getCarID = function(i) return ({ [0] = 'joueur', 'f1', 'mini', 'camion' })[i] end, log = function(t) JOURNAL = t end,
   getCar = function(i) return VOITURES[i] end, getSim = function() return { carsCount = 4, windowWidth = 1920, windowHeight = 1080 } end, findNodes = noeud, findMeshes = noeud, getFolder = function() return 'cars' end,
   setAppsHidden = function() end, grabCamera = function() return CAM end, shutdownAssettoCorsa = function() FERME = true end,
   makeScreenshot = function(f, o, cb)
@@ -85,7 +85,7 @@ for _ in range(4000):
 assert g.FERME and g.CAM.rendue, g.JOURNAL
 assert g.JOURNAL is None, g.JOURNAL
 P = [dict(p.items()) for p in g.PHOTOS.values()]
-assert [p['f'][-5:] for p in P] == ['n.jpg', 'g.jpg', 'm.jpg'] * 4, P
+assert [p['f'][-5:] for p in P] == ['n.png', 'g.jpg', 'm.jpg'] * 4, P
 for n, gr, m in zip(P[::3], P[1::3], P[2::3]):
     assert n['gris'] == 0 and abs(gr['gris'] - 0.6) < 1e-6 and m['gris'] == 0
     assert n['quads'] == 2 and m['quads'] == 1 and n['y'] > 0 > m['y'] and n['y'] == gr['y'] and n['n'] >= 16
