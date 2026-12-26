@@ -11,6 +11,7 @@ const Decor = require('./decor');
 const Atelier = require('./atelier');
 
 const VERSION = 10;          // id.json : photo detouree, fond dessine par le launcher
+const QUALITE = 3;           // livrees en pleine definition et pneus charges ; une photo sans ce numero reste affichee mais compte a refaire
 const MAX_VOITURES = 12, MAX_LIVREES = 40, MAX_TOTAL = 150;
 const BLOQUE = 90000;        // jeu ouvert mais plus aucune photo depuis ce delai : il est fige
 const DEMARRE = 240000;      // le jeu ne s'est jamais ouvert
@@ -87,7 +88,7 @@ async function assembler(s, l) {
   const ecrire = (f, v) => fs.writeFileSync(path.join(dst, f), JSON.stringify(v));
   ecrire('meta.json', { detour: true, ms: info.ms, dist: info.dist, expo: info.expo, mesure: info.mesure, lumiere: info.lumiere });
   ecrire('status.json', { state: 'done', done: 1, total: 1 });
-  ecrire('id.json', { car: l.car, skin: l.skin, v: VERSION, bands: l.bandes, fond: Decor.cle(l.bandes), sig: l.sig });
+  ecrire('id.json', { car: l.car, skin: l.skin, v: VERSION, q: QUALITE, bands: l.bandes, fond: Decor.cle(l.bandes), sig: l.sig });
   ecrire('resized.json', { ok: true });
 }
 
@@ -140,4 +141,4 @@ function etat(car, skin) {
   return { state: l.etat === 'attente' ? (cur.faites || fs.existsSync(path.join(cur.brut, 'seance.json')) ? 'running' : 'loading') : 'finishing', done: cur.faites, total: cur.livrees.length };
 }
 
-module.exports = { VERSION, MAX_VOITURES, plan, preparer, suivre, etat, reglages, oublierEchecs: () => echecs.clear(), occupe: () => !!cur, enCours: () => cur && { car: cur.voitures[0].car, cars: cur.voitures.map(v => v.car), skins: cur.livrees.map(l => l.skin), faites: cur.faites } };
+module.exports = { VERSION, QUALITE, MAX_VOITURES, plan, preparer, suivre, etat, reglages, oublierEchecs: () => echecs.clear(), occupe: () => !!cur, enCours: () => cur && { car: cur.voitures[0].car, cars: cur.voitures.map(v => v.car), skins: cur.livrees.map(l => l.skin), faites: cur.faites } };

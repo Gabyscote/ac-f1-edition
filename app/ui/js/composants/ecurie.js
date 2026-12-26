@@ -34,9 +34,7 @@ function teamStage(pack, opts) {
   // bouton photo <-> modele 3D (si la voiture a une photo ; sinon c'est deja la 3D)
   const modeBtn = (car, skin) => {
     if (!car || ACR.get(car + '|' + (skin || '')) == null) return null;
-    const b = h('button', { class: 'chip-btn light', title: 'Basculer entre la photo et le modèle 3D (si la voiture le permet)' }, v.want3d ? '📷 Photo' : '🧊 Vue 3D');
-    b.onclick = () => { v.want3d = !v.want3d; b.textContent = v.want3d ? '📷 Photo' : '🧊 Vue 3D'; if (v.srLast) srShow(v, v.srLast[0], v.srLast[1]); };
-    return b;
+    return bouton3d(v, '', '📷 Photo', '🧊 Vue 3D');
   };
   function drawStrip(anim) {
     strip.innerHTML = '';

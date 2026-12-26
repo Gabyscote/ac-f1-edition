@@ -93,6 +93,6 @@ for n, gr, m in zip(P[::3], P[1::3], P[2::3]):
 for b in boites: # meme place dans l'image pour toutes les tailles
     assert abs(b[3] - min(0.81, 0.52 + (b[3] - b[2]) / 2)) < 0.02 and abs((b[0] + b[1]) / 2 - 0.5) < 0.02, b
     assert abs(max((b[1] - b[0]) / 0.80, (b[3] - b[2]) / 0.58) - 1) < 0.03, b
-assert list(g.SKINS.values()) == ['cars/f1/skins/b'] and g.FREIN > 0 and g.PLEINS == 3 and g.OMBRES is False
+assert list(g.SKINS.values()) == ['cars/f1/skins/a', 'cars/f1/skins/b', 'cars/mini/skins/a', 'cars/camion/skins/a'] and g.FREIN > 0 and g.PLEINS == 3 and g.OMBRES is False
 assert g.FICHIERS['D/seance.json'].etat == 'fini' and g.FICHIERS['D/seance.json'].livrees == 4
 print('seance_test : ok', boites, 'duree simulee', round(g.T, 1))

@@ -80,14 +80,14 @@ test('fond : formes dans l\'image, meme dessin pour l\'ecran et les vignettes, s
   assert.notStrictEqual(Decor.cle(['#d5001c']), Decor.cle(['#d5001d']));
 });
 
-test('nouvelle couleur : vignettes refaites sans ouvrir le jeu ; ancienne photo dans la file, photo detouree non', () => {
+test('nouvelle couleur : vignettes refaites sans ouvrir le jeu ; ancienne photo dans la file, photo detouree non, sauf si elle date des pneus lisses', () => {
   const r = path.join(root, 'fonds'), put = (f, t) => { f = path.join(r, f); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
   put('ac/content/cars/1_acsprh_v2_driver_viewer/ui/ui_car.json', '{"name":"Viewer"}'); put('ac/content/cars/1_acsprh_v2_driver_viewer/skins/a/preview.jpg', 'x'); // pas une voiture : jamais dans la file
   put('ac/content/cars/gt/ui/ui_car.json', JSON.stringify({ name: 'GT', brand: 'Audi', class: 'race', year: 2020 }));
-  for (const [s, v] of [['neuve', 10], ['ancienne', 9], ['inconnue', 10]]) {
+  for (const [s, v] of [['neuve', 10], ['ancienne', 9], ['inconnue', 10], ['floue', 10]]) {
     put(`ac/content/cars/gt/skins/${s}/preview.jpg`, 'x');
     for (const f of ['000.jpg', '000_a.jpg', 'status.json', 'resized.json']) put(`data/acrender/gt/${s}/${f}`, '{"state":"done"}');
-    put(`data/acrender/gt/${s}/id.json`, JSON.stringify({ car: 'gt', skin: s, v, bands: ['#ff0000', '#880000', '#eeeeee'], fond: 'vieux' }));
+    put(`data/acrender/gt/${s}/id.json`, JSON.stringify({ car: 'gt', skin: s, v, bands: ['#ff0000', '#880000', '#eeeeee'], fond: 'vieux', q: s === 'floue' ? 2 : 3 }));
   }
   put('data/couleurs_livrees.json', JSON.stringify({ cars: {}, skins: { 'gt/neuve': { src: 'x', hex: '#2040c0', share: 0.5, white: 0, hex2: '', share2: 0 } } }));
   for (const d of ['ac/content/tracks', 'docs/cfg']) fs.mkdirSync(path.join(r, d), { recursive: true });
@@ -98,7 +98,7 @@ test('nouvelle couleur : vignettes refaites sans ouvrir le jeu ; ancienne photo 
   const p = cp.spawnSync(process.execPath, ['-e', code], { cwd: path.join(__dirname, '..'), encoding: 'utf8', env: Object.assign({}, process.env, { F1E_DATA: path.join(r, 'data'), F1E_AC: path.join(r, 'ac'), F1E_DOCS: path.join(r, 'docs'), F1E_NO_LAUNCH: '1' }) });
   const m = /RES(.*)/.exec(p.stdout); assert.ok(m, p.stderr);
   const o = JSON.parse(m[1]);
-  assert.deepStrictEqual([o.total, o.faites, o.n, o.n2, o.decor, o.vieux], [3, 2, 1, 0, true, null]);
+  assert.deepStrictEqual([o.total, o.faites, o.n, o.n2, o.decor, o.vieux], [4, 2, 1, 0, true, null]);
   assert.strictEqual(o.id.fond, Decor.cle(o.id.bands));
 });
 
@@ -124,8 +124,14 @@ test('PC eteint pendant une seance : reglages du jeu remis, sauf si une course a
     fs.writeFileSync(garde, JSON.stringify({ fichiers: [], lumiere: { f: l.f, v: l.v } })); F.remettre();
     fs.writeFileSync(p.join(cfg, 'video.ini'), '[POST_PROCESS]\\nFILTER=default\\n');
     const lum = [pose === txt.replace('false', 'true').replace('0.05', '0.025'), fs.readFileSync(filtre, 'utf8') === txt, F.figerLumiere()];
-    console.log('RES' + JSON.stringify([essai('Photo '), essai('Pilote '), lum])); process.exit(0);`;
+    // textures des autres voitures en pleine definition pendant la seance
+    const gen = p.join(cfg, 'extension', 'general.ini'), gtx = '[OPTIMIZATIONS_MEMORY]\\r\\nLIMIT_TEXTURES_MAIN_CAR=512\\r\\nLIMIT_TEXTURES_OTHER_CARS=1024 ; note\\r\\n';
+    fs.mkdirSync(p.dirname(gen), { recursive: true }); fs.writeFileSync(gen, gtx);
+    const d = F.pleineDefinition(); d.poser(); const net = fs.readFileSync(gen, 'utf8'), libre = F.pleineDefinition();
+    fs.writeFileSync(garde, JSON.stringify({ fichiers: [], textures: { f: d.f, v: d.v } })); F.remettre();
+    const tex = [net.includes('OTHER_CARS=0'), net.includes('MAIN_CAR=512'), libre, fs.readFileSync(gen, 'utf8') === gtx];
+    console.log('RES' + JSON.stringify([essai('Photo '), essai('Pilote '), lum, tex])); process.exit(0);`;
   const p = cp.spawnSync(process.execPath, ['-e', code], { cwd: path.join(__dirname, '..'), encoding: 'utf8', env: Object.assign({}, process.env, { F1E_DATA: path.join(r, 'data'), F1E_AC: path.join(r, 'ac'), F1E_DOCS: path.join(r, 'docs'), F1E_NO_LAUNCH: '1' }) });
   const m = /RES(.*)/.exec(p.stdout); assert.ok(m, p.stderr);
-  assert.deepStrictEqual(JSON.parse(m[1]), [[true, false], [false, false], [true, true, null]]);
+  assert.deepStrictEqual(JSON.parse(m[1]), [[true, false], [false, false], [true, true, null], [true, true, null, true]]);
 });

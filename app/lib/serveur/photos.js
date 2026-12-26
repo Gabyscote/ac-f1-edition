@@ -199,12 +199,22 @@ function figerLumiere() {
   return { f, v, poser: () => fs.writeFileSync(f, lignes(t, FIGE), 'latin1') };
 }
 
+// CSP peut reduire les textures des autres voitures (1024 x 1024 chez certains joueurs) : or les voitures photographiees sont toutes « autres », leur livree sortirait floue
+const NET = { LIMIT_TEXTURES_OTHER_CARS: '0' };
+function pleineDefinition() {
+  const f = path.join(CFG.docsAc, 'cfg', 'extension', 'general.ini');
+  let t; try { t = fs.readFileSync(f, 'latin1'); } catch (e) { return null; }
+  const m = /^LIMIT_TEXTURES_OTHER_CARS[ \t]*=[ \t]*([^\r\n;]*)/m.exec(t);
+  if (!m || !+m[1]) return null; // pas de limite
+  return { f, v: { LIMIT_TEXTURES_OTHER_CARS: m[1] }, poser: () => fs.writeFileSync(f, lignes(t, NET), 'latin1') };
+}
+
 // remet les reglages du jeu d'avant la seance, sauf si le joueur a lance autre chose depuis (race.ini n'est alors plus celui des photos)
 function remettre() {
   const g = U.readJson(REGLAGES, null);
   if (!g) return;
   const avant = g.fichiers || [];
-  if (g.lumiere) try { fs.writeFileSync(g.lumiere.f, lignes(fs.readFileSync(g.lumiere.f, 'latin1'), g.lumiere.v), 'latin1'); } catch (e) { console.error('Filtre non remis', e.message); }
+  for (const r of [g.lumiere, g.textures]) if (r) try { fs.writeFileSync(r.f, lignes(fs.readFileSync(r.f, 'latin1'), r.v), 'latin1'); } catch (e) { console.error('Réglage non remis', r.f, e.message); }
   let ini = '';
   try { ini = fs.readFileSync(path.join(CFG.docsAc, 'cfg', 'race.ini'), 'utf8'); } catch (e) { /* absent */ }
   if (/^DRIVER_NAME=Photo \d+\s*$/m.test(ini)) for (const [p, t] of avant) try { fs.writeFileSync(p, Buffer.from(t, 'base64')); } catch (e) { console.error('Réglage non remis', p, e.message); }
@@ -226,9 +236,10 @@ function photographier(voitures, reglage, essai) {
   remettre(); // seance precedente coupee
   // la derniere course du joueur et ses retours de force par voiture reviennent apres la seance
   const avant = ['race.ini', 'user_ff.ini'].map(f => { const p = path.join(CFG.docsAc, 'cfg', f); try { return [p, fs.readFileSync(p)]; } catch (e) { return null; } }).filter(Boolean);
-  const lumiere = figerLumiere();
-  fs.writeFileSync(REGLAGES, JSON.stringify({ fichiers: avant.map(([p, t]) => [p, t.toString('base64')]), lumiere: lumiere && { f: lumiere.f, v: lumiere.v } })); // sur le disque : le PC peut s'eteindre pendant la seance
+  const lumiere = figerLumiere(), textures = pleineDefinition(), garder = r => r && { f: r.f, v: r.v };
+  fs.writeFileSync(REGLAGES, JSON.stringify({ fichiers: avant.map(([p, t]) => [p, t.toString('base64')]), lumiere: garder(lumiere), textures: garder(textures) })); // sur le disque : le PC peut s'eteindre pendant la seance
   if (lumiere) lumiere.poser();
+  if (textures) textures.poser();
   Seance.preparer({ joueur: joueur.id, acRoot: CFG.acRoot, dataDir: DATA, dirOf: (car, skin) => AR.dirOf(DATA, car, skin), voitures: liste, reglage, essai, figee: !!lumiere, rendre: remettre,
     faite: l => { AR.neuve(l.car, l.skin, Decor.cle(l.bandes)); RQ_MEMO.clear(); } });
   shimmerOff();
@@ -316,7 +327,7 @@ function renderQueue(scopePackId) {
 
 function renderQueueNow(scopePackId) {
   const AR = require('../acrender');
-  // une photo d'avant le detourage compte comme a refaire ; elle reste affichee jusqu'a la nouvelle
+  // une photo d'avant le detourage ou la qualite actuelle compte comme a refaire ; elle reste affichee jusqu'a la nouvelle
   const ready = (car, skin) => AR.isReadyIndex(DATA, car, skin) && !!AR.fondDe(car, skin);
   // voiture ou selection du showroom : memes livrees et memes couleurs que la file complete, limitees a ces voitures
   const only = require('../categories/showroom').selection(S, scopePackId);
@@ -429,4 +440,4 @@ setInterval(() => {
   } catch (e) { RENDER_BATCH.error = e.message; RENDER_BATCH.active = false; }
 }, 1000);
 
-Object.assign(module.exports, { majFonds, grille, remettre, figerLumiere, RENDER_BATCH, RQ_MEMO });
+Object.assign(module.exports, { majFonds, grille, remettre, figerLumiere, pleineDefinition, RENDER_BATCH, RQ_MEMO });
