@@ -52,6 +52,7 @@ local function solDe(car)
   return y ~= math.huge and y or car.position.y
 end
 
+local function gomme(i, k) pcall(physics.setAITyres, i, k) end
 local function noeud(i) return ac.findNodes('carRoot:' .. i) end
 
 -- vecteurs de la vue (droite, haut) pour une direction de regard
@@ -202,8 +203,9 @@ local function seance()
   end)
   local n = ac.getSim().carsCount
   -- memes pneus pour toutes : le jeu en donne au hasard a chaque voiture
-  for i = 1, n - 1 do pcall(physics.setAITyres, i, 0) end
+  for i = 1, n - 1 do gomme(i, 0) end
   local decor = studio(ac.getCar(0))
+  attendre(job.pneus or 2) -- le jeu charge les inscriptions des pneus en arriere-plan, et seulement tant que la voiture est visible : flancs lisses sinon
   local ecr = ac.getSim()
   local aspect = ecr.windowWidth / math.max(1, ecr.windowHeight)
   for k, vo in ipairs(job.voitures) do
@@ -221,10 +223,12 @@ local function seance()
             -- (sans toucher aux pneus : une remise a zero complete les deforme sur les voitures a pneus CSP)
             pcall(function() ac.findMeshes('{ carRoot:' .. i .. ' & ^insideWheel:yes }'):resetSkin() end)
             noeud(i):applySkin(ac.getFolder(ac.FolderID.ContentCars) .. '/' .. vo.car .. '/skins/' .. it.skin)
+            -- la livree remet aussi les pneus d'usine du modele : un aller-retour de gomme rappelle ceux de la voiture (Pirelli...)
+            gomme(i, 1); images(4); gomme(i, 0)
           end
           if not c then
             placer(vue({ car = car, centre = car.position:clone(), dist = 9, dx = 0, dy = 0 }), sol, false)
-            attendre(k == 1 and 1.5 or 0.5) -- modele le plus detaille, reflets et pilote en place
+            attendre(k == 1 and 1.5 or 0.8) -- modele le plus detaille, reflets et pilote en place
             c = cadrer(i, car, aspect)
             c.rayon = math.max(car.aabbSize.z, 2.5) * 0.5
             v = vue(c)
@@ -232,7 +236,7 @@ local function seance()
             c.plein = it.dossier .. '\\plein.png'
           end
           placer(v, sol, false)
-          attendre(it.attente or job.attente or 0.3)
+          attendre(it.attente or job.attente or (q > 1 and 0.6 or 0.3))
           livree(i, it, c, v, sol, aspect)
           fond = nil
         end

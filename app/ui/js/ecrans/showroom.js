@@ -166,7 +166,7 @@ async function renderShowroomCar(id) {
 
   const v = srView({ autoRotate: true, light: true }, 'stage3d');
   v.prefer2d = document.body.classList.contains('lite'); // interface legere : l'apercu d'abord, la 3D sur demande
-  const mode = h('button', { class: 'chip-btn light', title: 'Basculer entre la photo et le modèle 3D (si la voiture le permet)', onclick: () => { v.want3d = !v.want3d; show(); } });
+  const mode = bouton3d(v, '', 'Voir la photo', 'Voir en 3D');
   const cap = h('div', { class: 'sgc-cap' });
   const list = h('div', { class: 'sgc-list' });
   const stage = h('div', { class: 'stage sgc-stage' }, v,
@@ -179,7 +179,7 @@ async function renderShowroomCar(id) {
     stage.style.setProperty('--tc', l.color);
     cap.replaceChildren(...[l.number ? h('span', { class: 'sgc-num' }, l.number) : null, h('div', null, h('b', null, title(l)), h('small', null, sub(l)))].filter(Boolean));
     const shot = ACR.get(id + '|' + l.skin) != null;
-    mode.hidden = !shot && !v.prefer2d; mode.textContent = v.want3d ? 'Voir la photo' : 'Voir en 3D';
+    mode.hidden = !shot && !v.prefer2d;
     v.accent = l.color; if (v.ctrl && v.ctrl.setAccent) v.ctrl.setAccent(l.color);
     srShow(v, id, l.skin);
     clearTimeout(st.pre);

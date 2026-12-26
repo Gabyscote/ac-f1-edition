@@ -26,7 +26,7 @@ test.before(async () => {
     fs.mkdirSync(path.join(car, 'skins', 's' + i), { recursive: true });
     if (i >= N - 100) continue; // 100 livrees sans photo
     fs.mkdirSync(photo(i), { recursive: true });
-    fs.writeFileSync(path.join(photo(i), 'id.json'), JSON.stringify({ car: 'car_a', skin: 's' + i, v: 10, fond: 'x' }));
+    fs.writeFileSync(path.join(photo(i), 'id.json'), JSON.stringify({ car: 'car_a', skin: 's' + i, v: 10, q: 1, fond: 'x' }));
     fs.writeFileSync(path.join(photo(i), 'status.json'), '{"state":"done"}');
     fs.writeFileSync(path.join(photo(i), 'resized.json'), '{"ok":true}');
     fs.writeFileSync(path.join(photo(i), 'rot.f1v'), 'F1V1');

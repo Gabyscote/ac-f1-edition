@@ -12,7 +12,34 @@ function srView(opts, cls) {
     if (!pm) pm = whenShowroom().then(SR => { el.ctrl = SR.mount(el, opts || {}); if (el.accent && el.ctrl.setAccent) el.ctrl.setAccent(el.accent); return el.ctrl; });
     return pm;
   } });
+  // modele verrouille par le createur de la voiture (la plupart des RSS et VRC) : retour a la photo, et la 3D n'est plus proposee pour elle
+  el.verrouille = () => {
+    const [car, skin] = el.srLast || [];
+    if (!car || (ACR.get(car + '|' + (skin || '')) == null && !el.prefer2d)) return false; // aucune photo : le moteur 3D montre l'apercu de la livree
+    if (!SANS3D.has(car)) { SANS3D.add(car); toast('Cette voiture n\'a pas de vue 3D ici : son créateur a verrouillé le modèle. Voici sa photo.', true); }
+    srShow(el, car, skin);
+    return true;
+  };
   return el;
+}
+const SANS3D = new Set(); // voitures dont le modele 3D est verrouille
+// bouton photo <-> 3D d'une vue ; pour un modele verrouille, il ouvre Content Manager, qui sait l'afficher
+function bouton3d(v, cls, photo, trois) {
+  const b = h('button', { class: 'chip-btn light' + (cls ? ' ' + cls : '') });
+  const verrou = () => !!v.srLast && SANS3D.has(v.srLast[0]);
+  const ecrire = () => {
+    b.textContent = verrou() ? '🧊 3D dans Content Manager' : v.want3d ? photo : trois;
+    b.title = verrou() ? 'Le créateur de cette voiture a verrouillé son modèle 3D : seul Content Manager peut l\'afficher' : 'Basculer entre la photo et le modèle 3D';
+  };
+  b.onclick = e => {
+    e.stopPropagation();
+    if (verrou()) { safe(() => API.post('/open-cm', {})); return; }
+    v.want3d = !v.want3d; ecrire();
+    if (v.srLast) srShow(v, v.srLast[0], v.srLast[1]);
+  };
+  v.addEventListener('sr-vue', ecrire);
+  ecrire();
+  return b;
 }
 // Vues 360° deja rendues par Assetto Corsa : elles remplacent la 3D partout (meme rendu pour toutes les voitures)
 const COMPC = new Map(); // vue composee (photo + reflet) de chaque livree deja affichee, pour y revenir sans recalcul
@@ -48,19 +75,21 @@ function srShow(el, car, skin) {
   if (!ACR_DONE) { el.srWant = [car, skin]; (ACR_WAIT = ACR_WAIT || refreshAcr()).then(() => { if (el.srWant && el.srWant[0] === car && el.srWant[1] === skin) srShow(el, car, skin); }); return; }
   el.srWant = null;
   el.srLast = [car, skin];
+  el.dispatchEvent(new Event('sr-vue'));
+  const veut3d = el.want3d && !SANS3D.has(car);
   const v = ACR.get(car + '|' + (skin || ''));
   if (el.still) el.still.style.display = 'none';
   // pas de photo 360° (ex. ta livree) : image 2D de la livree par defaut, la 3D reste a un clic
-  if (v == null && el.prefer2d && !el.want3d) {
+  if (v == null && el.prefer2d && !veut3d) {
     el.classList.remove('acr-mode', 'sr-error', 'sr-loading'); el.acrToken = (el.acrToken || 0) + 1;
     if (!el.still) { el.still = h('img', { class: 'sr-still', alt: '' }); el.append(el.still); }
     const tok = (el.stillTok = (el.stillTok || 0) + 1);
-    el.still.onerror = () => { if (tok === el.stillTok) { el.still.style.display = 'none'; el.want3d = true; srShow(el, car, skin); } };
+    el.still.onerror = () => { if (tok === el.stillTok) { el.still.style.display = 'none'; if (SANS3D.has(car)) return; el.want3d = true; srShow(el, car, skin); } };
     el.still.src = '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin || '') + '/preview.jpg';
     el.still.style.display = 'block';
     return;
   }
-  if (v != null && !el.want3d) {
+  if (v != null && !veut3d) {
     el.classList.add('acr-mode'); el.classList.remove('sr-error', 'sr-loading');
     if (!el.acr) { el.acr = acRenderCanvas(); el.append(el.acr); }
     const token = (el.acrToken = (el.acrToken || 0) + 1);
@@ -99,7 +128,5 @@ function helmetTile(family, src, label, selected, onclick, mineFlag) {
 // bouton « Vue 3D / Photo » en haut a droite d'une vue (meme fonction que dans le showroom)
 function viewToggle(v) {
   v.prefer2d = true;
-  const b = h('button', { class: 'chip-btn light sr-toggle', title: 'Basculer entre la photo et le modèle 3D' }, '🧊 Vue 3D');
-  b.onclick = e => { e.stopPropagation(); v.want3d = !v.want3d; b.textContent = v.want3d ? '📷 Photo' : '🧊 Vue 3D'; if (v.srLast) srShow(v, v.srLast[0], v.srLast[1]); };
-  return b;
+  return bouton3d(v, 'sr-toggle', '📷 Photo', '🧊 Vue 3D');
 }

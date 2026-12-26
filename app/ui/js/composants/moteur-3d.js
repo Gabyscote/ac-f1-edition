@@ -205,12 +205,14 @@ function mount(el, opts) {
       el.classList.add('sr-in'); setTimeout(() => el.classList.remove('sr-in'), 700);
     } catch (e) {
       if (my !== token) return;
+      const verrou = /protégé/.test(e.message || '');
+      if (verrou && !helmet && el.verrouille && el.verrouille()) { el.classList.remove('sr-loading'); clearCar(); return; } // la vue revient a la photo
       el.classList.remove('sr-loading'); el.classList.add('sr-error');
       el.dataset.error = e.message || 'Modèle indisponible';
       const msg = el.querySelector('.sr-err');
-      if (msg) msg.textContent = /protégé/.test(e.message || '') ? 'Modèle 3D protégé par son créateur : aperçu photo' : 'Modèle 3D indisponible : aperçu photo';
+      if (msg) msg.textContent = verrou ? 'Vue 3D indisponible pour cette voiture : voici son image' : 'Modèle 3D indisponible : aperçu photo';
       if (el.dataset.fallback && !helmet) el.style.backgroundImage = 'url("' + el.dataset.fallback + '")';
-      if (msg && /protégé/.test(e.message || '') && !el.querySelector('.sr-cm')) {
+      if (msg && verrou && !el.querySelector('.sr-cm')) {
         const b = document.createElement('button'); b.className = 'btn sm sr-cm'; b.textContent = 'Voir en 3D dans Content Manager';
         b.onclick = ev => { ev.stopPropagation(); fetch('/api/open-cm', { method: 'POST', body: '{}' }); };
         el.append(b);

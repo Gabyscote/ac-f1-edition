@@ -100,7 +100,7 @@ async function refreshIndex(dataDir) {
     if (o && o.g === g && o.b !== undefined) { dirs[k] = o; return; }
     let e = null, vid = false, nf = 0;
     let id = null; try { id = JSON.parse((await FSP.readFile(path.join(d, 'id.json'), 'utf8')).replace(/^\uFEFF/, '')); } catch (x) { /* pas encore de photo */ } // sans bloquer : la premiere fois, tous les dossiers y passent
-    const b = (id && Array.isArray(id.bands) && id.bands[0]) || '', f = (id && id.v === Seance.VERSION && id.fond) || undefined;
+    const b = (id && Array.isArray(id.bands) && id.bands[0]) || '', f = (id && id.v === Seance.VERSION && id.q >= Seance.QUALITE && id.fond) || undefined; // photo d'avant (pneus lisses, livree floue) : a refaire
     if (o && o.g === g) { dirs[k] = Object.assign(o, { b }); if (++n % 50 === 0) await new Promise(r => setImmediate(r)); return; } // index d'avant : il ne manque que la couleur
     if (id && isReady(dataDir, id.car, id.skin)) {
       e = { car: id.car, skin: id.skin, v: +g.split(':')[2] || 0 };
@@ -114,7 +114,7 @@ async function refreshIndex(dataDir) {
   setIdx(dirs);
   for (const k of vus) { RECENT.delete(k); NEUVES.delete(k); }
   IDX_T = Date.now();
-  try { fs.writeFileSync(idxFile(dataDir), JSON.stringify({ v: 2, dirs })); } catch (e) { /* */ }
+  try { fs.writeFileSync(idxFile(dataDir), JSON.stringify({ v: 3, dirs })); } catch (e) { /* */ }
   return IDX.list;
 }
 function setIdx(dirs) {
@@ -125,7 +125,9 @@ function loadIdx(dataDir) {
   if (IDX) return;
   const f = readJson(idxFile(dataDir));
   // ancien format (sans « vid ») : on le relit une fois en arriere-plan
-  if (f && f.dirs && f.v === 2) setIdx(f.dirs);
+  if (!f || !f.dirs || (f.v !== 2 && f.v !== 3)) return;
+  if (f.v === 2) for (const d of Object.values(f.dirs)) delete d.f; // photos d'avant la qualite actuelle : toutes a refaire, sans relire le disque
+  setIdx(f.dirs);
 }
 // liste immediate (derniere connue) + mise a jour en arriere-plan si elle a plus d une minute
 function indexFast(dataDir) {
