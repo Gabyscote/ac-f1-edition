@@ -232,7 +232,7 @@ module.exports = function enduranceMode(o) {
     const built = RI.build({
       track: rd.track, layout: rd.layout, circuitId: rd.event !== 'custom' ? rd.event : null, date: rd.date, hour: s.cfg.startHour != null ? s.cfg.startHour : (START_HOUR[rd.event] || 13), hourIsRace: s.cfg.startHour == null,
       timeMult: tm.timeMult, weather: s.cfg.weather, weatherSeed: s.id + '_' + ri, sessions,
-      entries: roster.map(e => ({ model: e.car, skin: e.skin, name: e.name, nat: e.nat, natName: '', level: e.level, aggression: e.aggression })),
+      entries: roster.map(e => ({ model: e.car, skin: e.isPlayer && o.casque ? o.casque(e.car, e.skin) : e.skin, name: e.name, nat: e.nat, natName: '', level: e.level, aggression: e.aggression })),
       startingPosition: grid.indexOf(0) + 1, penalties: false, jumpStart: rules.jumpStart, trackState: s.cfg.practice ? 'green' : 'fast', geo: L.geo, base,
     }, { weatherName: o.weatherName(), weatherController: CFG.weatherController });
     const iniFile = path.join(o.data, 'courses', 'endu_' + s.id + '_' + ri + '.ini');

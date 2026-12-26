@@ -89,7 +89,7 @@ function groupIndex(S) {
 }
 
 module.exports = function coursePerso(o) {
-  // o = { S, store, data, cfg: () => CFG, settings: () => reglages, profile: () => profil, weatherName: () => fn }
+  // o = { S, store, data, cfg: () => CFG, settings: () => reglages, profile: () => profil, weatherName: () => fn, casque: (voiture, livree) => livree avec ton casque }
   const S = o.S;
   const file = () => path.join(o.data, 'course_perso.json');
   const load = () => Object.assign({ last: null, presets: [], pending: null, history: [] }, U.readJson(file(), {}));
@@ -271,7 +271,7 @@ module.exports = function coursePerso(o) {
     const built = RI.build({
       track: cfg.track, layout: cfg.layout || '', circuitId: cid, date: year + '-06-15', hour: num(c.hour, 14, 0, 23.99), timeMult: num(c.timeMult, 1, 0, 60),
       weather: c.weather || 'auto', weatherSeed: 'perso' + Date.now(), sessions,
-      entries: entries.map(e => ({ model: e.model, skin: e.skin, name: e.name, nat: e.nat, natName: e.natName, level: e.level, aggression: e.aggression })),
+      entries: entries.map(e => ({ model: e.model, skin: e.isPlayer && o.casque ? o.casque(e.model, e.skin) : e.skin, name: e.name, nat: e.nat, natName: e.natName, level: e.level, aggression: e.aggression })),
       startingPosition, penalties: false, // comptees par l'appli en jeu (temps ajoute), jamais par le bandeau rouge du jeu
       jumpStart: num((cfg.rules || {}).jumpStart, 2, 0, 2),
       trackState: c.trackState && c.trackState !== 'auto' ? c.trackState : null, ambient: c.ambient !== 'auto' && c.ambient != null && c.ambient !== '' ? num(c.ambient, 22, -10, 50) : null,

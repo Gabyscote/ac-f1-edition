@@ -282,3 +282,17 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 .vt-t span { font: 700 13px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--red2, var(--red)); }
 .vt-t b { font: italic 800 clamp(30px, 4.6vh, 54px)/1.02 var(--cond); text-transform: uppercase; } .vt-t small { font-size: 15px; color: var(--mut); }
 #view > .vitrine { animation: none; }
+
+/* casque du moment : ligne avant la course, fenetre de choix, volet des reglages */
+.cq-l { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.cq-g { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.cq-g .cp-list { height: 470px; flex: none; }
+.cq-g.peu .cp-list { height: 290px; }
+.cq-g .helm-tile { min-height: 0; }
+.cq-g .helm-tile .ht-pic { flex: 1; min-height: 0; aspect-ratio: auto; }
+.cq-g .helm-tile .ht-pic img { object-fit: contain; }
+.modal.cq-m .cq-g { margin-top: 16px; }
+.cq-p { display: flex; flex-direction: column; gap: 14px; }
+.cp-rc-line.cq-rc { cursor: default; border-top: 0; padding: 0; align-items: center; }
+.cp-recap:has(.cq-rc) .cp-rc-img { aspect-ratio: 16 / 6.4; }
+.cq-rc .btn { padding-top: 5px; padding-bottom: 5px; }

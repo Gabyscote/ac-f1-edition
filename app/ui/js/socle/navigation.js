@@ -4,7 +4,7 @@
 
 let KEYHOOK = null; // touches propres a l'ecran affiche (scene des ecuries)
 // ------------------------------------------------------------------ navigation au volant / manette / clavier
-const FOCUSABLE = 'button:not([disabled]), select, input:not([type=hidden]):not([disabled]), .mi, .card, .tab, .year, .rc, .helmet-opt, .crumbs a, .mtile, .contcard, .qlink, .cattop, .offer';
+const FOCUSABLE = 'button:not([disabled]), select, input:not([type=hidden]):not([disabled]), .mi, .card, .tab, .year, .rc, .helmet-opt, .helm-tile, .crumbs a, .mtile, .contcard, .qlink, .cattop, .offer';
 let NAVF = null;
 function navScope() { const o = document.querySelectorAll('.overlay'); return o.length ? o[o.length - 1] : document.body; }
 function navItems() {
