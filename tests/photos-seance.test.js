@@ -87,7 +87,7 @@ test('nouvelle couleur : vignettes refaites sans ouvrir le jeu ; ancienne photo 
   for (const [s, v] of [['neuve', 10], ['ancienne', 9], ['inconnue', 10], ['floue', 10]]) {
     put(`ac/content/cars/gt/skins/${s}/preview.jpg`, 'x');
     for (const f of ['000.jpg', '000_a.jpg', 'status.json', 'resized.json']) put(`data/acrender/gt/${s}/${f}`, '{"state":"done"}');
-    put(`data/acrender/gt/${s}/id.json`, JSON.stringify({ car: 'gt', skin: s, v, bands: ['#ff0000', '#880000', '#eeeeee'], fond: 'vieux', q: s === 'floue' ? undefined : 1 }));
+    put(`data/acrender/gt/${s}/id.json`, JSON.stringify({ car: 'gt', skin: s, v, bands: ['#ff0000', '#880000', '#eeeeee'], fond: 'vieux', q: s === 'floue' ? 2 : 3 }));
   }
   put('data/couleurs_livrees.json', JSON.stringify({ cars: {}, skins: { 'gt/neuve': { src: 'x', hex: '#2040c0', share: 0.5, white: 0, hex2: '', share2: 0 } } }));
   for (const d of ['ac/content/tracks', 'docs/cfg']) fs.mkdirSync(path.join(r, d), { recursive: true });

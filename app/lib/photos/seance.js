@@ -11,7 +11,7 @@ const Decor = require('./decor');
 const Atelier = require('./atelier');
 
 const VERSION = 10;          // id.json : photo detouree, fond dessine par le launcher
-const QUALITE = 1;           // livrees en pleine definition et pneus charges ; une photo sans ce numero reste affichee mais compte a refaire
+const QUALITE = 3;           // livrees en pleine definition et pneus charges ; une photo sans ce numero reste affichee mais compte a refaire
 const MAX_VOITURES = 12, MAX_LIVREES = 40, MAX_TOTAL = 150;
 const BLOQUE = 90000;        // jeu ouvert mais plus aucune photo depuis ce delai : il est fige
 const DEMARRE = 240000;      // le jeu ne s'est jamais ouvert

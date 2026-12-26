@@ -218,17 +218,16 @@ local function seance()
         if decor then decor:setPosition(vec3(car.position.x, sol, car.position.z)) end
         local c, v
         for q, it in ipairs(vo.livrees) do
-          if q > 1 then
-            -- on repart des textures d'origine, sinon une livree sans casque ou gants garde ceux de la precedente
-            -- (sans toucher aux pneus : une remise a zero complete les deforme sur les voitures a pneus CSP)
-            pcall(function() ac.findMeshes('{ carRoot:' .. i .. ' & ^insideWheel:yes }'):resetSkin() end)
-            noeud(i):applySkin(ac.getFolder(ac.FolderID.ContentCars) .. '/' .. vo.car .. '/skins/' .. it.skin)
-            -- la livree remet aussi les pneus d'usine du modele : un aller-retour de gomme rappelle ceux de la voiture (Pirelli...)
-            gomme(i, 1); images(4); gomme(i, 0)
-          end
+          if not c then placer(vue({ car = car, centre = car.position:clone(), dist = 9, dx = 0, dy = 0 }), sol, false); images(2) end
+          -- meme la premiere livree est posee : une voiture restee cachee depuis le chargement a encore les jantes et les pneus d'usine du modele.
+          -- on repart des textures d'origine, sinon une livree sans casque ou gants garde ceux de la precedente
+          -- (sans toucher aux pneus : une remise a zero complete les deforme sur les voitures a pneus CSP)
+          pcall(function() ac.findMeshes('{ carRoot:' .. i .. ' & ^insideWheel:yes }'):resetSkin() end)
+          noeud(i):applySkin(ac.getFolder(ac.FolderID.ContentCars) .. '/' .. vo.car .. '/skins/' .. it.skin)
+          -- la livree remet les pneus d'usine : un aller-retour de gomme rappelle ceux de la voiture (Pirelli...)
+          gomme(i, 1); images(4); gomme(i, 0)
           if not c then
-            placer(vue({ car = car, centre = car.position:clone(), dist = 9, dx = 0, dy = 0 }), sol, false)
-            attendre(k == 1 and 1.5 or 0.8) -- modele le plus detaille, reflets et pilote en place
+            attendre(k == 1 and 1.5 or job.approche or 0.8) -- modele le plus detaille, reflets et pilote en place
             c = cadrer(i, car, aspect)
             c.rayon = math.max(car.aabbSize.z, 2.5) * 0.5
             v = vue(c)

@@ -114,7 +114,7 @@ async function refreshIndex(dataDir) {
   setIdx(dirs);
   for (const k of vus) { RECENT.delete(k); NEUVES.delete(k); }
   IDX_T = Date.now();
-  try { fs.writeFileSync(idxFile(dataDir), JSON.stringify({ v: 3, dirs })); } catch (e) { /* */ }
+  try { fs.writeFileSync(idxFile(dataDir), JSON.stringify({ v: 2, q: Seance.QUALITE, dirs })); } catch (e) { /* */ }
   return IDX.list;
 }
 function setIdx(dirs) {
@@ -125,8 +125,8 @@ function loadIdx(dataDir) {
   if (IDX) return;
   const f = readJson(idxFile(dataDir));
   // ancien format (sans « vid ») : on le relit une fois en arriere-plan
-  if (!f || !f.dirs || (f.v !== 2 && f.v !== 3)) return;
-  if (f.v === 2) for (const d of Object.values(f.dirs)) delete d.f; // photos d'avant la qualite actuelle : toutes a refaire, sans relire le disque
+  if (!f || !f.dirs || f.v !== 2) return;
+  if (f.q !== Seance.QUALITE) for (const d of Object.values(f.dirs)) delete d.f; // photos d'avant la qualite actuelle : toutes a refaire, sans relire le disque
   setIdx(f.dirs);
 }
 // liste immediate (derniere connue) + mise a jour en arriere-plan si elle a plus d une minute
