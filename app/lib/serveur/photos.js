@@ -185,10 +185,26 @@ function grille() {
 }
 
 const REGLAGES = path.join(DATA, 'photos_reglages.json');
+// Le filtre C13AEGIS regle lui-meme la lumiere en continu : selon le lancement, les blancs sont brules ou non. Pendant la seance, son mode photo la fige.
+// Les autres filtres n'ont pas ce reglage : rien n'est change.
+const FIGE = { 'Manual%20photo%20mode': 'true', 'Manual%20exposure': '0.025' };
+const lignes = (t, v) => Object.keys(v).reduce((s, k) => s.replace(new RegExp('^(' + k + '[ \\t]*=[ \\t]*)[^\\r\\n;]*', 'm'), (m, a) => a + v[k]), t);
+function figerLumiere() {
+  const filtre = ((U.readIni(path.join(CFG.docsAc, 'cfg', 'video.ini')) || {}).POST_PROCESS || {}).FILTER;
+  if (!/^C13AEGIS$/i.test(String(filtre || '').trim())) return null;
+  const f = path.join(CFG.acRoot, 'extension', 'config-ext', 'Pure LCS', 'scriptsettings', 'C13AEGIS_ScriptSettings.ini');
+  let t; try { t = fs.readFileSync(f, 'latin1'); } catch (e) { return null; }
+  const v = {};
+  for (const k of Object.keys(FIGE)) { const m = new RegExp('^' + k + '[ \\t]*=[ \\t]*([^\\r\\n;]*)', 'm').exec(t); if (!m) return null; v[k] = m[1]; }
+  return { f, v, poser: () => fs.writeFileSync(f, lignes(t, FIGE), 'latin1') };
+}
+
 // remet les reglages du jeu d'avant la seance, sauf si le joueur a lance autre chose depuis (race.ini n'est alors plus celui des photos)
 function remettre() {
-  const avant = U.readJson(REGLAGES, null);
-  if (!avant) return;
+  const g = U.readJson(REGLAGES, null);
+  if (!g) return;
+  const avant = g.fichiers || [];
+  if (g.lumiere) try { fs.writeFileSync(g.lumiere.f, lignes(fs.readFileSync(g.lumiere.f, 'latin1'), g.lumiere.v), 'latin1'); } catch (e) { console.error('Filtre non remis', e.message); }
   let ini = '';
   try { ini = fs.readFileSync(path.join(CFG.docsAc, 'cfg', 'race.ini'), 'utf8'); } catch (e) { /* absent */ }
   if (/^DRIVER_NAME=Photo \d+\s*$/m.test(ini)) for (const [p, t] of avant) try { fs.writeFileSync(p, Buffer.from(t, 'base64')); } catch (e) { console.error('Réglage non remis', p, e.message); }
@@ -210,7 +226,9 @@ function photographier(voitures, reglage, essai) {
   remettre(); // seance precedente coupee
   // la derniere course du joueur et ses retours de force par voiture reviennent apres la seance
   const avant = ['race.ini', 'user_ff.ini'].map(f => { const p = path.join(CFG.docsAc, 'cfg', f); try { return [p, fs.readFileSync(p)]; } catch (e) { return null; } }).filter(Boolean);
-  fs.writeFileSync(REGLAGES, JSON.stringify(avant.map(([p, t]) => [p, t.toString('base64')]))); // sur le disque : le PC peut s'eteindre pendant la seance
+  const lumiere = figerLumiere();
+  fs.writeFileSync(REGLAGES, JSON.stringify({ fichiers: avant.map(([p, t]) => [p, t.toString('base64')]), lumiere: lumiere && { f: lumiere.f, v: lumiere.v } })); // sur le disque : le PC peut s'eteindre pendant la seance
+  if (lumiere) lumiere.poser();
   Seance.preparer({ joueur: joueur.id, acRoot: CFG.acRoot, dataDir: DATA, dirOf: (car, skin) => AR.dirOf(DATA, car, skin), voitures: liste, reglage, essai, rendre: remettre,
     faite: l => { AR.neuve(l.car, l.skin, Decor.cle(l.bandes)); RQ_MEMO.clear(); } });
   shimmerOff();
@@ -409,4 +427,4 @@ setInterval(() => {
   } catch (e) { RENDER_BATCH.error = e.message; RENDER_BATCH.active = false; }
 }, 1000);
 
-Object.assign(module.exports, { majFonds, grille, remettre, RENDER_BATCH, RQ_MEMO });
+Object.assign(module.exports, { majFonds, grille, remettre, figerLumiere, RENDER_BATCH, RQ_MEMO });

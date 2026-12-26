@@ -114,9 +114,17 @@ test('PC eteint pendant une seance : reglages du jeu remis, sauf si une course a
   const code = `const F = require('./app/lib/serveur/photos'), RI = require('./app/lib/raceini'), fs = require('fs'), p = require('path');
     const cfg = ${JSON.stringify(cfg)}, ini = p.join(cfg, 'race.ini'), garde = p.join(process.env.F1E_DATA, 'photos_reglages.json');
     const noms = n => RI.build({ track: 't', layout: '', date: '2024-06-21', hour: 16, weather: 'clear', weatherSeed: 'x', sessions: [{ type: 'R', laps: 9 }], entries: [0, 1].map(i => ({ model: 'a', skin: 'b', name: n + i })), base: {} }, {}).text;
-    const essai = nom => { fs.writeFileSync(garde, JSON.stringify([[ini, Buffer.from('MA COURSE').toString('base64')]])); fs.writeFileSync(ini, noms(nom)); F.remettre(); return [fs.readFileSync(ini, 'utf8') === 'MA COURSE', fs.existsSync(garde)]; };
-    console.log('RES' + JSON.stringify([essai('Photo '), essai('Pilote ')])); process.exit(0);`;
+    const essai = nom => { fs.writeFileSync(garde, JSON.stringify({ fichiers: [[ini, Buffer.from('MA COURSE').toString('base64')]] })); fs.writeFileSync(ini, noms(nom)); F.remettre(); return [fs.readFileSync(ini, 'utf8') === 'MA COURSE', fs.existsSync(garde)]; };
+    // lumiere du filtre figee pendant la seance, puis remise ; un autre filtre n'est pas touche
+    const dossier = p.join(process.env.F1E_AC, 'extension/config-ext/Pure LCS/scriptsettings'), filtre = p.join(dossier, 'C13AEGIS_ScriptSettings.ini'), txt = '[A]\\r\\nManual%20photo%20mode=false\\r\\nManual%20exposure=0.05\\r\\nX=1\\r\\n';
+    fs.mkdirSync(dossier, { recursive: true }); fs.writeFileSync(filtre, txt);
+    fs.writeFileSync(p.join(cfg, 'video.ini'), '[POST_PROCESS]\\nFILTER=C13AEGIS\\n');
+    const l = F.figerLumiere(); l.poser(); const pose = fs.readFileSync(filtre, 'utf8');
+    fs.writeFileSync(garde, JSON.stringify({ fichiers: [], lumiere: { f: l.f, v: l.v } })); F.remettre();
+    fs.writeFileSync(p.join(cfg, 'video.ini'), '[POST_PROCESS]\\nFILTER=default\\n');
+    const lum = [pose === txt.replace('false', 'true').replace('0.05', '0.025'), fs.readFileSync(filtre, 'utf8') === txt, F.figerLumiere()];
+    console.log('RES' + JSON.stringify([essai('Photo '), essai('Pilote '), lum])); process.exit(0);`;
   const p = cp.spawnSync(process.execPath, ['-e', code], { cwd: path.join(__dirname, '..'), encoding: 'utf8', env: Object.assign({}, process.env, { F1E_DATA: path.join(r, 'data'), F1E_AC: path.join(r, 'ac'), F1E_DOCS: path.join(r, 'docs'), F1E_NO_LAUNCH: '1' }) });
   const m = /RES(.*)/.exec(p.stdout); assert.ok(m, p.stderr);
-  assert.deepStrictEqual(JSON.parse(m[1]), [[true, false], [false, false]]);
+  assert.deepStrictEqual(JSON.parse(m[1]), [[true, false], [false, false], [true, true, null]]);
 });

@@ -133,7 +133,7 @@ public static class Atelier {
     var h = new int[256]; int m = 0;
     for (int i = 0; i < k.Length; i++) if (k[i] < 13) { h[Math.Max(n.D[i * 3], Math.Max(n.D[i * 3 + 1], n.D[i * 3 + 2]))]++; m++; }
     int s = 0, p = 0; while (p < 255 && s + h[p] < m * 0.85) s += h[p++];
-    double v = Math.Max(4, Math.Min(250, p)) / 255.0, g = Math.Min(2.1, Math.Log(1 - 0.75) / Math.Log(1 - v));
+    double v = Math.Max(4, Math.Min(250, p)) / 255.0, g = Math.Min(3.2, Math.Log(1 - 0.75) / Math.Log(1 - v));
     if (g < 1) g = Math.Max(0.75, Math.Min(1, Math.Log(1 - 0.88) / Math.Log(1 - v)));
     var c = new byte[256]; for (int i = 0; i < 256; i++) {
       double x = i / 255.0, e = 1 - Math.Pow(1 - x, g);
