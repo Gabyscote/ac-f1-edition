@@ -778,4 +778,4 @@ function enforceAssists(docsAc, values, ms) {
   ENFORCE = { t };
 }
 
-module.exports = { clearLauncherState, ensureWeatherController, writeWeatherPlan, writeObjectives, downforceOf, debutPartie, demarrage, writeGrid, patchCmrt, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };
+module.exports = { clearLauncherState, ensureWeatherController, writeWeatherPlan, writeObjectives, downforceOf, debutPartie, finPartie, demarrage, writeGrid, patchCmrt, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };

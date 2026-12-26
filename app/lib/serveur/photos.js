@@ -397,6 +397,7 @@ setInterval(() => {
     if (bilan && bilan.fermerJeu) { fermer('acs.exe'); return; }
     if (bilan) {
       noterTemps(bilan);
+      Apps.finPartie(CFG.acRoot); // seance trop courte pour etre vue par le suivi des parties : menus Nuzzi et CMRT remis ici
       RENDER_BATCH.lastError = bilan.erreur;
       console.log('Photos : ' + bilan.faites + ' livrées en ' + Math.round(bilan.secondes) + ' s' + (bilan.ratees ? ', ' + bilan.ratees + ' à reprendre (' + bilan.erreur + ')' : ''));
       // jeu plante : on ferme aussi Content Manager, dont une fenetre oui/non pourrait bloquer la suite
