@@ -332,6 +332,7 @@ function renderQueueNow(scopePackId) {
   let target = first;
   const add = (car, skin, color) => {
     if (!car || !skin || !S.content.cars[car] || !S.content.cars[car].skins[skin]) return;
+    if (/(^|_)viewer(_|$)/i.test(car)) return; // visionneuse de casque ou de pilote, pas une voiture : elle fait planter le jeu
     if (target === later && first.has(car) && first.get(car).has(skin)) return;
     if (!target.has(car)) target.set(car, new Map());
     const m = target.get(car);
