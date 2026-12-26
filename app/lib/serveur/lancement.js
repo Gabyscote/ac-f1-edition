@@ -7,6 +7,7 @@ const Content = require('../content');
 const Modes = require('../modes');
 const TR = require('../tracks');
 const RU = require('../data/rules');
+const GOMMES = require('../data/gommes');
 const SER = require('../data/series');
 const RI = require('../raceini');
 const Game = require('../game');
@@ -106,6 +107,10 @@ function launchNext(save, opts) {
   } catch (e) { console.error('Essence', e.message); }
   ev.f1ePenalties = st.penalties !== false;
   ev.f1eTyreRule = st.tyreRule !== false;
+  // pneus choisis pour ce Grand Prix cette annee-la : le jeu n'en laisse pas d'autres (toi et les IA)
+  const rnd = save.season.calendar[ev.roundIdx] || {};
+  const pneus = isF1 && st.gommesGP !== false ? GOMMES.gommes(year, rnd.event && rnd.event !== 'custom' ? rnd.event : TR.circuitOfTrack(ev.track)) : null;
+  ev.pneusGP = pneus ? GOMMES.libelle(pneus.liste) : null;
   // pieces du joueur : perte de puissance liee a l'usure + panne eventuelle decidee ici (declenchee en jeu par l'appli Lua)
   ev.puFail = null; ev.puChecked = true;
   try {
@@ -118,7 +123,7 @@ function launchNext(save, opts) {
     if (pl && pl.fail) ev.puFail = pl.fail;
     ev.puLoss = pl ? pl.loss : 0;
   } catch (e) { console.error('Pieces', e.message); }
-  try { Apps.writeAiConfig(CFG.acRoot, { endu: { rolling: st.depart === 'lance' && save.season.level === 'INDY' }, quali: (ev.sessions.find(x => x.type === 'Q') || {}).stages, player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
+  try { Apps.writeAiConfig(CFG.acRoot, { gommes: pneus && pneus.liste, endu: { rolling: st.depart === 'lance' && save.season.level === 'INDY' }, quali: (ev.sessions.find(x => x.type === 'Q') || {}).stages, player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: -1, // maj161 : plus de regles coequipier, il conduit comme les autres IA
     teammate: (() => { const me = ev.entries.find(e => e.isPlayer); return me ? ev.entries.findIndex(e => !e.isPlayer && e.teamId === me.teamId) : -1; })(),
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,

@@ -25,6 +25,7 @@ const LEGACY_FIELDS = [
   { key: 'vsc', label: 'Voiture de sécurité virtuelle', type: 'select', options: [['auto', 'Selon le règlement'], ['on', 'Oui'], ['off', 'Non']] },
   { key: 'penalties', label: 'Pénalités (limites de piste, contacts)', type: 'bool' },
   { key: 'tyreRule', label: 'Deux types de pneus secs obligatoires', type: 'bool' },
+  { key: 'gommesGP', label: 'Seulement les pneus autorisés au Grand Prix', type: 'bool', only: ['f1'] },
   { key: 'jumpStart', label: 'Faux départ', type: 'select', options: [[0, 'Pas de pénalité'], [1, 'Retour au stand'], [2, 'Drive-through']] },
   { key: 'parcFerme', label: 'Parc fermé après les qualifs', type: 'bool' },
   { key: 'components', label: 'Moteurs et boîtes limités par saison', type: 'bool' },
@@ -45,7 +46,7 @@ const ENDU_FIELDS = [
 
 const MONO = { format: 'full', practiceMin: 30, qualiMin: 18, sprints: false, drsLap: 'auto', vsc: 'auto', penalties: true, tyreRule: false, jumpStart: 2, parcFerme: true, components: true, TYRE_BLANKETS: false, trackState: 'auto' };
 const PRESETS = {
-  f1: Object.assign({}, MONO, { qualiFormat: 'custom', q1Min: 5, q2Min: 4, q3Min: 3, sprints: true, tyreRule: true, TYRE_BLANKETS: true }),
+  f1: Object.assign({}, MONO, { qualiFormat: 'custom', q1Min: 5, q2Min: 4, q3Min: 3, sprints: true, tyreRule: true, gommesGP: true, TYRE_BLANKETS: true }),
   f2: Object.assign({}, MONO, { deuxCourses: true, practiceMin: 45, qualiMin: 30, tyreRule: true, TYRE_BLANKETS: true, components: false }),
   f3: Object.assign({}, MONO, { deuxCourses: true, practiceMin: 45, qualiMin: 30, TYRE_BLANKETS: true, components: false }),
   f4: Object.assign({}, MONO, { format: 'short', practiceMin: 25, qualiMin: 15, components: false }),
@@ -114,7 +115,7 @@ function info(cat) {
   }
   if (cat === 'f1') return [
     ['Points', 'Barème de l\'année (25-18-15… depuis 2010)'], ['Sprint', 'Week-ends sprint depuis 2021'], ['DRS', 'Selon l\'année (depuis 2011)'],
-    ['Drapeaux', 'Jaune à l\'endroit de l\'accident, dans toutes les séances'], ['VSC', 'Depuis 2015, en course, si la piste reste bloquée'], ['Pneus', 'Deux gommes sèches obligatoires en course (depuis 2007)'], ['Carburant', 'Pas de ravitaillement : plein calculé au départ'],
+    ['Drapeaux', 'Jaune à l\'endroit de l\'accident, dans toutes les séances'], ['VSC', 'Depuis 2015, en course, si la piste reste bloquée'], ['Pneus', 'Deux gommes sèches obligatoires en course (depuis 2007), parmi celles choisies pour le Grand Prix'], ['Carburant', 'Pas de ravitaillement : plein calculé au départ'],
     ['Moteurs', 'Quota par saison selon l\'époque'],
   ];
   const s = SER.get(LEVEL[cat]);

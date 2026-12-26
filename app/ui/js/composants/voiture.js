@@ -36,6 +36,7 @@ function acrPrefetch(car, skin) {
     const base = '/img/acrender/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/', q = '?v=' + (s.v || 0);
     const urls = [base + f + q];
     if (s.meta && s.meta.mirror) urls.push(base + f.replace(/\.(jpg|png)$/, '_m.$1') + q);
+    if (s.decor) urls.push(base + f.replace(/\.jpg$/, '_a.jpg') + q);
     if (s.meta && s.meta.fast && /\.jpg$/.test(f)) { urls.push(base + f.replace(/\.jpg$/, '_a.jpg') + q); urls.push(base + f.replace(/\.jpg$/, '_m_a.jpg') + q); }
     for (const u of urls) { const im = new Image(); im.src = u; ACR_PRE.push(im); if (im.decode) im.decode().catch(() => {}); }
     while (ACR_PRE.length > 48) ACR_PRE.shift();
@@ -65,7 +66,7 @@ function srShow(el, car, skin) {
     const token = (el.acrToken = (el.acrToken || 0) + 1);
     acrStatus(car, skin).then(s => {
       if (token !== el.acrToken) return;
-      el.acr.load('/img/acrender/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/', s.frames || [], Object.assign({}, s.meta || {}, { video: s.video }), s.v);
+      el.acr.load('/img/acrender/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/', s.frames || [], Object.assign({}, s.meta || {}, { video: s.video, decor: s.decor }), s.v);
     }).catch(() => {});
     return;
   }

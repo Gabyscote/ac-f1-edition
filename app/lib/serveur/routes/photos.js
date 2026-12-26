@@ -6,7 +6,7 @@ const Game = require('../../game');
 const { send, fail, readBody } = require('../../core/http');
 const { S, DATA, CFG } = require('../etat');
 const { teamPreview } = require('../vues');
-const { launchRender, RENDER_BATCH, RQ_MEMO, renderBatchView } = require('../photos');
+const { launchRender, photographier, decorDe, RENDER_BATCH, RQ_MEMO, renderBatchView } = require('../photos');
 
 module.exports = async function (req, res, url) {
   const p = url.pathname;
@@ -65,7 +65,10 @@ module.exports = async function (req, res, url) {
     if (!b.car || !b.skin) return fail(res, 'Voiture manquante');
     if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer le rendu');
     await require('../couleurs').measure([{ car: b.car, skin: b.skin }]).catch(e => console.error('Couleurs des livrées', e.message));
-    try { return send(res, 200, launchRender(b.car, [{ skin: b.skin, color: b.color }], !!b.fast, !!b.calib)); }
+    try {
+      if (b.fast || b.calib) return send(res, 200, launchRender(b.car, [{ skin: b.skin, color: b.color }], !!b.fast, !!b.calib));
+      return send(res, 200, photographier([{ car: b.car, cfg: '-', items: [{ skin: b.skin, color: b.color }] }]));
+    }
     catch (e) { return fail(res, e.message); }
   }
   if (p === '/api/acrender/index') { // liste des photos : memorisee 15 s (le parcours de milliers de dossiers prenait du temps a chaque page)
@@ -95,12 +98,15 @@ module.exports = async function (req, res, url) {
   if (p === '/api/acrender/batch') {
     if (req.method === 'POST') {
       const b = await readBody(req);
-      if (b.action === 'start') { if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer les rendus'); RQ_MEMO.clear(); RENDER_BATCH.active = true; RENDER_BATCH.scope = b.packId || null; RENDER_BATCH.error = null; RENDER_BATCH.fails = {}; RENDER_BATCH.last = null; RENDER_BATCH.colored = null; }
+      if (b.action === 'start') { if (Game.isAcRunning()) return fail(res, 'Ferme Assetto Corsa avant de lancer les rendus'); RQ_MEMO.clear(); RENDER_BATCH.active = true; RENDER_BATCH.scope = b.packId || null; RENDER_BATCH.error = null; RENDER_BATCH.lastError = null; require('../../photos/seance').oublierEchecs(); }
       if (b.action === 'stop') RENDER_BATCH.active = false;
     }
     // l'index des photos d'abord (en memoire, sinon lu sans bloquer) : le compte se fait ensuite sans toucher au disque
     return require('../../acrender').indexFast(DATA).then(() => send(res, 200, renderBatchView(url.searchParams.get('packId')))).catch(e => fail(res, e.message));
   }
-  if (p === '/api/acrender/status') return send(res, 200, require('../../acrender').status(DATA, url.searchParams.get('car') || '', url.searchParams.get('skin') || ''));
+  if (p === '/api/acrender/status') {
+    const car = url.searchParams.get('car') || '', skin = url.searchParams.get('skin') || '';
+    return send(res, 200, Object.assign(require('../../acrender').status(DATA, car, skin), { decor: decorDe(car, skin) }));
+  }
   return false;
 };
