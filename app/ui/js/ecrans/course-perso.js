@@ -270,6 +270,7 @@ function cpStepFormat(body) {
 }
 
 // ------------------------------------------------------------------ 5. regles et aides
+const cpGroupe = () => (CP.cat.cars.find(c => c.id === CP.cfg.car) || {}).group;
 function cpStepRules(body) {
   const a = CP.cfg.assists, r = CP.cfg.rules;
   const set = (k, v) => { a[k] = v; };
@@ -284,6 +285,7 @@ function cpStepRules(body) {
       h('div', { class: 'cp-span cp-checks' },
         cpCheck('Pénalités (limites de piste, contacts)', r.penalties !== false, v => { r.penalties = v; }),
         CP.free ? null : cpCheck('Voiture de sécurité virtuelle si la piste est bloquée', r.vsc !== false, v => { r.vsc = v; }),
+        CP.free || cpGroupe() !== 'f1' ? null : cpCheck('Seulement les pneus autorisés au Grand Prix', r.gommesGP !== false, v => { r.gommesGP = v; }),
         cpCheck('Couvertures chauffantes', !!+a.TYRE_BLANKETS, v => set('TYRE_BLANKETS', v ? 1 : 0)),
         cpCheck('Dégâts visibles sur la carrosserie', !!+a.VISUALDAMAGE, v => set('VISUALDAMAGE', v ? 1 : 0)))),
     h('div', { class: 'cp-panel cp-cols' },

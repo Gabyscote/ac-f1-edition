@@ -8,6 +8,7 @@ const path = require('path');
 const U = require('../util');
 const SER = require('../data/series');
 const RU = require('../data/rules');
+const GOMMES = require('../data/gommes');
 const ENDU = require('../categories/endurance');
 const TR = require('../tracks');
 const RI = require('../raceini');
@@ -142,7 +143,7 @@ module.exports = function coursePerso(o) {
       grid: { mode: 'same', opponents: 15, list: [], difficulty: st.difficulty != null ? Math.min(110, st.difficulty) : 92, spread: 4, aggression: st.aggression != null ? st.aggression : 30 },
       sessions: { practice: 0, quali: 10, raceMode: 'laps', laps: 10, minutes: 20, start: 'quali' },
       conditions: { weather: 'auto', hour: 14, timeMult: 1, trackState: 'auto', ambient: 'auto' },
-      rules: { penalties: true, vsc: true, jumpStart: st.jumpStart != null ? st.jumpStart : 2 },
+      rules: { penalties: true, vsc: true, gommesGP: true, jumpStart: st.jumpStart != null ? st.jumpStart : 2 },
       assists: Object.assign({}, DEFAULT_ASSISTS, st.assists || {}),
     };
   }
@@ -255,8 +256,11 @@ module.exports = function coursePerso(o) {
     try {
       const grp = groupOf(content.cars[cfg.car], groupIndex(S));
       const vsc = (cfg.rules || {}).vsc !== false;
+      // F1 contre F1 sur un circuit de Grand Prix : pneus choisis cette annee-la (annee de ta voiture)
+      const idxG = groupIndex(S), anneeF1 = (content.cars[cfg.car] || {}).year;
+      const pneus = !free && (cfg.rules || {}).gommesGP !== false && cid && anneeF1 && entries.every(e => groupOf(content.cars[e.model], idxG) === 'f1') ? GOMMES.gommes(anneeF1, cid) : null;
       Apps.applyF1Rules(CFG.acRoot, { drsLap: drsLapOf(grp, content.cars[cfg.car]), sc: false, vsc });
-      Apps.writeAiConfig(CFG.acRoot, { dcOnly: true, quali: phases, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
+      Apps.writeAiConfig(CFG.acRoot, { dcOnly: true, gommes: pneus && pneus.annee ? pneus.liste : null, quali: phases, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
         radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, drsLap: drsLapOf(grp, content.cars[cfg.car]),
         cat: catId(grp), track: cfg.track, car: cfg.car, setup: false });
     } catch (e) { console.error('Direction de course', e.message); }
