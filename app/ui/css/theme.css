@@ -163,7 +163,10 @@ table.st { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .mtile .dd { font-size: 13px; color: var(--mut); margin-top: 8px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .mtile .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.08); transition: background .2s, height .2s; }
 .mtile .tag { position: absolute; top: 20px; right: 22px; font: 700 12px/1 var(--cond); letter-spacing: .18em; padding: 5px 7px; background: rgba(255,255,255,.1); color: #fff; }
-.mtile.big .tt { font-size: 28px; }
+/* titre toujours sur une ligne, reduit avec la tuile : sur deux lignes, il montait sur l'etiquette */
+.mtile.big { container-type: inline-size; padding-bottom: 18px; }
+.mtile.big .tt { font-size: min(28px, 7.2cqw); white-space: nowrap; }
+.mtile.big .ic { top: 14px; }
 .mtile.big .dd { -webkit-line-clamp: 2; max-width: 560px; }
 .ladder { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
 .ladder span { font: 700 12px/1 var(--cond); letter-spacing: .08em; padding: 5px 8px; border: 1px solid rgba(255,255,255,.22); border-left: 3px solid var(--lc); }
@@ -179,7 +182,7 @@ body.kbnav .mtile.gpf { outline: none !important; }
 .mtile.off > * { opacity: .42; }
 .mtile.off:hover { transform: none; background: linear-gradient(180deg, rgba(22,24,31,.7), rgba(12,13,18,.92)); color: inherit; box-shadow: none; }
 .mtile.off:hover .dd { color: var(--mut); } .mtile.off:hover .ic { color: rgba(255,255,255,.75); } .mtile.off:hover .bar { background: rgba(255,255,255,.08); height: 4px; }
-@media (max-width: 1500px) { .mtile .dd { -webkit-line-clamp: 2; } .mtile.big .tt { font-size: 24px; } .chome { column-gap: 32px; } .qlink { padding: 7px 9px; } }
+@media (max-width: 1500px) { .mtile .dd { -webkit-line-clamp: 2; } .mtile.big .tt { font-size: min(24px, 7.2cqw); } .chome { column-gap: 32px; } .qlink { padding: 7px 9px; } }
 @media (max-width: 1180px) { .chome { grid-template-columns: minmax(0, 1fr); } .paddock { display: none; } .modes { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } body[data-page="home"] main { overflow: auto; } }
 @media (max-height: 860px) { .chome { padding-top: 40px; } .lead { font-size: 15px; margin-top: 10px; } .mtile .dd { -webkit-line-clamp: 2; } .paddock { padding-top: 40px; } }
 @media (max-height: 760px) { .lead { display: none; } .paddock .pcard:nth-child(2) { display: none; } .ctitle { font-size: 52px; margin-top: 6px; } .chome { padding-top: 30px; row-gap: 20px; } .paddock { padding-top: 34px; }
