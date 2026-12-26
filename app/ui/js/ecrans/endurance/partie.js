@@ -33,6 +33,7 @@ async function renderEnduHub(id, tab) {
           h('div', { class: 'rnd' }, s.type === 'quick' ? 'Course d\'endurance' : 'Manche ' + nx.round + ' / ' + s.calendar.length),
           h('div', { class: 'gp' }, nx.name), h('div', { class: 'row muted' }, flag(nx.flag), nx.trackName || nx.track || ''),
           h('div', { class: 'kv mt' },
+            h('b', null, 'Casque'), casqueLigne((s.roster.find(e => e.isPlayer) || {}).car),
             h('b', null, 'Durée'), h('span', null, hours + ' h de course en ' + s.cfg.realMinutes + ' min réelles'),
             h('b', null, 'Séances'), h('span', null, [s.cfg.practice && 'Essais', s.cfg.quali && 'Qualifications', 'Course'].filter(Boolean).join(' + ')),
             h('b', null, 'Météo'), h('span', null, (E_WX.find(w => w[0] === s.cfg.weather) || E_WX[0])[1]),

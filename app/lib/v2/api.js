@@ -19,9 +19,9 @@ const { send, fail, readBody } = require('../core/http');
 module.exports = function v2(o) {
   // o = { S, store, cfg: () => CFG, data, port, version, weatherName: () => fn, contentChanged: () => void }
   const S = o.S, store = o.store;
-  const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), playerSkins: () => S.playerSkins, port: o.port, weatherName: o.weatherName });
+  const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), playerSkins: () => S.playerSkins, port: o.port, weatherName: o.weatherName, casque: o.casque });
   const COTE = require('./a-cote')({ S, store, EM, ctx: o.ctx, summaryOf: o.summaryOf, cardOf: o.cardOf });
-  const CP = require('./course-perso')({ S, data: o.data, port: o.port, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName, fin: (ev, res) => (ev.defi ? DEFIS.fin(ev, res) : ev.champ ? MESURE.fin(ev, res) : null) });
+  const CP = require('./course-perso')({ S, data: o.data, port: o.port, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName, casque: o.casque, fin: (ev, res) => (ev.defi ? DEFIS.fin(ev, res) : ev.champ ? MESURE.fin(ev, res) : null) });
   const DEFIS = require('./defis')({ S, data: o.data, CP, profile: () => store.profile(), settings: () => store.settings() });
   const MESURE = require('./sur-mesure')({ S, data: o.data, CP });
 

@@ -29,6 +29,7 @@ function removeGenerated(dir) {
    ui: {drivername, team, number, country, skinname},
    helmetFiles: { 'helmet_2019.dds': 'C:/.../Helmet_2019.dds', ... }  (nom de fichier en minuscules -> source)
    cspHelmets: { 'vrc_rhp_helmet_b_fa': '\\vrc_rhp_helmet_b_fa\\designs_1_white' }
+   ext: contenu d'ext_config.ini a la place de celui de la base (autre pilote 3D) ; keepNumber: numeros deja bons, rien a repeindre
    cspFromSkinIni: objet ini d'une autre skin (casque/combinaison du pilote) ; prioritaire sur la base pour les sections casque
  }
 */
@@ -64,11 +65,12 @@ function makeSkin(spec) {
   const helmetFiles = {};
   for (const [k, v] of Object.entries(spec.helmetFiles || {})) if (v && U.exists(v)) helmetFiles[k.toLowerCase()] = v;
   // jeu de numeros fourni par la voiture (dossier « skin_number » des packs S2 : ferrari_driver_88.dds…) : le vrai numero, dans la police de la voiture
-  const kit = numberKit(path.dirname(dir), String((spec.numbers && spec.numbers.newNum) || (spec.ui && spec.ui.number) || ''));
+  const kit = spec.keepNumber ? null : numberKit(path.dirname(dir), String((spec.numbers && spec.numbers.newNum) || (spec.ui && spec.ui.number) || ''));
   const num = !kit && spec.numbers && spec.numbers.mate && spec.numbers.newNum && String(spec.numbers.numA) !== String(spec.numbers.newNum) ? spec.numbers : null;
   // Empreinte : si rien n'a change depuis la derniere generation, on reutilise la livree
   const stamp = JSON.stringify(Object.assign({ v: 2 }, kit ? { kit: Object.values(kit).map(f => path.basename(f) + ':' + U.mtime(f)) } : {}, { base: spec.base, baseM: skinSig(baseDir), helmets: helmetFiles, csp: spec.cspHelmets || null, cspFrom: spec.cspFromSkinIni || null,
-    num: num ? { mate: num.mate, a: String(num.numA), b: String(num.numB), n: String(num.newNum) } : null, ui: spec.ui }));
+    num: num ? { mate: num.mate, a: String(num.numA), b: String(num.numB), n: String(num.newNum) } : null, ui: spec.ui },
+    spec.keepNumber ? { casque: Object.values(helmetFiles).map(f => fs.statSync(f).size + ':' + U.mtime(f)), ext: spec.ext || null } : {}));
   const stampFile = path.join(dest, 'f1e_livree.json');
   if (U.exists(stampFile)) {
     try {
@@ -100,7 +102,7 @@ function makeSkin(spec) {
   let links = 0, copies = 0;
   for (const f of U.listFiles(baseDir)) {
     const lf = f.toLowerCase();
-    if (lf === 'ui_skin.json' || lf === 'skin.ini' || lf === 'cm_skin_for.json' || lf === 'f1e_livree.json' || painted.has(lf)) continue;
+    if (lf === 'ui_skin.json' || lf === 'skin.ini' || lf === 'cm_skin_for.json' || lf === 'f1e_livree.json' || painted.has(lf) || (spec.ext && lf === 'ext_config.ini')) continue;
     const src = helmetFiles[lf] || path.join(baseDir, f);
     if (helmetFiles[lf]) used.add(lf);
     (linkOrCopy(src, path.join(dest, f)) === 'link') ? links++ : copies++;
@@ -110,6 +112,7 @@ function makeSkin(spec) {
     const name = path.basename(src).toLowerCase() === lf ? path.basename(src) : lf;
     (linkOrCopy(src, path.join(dest, name)) === 'link') ? links++ : copies++;
   }
+  if (spec.ext) fs.writeFileSync(path.join(dest, 'ext_config.ini'), spec.ext, 'latin1');
   // 3) skin.ini (systeme de casques CSP)
   const baseIni = U.readIni(path.join(baseDir, 'skin.ini'));
   if (baseIni || spec.cspFromSkinIni || (spec.cspHelmets && Object.keys(spec.cspHelmets).length)) {
@@ -175,6 +178,8 @@ async function printOf(f, st) {
   if (h) { prints.map[f] = [st.size, st.mtimeMs, h]; prints.dirty = true; }
   return h;
 }
+
+const fingerprint = async f => { const st = await sizeOf(f); return st && printOf(f, st); };
 
 // Casques personnalises du joueur : fichiers casque de ses propres skins qui different des autres skins de la meme voiture
 async function findPlayerHelmets(acRoot, content, isPlayerSkin, cacheFile) {
@@ -243,4 +248,4 @@ function cleanGenerated(acRoot, content, keep) {
   return n;
 }
 
-module.exports = { skinSig, hasOwnHelmet, makeSkin, helmetFilesOfSkin, skinIniOf, findPlayerHelmets, helmetFamilies, listGenerated, cleanGenerated, PREFIX };
+module.exports = { fingerprint, savePrints, skinSig, hasOwnHelmet, makeSkin, helmetFilesOfSkin, skinIniOf, findPlayerHelmets, helmetFamilies, listGenerated, cleanGenerated, PREFIX };

@@ -16,6 +16,7 @@ function renderSettings() {
         h('button', { class: 'btn', onclick: () => safe(async () => { const v = st.engineerVoiceName || 'fr-FR-RemyMultilingualNeural'; toast('Un instant…', true); const a = new Audio('/api/voice-sample?voice=' + encodeURIComponent(v) + '&t=' + Date.now()); a.onerror = () => toast('Voix indisponible (Internet ?)'); a.play(); }) }, 'Écouter cette voix'),
         h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/settings', { engineerVoiceName: st.engineerVoiceName || 'fr-FR-RemyMultilingualNeural', voixChoisie: true }); await loadState(); toast('Voix enregistrée : les phrases se régénèrent en arrière-plan (3 min), jeu fermé', true); }) }, 'Utiliser cette voix')),
       h('div', { class: 'muted small' }, 'Les phrases de l\'ingénieur sont refaites automatiquement avec la voix choisie quand Assetto Corsa est fermé.'))],
+    ['Casque', casquePanel()],
     ['Aides et dégâts', assistsPanel(st)],
     ['Jeu', h('div', { class: 'form' },
       h('label', { class: 'f' }, 'Lancement', selectEl([['cm', 'Par Content Manager'], ['direct', 'Direct, sans Content Manager (à l\'essai)']], st.launchMethod, v => { st.launchMethod = v; })),

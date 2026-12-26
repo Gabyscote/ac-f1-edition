@@ -75,6 +75,7 @@ function hubNext(s, body) {
       h('div', { class: 'kv mt' }, h('b', null, 'Circuit AC'), h('span', null, r.trackName || r.track, s.pending ? null : h('button', { class: 'btn sm', style: { marginLeft: '8px' }, onclick: () => safe(() => trackChoice(s, n.roundIdx)) }, 'Changer de tracé')),
         h('b', null, 'Écurie'), h('span', null, tname, mate ? ' (coéquipier : ' + mate + ')' : ''),
         n.livery ? h('b', null, 'Livrée') : null, n.livery ? h('span', null, n.livery.name, n.livery.special ? h('span', { class: 'badge red', style: { marginLeft: '8px' } }, 'SPÉCIALE') : null) : null,
+        s.pending ? null : [h('b', null, 'Casque'), casqueLigne(n.car)],
         h('b', null, 'Format'), h('span', null, (FORMATS.find(f => f[0] === s.settings.format) || FORMATS[0])[1] + ' · ' + s.settings.distancePct + ' % de distance'),
         h('b', null, 'Météo'), h('span', null, wx ? wx[1] : r.weather, n.rainRisk ? h('span', { class: 'muted' }, ' · météo changeante possible en course (' + n.rainRisk + ' %)') : null), h('b', null, 'Niveau IA'), h('span', null, diffLabel(s.settings.difficulty))),
       h('div', { class: 'row mt2' },

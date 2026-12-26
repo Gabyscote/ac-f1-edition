@@ -22,6 +22,7 @@ const { S, store, CFG, ctx, PORT, APP, DATA } = require('./etat');
 const { playerFirstName } = require('./ingenieur');
 const { afterApply, f1Rules, objectivesFor } = require('./suivi');
 const { mpGhostIndex, MP } = require('./duo');
+const { skinCasque } = require('./casque');
 
 function weatherNameMapper() {
   const have = new Set((S.content.weather || []).map(w => w.toLowerCase()));
@@ -150,7 +151,7 @@ function launchNext(save, opts) {
   const built = RI.build({
     track: ev.track, layout: ev.layout, circuitId: round.circuit !== 'custom' ? round.event : null, date: ev.date, hour: ev.hour,
     timeMult: st.timeMult || 1, weather: ev.weather, weatherSeed: ev.weatherSeed, sessions: ev.sessions,
-    entries: ev.entries.map(e => ({ model: e.model, skin: e.skin, name: e.name, nat: e.nat, natName: e.natName, level: e.level, aggression: e.aggression, ballast: e.ballast, restrictor: e.restrictor }))
+    entries: ev.entries.map(e => ({ model: e.model, skin: e.isPlayer ? skinCasque(e.model, e.skin) : e.skin, name: e.name, nat: e.nat, natName: e.natName, level: e.level, aggression: e.aggression, ballast: e.ballast, restrictor: e.restrictor }))
       .concat(ev.safetyCar ? [Object.assign({}, ev.safetyCar, { isSafetyCar: true })] : []),
     fuel: fuelL, startingPosition: ev.startingPosition, penalties: false, // penalites de coupe d'AC remplacees par celles du launcher
     jumpStart: st.jumpStart, trackState: st.trackState === 'auto' ? null : st.trackState,

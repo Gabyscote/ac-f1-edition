@@ -123,6 +123,7 @@ function cpRecap(el) {
     h('div', { class: 'cp-rc-car', onclick: () => cpAt('car') },
       car ? h('div', { class: 'cp-rc-img', style: { backgroundImage: 'url("' + cpCarImg(car.id, c.skin || car.skin) + '")' } }) : h('div', { class: 'cp-rc-img none' }, 'Choisis ta voiture'),
       h('div', { class: 'cp-rc-k' }, 'TA VOITURE'), h('div', { class: 'cp-rc-v' }, car ? carName(car) : '—')),
+    car ? h('div', { class: 'cp-rc-line cq-rc' }, h('span', { class: 'cp-rc-k' }, 'CASQUE'), casqueLigne(car.id)) : null,
     h('div', { class: 'cp-rc-row' + (t ? '' : ' none'), onclick: () => cpAt('track') },
       t ? h('img', { class: 'cp-rc-out', src: cpOutline(t), onerror: 'this.style.visibility="hidden"' }) : null,
       h('div', null, h('div', { class: 'cp-rc-k' }, CP.champ ? 'CIRCUITS' : 'CIRCUIT'), h('div', { class: 'cp-rc-v' }, CP.champ ? (CP.cfg.rounds.length || 'Aucune') + ' manche' + (CP.cfg.rounds.length > 1 ? 's' : '') : t ? trackTitle(t) : '—'), h('div', { class: 'muted small' }, CP.champ ? (t ? cpMaxOpp() + 1 + ' voitures au plus' : 'Choisis tes circuits') : t ? [t.version, t.mod, cpLen(t), t.pitboxes ? t.pitboxes + ' stands' : ''].filter(Boolean).join(' · ') : 'Choisis un circuit'))),

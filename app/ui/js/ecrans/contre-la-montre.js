@@ -69,6 +69,7 @@ async function renderTimeTrial() {
             h('label', { class: 'f' }, 'Météo', selectEl(WEATHER.filter(w => w[0] !== 'auto'), wx.weather, v => { wx.weather = v; })),
             h('label', { class: 'f' }, 'Heure', selectEl([9, 11, 14, 17, 19, 21].map(x => [x, x + ' h']), wx.hour, v => { wx.hour = +v; }))),
           h('label', { class: 'check mt' }, h('input', { type: 'checkbox', checked: wx.ghost, onchange: e => { wx.ghost = e.target.checked; } }), 'Fantôme de mon meilleur tour'),
+          h('div', { class: 'kv mt' }, h('b', null, 'Casque'), casqueLigne(ci.car)),
           h('div', { class: 'row mt2' }, h('button', { class: 'btn pri big', onclick: () => { TT_SEL = sel; ttLaunch(Object.assign({ track: sel.track, layout: sel.layout || '', date: sel.date }, wx)); } }, 'Partir en piste ▸'))),
         h('div', { class: 'panel' }, h('h3', null, 'Tes meilleurs temps ici avec ' + ci.carName), recs.length ? h('table', { class: 'tb mt' }, recs.map((r, i) => h('tr', { class: i === 0 ? 'me' : '' },
           h('td', { class: 'pos ' + (i < 3 ? 'p' + (i + 1) : '') }, i + 1), h('td', { class: 'h', style: { fontSize: '18px' } }, fmtT(r.time)), h('td', { class: 'muted small' }, i ? '+' + ((r.time - recs[0].time) / 1000).toFixed(3) : ''),

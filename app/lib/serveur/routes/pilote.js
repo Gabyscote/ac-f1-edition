@@ -5,6 +5,7 @@ const path = require('path');
 const Liv = require('../../liveries');
 const { readBody, send } = require('../../core/http');
 const { store, S, CFG } = require('../etat');
+const { casques, casqueInfo, choisir } = require('../casque');
 const { playerHelmets, initHelmets, applyContent, rescan, playerTokens } = require('../contenu');
 
 module.exports = async function (req, res, url) {
@@ -16,6 +17,10 @@ module.exports = async function (req, res, url) {
     if (b.name || b.tokens) { if (S.content) { try { initHelmets(prof, applyContent(prof)); } catch (e) { console.error(e); } } else rescan(false); }
     return send(res, 200, prof);
   }
+  // casque du moment, choisi avant une course : « etat » sans la liste
+  if (p === '/api/casques/etat') return send(res, 200, casqueInfo(url.searchParams.get('car')));
+  if (p === '/api/casques' && req.method === 'POST') return send(res, 200, await choisir(await readBody(req)));
+  if (p === '/api/casques') return send(res, 200, await casques(url.searchParams.get('car'), !!url.searchParams.get('attendre')));
   if (p === '/api/helmets') {
     const prof = store.profile();
     const toks = playerTokens(prof);
@@ -66,6 +71,7 @@ module.exports = async function (req, res, url) {
     else if (b.family && b.src) prof.helmets[b.family.toLowerCase()] = b.src;
     else if (b.family && b.clear) delete prof.helmets[b.family.toLowerCase()];
     if (b.cspFamily) { if (b.design) prof.cspHelmets[b.cspFamily] = '\\' + b.cspFamily + '\\' + b.design; else delete prof.cspHelmets[b.cspFamily]; }
+    if (b.family && prof.casque && prof.casque.famille === b.family.toLowerCase()) delete prof.casque; // choix plus recent, pour ce type de casque
     store.saveProfile(prof);
     return send(res, 200, prof);
   }

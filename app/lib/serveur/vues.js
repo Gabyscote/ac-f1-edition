@@ -71,7 +71,7 @@ function gridCars(season, pack) {
       if (isP) {
         const c = S.content.cars[car];
         const last = U.slug(String(prof.name || '').split(' ').pop()), tn = U.slug(t.name);
-        const own = c && Object.keys(c.skins).find(k => k.toLowerCase().startsWith('zz_f1e_') && k.toLowerCase().includes(last) && k.toLowerCase().includes(tn));
+        const own = c && Object.keys(c.skins).find(k => /^zz_f1e_(?!casque_)/i.test(k) && k.toLowerCase().includes(last) && k.toLowerCase().includes(tn));
         const mine = S.playerSkins.find(x => x.car === car && t.lineage && x.lineage === t.lineage);
         if (mine) skin = mine.skin; else if (own) skin = own;
       }
@@ -160,6 +160,7 @@ function saveView(save) {
     const pack = Modes.getPack(ctx(), save.season);
     out.pack = pack ? packDetail(pack) : null;
     try { out.cars = gridCars(save.season, pack); } catch (e) { out.cars = {}; }
+    if (out.next) { const cfg = save.season.cfg, st1 = save.settings || {}, x = (cfg.extraTeams || []).find(t => t.id === cfg.player.team); out.next.car = (st1.liveryPlayer === 'custom' && st1.liveryCustom && st1.liveryCustom.car) || (x && x.car) || (out.cars.player || {}).car || null; } // ta voiture
     out.rules = save.season.level === 'F1' || (SER.get(save.season.level) || {}).f1 ? RU.gridInfo(save.season.year) : SER.rulesInfo(save.season.level);
     if (pack) {
       const G = require('../grid');
