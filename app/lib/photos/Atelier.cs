@@ -71,7 +71,7 @@ public static class Atelier {
   }
 
   // carrosserie pleine (image du jeu a fond transparent, une ou deux fois la taille de la photo), en chaque point :
-  // 255 : rien ne se voit au travers ; 1 a 254 : bord entre la carrosserie et le fond, part couverte par la voiture ; 0 : ailleurs (vitres, fond), rien a corriger
+  // 255 : rien ne se voit au travers ; 1 a 254 : bord entre la carrosserie et l'exterieur, part couverte par la voiture ; 0 : ailleurs (vitres, fond), rien a corriger
   static readonly Dictionary<string, byte[]> Pleins = new Dictionary<string, byte[]>();
   static byte[] Plein(string f, int W, int HH) {
     if (f == "") return null;
@@ -88,11 +88,20 @@ public static class Atelier {
             for (int y = 0; y < b.Height; y++) { Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), lig, 0, lig.Length); for (int x = 0; x < b.Width; x++) s[y / z * W + x / z] += lig[x * 4 + 3]; }
             for (int i = 0; i < a.Length; i++) a[i] = (byte)(s[i] / (z * z));
             b.UnlockBits(d);
+            // exterieur : le vide relie au bord de l'image. Le vide enferme dans la voiture est une vitre : les sieges et montants vus au travers ne sont pas des bords.
+            var dehors = new bool[a.Length]; var pile = new Stack<int>();
+            for (int x = 0; x < W; x++) { pile.Push(x); pile.Push((HH - 1) * W + x); }
+            for (int y = 0; y < HH; y++) { pile.Push(y * W); pile.Push(y * W + W - 1); }
+            while (pile.Count > 0) {
+              int i = pile.Pop(); if (dehors[i] || a[i] > 5) continue;
+              dehors[i] = true; int x = i % W;
+              if (x > 0) pile.Push(i - 1); if (x < W - 1) pile.Push(i + 1); if (i >= W) pile.Push(i - W); if (i < a.Length - W) pile.Push(i + W);
+            }
             for (int y = 2; y < HH - 2; y++) for (int x = 2; x < W - 2; x++) {
-              byte min = 255, max = 0;
-              for (int v = -2; v <= 2; v++) for (int u = -2; u <= 2; u++) { byte q = a[(y + v) * W + x + u]; if (q < min) min = q; if (q > max) max = q; }
+              byte min = 255, max = 0; bool vide = false;
+              for (int v = -2; v <= 2; v++) for (int u = -2; u <= 2; u++) { int j = (y + v) * W + x + u; byte q = a[j]; if (dehors[j]) vide = true; if (q < min) min = q; if (q > max) max = q; }
               if (min >= 250) o[y * W + x] = 255;
-              else if (z > 1 && min <= 5 && max >= 250) o[y * W + x] = Math.Max((byte)1, Math.Min((byte)254, a[y * W + x]));
+              else if (z > 1 && vide && max >= 250) o[y * W + x] = Math.Max((byte)1, Math.Min((byte)254, a[y * W + x]));
             }
           }
           break;
@@ -100,6 +109,20 @@ public static class Atelier {
       }
       Pleins[f] = o; return o;
     }
+  }
+
+  // ne garde que les bords qui touchent le fond nu sur cette photo : derriere un pare-brise sans cadre, le vide de la forme est encore une vitre
+  static byte[] Bords(byte[] pl, byte[] k, int W) {
+    var o = new byte[pl.Length];
+    Parallel.For(2, pl.Length / W - 2, y => {
+      for (int x = 2; x < W - 2; x++) {
+        int i = y * W + x; if (pl[i] == 0 || pl[i] == 255) continue;
+        bool nu = false;
+        for (int v = -2; v <= 2 && !nu; v++) for (int u = -2; u <= 2; u++) if (k[i + v * W + u] >= 245) { nu = true; break; }
+        if (nu) o[i] = pl[i];
+      }
+    });
+    return o;
   }
 
   // part de l'image occupee par la voiture : sert a ecarter une photo ratee
@@ -128,6 +151,7 @@ public static class Atelier {
     if (g.W != n.W || g.H != n.H || m.W != n.W || m.H != n.H) throw new Exception("tailles differentes");
     var k = FondVisible(n, g);
     if (pl != null) for (int i = 0; i < k.Length; i++) if (pl[i] == 255) k[i] = 0;
+    if (pl != null) pl = Bords(pl, k, n.W);
     double part = Part(k);
     if (part < 0.03 || part > 0.7) throw new Exception("voiture mal cadree (" + (part * 100).ToString("0", Inv) + " %)");
     var c = Courbe(n, k);

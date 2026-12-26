@@ -184,6 +184,17 @@ function grille() {
   return null;
 }
 
+const REGLAGES = path.join(DATA, 'photos_reglages.json');
+// remet les reglages du jeu d'avant la seance, sauf si le joueur a lance autre chose depuis (race.ini n'est alors plus celui des photos)
+function remettre() {
+  const avant = U.readJson(REGLAGES, null);
+  if (!avant) return;
+  let ini = '';
+  try { ini = fs.readFileSync(path.join(CFG.docsAc, 'cfg', 'race.ini'), 'utf8'); } catch (e) { /* absent */ }
+  if (/^DRIVER_NAME=Photo \d+\s*$/m.test(ini)) for (const [p, t] of avant) try { fs.writeFileSync(p, Buffer.from(t, 'base64')); } catch (e) { console.error('Réglage non remis', p, e.message); }
+  try { fs.unlinkSync(REGLAGES); } catch (e) { /* deja retire */ }
+}
+
 // Lance une seance : voitures = [{ car, cfg, items }] (voir Seance.plan)
 function photographier(voitures, reglage, essai) {
   const AR = require('../acrender');
@@ -196,10 +207,11 @@ function photographier(voitures, reglage, essai) {
   if (!liste.length) throw new Error('Livrée introuvable');
   const libre = Apps.ensureTrackPhysics(CFG.acRoot, g.track, g.layout); // sinon les autres voitures quitteraient la grille
   if (!libre.ok && liste.length > 1) liste.length = 1;
+  remettre(); // seance precedente coupee
   // la derniere course du joueur et ses retours de force par voiture reviennent apres la seance
   const avant = ['race.ini', 'user_ff.ini'].map(f => { const p = path.join(CFG.docsAc, 'cfg', f); try { return [p, fs.readFileSync(p)]; } catch (e) { return null; } }).filter(Boolean);
-  const rendre = () => { for (const [p, t] of avant) try { fs.writeFileSync(p, t); } catch (e) { console.error('Réglage non remis', p, e.message); } };
-  Seance.preparer({ joueur: joueur.id, acRoot: CFG.acRoot, dataDir: DATA, dirOf: (car, skin) => AR.dirOf(DATA, car, skin), voitures: liste, reglage, essai, rendre,
+  fs.writeFileSync(REGLAGES, JSON.stringify(avant.map(([p, t]) => [p, t.toString('base64')]))); // sur le disque : le PC peut s'eteindre pendant la seance
+  Seance.preparer({ joueur: joueur.id, acRoot: CFG.acRoot, dataDir: DATA, dirOf: (car, skin) => AR.dirOf(DATA, car, skin), voitures: liste, reglage, essai, rendre: remettre,
     faite: l => { AR.neuve(l.car, l.skin, Decor.cle(l.bandes)); RQ_MEMO.clear(); } });
   shimmerOff();
   const base = U.readIni(path.join(CFG.docsAc, 'cfg', 'race.ini')) || {};
@@ -363,6 +375,7 @@ setInterval(() => {
     // lot sans surveillance : on ferme tout de suite les fenetres « Assetto Corsa a cesse de fonctionner » (sinon elles attendent un clic)
     if (RENDER_BATCH.active && AR.busy()) for (const exe of ['WerFault.exe', 'WerFaultSecure.exe']) fermer(exe);
     const ouvert = Game.isAcRunning(), ancien = AR.tick(() => ouvert), bilan = Seance.suivre(ouvert); // ancien : banc d'essai et rendu rapide
+    if (!ouvert && !Seance.occupe() && fs.existsSync(REGLAGES)) remettre(); // launcher ou PC coupe pendant une seance
     if (bilan && bilan.fermerJeu) { fermer('acs.exe'); return; }
     if (bilan) {
       noterTemps(bilan);
@@ -396,4 +409,4 @@ setInterval(() => {
   } catch (e) { RENDER_BATCH.error = e.message; RENDER_BATCH.active = false; }
 }, 1000);
 
-Object.assign(module.exports, { majFonds, grille, RENDER_BATCH, RQ_MEMO });
+Object.assign(module.exports, { majFonds, grille, remettre, RENDER_BATCH, RQ_MEMO });

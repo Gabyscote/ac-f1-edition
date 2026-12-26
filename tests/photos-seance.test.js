@@ -61,8 +61,10 @@ test('photo ratee : l\'ancienne reste, et la voiture en cause est reprise seule 
   livree('RATE', '1'); livree('b', '2');
   const vieux = AR.dirOf(data, 'b', '2'); fs.mkdirSync(vieux, { recursive: true }); fs.writeFileSync(path.join(vieux, '000.jpg'), 'ancienne');
   const V = { car: 'RATE', cfg: '-', items: items('1') }, B = { car: 'b', cfg: '-', items: items('2') };
-  // plantage avant la moindre photo : la grille est coupee en deux
+  // jeu referme aussitot : on recommence d'abord sans accuser personne, puis la grille est coupee en deux
   let b = await jouer([V, B], () => {});
+  assert.strictEqual(Seance.plan([{ car: 'RATE', items: items('1') }, { car: 'b', items: items('2') }], skinDir, 12).length, 2);
+  b = await jouer([V, B], () => {});
   assert.ok(b.ratees === 2 && /fermé avant la fin/.test(b.erreur));
   assert.strictEqual(fs.readFileSync(path.join(vieux, '000.jpg'), 'utf8'), 'ancienne');
   const file = [{ car: 'RATE', items: items('1') }, { car: 'b', items: items('2') }];
@@ -104,4 +106,17 @@ test('seance_test.py : appli du jeu, cadrage identique pour une F1, une citadine
   if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('lupa absent');
   const r = cp.spawnSync(py, [path.join(__dirname, 'lua', 'seance_test.py')], { encoding: 'utf8', env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) });
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+});
+
+test('PC eteint pendant une seance : reglages du jeu remis, sauf si une course a ete lancee depuis', () => {
+  const r = path.join(root, 'coupure'), cfg = path.join(r, 'docs/cfg');
+  for (const d of [cfg, path.join(r, 'data'), path.join(r, 'ac/content/cars'), path.join(r, 'ac/content/tracks')]) fs.mkdirSync(d, { recursive: true });
+  const code = `const F = require('./app/lib/serveur/photos'), RI = require('./app/lib/raceini'), fs = require('fs'), p = require('path');
+    const cfg = ${JSON.stringify(cfg)}, ini = p.join(cfg, 'race.ini'), garde = p.join(process.env.F1E_DATA, 'photos_reglages.json');
+    const noms = n => RI.build({ track: 't', layout: '', date: '2024-06-21', hour: 16, weather: 'clear', weatherSeed: 'x', sessions: [{ type: 'R', laps: 9 }], entries: [0, 1].map(i => ({ model: 'a', skin: 'b', name: n + i })), base: {} }, {}).text;
+    const essai = nom => { fs.writeFileSync(garde, JSON.stringify([[ini, Buffer.from('MA COURSE').toString('base64')]])); fs.writeFileSync(ini, noms(nom)); F.remettre(); return [fs.readFileSync(ini, 'utf8') === 'MA COURSE', fs.existsSync(garde)]; };
+    console.log('RES' + JSON.stringify([essai('Photo '), essai('Pilote ')])); process.exit(0);`;
+  const p = cp.spawnSync(process.execPath, ['-e', code], { cwd: path.join(__dirname, '..'), encoding: 'utf8', env: Object.assign({}, process.env, { F1E_DATA: path.join(r, 'data'), F1E_AC: path.join(r, 'ac'), F1E_DOCS: path.join(r, 'docs'), F1E_NO_LAUNCH: '1' }) });
+  const m = /RES(.*)/.exec(p.stdout); assert.ok(m, p.stderr);
+  assert.deepStrictEqual(JSON.parse(m[1]), [[true, false], [false, false]]);
 });

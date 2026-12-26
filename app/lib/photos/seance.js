@@ -15,7 +15,9 @@ const MAX_VOITURES = 12, MAX_LIVREES = 40, MAX_TOTAL = 150;
 const BLOQUE = 90000;        // jeu ouvert mais plus aucune photo depuis ce delai : il est fige
 const DEMARRE = 240000;      // le jeu ne s'est jamais ouvert
 
-let cur = null;
+const FAUX_DEPART = 30000;   // jeu referme aussitot (Steam pas encore pret) : aucune voiture n'est en cause, on recommence une fois
+
+let cur = null, fauxDeparts = 0;
 const echecs = new Map();    // voiture + reglages -> { n: echecs seule, max: voitures par lancement }
 
 // Livrees qui peuvent partager une meme voiture de la grille : le jeu lit ext_config.ini (casque, pilote 3D, pneus) une seule fois, au chargement
@@ -93,7 +95,7 @@ async function assembler(s, l) {
 function suivre(jeuOuvert) {
   const s = cur;
   if (!s) return null;
-  if (jeuOuvert && !s.ouvert) { s.ouvert = true; s.bouge = Date.now(); }
+  if (jeuOuvert && !s.ouvert) { s.ouvert = s.bouge = Date.now(); }
   for (const l of s.livrees) {
     if (l.etat !== 'attente' || !fs.existsSync(path.join(l.dossier, 'photo.json'))) continue;
     l.etat = 'assemblage'; s.bouge = Date.now();
@@ -117,7 +119,9 @@ function suivre(jeuOuvert) {
   fs.rmSync(s.brut, { recursive: true, force: true });
   // qui a pose probleme ? Seulement la premiere voiture inachevee si d'autres ont marche, sinon la grille est coupee en deux
   const ratees = s.livrees.filter(l => l.etat !== 'faite');
-  if (ratees.length) {
+  const faux = !s.faites && !jeu && s.ouvert && Date.now() - s.ouvert < FAUX_DEPART && fauxDeparts < 1;
+  fauxDeparts = faux ? fauxDeparts + 1 : 0;
+  if (ratees.length && !faux) {
     const places = [...new Set(ratees.map(l => l.place))], suspects = !s.faites ? s.voitures : dit ? places.map(p => s.voitures[p]) : [s.voitures[reste.length ? reste[0].place : places[0]]];
     for (const v of suspects) {
       const e = echecs.get(cleDe(v)) || { n: 0, max: MAX_VOITURES };
