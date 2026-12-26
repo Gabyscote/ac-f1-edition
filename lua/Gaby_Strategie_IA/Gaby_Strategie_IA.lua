@@ -30,6 +30,7 @@ Trace = require('trace') -- trace des tours, pour « Où je perds du temps » da
 Depart = require('depart')   -- depart lance (globale : meme raison)
 Relais = require('relais')   -- changement de pilote a l'arret
 Qualifs = require('qualifs') -- Q1, Q2, Q3 dans une seule seance (globale : meme raison)
+Gommes = require('gommes')   -- pneus autorises au Grand Prix (globale : meme raison)
 Moments = require('moments') -- depassements et accrochages a revoir dans le replay (globale : meme raison)
 Moments.place = Direction.placeOf
 
@@ -90,6 +91,7 @@ local function readLauncherConfig()
   Qualifs.configure(nil)
   Depart.configure(nil)
   Relais.configure(nil)
+  Gommes.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -106,6 +108,7 @@ local function readLauncherConfig()
   Qualifs.configure(cfg)
   Depart.configure(cfg)
   Relais.configure(cfg)
+  Gommes.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -454,11 +457,14 @@ local function compoundsOf(carIndex)
   for k = 0, count - 1 do
     local short = ac.getTyresName(carIndex, k) or ''
     local long = ac.getTyresLongName(carIndex, k) or ''
-    list[#list + 1] = {
-      index = k, short = short, long = long,
-      rank = Brain.softRank(short, long, k, count),
-      dry = not Brain.isWet(short, long),
-    }
+    -- pneus non autorises a ce Grand Prix : aucune IA ne peut les choisir
+    if Gommes.allows(carIndex, k) then
+      list[#list + 1] = {
+        index = k, short = short, long = long,
+        rank = Brain.softRank(short, long, k, count),
+        dry = not Brain.isWet(short, long),
+      }
+    end
   end
   return list
 end
@@ -578,7 +584,7 @@ local function manageSessionTyres(dt)
       -- au stand (ou avant le depart) : la gomme est montee a la prochaine sortie
       if car.isInPitlane or not sim.isSessionStarted or car.lapCount == 0 then
         local idx = sessionTyre(i, mode, wc)
-        if idx then physics.setAITyres(i, idx); sessTyres.applied[i] = true end
+        if idx then physics.setAITyres(i, idx); Gommes.want[i] = idx; sessTyres.applied[i] = true end
       end
     end
   end
@@ -670,7 +676,7 @@ local function applyStartTyres()
     return
   end
   for i, p in pairs(plans) do
-    physics.setAITyres(i, p.start)
+    physics.setAITyres(i, p.start); Gommes.want[i] = p.start
   end
   log('Pneus de départ posés')
 end
@@ -1504,6 +1510,7 @@ function script.update(dt)
     if raceCfg then
       safeRun('enregistreur', recUpdate, dt, sim)
       if raceCfg.PENALTIES == 1 then pcall(delUpdate, sim) end
+      safeRun('gommes', Gommes.update, dt, sim, Radio, -1)
     end
     return
   end
@@ -1572,6 +1579,7 @@ function script.update(dt)
   end
 
   if settings.auto then safeRun('pneus', manageSessionTyres, dt) end
+  safeRun('gommes', Gommes.update, dt, sim, Radio, scCarCached)
 
   if isRaceSession() and settings.auto and not sim.isSessionStarted then
     if not planInfo.computed then safeRun('strategies', computePlans) end

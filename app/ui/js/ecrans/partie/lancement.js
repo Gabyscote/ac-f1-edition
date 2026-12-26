@@ -121,6 +121,7 @@ function raceOverlay(id) {
           h('b', null, 'Plateau'), h('span', null, ev.entries.length + ' voitures' + (ev.startingPosition ? ' · tu pars P' + ev.startingPosition : '')),
           ev.skinsMade && ev.skinsMade.length ? h('b', null, 'Livrées générées') : null, ev.skinsMade && ev.skinsMade.length ? h('span', null, skinsLabel(ev.skinsMade)) : null,
           ev.rules ? h('b', null, 'Règles') : null, ev.rules ? h('span', null, rulesLabel(ev.rules)) : null,
+          ev.pneusGP ? h('b', null, 'Pneus autorisés') : null, ev.pneusGP ? h('span', null, ev.pneusGP) : null,
           perfLine(ev) ? h('b', null, 'Écarts voitures') : null, perfLine(ev) ? h('span', null, perfLine(ev)) : null,
           ev.physics && !ev.physics.ok ? h('b', null, 'Arrêts des IA') : null, ev.physics && !ev.physics.ok ? h('span', { class: 'warnc' }, 'les apps ne peuvent pas piloter ce circuit (' + ev.physics.reason + ') : les IA ne s\'arrêteront pas') : null),
         h('div', { class: 'row mt2' },

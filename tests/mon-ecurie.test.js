@@ -55,6 +55,7 @@ const post = async (p, b) => { const r = await req('POST', p, b || {}); assert.s
 test.before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-ecu-'));
   require('./aide/faux-ac').build(path.join(tmp, 'ac'));
+  fs.mkdirSync(path.join(tmp, 'ac', 'apps', 'lua', 'Gaby_Strategie_IA'), { recursive: true });
   fs.mkdirSync(path.join(tmp, 'docs', 'cfg'), { recursive: true });
   srv = cp.spawn(process.execPath, [path.join(__dirname, '..', 'app', 'server.js')], { stdio: 'ignore',
     env: Object.assign({}, process.env, { F1E_DATA: path.join(tmp, 'data'), F1E_AC: path.join(tmp, 'ac'), F1E_DOCS: path.join(tmp, 'docs'), F1E_PORT: String(PORT), F1E_NO_BROWSER: '1', F1E_NO_AUTOQUIT: '1', F1E_NO_STEAM: '1', F1E_NO_LAUNCH: '1' }) });
@@ -141,6 +142,10 @@ test('Mon Ecurie Porsche : deux saisons d\'affilee', async () => {
     const ev = (await post(url + '/launch')).event;
     const me = ev.entries.find(e => e.isPlayer), mate = ev.entries.find(e => e.teamId === 'myteam' && !e.isPlayer);
     seen[circuit] = [me.skin, mate.skin, mate.name];
+    if (circuit === 'suzuka') { // Japon 2019 : C1, C2 et C3 seulement
+      assert.strictEqual(ev.pneusGP, 'C3 (tendre), C2 (médium), C1 (dur)');
+      assert.match(fs.readFileSync(path.join(tmp, 'ac', 'apps', 'lua', 'Gaby_Strategie_IA', 'f1e_ia.ini'), 'utf8'), /^GOMMES=C1,C2,C3\r?$/m);
+    }
     assert.ok(me.ballast + me.restrictor > 0);
     s = await post(url + '/event/apply', { mode: 'simulate' });
   }
