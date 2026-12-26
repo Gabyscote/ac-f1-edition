@@ -31,7 +31,11 @@ local function readJob()
   return j
 end
 
-local job = readJob()
+-- seance de photos du showroom (seance.lua) : passe avant l'ancienne vue 360, gardee pour le banc d'essai
+local Seance = require('seance')
+local photos = Seance.lire()
+if photos then render.on('main.track.transparent', Seance.dessiner) end
+local job = not photos and readJob() or nil
 local S = { k = 1, i = 0, mirror = false, t = 0, wait = 0, cam = nil, busy = false, finished = false, ground = {}, top = {}, groundY = nil, exposure = nil }
 local frame = nil -- camera de la vue en cours (pour les bandes)
 
@@ -447,6 +451,7 @@ local function benchUpdate(dt, car)
 end
 
 function script.update(dt)
+  if photos then return Seance.update(dt) end
   if not job or S.finished then return end
   S.frames = (S.frames or 0) + 1
   S.t = S.t + dt

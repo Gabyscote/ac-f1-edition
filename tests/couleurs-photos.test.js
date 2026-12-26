@@ -17,7 +17,7 @@ test('bandes d\'une livree : dominante, 2e couleur, blanc, voiture neutre', () =
   assert.strictEqual(LC.liveryBands({ src: 'x' }), null); // apercu illisible
 });
 
-test('chaque livree a son fond ; les photos au mauvais fond reviennent dans la file sans etre effacees', () => {
+test('chaque livree a son fond ; les photos d\'avant le detourage reviennent dans la file sans etre effacees', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-coul-'));
   const put = (f, t) => { f = path.join(root, f); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
   const orange = ['#ff8000', '#8c4600', '#ff9529'];
@@ -46,16 +46,15 @@ test('chaque livree a son fond ; les photos au mauvais fond reviennent dans la f
     const all = Object.values(S.content.cars).flatMap(c => Object.keys(c.skins).map(skin => ({ car: c.id, skin })));
     (async () => {
       await AR.indexFast(DATA);
-      const out = { avant: F.renderBatchView().done }; // Ferrari : deja connue comme fausse, sans lire d'apercu
+      const out = { avant: F.renderBatchView().done };
       await C.measure(all); const n = calls; await C.measure(all); out.relus = calls - n;
       const of = (c, s) => F.bandsOf(c, s, null)[0];
       out.bandes = [of('formula_x_2026', 'McLaren_1'), of('formula_x_2026', 'Ferrari_16')];
       out.hues = [LC.sameHue(of('formula_x_2026', '00_blue_34'), '#0000ff'), LC.sameHue(of('gt_y', 'verte'), '#20a040')];
-      out.stale = all.filter(x => C.stale(x.car, x.skin)).map(x => x.skin).sort();
       out.apres = F.renderBatchView().done; out.reste = require('fs').existsSync(AR.dirOf(DATA, 'gt_y', 'verte') + '/000.jpg');
       console.log('RES' + JSON.stringify(out)); process.exit(0);
     })();`;
   const r = cp.spawnSync(process.execPath, ['-e', code], { cwd: path.join(__dirname, '..'), encoding: 'utf8', env: Object.assign({}, process.env, { F1E_DATA: path.join(root, 'data'), F1E_AC: path.join(root, 'ac'), F1E_DOCS: path.join(root, 'docs'), F1E_NO_LAUNCH: '1' }) });
   const m = /RES(.*)/.exec(r.stdout); assert.ok(m, r.stderr);
-  assert.deepStrictEqual(JSON.parse(m[1]), { avant: 4, relus: 0, bandes: ['#FF8000', '#D40000'], hues: [true, true], stale: ['00_blue_34', 'Ferrari_16', 'verte'], apres: 2, reste: true });
+  assert.deepStrictEqual(JSON.parse(m[1]), { avant: 0, relus: 0, bandes: ['#FF8000', '#D40000'], hues: [true, true], apres: 0, reste: true });
 });

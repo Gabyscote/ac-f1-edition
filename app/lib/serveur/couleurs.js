@@ -1,6 +1,6 @@
 'use strict';
 // Fond des photos : la couleur de chaque livree (lue une fois sur son apercu, gardee dans couleurs_livrees.json) ou celles de son ecurie.
-module.exports = { wanted, stale, measure, scan }; // avant les require : les modules s'appellent entre eux
+module.exports = { wanted, measure, scan }; // avant les require : les modules s'appellent entre eux
 const fs = require('fs');
 const path = require('path');
 const T = require('../data/teams');
@@ -52,14 +52,6 @@ function wantedNow(car, skin, seat) {
   const team = lineage && T.bandsCovered(lineage, year) ? T.bandColors(lineage, year) : null;
   if (team && ((seat && !seat.special) || !own || own === LC.NEUTRAL || team.some(c => LC.sameHue(c, own[0])))) return team;
   return own;
-}
-
-// photo deja faite dont le fond est d'une autre couleur que celle voulue
-function stale(car, skin) {
-  const had = require('../acrender').bandShot(car, skin), want = had && wanted(car, skin);
-  if (!want) return false;
-  const c = Photos.fixBand(want[0]);
-  return !LC.sameHue(c, had) && LC.dist(c, had) > 70;
 }
 
 const mtime = async f => { try { return Math.round((await fs.promises.stat(f)).mtimeMs); } catch (e) { return 0; } };

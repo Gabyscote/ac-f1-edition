@@ -1,6 +1,6 @@
 'use strict';
 // Photos et videos 360 des voitures : file d'attente, bandes de couleur, rendu par lots.
-module.exports = { launchRender, bandsOf, brandBands, colorSource, fixBand, oldPhotos, renderBatchView }; // avant les require : les modules s'appellent entre eux
+module.exports = { launchRender, photographier, decorDe, bandsOf, brandBands, colorSource, fixBand, oldPhotos, renderBatchView }; // avant les require : les modules s'appellent entre eux
 const fs = require('fs');
 const path = require('path');
 const U = require('../util');
@@ -13,6 +13,9 @@ const { CFG, DATA, S, store, ctx } = require('./etat');
 const { seriesOf, seriesPack, ownLiveries, carLiveries } = require('./vues');
 const { weatherNameMapper } = require('./lancement');
 const Couleurs = require('./couleurs');
+const Seance = require('../photos/seance');
+const Decor = require('../photos/decor');
+const Atelier = require('../photos/atelier');
 
 // Vue 360° : courte seance d'essais seul sur la piste de drag, l'app F1E Rendu 360 photographie la voiture
 // Pendant les rendus, la chaleur de l'echappement (« heat shimmer » de CSP) brouille l'arriere de la voiture : coupee le temps
@@ -75,9 +78,10 @@ function* oldPhotosSteps() {
     try {
       const dir = AR.dirOf(DATA, car, skin), id = U.readJson(path.join(dir, 'id.json'), null);
       if (!id) continue;
+      const detour = id.v === Seance.VERSION; // son fond suit les couleurs tout seul
       const sd = skinDirOf(car, skin), at = U.mtime(path.join(dir, 'id.json')), brand = brandBands(car, skin), bands = JSON.stringify(id.bands || null);
       const changed = id.sig ? id.sig !== Liv.skinSig(sd) : U.listFiles(sd).some(f => !/^(preview\.jpg|livery\.png)$/i.test(f) && U.mtime(path.join(sd, f)) > at);
-      if (!changed && (brand ? bands === JSON.stringify(brand) : bands !== OLD_DEFAULT)) continue;
+      if (!changed && (detour || (brand ? bands === JSON.stringify(brand) : bands !== OLD_DEFAULT))) continue;
       // un nouvel apercu fourni avec la livree changee est garde ; sinon, celui d'avant la photo revient
       const pv = path.join(sd, 'preview.jpg'), orig = colorSource(car, skin);
       if (orig !== pv && U.exists(pv)) {
@@ -122,12 +126,17 @@ function fixBand(hex) {
   return '#' + rgb.map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
 }
 
-function launchRender(carId, items, fast, calib, bench) {
-  const AR = require('../acrender');
+const okHex = c => /^#[0-9a-f]{6}$/i.test(c || '');
+// bandes de fond d'une livree, telles qu'elles seront dessinees
+function fondVoulu(car, skin, color) {
+  const b = brandBands(car, skin) || bandsOf(car, skin, okHex(color) ? color : '#e10600').map(fixBand);
+  return b.every(okHex) ? b : ['#e10600'];
+}
+// livrees a photographier : signature, bandes, et ton casque pose sur tes propres livrees
+function prepareItems(carId, items) {
   const car = S.content.cars[carId];
   if (!car) throw new Error('Voiture introuvable');
-  items = items.filter(it => car.skins[it.skin]).map(it => Object.assign({}, it, { sig: Liv.skinSig(skinDirOf(carId, it.skin)),
-    bands: brandBands(carId, it.skin) || bandsOf(carId, it.skin, it.color).map(fixBand) }));
+  items = items.filter(it => car.skins[it.skin]).map(it => Object.assign({}, it, { sig: Liv.skinSig(skinDirOf(carId, it.skin)), bands: fondVoulu(carId, it.skin, it.color) }));
   // tes livrees : photographiees avec TON casque (copie de la livree avec ton casque, comme en course), sauf si la livree a deja le sien
   const prof = store.profile();
   const hasHelmet = Object.keys(prof.helmets || {}).length || Object.keys(prof.cspHelmets || {}).length;
@@ -140,6 +149,12 @@ function launchRender(carId, items, fast, calib, bench) {
       it.renderSkin = r.id;
     } catch (e) { console.error('photo, casque', it.skin, e.message); }
   }
+  return items;
+}
+
+function launchRender(carId, items, fast, calib, bench) {
+  const AR = require('../acrender');
+  items = prepareItems(carId, items);
   if (!items.length) throw new Error('Livrée introuvable');
   let track = 'ks_drag', layout = 'drag1000';
   if (!S.content.tracks[track]) throw new Error('Piste « ks_drag » (Kunos) introuvable');
@@ -156,6 +171,81 @@ function launchRender(carId, items, fast, calib, bench) {
   Game.launch({ iniText: built.text, iniFile: path.join(DATA, 'courses', 'rendu_' + Date.now() + '.ini'), acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe, photo: true });
   return { started: true, n: items.length };
 }
+
+// Pistes de Kunos assez plates et avec assez de places : les voitures y attendent sur la grille, la piste elle-meme est cachee
+const GRILLES = ['magione', 'ks_vallelunga', 'ks_red_bull_ring', 'ks_silverstone', 'monza', 'ks_monza', 'imola', 'mugello', 'ks_barcelona'];
+function grille() {
+  for (const t of GRILLES) {
+    const tr = S.content.tracks[t];
+    if (!tr) continue;
+    const L = Object.values(tr.layouts).filter(l => l.pitboxes >= 4).sort((a, b) => (a.length || 0) - (b.length || 0))[0];
+    if (L) return { track: t, layout: L.layout || '', geo: L.geo, places: Math.min(L.pitboxes, Seance.MAX_VOITURES) };
+  }
+  return null;
+}
+
+// Lance une seance : voitures = [{ car, cfg, items }] (voir Seance.plan)
+function photographier(voitures, reglage, essai) {
+  const AR = require('../acrender');
+  if (AR.busy()) throw new Error('Une séance de photos est déjà en cours');
+  const g = grille();
+  if (!g) throw new Error('Il faut au moins un circuit d\'origine d\'Assetto Corsa (Magione, Vallelunga, Monza…) pour prendre les photos');
+  const liste = voitures.slice(0, g.places).map(v => ({ car: v.car, cfg: v.cfg, items: prepareItems(v.car, v.items).map(it => ({ skin: it.skin, renderSkin: it.renderSkin, bandes: it.bands, sig: it.sig, essai: it.essai,
+    ef: AR.expoOf({ acRoot: CFG.acRoot, car: v.car }, it) })) })).filter(v => v.items.length);
+  if (!liste.length) throw new Error('Livrée introuvable');
+  const libre = Apps.ensureTrackPhysics(CFG.acRoot, g.track, g.layout); // sinon les autres voitures quitteraient la grille
+  if (!libre.ok && liste.length > 1) liste.length = 1;
+  Seance.preparer({ acRoot: CFG.acRoot, dataDir: DATA, dirOf: (car, skin) => AR.dirOf(DATA, car, skin), voitures: liste, reglage, essai,
+    faite: l => { AR.neuve(l.car, l.skin, Decor.cle(l.bandes)); RQ_MEMO.clear(); } });
+  shimmerOff();
+  const base = U.readIni(path.join(CFG.docsAc, 'cfg', 'race.ini')) || {};
+  const built = RI.build({ track: g.track, layout: g.layout, circuitId: null, date: '2024-06-21', hour: 15, timeMult: 1, weather: 'clear', weatherSeed: 'rendu',
+    sessions: [{ type: 'R', laps: 99, name: 'Race' }], entries: liste.map((v, i) => ({ model: v.car, skin: v.items[0].renderSkin || v.items[0].skin, name: 'Photo ' + (i + 1), nat: '', natName: '' })),
+    startingPosition: 1, penalties: false, jumpStart: 0, trackState: 'optimum', geo: g.geo, base }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
+  try { for (const v of liste) Apps.clearLauncherState(CFG.acRoot, { track: g.track, car: v.car }); } catch (e) { /* */ } // pas de menu Nuzzi sur les photos
+  Game.launch({ iniText: built.text, iniFile: path.join(DATA, 'courses', 'rendu_' + Date.now() + '.ini'), acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: store.settings().launchMethod || 'cm', cmExe: CFG.cmExe, photo: true });
+  return { started: true, n: liste.reduce((m, v) => m + v.items.length, 0) };
+}
+
+// fond dessine derriere une photo detouree (l'ecran le compose lui-meme)
+function decorDe(car, skin) {
+  const id = U.readJson(path.join(require('../acrender').dirOf(DATA, car, skin), 'id.json'), null);
+  return id && id.v === Seance.VERSION && Array.isArray(id.bands) ? { cle: Decor.cle(id.bands), formes: Decor.dessin(id.bands) } : undefined;
+}
+
+// Couleurs ou dessin du fond changes : les vignettes sont refaites a partir des photos existantes, sans ouvrir le jeu
+let _fonds = false;
+async function majFonds() {
+  const AR = require('../acrender');
+  if (_fonds || !S.content || S.scanning || AR.busy() || Game.isAcRunning()) return 0;
+  _fonds = true;
+  let n = 0;
+  try {
+    const todo = [];
+    let i = 0;
+    for (const [car, skin, cle] of AR.detourees()) {
+      if (++i % 200 === 0) await new Promise(r => setImmediate(r));
+      const c = S.content.cars[car];
+      if (!c || !c.skins[skin] || !(brandBands(car, skin) || Couleurs.wanted(car, skin))) continue; // rien de connu : le fond actuel reste
+      const bands = fondVoulu(car, skin);
+      if (Decor.cle(bands) !== cle) todo.push({ car, skin, bands });
+    }
+    for (let k = 0; k < todo.length; k += 3) {
+      if (AR.busy() || Game.isAcRunning()) break;
+      await Promise.all(todo.slice(k, k + 3).map(async ({ car, skin, bands }) => {
+        const dst = AR.dirOf(DATA, car, skin), f = path.join(dst, 'id.json'), id = U.readJson(f, null);
+        if (!id || id.v !== Seance.VERSION) return;
+        await Atelier.vignettes({ dst, decor: Decor.texte(bands), vignette: path.join(dst, 'thumb.jpg'), apercu: path.join(skinDirOf(car, skin), 'preview.jpg') });
+        fs.writeFileSync(f, JSON.stringify(Object.assign(id, { bands, fond: Decor.cle(bands) })));
+        AR.neuve(car, skin, Decor.cle(bands)); n++;
+      }));
+    }
+    if (n) { AR.invalidateIndex(); console.log('Fonds de photos redessinés : ' + n); }
+  } catch (e) { console.error('Fonds des photos', e.message); }
+  finally { _fonds = false; }
+  return n;
+}
+setInterval(majFonds, 60000).unref();
 
 // Toutes les livrees utilisees par le launcher (saisons F1 + autres championnats + tes livrees), regroupees par voiture
 // livrees d'une saison (pack F1 ou autre championnat)
@@ -192,8 +282,8 @@ function renderQueue(scopePackId) {
 
 function renderQueueNow(scopePackId) {
   const AR = require('../acrender');
-  // une photo dont le fond n'a pas la couleur de la livree compte comme a refaire ; elle reste affichee jusqu'a la nouvelle
-  const ready = (car, skin) => AR.isReadyIndex(DATA, car, skin) && !Couleurs.stale(car, skin);
+  // une photo d'avant le detourage compte comme a refaire ; elle reste affichee jusqu'a la nouvelle
+  const ready = (car, skin) => AR.isReadyIndex(DATA, car, skin) && !!AR.fondDe(car, skin);
   // voiture ou selection du showroom : memes livrees et memes couleurs que la file complete, limitees a ces voitures
   const only = require('../categories/showroom').selection(S, scopePackId);
   if (scopePackId && !only) {
@@ -243,50 +333,63 @@ function renderQueueNow(scopePackId) {
   return { cars, total, done };
 }
 
+// duree reelle par livree, relances du jeu comprises : moyenne des dernieres seances (3,5 s avant la premiere)
+const TEMPS = path.join(DATA, 'photos_temps.json');
+let _temps = null;
+function tempsParLivree() { if (_temps == null) _temps = +(U.readJson(TEMPS, {}) || {}).s || 3.5; return _temps; }
+function noterTemps(b) {
+  if (b.faites < 15) return; // trop peu pour etre representatif
+  _temps = Math.round((tempsParLivree() * 0.6 + (b.secondes + 5) / b.faites * 0.4) * 100) / 100;
+  try { fs.writeFileSync(TEMPS, JSON.stringify({ s: _temps })); } catch (e) { /* */ }
+}
+const fermer = exe => { if (process.platform === 'win32' && process.env.F1E_NO_LAUNCH !== '1') require('child_process').execFile('taskkill', ['/F', '/IM', exe], { windowsHide: true }, () => {}); };
+
 const RENDER_BATCH = { active: false, lastEnd: 0, carsDone: 0, error: null };
 
 function renderBatchView(packId) {
   const q = renderQueue(packId || RENDER_BATCH.scope);
   const AR = require('../acrender');
   return { active: RENDER_BATCH.active, scope: RENDER_BATCH.scope || null, total: q.total, done: q.done, carsLeft: q.cars.length, current: AR.currentJob(), error: RENDER_BATCH.error,
-    estimateMin: Math.round((q.total - q.done) * 0.08 + q.cars.length * 0.9) };
+    estimateMin: Math.round((q.total - q.done) * tempsParLivree() / 60 + (q.total > q.done ? 0.5 : 0)) };
 }
 
 setInterval(() => {
   try {
     const AR = require('../acrender');
     // lot sans surveillance : on ferme tout de suite les fenetres « Assetto Corsa a cesse de fonctionner » (sinon elles attendent un clic)
-    if (RENDER_BATCH.active && process.platform === 'win32') for (const exe of ['WerFault.exe', 'WerFaultSecure.exe']) require('child_process').execFile('taskkill', ['/F', '/IM', exe], { windowsHide: true }, () => {});
-    const ended = AR.tick(() => Game.isAcRunning());
-    // la seance s'est mal terminee (plantage) : on ferme aussi Content Manager, dont une fenetre oui/non pourrait bloquer la suite
-    if (ended && RENDER_BATCH.active && process.platform === 'win32' && ended.items.some(it => { try { return JSON.parse(fs.readFileSync(path.join(it.dir, 'status.json'), 'utf8')).state === 'error'; } catch (e) { return false; } })) {
-      for (const exe of ['Content Manager.exe', 'acs.exe']) require('child_process').execFile('taskkill', ['/F', '/IM', exe], { windowsHide: true }, () => {});
+    if (RENDER_BATCH.active && AR.busy()) for (const exe of ['WerFault.exe', 'WerFaultSecure.exe']) fermer(exe);
+    const ouvert = Game.isAcRunning(), ancien = AR.tick(() => ouvert), bilan = Seance.suivre(ouvert); // ancien : banc d'essai et rendu rapide
+    if (bilan && bilan.fermerJeu) { fermer('acs.exe'); return; }
+    if (bilan) {
+      noterTemps(bilan);
+      RENDER_BATCH.lastError = bilan.erreur;
+      console.log('Photos : ' + bilan.faites + ' livrées en ' + Math.round(bilan.secondes) + ' s' + (bilan.ratees ? ', ' + bilan.ratees + ' à reprendre (' + bilan.erreur + ')' : ''));
+      // jeu plante : on ferme aussi Content Manager, dont une fenetre oui/non pourrait bloquer la suite
+      if (bilan.ratees && RENDER_BATCH.active) fermer('Content Manager.exe');
     }
-    if (ended) { RQ_MEMO.clear(); RENDER_BATCH.lastEnd = Date.now(); AR.invalidateIndex(); shimmerRestore(); setTimeout(() => AR.makeThumbs(DATA, CFG.acRoot), 8000); }
-    if (!RENDER_BATCH.active || AR.busy() || Game.isAcRunning() || Date.now() - RENDER_BATCH.lastEnd < 6000) return;
-    if (S.scanning || !S.content) return;
+    if (ancien || bilan) { RQ_MEMO.clear(); RENDER_BATCH.lastEnd = Date.now(); AR.invalidateIndex(); shimmerRestore(); }
+    if (ancien) setTimeout(() => AR.makeThumbs(DATA, CFG.acRoot), 8000);
+    if (!RENDER_BATCH.active || AR.busy() || ouvert || Date.now() - RENDER_BATCH.lastEnd < 1500) return;
+    if (S.scanning || !S.content || RENDER_BATCH.coloring) return;
     const q = renderQueue(RENDER_BATCH.scope);
     if (!q.cars.length) { RENDER_BATCH.active = false; RENDER_BATCH.scope = null; return; }
-    // une voiture qui echoue deux fois de suite est laissee de cote pour cette fois
-    RENDER_BATCH.fails = RENDER_BATCH.fails || {};
-    const next = q.cars.find(c => (RENDER_BATCH.fails[c.car] || 0) < 3);
-    if (!next) { RENDER_BATCH.active = false; RENDER_BATCH.error = 'Certaines voitures n\'ont pas pu être rendues'; return; }
-    // couleurs des livrees de cette voiture relues avant la seance (seuls les apercus nouveaux ou changes sont analyses)
-    if (RENDER_BATCH.colored !== next.car) {
-      if (RENDER_BATCH.coloring) return;
-      RENDER_BATCH.coloring = true;
-      Couleurs.measure(next.items.map(it => ({ car: next.car, skin: it.skin }))).catch(e => console.error('Couleurs des livrées', e.message))
-        .then(() => { RENDER_BATCH.colored = next.car; RENDER_BATCH.coloring = false; });
-      return;
+    // d'abord les livrees sans aucune photo, ensuite celles d'avant le detourage (deja affichees)
+    const a = [], b = [];
+    for (const c of q.cars) {
+      const sans = c.items.filter(it => !AR.isReadyIndex(DATA, c.car, it.skin)), vieilles = c.items.filter(it => !sans.includes(it));
+      if (sans.length) a.push({ car: c.car, items: sans });
+      if (vieilles.length) b.push({ car: c.car, items: vieilles });
     }
-    if (RENDER_BATCH.last === next.car && RENDER_BATCH.lastDone === q.done) RENDER_BATCH.fails[next.car] = (RENDER_BATCH.fails[next.car] || 0) + 1;
-    RENDER_BATCH.last = next.car; RENDER_BATCH.lastDone = q.done;
-    // une seance AC garde le modele de casque / pilote 3D du premier skin charge : on ne regroupe donc que les skins qui ont la meme config (ext_config.ini)
-    const kOf = it => { try { return require('crypto').createHash('md5').update(fs.readFileSync(path.join(CFG.acRoot, 'content', 'cars', next.car, 'skins', it.skin, 'ext_config.ini'))).digest('hex'); } catch (e) { return '-'; } };
-    const k0 = kOf(next.items[0]);
-    const batch = next.items.filter(it => kOf(it) === k0).slice(0, 40);
-    launchRender(next.car, batch);
+    const g = grille(), voitures = Seance.plan(a.concat(b), skinDirOf, g ? g.places : 1);
+    if (!voitures.length) { RENDER_BATCH.active = false; RENDER_BATCH.error = 'Certaines voitures n\'ont pas pu être photographiées' + (RENDER_BATCH.lastError ? ' (' + RENDER_BATCH.lastError + ')' : ''); return; }
+    // couleurs de ces livrees relues avant la seance (seuls les apercus nouveaux ou changes sont analyses)
+    RENDER_BATCH.coloring = true;
+    Couleurs.measure(voitures.flatMap(v => v.items.map(it => ({ car: v.car, skin: it.skin })))).catch(e => console.error('Couleurs des livrées', e.message)).then(() => {
+      RENDER_BATCH.coloring = false;
+      if (!RENDER_BATCH.active || AR.busy() || Game.isAcRunning()) return;
+      try { photographier(voitures); } catch (e) { RENDER_BATCH.error = e.message; RENDER_BATCH.active = false; }
+    });
   } catch (e) { RENDER_BATCH.error = e.message; RENDER_BATCH.active = false; }
-}, 2000);
+}, 1000);
 
-Object.assign(module.exports, { RENDER_BATCH, RQ_MEMO });
+Object.assign(module.exports, { majFonds, grille, RENDER_BATCH, RQ_MEMO });

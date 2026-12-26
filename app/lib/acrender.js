@@ -8,7 +8,8 @@ const os = require('os');
 const path = require('path');
 const IS_WIN = process.platform === 'win32';
 const VIEWS = 1; // une seule photo par livree (trois-quarts avant), parfaitement nette, avec son vrai reflet
-const RVER = 9; // version du rendu (cadrage, lumiere) : les rendus plus anciens sont refaits
+const RVER = 9; // ancienne photo, bandes de couleur prises dans l'image : affichee en attendant d'etre refaite
+const Seance = require('./photos/seance'); // photo actuelle : voiture detouree, fond dessine par le launcher
 
 let current = null; // seance en cours : { car, items:[{skin,dir}], jobFile, sawRunning, started }
 
@@ -30,20 +31,21 @@ function isReady(dataDir, car, skin) {
   const d = dirOf(dataDir, car, skin);
   const st = readJson(path.join(d, 'status.json'));
   const id = readJson(path.join(d, 'id.json'));
-  if (!(st && st.state === 'done' && id && id.v === RVER)) return false;
+  if (!(st && st.state === 'done' && id && (id.v === RVER || id.v === Seance.VERSION))) return false;
   if (fs.existsSync(path.join(d, 'rot.f1v'))) return true;
   return (!IS_WIN || fs.existsSync(path.join(d, 'resized.json'))) && frames(dataDir, car, skin).length >= 1;
 }
 function hasVideo(dataDir, car, skin) { return fs.existsSync(path.join(dirOf(dataDir, car, skin), 'rot.f1v')); }
 
 function status(dataDir, car, skin) {
-  const d = dirOf(dataDir, car, skin);
+  const d = dirOf(dataDir, car, skin), seance = Seance.etat(car, skin);
   const st = readJson(path.join(d, 'status.json'));
   const out = Object.assign({ state: 'idle' }, st || {}, { frames: frames(dataDir, car, skin) });
   out.meta = readJson(path.join(d, 'meta.json')) || undefined;
   out.video = fs.existsSync(path.join(d, 'rot.f1v'));
   try { out.v = Math.round(fs.statSync(path.join(d, fs.existsSync(path.join(d, 'resized.json')) ? 'resized.json' : 'status.json')).mtimeMs); } catch (e) { out.v = 0; }
   if (out.state === 'done' && IS_WIN && !fs.existsSync(path.join(d, 'resized.json'))) out.state = 'finishing';
+  if (seance) return Object.assign(out, seance);
   const mine = current && current.car === car && current.items.some(x => x.skin === skin);
   if (!mine && (out.state === 'loading' || out.state === 'running')) out.state = out.frames.length ? 'error' : 'idle';
   return out;
@@ -75,7 +77,7 @@ function index(dataDir) {
 // seuls les dossiers modifies depuis la derniere fois sont relus.
 const FSP = fs.promises;
 let IDX = null, IDX_RUN = null, IDX_T = 0;
-const SHOT = new Map(); // couleur de fond des photos faites depuis le demarrage (l'index, relu plus tard, a encore l'ancienne)
+const NEUVES = new Map(); // signature du fond des photos faites depuis le demarrage (l'index, relu plus tard, a encore l'ancienne)
 function idxFile(dataDir) { return path.join(dataDir, 'acrender_index.json'); }
 // Un seul acces disque a la fois par dossier, et peu de dossiers en meme temps (LECTEURS) : Node n'a que 4 lecteurs de fichiers,
 // il doit en rester un pour envoyer les pages et les images pendant ces parcours.
@@ -88,7 +90,7 @@ async function sig(d) {
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; await fn(items[k]); } })); }
 async function refreshIndex(dataDir) {
   const root = path.join(dataDir, 'acrender');
-  const old = (IDX && IDX.dirs) || {}, dirs = {}, vus = current ? [] : [...RECENT];
+  const old = (IDX && IDX.dirs) || {}, dirs = {}, vus = busy() ? [] : [...RECENT];
   let cars = []; try { cars = await FSP.readdir(root); } catch (e) { cars = []; }
   const all = [];
   await pool(cars, LECTEURS, async c => { let sk = []; try { sk = await FSP.readdir(path.join(root, c)); } catch (e) { return; } for (const s of sk) all.push(c + '/' + s); });
@@ -98,7 +100,7 @@ async function refreshIndex(dataDir) {
     if (o && o.g === g && o.b !== undefined) { dirs[k] = o; return; }
     let e = null, vid = false, nf = 0;
     let id = null; try { id = JSON.parse((await FSP.readFile(path.join(d, 'id.json'), 'utf8')).replace(/^\uFEFF/, '')); } catch (x) { /* pas encore de photo */ } // sans bloquer : la premiere fois, tous les dossiers y passent
-    const b = (id && Array.isArray(id.bands) && id.bands[0]) || '';
+    const b = (id && Array.isArray(id.bands) && id.bands[0]) || '', f = (id && id.v === Seance.VERSION && id.fond) || undefined;
     if (o && o.g === g) { dirs[k] = Object.assign(o, { b }); if (++n % 50 === 0) await new Promise(r => setImmediate(r)); return; } // index d'avant : il ne manque que la couleur
     if (id && isReady(dataDir, id.car, id.skin)) {
       e = { car: id.car, skin: id.skin, v: +g.split(':')[2] || 0 };
@@ -106,11 +108,11 @@ async function refreshIndex(dataDir) {
       vid = hasVideo(dataDir, id.car, id.skin);
       if (!vid) { try { nf = (await FSP.readdir(d)).filter(f => /^\d{2,3}\.(jpg|png)$/.test(f)).length; } catch (x) { nf = 0; } }
     }
-    dirs[k] = { g, e, vid, nf, b };
+    dirs[k] = { g, e, vid, nf, b, f };
     if (++n % 50 === 0) await new Promise(r => setImmediate(r));   // laisse respirer le serveur
   });
   setIdx(dirs);
-  for (const k of vus) RECENT.delete(k);
+  for (const k of vus) { RECENT.delete(k); NEUVES.delete(k); }
   IDX_T = Date.now();
   try { fs.writeFileSync(idxFile(dataDir), JSON.stringify({ v: 2, dirs })); } catch (e) { /* */ }
   return IDX.list;
@@ -155,18 +157,24 @@ function isReadyIndex(dataDir, car, skin) {
   return IDX && !RECENT.has(k) ? IDX.ready.has(k) : isReady(dataDir, car, skin);
 }
 // photo refaite ou effacee : l'index ne fait plus foi pour cette livree jusqu'a sa prochaine lecture
-function touched(car, skin) { RECENT.add(car + '\n' + skin); if (IDX) IDX.ready.delete(car + '\n' + skin); }
+function touched(car, skin) { const k = car + '\n' + skin; RECENT.add(k); NEUVES.delete(k); if (IDX) IDX.ready.delete(k); }
 
-// couleur de la grande bande derriere la voiture sur la photo d'une livree ('' : inconnue)
-function bandShot(car, skin) {
-  const k = safe(car) + '/' + safe(skin);
-  return SHOT.get(k) || (IDX && IDX.dirs[k] && IDX.dirs[k].b) || '';
+// photo detouree (fond libre) : signature de son fond, sinon ''
+function fondDe(car, skin) {
+  const k = car + '\n' + skin;
+  if (NEUVES.has(k)) return NEUVES.get(k);
+  const d = IDX && IDX.dirs[safe(car) + '/' + safe(skin)];
+  return (d && d.e && !(RECENT.has(k) && !IDX.ready.has(k)) && d.f) || '';
 }
+// photo terminee, ou fond change : connu tout de suite, sans attendre la prochaine lecture de l'index
+function neuve(car, skin, fond) { touched(car, skin); NEUVES.set(car + '\n' + skin, fond); }
+// toutes les photos detourees connues : [car, skin, signature du fond]
+function detourees() { return IDX ? IDX.list.map(e => [e.car, e.skin, fondDe(e.car, e.skin)]).filter(x => x[2]) : []; }
 
 // installe l'app, ecrit la commande pour cette voiture (une ou plusieurs livrees) et vide les anciennes vues
 function benchDir(dataDir) { return path.join(dataDir, 'acbench'); }
 function prepare(o) {
-  if (current) throw new Error('Un rendu est déjà en cours');
+  if (busy()) throw new Error('Un rendu est déjà en cours');
   const src = path.join(__dirname, '..', 'assets', 'F1E_Rendu');
   const dst = appDir(o.acRoot);
   fs.mkdirSync(dst, { recursive: true });
@@ -191,7 +199,6 @@ function prepare(o) {
     const color = okc(it.color) ? it.color : '#e10600';
     const bands = Array.isArray(it.bands) && it.bands.every(okc) ? it.bands : [color];
     fs.writeFileSync(path.join(dir, 'id.json'), JSON.stringify({ car: o.car, skin: it.skin, v: RVER, fast: !!o.fast, bands, sig: it.sig }));
-    SHOT.set(safe(o.car) + '/' + safe(it.skin), bands[0]);
     return { skin: it.skin, renderSkin: it.renderSkin, dir, color, bands };
   });
   // decor : studio sombre des apercus (Content Manager), projecteurs eteints -> fond noir
@@ -409,8 +416,8 @@ function forget(dataDir, car, skin) {
   for (const f of fs.readdirSync(dir)) if (/^(s\d+_)?\d{2,3}(_m)?(_a)?\.(jpg|png)(\.tmp)?$|^thumb\.jpg$|^(status|meta|resized|id)\.json$|^rot\.f1v(\.tmp)?$/.test(f)) fs.unlinkSync(path.join(dir, f));
 }
 
-function busy() { return !!current; }
-function currentJob() { return current ? { car: current.car, skins: current.items.map(x => x.skin) } : null; }
+function busy() { return !!current || Seance.occupe(); }
+function currentJob() { return Seance.occupe() ? Seance.enCours() : current ? { car: current.car, skins: current.items.map(x => x.skin) } : null; }
 
 
 // ---- miniatures (640 px) des photos : servent d'apercu partout (cartes, grilles de livrees) a la place des anciens preview.jpg
@@ -463,6 +470,7 @@ async function scanThumbs(dataDir, acRoot) {
     if (THUMB_SEEN[d] === g) return;
     if ((await st(path.join(d, 'resized.json'))) < 0) return;
     let src = null;
+    if ((await st(path.join(d, '000_a.jpg'))) >= 0) { THUMB_SEEN[d] = g; return; } // photo detouree : vignettes faites par l'atelier
     try { src = (await FSP.readdir(d)).filter(f => /^\d{2,3}\.(jpg|png)$/.test(f)).sort()[0]; } catch (e) { return; }
     if (!src) return;
     const sm = await st(path.join(d, src));
@@ -508,4 +516,4 @@ function runThumbs(todo) {
   p.on('exit', end); p.on('error', end);
 }
 
-module.exports = { bandShot, forget, indexFast, invalidateIndex, thumbPath, makeThumbs, prepare, tick, status, frames, dirOf, busy, isReady, isReadyFast, isReadyIndex, touched, index, currentJob, bench, benchDir, needVideo, saveVideo, VIEWS };
+module.exports = { expoOf, fondDe, neuve, detourees, forget, indexFast, invalidateIndex, thumbPath, makeThumbs, prepare, tick, status, frames, dirOf, busy, isReady, isReadyFast, isReadyIndex, touched, index, currentJob, bench, benchDir, needVideo, saveVideo, VIEWS };

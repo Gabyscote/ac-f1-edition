@@ -65,12 +65,30 @@ function acRenderCanvas() {
     x.drawImage(a, 0, 0);
     return c;
   }
+  // photo detouree : le fond (liste de formes envoyee par le launcher) garde sa place la ou il est visible, puis la voiture et son reflet s'ajoutent
+  function composeDetour(k, a) {
+    const m = S.masks[k];
+    if (!ok(a) || !ok(m)) return null;
+    const cle = S.base + '|' + S.meta.decor.cle, deja = COMPC.get(cle);
+    if (deja) return deja;
+    const W = a.naturalWidth, H = a.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    for (const f of S.meta.decor.formes) {
+      const g = x.createLinearGradient(f.g[0] * W, f.g[1] * H, f.g[2] * W, f.g[3] * H); g.addColorStop(0, f.a); g.addColorStop(1, f.b);
+      x.fillStyle = g; x.beginPath(); f.p.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](q[0] * W, q[1] * H)); x.closePath(); x.fill();
+    }
+    x.globalCompositeOperation = 'multiply'; x.drawImage(m, 0, 0, W, H);
+    x.globalCompositeOperation = 'lighter'; x.drawImage(a, 0, 0);
+    COMPC.set(cle, c); if (COMPC.size > 20) COMPC.delete(COMPC.keys().next().value);
+    return c;
+  }
   // reflet photographie une vue sur N (le plus proche est reutilise)
   function mEvery() { return S.meta.mirrorEvery || (S.frames.length >= 90 ? 2 : 1); }
   function compose(k) {
     if (S.comp[k]) return S.comp[k];
     const a = S.imgs[k];
     if (!a || !a.complete || !a.naturalWidth) return null;
+    if (S.meta.decor) return (S.comp[k] = composeDetour(k, a));
     if (S.meta.fast) { const c = composeFast(k, a); if (!c) return null; S.comp[k] = c; trim(k); return c; }
     const cached = S.frames.length === 1 && COMPC.get(S.base);
     if (cached) { S.comp[k] = cached; return cached; }
@@ -138,7 +156,7 @@ function acRenderCanvas() {
   requestAnimationFrame(loop);
   cv.rotate = d => { const n = S.frames.length; if (!n) return; manualUntil = Date.now() + 8000; S.idx = Math.round(S.idx + d * n / 16); draw(); };
   cv.load = (base, frames, meta, v) => {
-    const key = base + '|' + (v || 0) + '|' + frames.length + '|' + !!(meta && meta.video);
+    const key = base + '|' + (v || 0) + '|' + frames.length + '|' + !!(meta && meta.video) + '|' + ((meta && meta.decor && meta.decor.cle) || '');
     if (key === S.base) return draw();
     if (S.video) { S.video.stop(); S.video = null; }
     S.cur = base;
@@ -162,9 +180,9 @@ function acRenderCanvas() {
     // rendu rapide : masques de transparence a cote de chaque image (et de chaque reflet)
     const redraw = () => { S.shown = ''; draw(); };
     const maskOf = f => { const im = new Image(); im.onload = () => { S.comp = []; redraw(); }; im.src = base + f.replace(/\.jpg$/, '_a.jpg') + q; return im; };
-    const jpgFast = S.meta.fast && /\.jpg$/.test(frames[0] || '');
+    const jpgFast = (S.meta.fast || S.meta.decor) && /\.jpg$/.test(frames[0] || '');
     S.masks = frames.map(f => jpgFast ? maskOf(f) : null);
-    S.mmasks = frames.map((f, k) => jpgFast && !(k % mEvery()) ? maskOf(f.replace(/\.jpg$/, '_m.jpg')) : null);
+    S.mmasks = frames.map((f, k) => jpgFast && S.meta.mirror && !(k % mEvery()) ? maskOf(f.replace(/\.jpg$/, '_m.jpg')) : null);
     S.mirrors = frames.map((f, k) => {
       if (!S.meta.mirror || k % mEvery()) return null;
       const im = new Image(); im.onload = () => { S.comp[k] = null; S.comp[k + 1] = null; S.shown = ''; draw(); };
@@ -176,7 +194,7 @@ function acRenderCanvas() {
   window.addEventListener('acr-video', e => {
     if (!cv.isConnected || !S.cur || e.detail.base !== S.cur) return;
     const m = S.cur.match(/\/img\/acrender\/([^/]+)\/([^/]+)\/$/);
-    if (m) API.get('/acrender/status?car=' + m[1] + '&skin=' + m[2]).then(s => cv.load(S.cur, s.frames || [], Object.assign({}, s.meta || {}, { video: s.video }), s.v)).catch(() => {});
+    if (m) API.get('/acrender/status?car=' + m[1] + '&skin=' + m[2]).then(s => cv.load(S.cur, s.frames || [], Object.assign({}, s.meta || {}, { video: s.video, decor: s.decor }), s.v)).catch(() => {});
   });
   var dragX = null;
   cv.addEventListener('pointerdown', e => { dragX = e.clientX; cv.setPointerCapture(e.pointerId); });
@@ -254,9 +272,9 @@ function acrBatchPanel(onProgress) {
     const left = b.total - b.done;
     const h0 = Math.floor(b.estimateMin / 60), m0 = b.estimateMin % 60;
     txt.textContent = 'Photos prises dans Assetto Corsa : ' + b.done + ' / ' + b.total + ' livrées prêtes' +
-      (b.active ? ' · rendu en cours' + (b.current ? ' (' + b.current.car + ')' : '') + ' · reste environ ' + (h0 ? h0 + ' h ' : '') + m0 + ' min. Ne joue pas pendant ce temps : AC s\'ouvre et se ferme tout seul.' : left ? ' · il en reste ' + left + ' (environ ' + (h0 ? h0 + ' h ' : '') + m0 + ' min)' : ' · tout est prêt') +
+      (b.active ? ' · rendu en cours' + (b.current ? ' (' + (b.current.cars && b.current.cars.length > 1 ? b.current.cars.length + ' voitures à la fois' : b.current.car) + ')' : '') + ' · reste environ ' + (h0 ? h0 + ' h ' : '') + m0 + ' min. Ne joue pas pendant ce temps : AC s\'ouvre et se ferme tout seul.' : left ? ' · il en reste ' + left + ' (environ ' + (h0 ? h0 + ' h ' : '') + m0 + ' min)' : ' · tout est prêt') +
       (b.error ? ' · ' + b.error : '');
-    btn.textContent = b.active ? 'Arrêter après cette voiture' : left ? 'Photographier toutes les livrées' : 'Tout est prêt';
+    btn.textContent = b.active ? 'Arrêter après cette séance' : left ? 'Photographier toutes les livrées' : 'Tout est prêt';
     btn.disabled = !b.active && !left;
     btn.onclick = () => refresh(b.active ? 'stop' : 'start');
     if (b.done !== lastDone) { if (lastDone >= 0) { await refreshAcr(); if (onProgress) onProgress(); } lastDone = b.done; }
@@ -287,8 +305,8 @@ async function acRenderView(car, skin, title, color, onDone) {
     try { s = await API.get('/acrender/status' + q); } catch (e) { s = null; }
     if (s) {
       const ready = s.state === 'done' || s.state === 'idle' || s.state === 'error';
-      if (ready && ((s.frames || []).length || s.video)) cv.load(base, s.frames || [], Object.assign({}, s.meta || {}, { video: s.video }), s.v);
-      if (s.state === 'loading') info.textContent = 'Lancement d\'Assetto Corsa (séance seul sur la piste de drag)… ne touche à rien, le jeu se fermera tout seul à la fin.';
+      if (ready && ((s.frames || []).length || s.video)) cv.load(base, s.frames || [], Object.assign({}, s.meta || {}, { video: s.video, decor: s.decor }), s.v);
+      if (s.state === 'loading') info.textContent = 'Lancement d\'Assetto Corsa… ne touche à rien, le jeu se fermera tout seul à la fin.';
       else if (s.state === 'running') info.textContent = 'Rendu en cours dans le jeu : ' + (s.done || 0) + ' / ' + (s.total || 36) + ' vues. Ne touche à rien, le jeu se fermera tout seul.';
       else if (s.state === 'finishing') info.textContent = 'Photos prises, préparation des images…';
       else if (s.state === 'error') { info.textContent = 'Le rendu s\'est arrêté : ' + s.error; btn.disabled = false; }
