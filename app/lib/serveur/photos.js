@@ -179,7 +179,7 @@ function grille() {
     const tr = S.content.tracks[t];
     if (!tr) continue;
     const L = Object.values(tr.layouts).filter(l => l.pitboxes >= 4).sort((a, b) => (a.length || 0) - (b.length || 0))[0];
-    if (L) return { track: t, layout: L.layout || '', geo: L.geo, places: Math.min(L.pitboxes, Seance.MAX_VOITURES) };
+    if (L) return { track: t, layout: L.layout || '', geo: L.geo, places: Math.min(L.pitboxes - 1, Seance.MAX_VOITURES) };
   }
   return null;
 }
@@ -190,17 +190,19 @@ function photographier(voitures, reglage, essai) {
   if (AR.busy()) throw new Error('Une séance de photos est déjà en cours');
   const g = grille();
   if (!g) throw new Error('Il faut au moins un circuit d\'origine d\'Assetto Corsa (Magione, Vallelunga, Monza…) pour prendre les photos');
+  // le joueur recoit une petite voiture d'origine : les voitures photographiees sont ainsi toutes traitees pareil (pneus, reglages)
+  const joueur = ['abarth500', 'ks_abarth500_assetto_corse', 'ks_mazda_mx5_nd', 'lotus_elise_sc', 'bmw_m3_e30'].map(c => S.content.cars[c]).find(c => c && Object.keys(c.skins).length) || S.content.cars[voitures[0].car];
   const liste = voitures.slice(0, g.places).map(v => ({ car: v.car, cfg: v.cfg, items: prepareItems(v.car, v.items).map(it => ({ skin: it.skin, renderSkin: it.renderSkin, bandes: it.bands, sig: it.sig, essai: it.essai,
     ef: AR.expoOf({ acRoot: CFG.acRoot, car: v.car }, it) })) })).filter(v => v.items.length);
   if (!liste.length) throw new Error('Livrée introuvable');
   const libre = Apps.ensureTrackPhysics(CFG.acRoot, g.track, g.layout); // sinon les autres voitures quitteraient la grille
   if (!libre.ok && liste.length > 1) liste.length = 1;
-  Seance.preparer({ acRoot: CFG.acRoot, dataDir: DATA, dirOf: (car, skin) => AR.dirOf(DATA, car, skin), voitures: liste, reglage, essai,
+  Seance.preparer({ joueur: joueur.id, acRoot: CFG.acRoot, dataDir: DATA, dirOf: (car, skin) => AR.dirOf(DATA, car, skin), voitures: liste, reglage, essai,
     faite: l => { AR.neuve(l.car, l.skin, Decor.cle(l.bandes)); RQ_MEMO.clear(); } });
   shimmerOff();
   const base = U.readIni(path.join(CFG.docsAc, 'cfg', 'race.ini')) || {};
-  const built = RI.build({ track: g.track, layout: g.layout, circuitId: null, date: '2024-06-21', hour: 15, timeMult: 1, weather: 'clear', weatherSeed: 'rendu',
-    sessions: [{ type: 'R', laps: 99, name: 'Race' }], entries: liste.map((v, i) => ({ model: v.car, skin: v.items[0].renderSkin || v.items[0].skin, name: 'Photo ' + (i + 1), nat: '', natName: '' })),
+  const built = RI.build({ track: g.track, layout: g.layout, circuitId: null, date: '2024-06-21', hour: (reglage && reglage.heure) || 15, timeMult: 1, weather: 'clear', weatherSeed: 'rendu',
+    sessions: [{ type: 'R', laps: 99, name: 'Race' }], entries: [{ car: joueur.id, items: [{ skin: Object.keys(joueur.skins)[0] }] }].concat(liste).map((v, i) => ({ model: v.car, skin: v.items[0].renderSkin || v.items[0].skin, name: 'Photo ' + i, nat: '', natName: '' })),
     startingPosition: 1, penalties: false, jumpStart: 0, trackState: 'optimum', geo: g.geo, base }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
   try { for (const v of liste) Apps.clearLauncherState(CFG.acRoot, { track: g.track, car: v.car }); } catch (e) { /* */ } // pas de menu Nuzzi sur les photos
   Game.launch({ iniText: built.text, iniFile: path.join(DATA, 'courses', 'rendu_' + Date.now() + '.ini'), acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: store.settings().launchMethod || 'cm', cmExe: CFG.cmExe, photo: true });

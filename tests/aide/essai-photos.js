@@ -27,6 +27,6 @@ const Seance = require(path.join(app, 'photos', 'seance')), AR = require(path.jo
     const res = { total: (Date.now() - t0) / 1000, bilan: b, jalons, livrees: b.livrees.map(l => { let meta = null; try { meta = JSON.parse(fs.readFileSync(path.join(AR.dirOf(process.env.F1E_DATA, l.car, l.skin), 'meta.json'))); } catch (e) { /* ratee */ } return { car: l.car, skin: l.skin, etat: l.etat, erreur: l.erreur, bandes: l.bandes, meta }; }) };
     delete res.bilan.livrees;
     fs.writeFileSync(path.join(sortie, 'temps.json'), JSON.stringify(res, null, 1));
-    console.log(JSON.stringify(res)); setTimeout(() => process.exit(0), 1500);
+    console.log(JSON.stringify(res)); setTimeout(() => process.exit(0), 20000);
   }
 })().catch(e => { console.error(e); process.exit(1); });

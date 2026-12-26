@@ -70,6 +70,33 @@ public static class Atelier {
     return o;
   }
 
+  // carrosserie pleine (image du jeu a fond transparent) : 1 la ou rien ne se voit au travers, sans les bords, qui gardent leur fondu
+  static readonly Dictionary<string, byte[]> Pleins = new Dictionary<string, byte[]>();
+  static byte[] Plein(string f) {
+    if (f == "") return null;
+    lock (Pleins) {
+      byte[] o; if (Pleins.TryGetValue(f, out o)) return o;
+      if (Pleins.Count > 24) Pleins.Clear();
+      for (int essai = 0; ; essai++) { // le jeu finit de l'ecrire en arriere-plan
+        try {
+          using (var b = new Bitmap(f)) {
+            int W = b.Width, HH = b.Height; var a = new byte[W * HH]; o = new byte[W * HH]; var lig = new byte[W * 4];
+            var d = b.LockBits(new Rectangle(0, 0, W, HH), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            for (int y = 0; y < HH; y++) { Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), lig, 0, W * 4); for (int x = 0; x < W; x++) a[y * W + x] = lig[x * 4 + 3]; }
+            b.UnlockBits(d);
+            for (int y = 2; y < HH - 2; y++) for (int x = 2; x < W - 2; x++) {
+              bool p = true;
+              for (int v = -2; v <= 2 && p; v++) for (int u = -2; u <= 2; u++) if (a[(y + v) * W + x + u] < 250) { p = false; break; }
+              if (p) o[y * W + x] = 1;
+            }
+          }
+          break;
+        } catch (Exception) { if (essai >= 20) { o = null; break; } Thread.Sleep(100); }
+      }
+      Pleins[f] = o; return o;
+    }
+  }
+
   // part de l'image occupee par la voiture : sert a ecarter une photo ratee
   static double Part(byte[] k) { long s = 0; foreach (var v in k) if (v < 128) s++; return s / (double)k.Length; }
 
@@ -84,11 +111,12 @@ public static class Atelier {
   }
 
   // une livree : n.jpg, g.jpg, m.jpg -> 000.jpg (voiture et reflet sur noir), 000_a.jpg (fond visible), vignettes
-  static void Assembler(string src, string dst, double sol, string decor, string vignette, string apercu) {
-    Img n = null, g = null, m = null;
-    Parallel.Invoke(() => { n = Lire(Path.Combine(src, "n.jpg")); }, () => { g = Lire(Path.Combine(src, "g.jpg")); }, () => { m = Lire(Path.Combine(src, "m.jpg")); });
+  static void Assembler(string src, string dst, double sol, string decor, string vignette, string apercu, string plein) {
+    Img n = null, g = null, m = null; byte[] pl = null;
+    Parallel.Invoke(() => { n = Lire(Path.Combine(src, "n.jpg")); }, () => { g = Lire(Path.Combine(src, "g.jpg")); }, () => { m = Lire(Path.Combine(src, "m.jpg")); }, () => { pl = Plein(plein); });
     if (g.W != n.W || g.H != n.H || m.W != n.W || m.H != n.H) throw new Exception("tailles differentes");
     var k = FondVisible(n, g);
+    if (pl != null && pl.Length == k.Length) for (int i = 0; i < k.Length; i++) if (pl[i] != 0) k[i] = 0;
     double part = Part(k);
     if (part < 0.03 || part > 0.7) throw new Exception("voiture mal cadree (" + (part * 100).ToString("0", Inv) + " %)");
     var c = Courbe(n, k);
@@ -102,7 +130,7 @@ public static class Atelier {
       for (int x = 0, i = y * W * 3; x < W; x++, i += 3) {
         double vu = k[y * W + x] / 255.0;
         for (int q = 0; q < 3; q++) {
-          double v = c[n.D[i + q]] * (vu > 0.98 ? 0 : 1);
+          double v = vu > 0.98 ? 0 : c[(int)Math.Min(255, n.D[i + q] / (1 - vu) + 0.5)] * (1 - vu); // bord a moitie couvert : la couleur de la voiture, a moitie
           if (f > 0 && vu > 0) v += (m.D[r + x * 3 + q] * (1 - fl) + flou.D[r + x * 3 + q] * fl) * f * vu;
           n.D[i + q] = (byte)(v > 255 ? 255 : v);
         }
@@ -156,12 +184,12 @@ public static class Atelier {
   }
 
   // ---- demandes : une ligne par photo, champs separes par une tabulation ; une ligne de reponse chacune
-  //   A  numero  dossier source  dossier final  sol  decor  vignette  apercu
+  //   A  numero  dossier source  dossier final  sol  decor  vignette  apercu  plein.png
   //   V  numero  dossier final  decor  vignette  apercu   (nouveau fond, sans refaire la photo)
   static string Une(string ligne) {
     var p = ligne.Split('\t');
     try {
-      if (p[0] == "A") Assembler(p[2], p[3], double.Parse(p[4], Inv), p[5], p[6], p[7]);
+      if (p[0] == "A") Assembler(p[2], p[3], double.Parse(p[4], Inv), p[5], p[6], p[7], p[8]);
       else Vignettes(Lire(Path.Combine(p[2], "000.jpg")), Lire(Path.Combine(p[2], "000_a.jpg")), p[3], p[4], p[5]);
       return "OK\t" + p[1];
     } catch (Exception e) { return "KO\t" + (p.Length > 1 ? p[1] : "") + "\t" + e.Message.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }

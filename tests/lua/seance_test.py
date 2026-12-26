@@ -25,7 +25,7 @@ __dirname = '.'
 JSON = { parse = function(x) return x end, stringify = function(x) return x end }
 function setTimeout(f) f() end
 VOITURES = {}
-for i, s in ipairs({ { 2, 1, 5.6 }, { 1.7, 1.45, 3.7 }, { 2.5, 3.6, 9 } }) do -- F1, citadine, camion
+for i, s in ipairs({ { 1.6, 1.4, 3.5 }, { 2, 1, 5.6 }, { 1.7, 1.45, 3.7 }, { 2.5, 3.6, 9 } }) do -- F1, citadine, camion
   local z = i * 12
   local w = {}
   for k = 0, 3 do w[k] = { contactPoint = vec3((k % 2 == 0 and -1 or 1) * s[1] * 0.45, 0, z + (k < 2 and 1 or -1) * s[3] * 0.3) } end
@@ -34,11 +34,11 @@ end
 local noeud = function(s) return setmetatable({ s = s }, { __index = { setVisible = function(n, v) local i = n.s:match('^carRoot:(%d)$') if i then VISIBLE[tonumber(i)] = v end return n end,
   findMeshes = function(n) return n end, createNode = function(n) return n end, loadKN5 = function() end, setPosition = function() end, setMaterialProperty = function() end, applySkin = function(n, d) SKINS[#SKINS + 1] = d end, resetSkin = function(n) return n end } }) end
 CAM = { transform = { position = vec3(), look = vec3(), up = vec3() }, exposureOriginal = 30, dispose = function() CAM.rendue = true end }
-physics = { allowed = function() return true end, setAIThrottleLimit = function(i, v) FREIN = (FREIN or 0) + 1 end }
+physics = { allowed = function() return true end, setAITyres = function() end, setAIThrottleLimit = function(i, v) FREIN = (FREIN or 0) + 1 end }
 render = { BlendMode = {}, CullMode = {}, setBlendMode = function() end, setCullMode = function() end, quad = function(a, b, c, d, col) DESSINS[#DESSINS + 1] = col.r end }
-ac = { FolderID = {}, ScreenshotFormat = { JPG = 2 }, LightType = {}, getCarID = function(i) return ({ [0] = 'f1', 'mini', 'camion' })[i] end, log = function(t) JOURNAL = t end,
-  getCar = function(i) return VOITURES[i] end, getSim = function() return { carsCount = 3, windowWidth = 1920, windowHeight = 1080 } end, findNodes = noeud, findMeshes = noeud, getFolder = function() return 'cars' end,
-  setAppsHidden = function() end, grabCamera = function() return CAM end, shutdownAssettoCorsa = function() FERME = true end, LightSource = function() return { dispose = function() end } end,
+ac = { FolderID = {}, ImageFormat = { PNG = 2 }, ScreenshotFormat = { JPG = 2 }, LightType = {}, getCarID = function(i) return ({ [0] = 'joueur', 'f1', 'mini', 'camion' })[i] end, log = function(t) JOURNAL = t end,
+  getCar = function(i) return VOITURES[i] end, getSim = function() return { carsCount = 4, windowWidth = 1920, windowHeight = 1080 } end, findNodes = noeud, findMeshes = noeud, getFolder = function() return 'cars' end,
+  setAppsHidden = function() end, grabCamera = function() return CAM end, shutdownAssettoCorsa = function() FERME = true end,
   makeScreenshot = function(f, o, cb)
     DESSINS = {}; M.dessiner()
     local seules = 0 for _, v in pairs(VISIBLE) do if v then seules = seules + 1 end end
@@ -46,7 +46,7 @@ ac = { FolderID = {}, ScreenshotFormat = { JPG = 2 }, LightType = {}, getCarID =
     T = T + 0.15; cb(nil)
   end,
   -- image detouree : la boite de la voiture, projetee point par point
-  GeometryShot = function(n, taille) local i = tonumber(n.s:match('%d+')) return { setClearColor = function() end, setOpaqueAlphaFix = function() end, dispose = function() end,
+  GeometryShot = function(n, taille) local i = tonumber(n.s:match('%d+')) return { setClearColor = function() end, setOpaqueAlphaFix = function() end, dispose = function() end, save = function(s, f) PLEINS = (PLEINS or 0) + 1 end,
     update = function(s, p, f, _, fov) s.p, s.fwd, s.fov = p, f, fov end,
     accessData = function(s, cb)
       local c, r = VOITURES[i], s.fwd:clone():cross(vec3(0, 1, 0)):normalize()
@@ -68,9 +68,9 @@ def table(v):
     if isinstance(v, dict): return L.table_from({k: table(x) for k, x in v.items()})
     if isinstance(v, list): return L.table_from([table(x) for x in v])
     return v
-L.globals().JOB = table({'expire': 9e12, 'dossier': 'D', 'studio': 's.kn5', 'voitures': [
+L.globals().JOB = table({'expire': 9e12, 'dossier': 'D', 'joueur': 'joueur', 'studio': 's.kn5', 'voitures': [
     {'car': 'f1', 'livrees': [{'skin': 'a', 'dossier': 'D/0'}, {'skin': 'b', 'dossier': 'D/1'}]},
-    {'car': 'mini', 'livrees': [{'skin': 'a', 'dossier': 'D/2', 'lampes': 5}]},
+    {'car': 'mini', 'livrees': [{'skin': 'a', 'dossier': 'D/2'}]},
     {'car': 'camion', 'livrees': [{'skin': 'a', 'dossier': 'D/3'}]}]})
 L.globals().M = L.execute(open(ICI, encoding='utf8').read())
 g = L.globals()
@@ -91,8 +91,8 @@ for n, gr, m in zip(P[::3], P[1::3], P[2::3]):
     assert n['quads'] == 2 and m['quads'] == 1 and n['y'] > 0 > m['y'] and n['y'] == gr['y'] and n['n'] >= 16
     assert n['visibles'] == 1
 for b in boites: # meme place dans l'image pour toutes les tailles
-    assert abs(b[3] - 0.735) < 0.02 and abs((b[0] + b[1]) / 2 - 0.5) < 0.02, b
-    assert abs(max((b[1] - b[0]) / 0.80, (b[3] - b[2]) / 0.50) - 1) < 0.03, b
-assert list(g.SKINS.values()) == ['cars/f1/skins/b'] and g.FREIN > 0
+    assert abs(b[3] - min(0.81, 0.52 + (b[3] - b[2]) / 2)) < 0.02 and abs((b[0] + b[1]) / 2 - 0.5) < 0.02, b
+    assert abs(max((b[1] - b[0]) / 0.80, (b[3] - b[2]) / 0.58) - 1) < 0.03, b
+assert list(g.SKINS.values()) == ['cars/f1/skins/b'] and g.FREIN > 0 and g.PLEINS == 3
 assert g.FICHIERS['D/seance.json'].etat == 'fini' and g.FICHIERS['D/seance.json'].livrees == 4
 print('seance_test : ok', boites, 'duree simulee', round(g.T, 1))

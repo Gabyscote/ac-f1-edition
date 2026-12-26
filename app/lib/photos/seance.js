@@ -49,7 +49,7 @@ function plan(voitures, dossierLivree, max) {
   return out;
 }
 
-/* o : { acRoot, dataDir, dirOf(car, skin), voitures: [{ car, cfg, items: [{ skin, renderSkin, bandes, sig, ef }] }], reglage, essai : ne touche pas aux apercus des livrees } */
+/* o : { joueur : voiture du joueur, jamais photographiee ; acRoot, dataDir, dirOf(car, skin), voitures: [{ car, cfg, items: [{ skin, renderSkin, bandes, sig, ef }] }], reglage, essai : ne touche pas aux apercus des livrees } */
 function preparer(o) {
   if (cur) throw new Error('Une séance de photos est déjà en cours');
   const src = path.join(__dirname, '..', '..', 'assets', 'F1E_Rendu'), app = path.join(o.acRoot, 'apps', 'lua', 'F1E_Rendu');
@@ -58,15 +58,17 @@ function preparer(o) {
   const brut = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e_photos_'));
   let n = 0;
   const livrees = [];
+  let plein = '';
   const voitures = o.voitures.map((v, i) => ({ car: v.car, livrees: v.items.map(it => {
     const dossier = path.join(brut, String(n++));
     fs.mkdirSync(dossier);
-    livrees.push({ car: v.car, skin: it.skin, bandes: it.bandes, sig: it.sig, place: i, dossier, etat: 'attente' });
+    if (it === v.items[0]) plein = path.join(dossier, 'plein.png'); // image commune a toutes les livrees de la voiture
+    livrees.push({ plein, car: v.car, skin: it.skin, bandes: it.bandes, sig: it.sig, place: i, dossier, etat: 'attente' });
     return Object.assign({ skin: it.renderSkin || it.skin, dossier, ef: it.ef || 1 }, it.essai || {});
   }) }));
   const studio = path.join(o.acRoot, 'content', 'showroom', 'at_previews', 'at_previews.kn5');
   const job = path.join(app, 'job2.json');
-  fs.writeFileSync(job, JSON.stringify(Object.assign({ expire: Math.floor(Date.now() / 1000) + 600, dossier: brut, studio: fs.existsSync(studio) ? studio : '', voitures }, o.reglage || {})));
+  fs.writeFileSync(job, JSON.stringify(Object.assign({ expire: Math.floor(Date.now() / 1000) + 600, dossier: brut, joueur: o.joueur, studio: fs.existsSync(studio) ? studio : '', voitures }, o.reglage || {})));
   cur = { o, brut, job, livrees, voitures: o.voitures, debut: Date.now(), bouge: Date.now(), ouvert: false, faites: 0 };
 }
 
@@ -78,14 +80,13 @@ async function assembler(s, l) {
   // l'apercu fourni avec la livree est garde une fois pour toutes : il revient si la livree change, et sa couleur sert au fond
   const nom = x => String(x).replace(/[^\w.-]/g, '_'), orig = path.join(o.dataDir, 'preview_orig', nom(l.car), nom(l.skin) + '.jpg');
   if (!o.essai && fs.existsSync(pv) && !fs.existsSync(orig)) { fs.mkdirSync(path.dirname(orig), { recursive: true }); fs.copyFileSync(pv, orig); }
-  await Atelier.assembler({ src: l.dossier, dst, sol: info.sol || 0.7, decor: Decor.texte(l.bandes), vignette: path.join(dst, 'thumb.jpg'), apercu: !o.essai && fs.existsSync(sd) ? pv : '' });
+  await Atelier.assembler({ src: l.dossier, dst, sol: info.sol || 0.7, plein: l.plein, decor: Decor.texte(l.bandes), vignette: path.join(dst, 'thumb.jpg'), apercu: !o.essai && fs.existsSync(sd) ? pv : '' });
   for (const f of fs.readdirSync(dst)) if (/^(000_m(_a)?\.jpg|(?!000)\d{2,3}(_m)?(_a)?\.(jpg|png)|rot\.f1v)$/.test(f)) fs.unlinkSync(path.join(dst, f)); // restes de l'ancienne photo
   const ecrire = (f, v) => fs.writeFileSync(path.join(dst, f), JSON.stringify(v));
-  ecrire('meta.json', { detour: true, ms: info.ms, dist: info.dist, expo: info.expo });
+  ecrire('meta.json', { detour: true, ms: info.ms, dist: info.dist, expo: info.expo, mesure: info.mesure, lumiere: info.lumiere });
   ecrire('status.json', { state: 'done', done: 1, total: 1 });
   ecrire('id.json', { car: l.car, skin: l.skin, v: VERSION, bands: l.bandes, fond: Decor.cle(l.bandes), sig: l.sig });
   ecrire('resized.json', { ok: true });
-  fs.rmSync(l.dossier, { recursive: true, force: true });
 }
 
 // a appeler regulierement. Renvoie null, ou le bilan une fois la seance finie : { livrees, faites, ratees, erreur, secondes }

@@ -22,7 +22,7 @@ test.after(() => { Atelier.fermer(); fs.rmSync(root, { recursive: true, force: t
 
 // joue une seance : « jeu » recoit le travail ecrit pour Assetto Corsa et fait ce que ferait l'appli
 async function jouer(voitures, jeu) {
-  Seance.preparer({ acRoot: ac, dataDir: data, dirOf: (c, s) => AR.dirOf(data, c, s), voitures: voitures.map(v => Object.assign({}, v, { items: v.items.map(i => Object.assign({ bandes: ['#112233', '#445566', '#778899'] }, i)) })) });
+  Seance.preparer({ joueur: 'j', acRoot: ac, dataDir: data, dirOf: (c, s) => AR.dirOf(data, c, s), voitures: voitures.map(v => Object.assign({}, v, { items: v.items.map(i => Object.assign({ bandes: ['#112233', '#445566', '#778899'] }, i)) })) });
   const job = lire(path.join(ac, 'apps/lua/F1E_Rendu/job2.json'));
   assert.strictEqual(Seance.suivre(true), null);
   jeu(job, (l) => fs.writeFileSync(path.join(l.dossier, 'photo.json'), '{"ok":true,"sol":0.7}'), e => fs.writeFileSync(path.join(job.dossier, 'seance.json'), JSON.stringify(e)));

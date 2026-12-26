@@ -21,11 +21,12 @@ function couper(p, lim, dessus) {
   return out;
 }
 
-// bandes diagonales : position a gauche et a droite, demi-epaisseur, couleur (indice), lumiere a gauche et a droite
+// bandes diagonales : position a gauche et a droite, demi-epaisseur, couleur (indice). Un ton sous la couleur vraie : la voiture reste la plus vive.
+const TON = 0.86;
 const BANDES = [
-  { g: 0.62, d: 0.02, e: 0.150, c: 0, l: [0.62, 1] },
-  { g: 0.34, d: -0.26, e: 0.036, c: 1, l: [0.75, 1] },
-  { g: 0.835, d: 0.235, e: 0.014, c: 2, l: [0.7, 1] },
+  { g: 0.62, d: 0.02, e: 0.150, c: 0 },
+  { g: 0.34, d: -0.26, e: 0.036, c: 1 },
+  { g: 0.835, d: 0.235, e: 0.014, c: 2 },
 ];
 
 function dessin(bandes) {
@@ -37,7 +38,7 @@ function dessin(bandes) {
   for (const b of BANDES) {
     const p = [[0, b.g - b.e], [1, b.d - b.e], [1, b.d + b.e], [0, b.g + b.e]];
     const mur = couper(p, SOL, true);
-    if (mur.length > 2) f.push({ p: mur, g: [0, 0, 1, 0], a: fois(c[b.c], b.l[0]), b: fois(c[b.c], b.l[1]) });
+    if (mur.length > 2) f.push({ p: mur, g: [0, 0, 1, 0], a: fois(c[b.c], TON), b: fois(c[b.c], TON) });
     // la meme bande dans le sol, sombre, qui s'efface vite
     const fin = SOL + 0.2, bas = couper(p.map(([x, y]) => [x, 2 * SOL - y]), SOL, false);
     const vu = bas.length > 2 ? couper(bas, fin, true) : [];

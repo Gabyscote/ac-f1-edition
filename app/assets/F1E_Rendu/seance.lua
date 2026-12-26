@@ -1,11 +1,13 @@
 -- Seance de photos : plusieurs voitures sur la grille d'un meme lancement, chacune avec ses livrees (job2.json, ecrit par lib/photos/seance.js).
 -- Pour chaque livree, trois images prises sans bouger la camera :
 --   n  la voiture sur fond noir ; g  la meme sur fond gris (la difference donne le detourage exact, vitres comprises) ; m  le reflet, vu de sous le sol.
+-- Une fois par voiture, plein.png dit en plus ou la carrosserie est pleine : la peinture reflete le fond gris et semblerait transparente.
 -- Le fond, le reflet et les vignettes sont assembles par le launcher : aucune couleur de fond n'est prise ici.
 local M = {}
 local GRIS = 0.6
 local FOV, ANGLE, PENTE = 28, math.rad(45), math.rad(8)
-local LARGE, HAUT, BAS = 0.80, 0.50, 0.735 -- place de la voiture dans la photo : largeur et hauteur maximales, bas des roues
+local LARGE, HAUT = 0.80, 0.58 -- place maximale de la voiture dans la photo
+local function bas(h) return math.min(0.81, 0.52 + h / 2) end -- bas de la voiture, selon sa hauteur dans la photo
 local job, co, cam, fond, erreur, fini
 local expo, t0
 
@@ -18,7 +20,7 @@ function M.lire()
   if not t then return nil end
   local ok, j = pcall(JSON.parse, t)
   if not ok or type(j) ~= 'table' or not j.voitures or #j.voitures == 0 or (tonumber(j.expire) or 0) < os.time() then return nil end
-  if ac.getCarID(0) ~= j.voitures[1].car then return nil end
+  if ac.getCarID(0) ~= j.joueur then return nil end
   job = j
   return j
 end
@@ -49,6 +51,8 @@ local function solDe(car)
   for w = 0, 3 do y = math.min(y, car.wheels[w].contactPoint.y) end
   return y ~= math.huge and y or car.position.y
 end
+
+local function noeud(i) return ac.findNodes('carRoot:' .. i) end
 
 -- vecteurs de la vue (droite, haut) pour une direction de regard
 local function axes(fwd)
@@ -97,7 +101,7 @@ local function cadrer(i, car, aspect)
   local c = { car = car, centre = vec3(car.position.x, solDe(car) + math.clamp(size.y, 0.6, 4) / 2, car.position.z), dx = 0, dy = 0,
     dist = math.clamp(math.max(size.z, 2.5) * 1.6, 4, 40) }
   local L, H = 320, math.floor(320 / aspect + 0.5)
-  local shot = ac.GeometryShot(ac.findNodes('carRoot:' .. i), vec2(L, H), 1, false)
+  local shot = ac.GeometryShot(noeud(i), vec2(L, H), 1, false)
   shot:setClearColor(rgbm(0, 0, 0, 0)); shot:setOpaqueAlphaFix(true)
   local mesure = false
   for _ = 1, 6 do
@@ -106,12 +110,13 @@ local function cadrer(i, car, aspect)
     mesure = true
     local plan = 2 * c.dist * math.tan(math.rad(FOV / 2)) -- hauteur du plan de l'image, a la distance de la voiture
     c.dx = c.dx + ((x0 + x1) / 2 - 0.5) * plan * aspect
-    c.dy = c.dy - (y1 - BAS) * plan
     local k = math.max((x1 - x0) / LARGE, (y1 - y0) / HAUT)
+    local b = bas((y1 - y0) / k)
+    c.dy = c.dy - (y1 - b) * plan
     -- coupee par un bord de l'image : on recule franchement avant de mesurer de nouveau
     if x0 <= 0.002 or x1 >= 0.998 or y0 <= 0.004 or y1 >= 0.996 then k = math.max(k, 1.35) end
     c.dist = math.clamp(c.dist * k, 2, 60)
-    if math.abs(k - 1) < 0.006 and math.abs(y1 - BAS) < 0.004 and math.abs((x0 + x1) / 2 - 0.5) < 0.004 then break end
+    if math.abs(k - 1) < 0.006 and math.abs(y1 - b) < 0.004 and math.abs((x0 + x1) / 2 - 0.5) < 0.004 then break end
   end
   shot:dispose()
   if not mesure then c.dist = math.clamp(size.z * 1.55, 5, 40); c.dy = -0.1 * c.dist * 0.5 end
@@ -151,21 +156,15 @@ local function studio(car)
   return n
 end
 
--- deux lumieres discretes derriere la voiture : elles dessinent le bord des carrosseries sombres
-local lampes = {}
-local function eclairer(c, force)
-  for _, l in ipairs(lampes) do l:dispose() end
-  lampes = {}
-  if not force or force <= 0 then return end
-  local dir = c.car.look * math.cos(ANGLE) + c.car.side * math.sin(ANGLE)
-  local r = dir:clone():cross(vec3(0, 1, 0)):normalize()
-  for _, s in ipairs({ -1, 1 }) do
-    local l = ac.LightSource(ac.LightType.Regular)
-    l.position = c.centre - dir * (c.rayon * 1.1) + r * (s * c.rayon * 1.2) + vec3(0, c.rayon * 1.1, 0)
-    l.color = rgb(force, force, force * 1.05); l.range = c.rayon * 5; l.rangeGradientOffset = 0.2
-    l.specularMultiplier = 1; l.diffuseConcentration = 0.6; l.fadeAt = 200; l.fadeSmooth = 20; l.shadows = false; l.showInReflections = false
-    lampes[#lampes + 1] = l
-  end
+-- carrosserie pleine, sous le meme angle que la photo (une image par voiture)
+local function plein(i, v, fichier)
+  local e = ac.getSim()
+  local shot = ac.GeometryShot(noeud(i), vec2(e.windowWidth, e.windowHeight), 1, false)
+  shot:setClearColor(rgbm(0, 0, 0, 0)); shot:setOpaqueAlphaFix(true)
+  shot:update(v.pos, v.fwd, vec3(0, 1, 0), FOV)
+  shot:save(fichier, ac.ImageFormat.PNG)
+  images(2)
+  shot:dispose()
 end
 
 local function livree(i, it, c, v, sol, aspect)
@@ -175,32 +174,37 @@ local function livree(i, it, c, v, sol, aspect)
   placer(v, sol, false); images(3)
   photo(it.dossier .. '\\n.jpg', it.n or job.n or 24)
   fond.gris = GRIS; images(3)
-  photo(it.dossier .. '\\g.jpg', 8)
+  photo(it.dossier .. '\\g.jpg', 12)
   fond.gris = 0; fond.reflet = true
   placer(v, sol, true); images(3)
   photo(it.dossier .. '\\m.jpg', 8)
   local y0 = 1 -- roue la plus eloignee : le reflet commence la
   for w = 0, 3 do local _, y = ecran(c.car.wheels[w].contactPoint, v, aspect); if y then y0 = math.min(y0, y) end end
-  io.save(it.dossier .. '/photo.json', JSON.stringify({ ok = true, sol = y0, dist = c.dist, expo = cam.exposure, mesure = c.mesure, ms = math.floor((clock() - t) * 1000) }))
+  io.save(it.dossier .. '/photo.json', JSON.stringify({ ok = true, sol = y0, dist = c.dist, expo = cam.exposure, mesure = c.mesure, lumiere = M.lumiere, ms = math.floor((clock() - t) * 1000) }))
   M.faites = (M.faites or 0) + 1
   etat('photos')
 end
 
-local function noeud(i) return ac.findNodes('carRoot:' .. i) end
 local function seance()
   t0 = clock()
   ac.setAppsHidden(true)
   local pourquoi
   cam, pourquoi = ac.grabCamera('AC Paddock : photos')
   if not cam then error('camera indisponible : ' .. tostring(pourquoi)) end
-  expo = tonumber(job.expo) or (cam.exposureOriginal or 1) * 0.9
+  expo = tonumber(job.expo) or 31 -- fixe : la meme lumiere d'une seance a l'autre
   cam.exposure = expo
+  pcall(function()
+    local l, d = ac.getSim().lightDirection, ac.getCar(1).look
+    M.lumiere = { lx = l.x, ly = l.y, lz = l.z, vx = d.x, vz = d.z, origine = cam.exposureOriginal }
+  end)
   local n = ac.getSim().carsCount
+  -- memes pneus pour toutes : le jeu en donne au hasard a chaque voiture
+  for i = 1, n - 1 do pcall(physics.setAITyres, i, 0) end
   local decor = studio(ac.getCar(0))
   local ecr = ac.getSim()
   local aspect = ecr.windowWidth / math.max(1, ecr.windowHeight)
   for k, vo in ipairs(job.voitures) do
-    local i = k - 1
+    local i = k -- la voiture 0 est celle du joueur, jamais photographiee
     local car = i < n and ac.getCar(i) or nil
     if car and ac.getCarID(i) == vo.car then
       local ok, err = pcall(function()
@@ -217,14 +221,15 @@ local function seance()
           end
           if not c then
             placer(vue({ car = car, centre = car.position:clone(), dist = 9, dx = 0, dy = 0 }), sol, false)
-            attendre(k == 1 and 1.5 or 0.6) -- modele le plus detaille, reflets et pilote en place
+            attendre(k == 1 and 1.5 or 0.5) -- modele le plus detaille, reflets et pilote en place
             c = cadrer(i, car, aspect)
             c.rayon = math.max(car.aabbSize.z, 2.5) * 0.5
             v = vue(c)
+            plein(i, v, it.dossier .. '\\plein.png')
+            c.plein = it.dossier .. '\\plein.png'
           end
           placer(v, sol, false)
-          eclairer(c, it.lampes or job.lampes)
-          attendre(it.attente or job.attente or 0.8)
+          attendre(it.attente or job.attente or 0.3)
           livree(i, it, c, v, sol, aspect)
           fond = nil
         end
