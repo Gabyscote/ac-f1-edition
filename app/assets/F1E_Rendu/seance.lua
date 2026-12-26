@@ -157,10 +157,11 @@ local function studio(car)
   return n
 end
 
--- carrosserie pleine, sous le meme angle que la photo (une image par voiture)
+-- carrosserie pleine, sous le meme angle que la photo (une image par voiture), deux fois plus fine : elle donne aussi des bords lisses
 local function plein(i, v, fichier)
   local e = ac.getSim()
-  local shot = ac.GeometryShot(noeud(i), vec2(e.windowWidth, e.windowHeight), 1, false)
+  local f = e.windowWidth <= 2600 and 2 or 1
+  local shot = ac.GeometryShot(noeud(i), vec2(e.windowWidth * f, e.windowHeight * f), 1, false)
   shot:setClearColor(rgbm(0, 0, 0, 0)); shot:setOpaqueAlphaFix(true)
   shot:update(v.pos, v.fwd, vec3(0, 1, 0), FOV)
   shot:save(fichier, ac.ImageFormat.PNG)
@@ -170,7 +171,7 @@ end
 
 local function livree(i, it, c, v, sol, aspect)
   local t = clock()
-  pose = (it.expo or expo) * (it.ef or 1)
+  pose = it.expo or expo
   fond = { centre = c.centre, fwd = v.fwd, rayon = c.rayon, sol = sol, gris = 0 }
   placer(v, sol, false); images(3)
   photo(it.dossier .. '\\n.jpg', job.n or 16)

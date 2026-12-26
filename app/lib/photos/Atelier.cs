@@ -70,9 +70,10 @@ public static class Atelier {
     return o;
   }
 
-  // carrosserie pleine (image du jeu a fond transparent) : 1 la ou rien ne se voit au travers, sans les bords, qui gardent leur fondu
+  // carrosserie pleine (image du jeu a fond transparent, une ou deux fois la taille de la photo), en chaque point :
+  // 255 : rien ne se voit au travers ; 1 a 254 : bord entre la carrosserie et le fond, part couverte par la voiture ; 0 : ailleurs (vitres, fond), rien a corriger
   static readonly Dictionary<string, byte[]> Pleins = new Dictionary<string, byte[]>();
-  static byte[] Plein(string f) {
+  static byte[] Plein(string f, int W, int HH) {
     if (f == "") return null;
     lock (Pleins) {
       byte[] o; if (Pleins.TryGetValue(f, out o)) return o;
@@ -80,14 +81,18 @@ public static class Atelier {
       for (int essai = 0; ; essai++) { // le jeu finit de l'ecrire en arriere-plan
         try {
           using (var b = new Bitmap(f)) {
-            int W = b.Width, HH = b.Height; var a = new byte[W * HH]; o = new byte[W * HH]; var lig = new byte[W * 4];
-            var d = b.LockBits(new Rectangle(0, 0, W, HH), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-            for (int y = 0; y < HH; y++) { Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), lig, 0, W * 4); for (int x = 0; x < W; x++) a[y * W + x] = lig[x * 4 + 3]; }
+            int z = b.Width / W; o = null;
+            if (z < 1 || b.Width != W * z || b.Height != HH * z) break;
+            var s = new int[W * HH]; var a = new byte[W * HH]; o = new byte[W * HH]; var lig = new byte[b.Width * 4];
+            var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            for (int y = 0; y < b.Height; y++) { Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), lig, 0, lig.Length); for (int x = 0; x < b.Width; x++) s[y / z * W + x / z] += lig[x * 4 + 3]; }
+            for (int i = 0; i < a.Length; i++) a[i] = (byte)(s[i] / (z * z));
             b.UnlockBits(d);
             for (int y = 2; y < HH - 2; y++) for (int x = 2; x < W - 2; x++) {
-              bool p = true;
-              for (int v = -2; v <= 2 && p; v++) for (int u = -2; u <= 2; u++) if (a[(y + v) * W + x + u] < 250) { p = false; break; }
-              if (p) o[y * W + x] = 1;
+              byte min = 255, max = 0;
+              for (int v = -2; v <= 2; v++) for (int u = -2; u <= 2; u++) { byte q = a[(y + v) * W + x + u]; if (q < min) min = q; if (q > max) max = q; }
+              if (min >= 250) o[y * W + x] = 255;
+              else if (z > 1 && min <= 5 && max >= 250) o[y * W + x] = Math.Max((byte)1, Math.Min((byte)254, a[y * W + x]));
             }
           }
           break;
@@ -100,23 +105,29 @@ public static class Atelier {
   // part de l'image occupee par la voiture : sert a ecarter une photo ratee
   static double Part(byte[] k) { long s = 0; foreach (var v in k) if (v < 128) s++; return s / (double)k.Length; }
 
-  // meme clarte pour toutes : les voitures sombres sont eclaircies, sans bruler les blancs ni griser les noirs
+  // meme clarte pour toutes : les voitures sombres sont eclaircies sans pousser leurs parties claires, les tres claires sont un peu baissees pour garder leur relief
   static byte[] Courbe(Img n, byte[] k) {
     var h = new int[256]; int m = 0;
     for (int i = 0; i < k.Length; i++) if (k[i] < 13) { h[Math.Max(n.D[i * 3], Math.Max(n.D[i * 3 + 1], n.D[i * 3 + 2]))]++; m++; }
     int s = 0, p = 0; while (p < 255 && s + h[p] < m * 0.85) s += h[p++];
-    double v = Math.Max(4, Math.Min(250, p)) / 255.0, g = Math.Max(1, Math.Min(2.1, Math.Log(1 - 0.75) / Math.Log(1 - v)));
-    var c = new byte[256]; for (int i = 0; i < 256; i++) c[i] = (byte)(255 * (1 - Math.Pow(1 - i / 255.0, g)) + 0.5);
+    double v = Math.Max(4, Math.Min(250, p)) / 255.0, g = Math.Min(2.1, Math.Log(1 - 0.75) / Math.Log(1 - v));
+    if (g < 1) g = Math.Max(0.75, Math.Min(1, Math.Log(1 - 0.88) / Math.Log(1 - v)));
+    var c = new byte[256]; for (int i = 0; i < 256; i++) {
+      double x = i / 255.0, e = 1 - Math.Pow(1 - x, g);
+      if (g > 1) e = x + (e - x) * Math.Sqrt(1 - x);
+      c[i] = (byte)(255 * e + 0.5);
+    }
     return c;
   }
 
   // une livree : n.jpg, g.jpg, m.jpg -> 000.jpg (voiture et reflet sur noir), 000_a.jpg (fond visible), vignettes
   static void Assembler(string src, string dst, double sol, string decor, string vignette, string apercu, string plein) {
     Img n = null, g = null, m = null; byte[] pl = null;
-    Parallel.Invoke(() => { n = Lire(Path.Combine(src, "n.jpg")); }, () => { g = Lire(Path.Combine(src, "g.jpg")); }, () => { m = Lire(Path.Combine(src, "m.jpg")); }, () => { pl = Plein(plein); });
+    Parallel.Invoke(() => { n = Lire(Path.Combine(src, "n.jpg")); }, () => { g = Lire(Path.Combine(src, "g.jpg")); }, () => { m = Lire(Path.Combine(src, "m.jpg")); });
+    pl = Plein(plein, n.W, n.H);
     if (g.W != n.W || g.H != n.H || m.W != n.W || m.H != n.H) throw new Exception("tailles differentes");
     var k = FondVisible(n, g);
-    if (pl != null && pl.Length == k.Length) for (int i = 0; i < k.Length; i++) if (pl[i] != 0) k[i] = 0;
+    if (pl != null) for (int i = 0; i < k.Length; i++) if (pl[i] == 255) k[i] = 0;
     double part = Part(k);
     if (part < 0.03 || part > 0.7) throw new Exception("voiture mal cadree (" + (part * 100).ToString("0", Inv) + " %)");
     var c = Courbe(n, k);
@@ -128,10 +139,12 @@ public static class Atelier {
       double t = (y - y0) / portee, f = t < 0 || t > 1 ? 0 : 0.42 * (1 - t) * (1 - t * 0.5), fl = Math.Max(0, Math.Min(1, t * 1.6));
       int r = (HH - 1 - y) * W * 3;
       for (int x = 0, i = y * W * 3; x < W; x++, i += 3) {
-        double vu = k[y * W + x] / 255.0;
+        double vu = k[y * W + x] / 255.0, reste = 1 - vu;
+        // bord d'une carrosserie claire au soleil : trop lumineuse, elle remplit tout le point et le bord fait des dents. La part vraiment couverte vient de la forme de la voiture.
+        if (pl != null && pl[y * W + x] != 0 && 1 - pl[y * W + x] / 255.0 > vu) { reste = pl[y * W + x] / 255.0; k[y * W + x] = (byte)(255 - pl[y * W + x]); }
         for (int q = 0; q < 3; q++) {
-          double v = vu > 0.98 ? 0 : c[(int)Math.Min(255, n.D[i + q] / (1 - vu) + 0.5)] * (1 - vu); // bord a moitie couvert : la couleur de la voiture, a moitie
-          if (f > 0 && vu > 0) v += (m.D[r + x * 3 + q] * (1 - fl) + flou.D[r + x * 3 + q] * fl) * f * vu;
+          double v = vu > 0.98 ? 0 : c[(int)Math.Min(255, n.D[i + q] / (1 - vu) + 0.5)] * reste; // bord a moitie couvert : la couleur de la voiture, a moitie
+          if (f > 0 && reste < 1) v += (m.D[r + x * 3 + q] * (1 - fl) + flou.D[r + x * 3 + q] * fl) * f * (1 - reste);
           n.D[i + q] = (byte)(v > 255 ? 255 : v);
         }
       }

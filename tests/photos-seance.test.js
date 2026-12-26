@@ -21,8 +21,9 @@ const lire = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 test.after(() => { Atelier.fermer(); fs.rmSync(root, { recursive: true, force: true }); });
 
 // joue une seance : « jeu » recoit le travail ecrit pour Assetto Corsa et fait ce que ferait l'appli
+let rendus = 0;
 async function jouer(voitures, jeu) {
-  Seance.preparer({ joueur: 'j', acRoot: ac, dataDir: data, dirOf: (c, s) => AR.dirOf(data, c, s), voitures: voitures.map(v => Object.assign({}, v, { items: v.items.map(i => Object.assign({ bandes: ['#112233', '#445566', '#778899'] }, i)) })) });
+  Seance.preparer({ joueur: 'j', acRoot: ac, dataDir: data, dirOf: (c, s) => AR.dirOf(data, c, s), rendre: () => { rendus++; }, voitures: voitures.map(v => Object.assign({}, v, { items: v.items.map(i => Object.assign({ bandes: ['#112233', '#445566', '#778899'] }, i)) })) });
   const job = lire(path.join(ac, 'apps/lua/F1E_Rendu/job2.json'));
   assert.strictEqual(Seance.suivre(true), null);
   jeu(job, (l) => fs.writeFileSync(path.join(l.dossier, 'photo.json'), '{"ok":true,"sol":0.7}'), e => fs.writeFileSync(path.join(job.dossier, 'seance.json'), JSON.stringify(e)));
@@ -46,7 +47,7 @@ test('seance reussie : fichiers en place, apercu d\'origine garde, dossier tempo
     for (const v of job.voitures) v.livrees.forEach(photo);
     fin({ etat: 'fini' });
   });
-  assert.deepStrictEqual([b.faites, b.ratees, b.erreur], [3, 0, null]);
+  assert.deepStrictEqual([b.faites, b.ratees, b.erreur, rendus], [3, 0, null, 1]); // reglages du jeu remis une fois
   const d = AR.dirOf(data, 'a', '1'), id = lire(path.join(d, 'id.json'));
   assert.ok(AR.isReady(data, 'a', '1') && fs.existsSync(path.join(d, '000_a.jpg')) && fs.existsSync(path.join(d, 'thumb.jpg')));
   assert.strictEqual(id.fond, Decor.cle(['#112233', '#445566', '#778899']));

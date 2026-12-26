@@ -49,7 +49,7 @@ function plan(voitures, dossierLivree, max) {
   return out;
 }
 
-/* o : { joueur : voiture du joueur, jamais photographiee ; acRoot, dataDir, dirOf(car, skin), voitures: [{ car, cfg, items: [{ skin, renderSkin, bandes, sig, ef }] }], reglage, essai : ne touche pas aux apercus des livrees } */
+/* o : { joueur : voiture du joueur, jamais photographiee ; acRoot, dataDir, dirOf(car, skin), voitures: [{ car, cfg, items: [{ skin, renderSkin, bandes, sig }] }], reglage, essai : ne touche pas aux apercus des livrees ; rendre() : remet les reglages du jeu, une fois ferme } */
 function preparer(o) {
   if (cur) throw new Error('Une séance de photos est déjà en cours');
   const src = path.join(__dirname, '..', '..', 'assets', 'F1E_Rendu'), app = path.join(o.acRoot, 'apps', 'lua', 'F1E_Rendu');
@@ -64,7 +64,7 @@ function preparer(o) {
     fs.mkdirSync(dossier);
     if (it === v.items[0]) plein = path.join(dossier, 'plein.png'); // image commune a toutes les livrees de la voiture
     livrees.push({ plein, car: v.car, skin: it.skin, bandes: it.bandes, sig: it.sig, place: i, dossier, etat: 'attente' });
-    return Object.assign({ skin: it.renderSkin || it.skin, dossier, ef: it.ef || 1 }, it.essai || {});
+    return Object.assign({ skin: it.renderSkin || it.skin, dossier }, it.essai || {});
   }) }));
   const studio = path.join(o.acRoot, 'content', 'showroom', 'at_previews', 'at_previews.kn5');
   const job = path.join(app, 'job2.json');
@@ -112,6 +112,7 @@ function suivre(jeuOuvert) {
   if (!dit && !s.ouvert && !muet) return null;
   if (s.livrees.some(l => l.etat === 'assemblage')) return null;
   cur = null;
+  if (s.o.rendre) s.o.rendre();
   try { fs.unlinkSync(s.job); } catch (e) { /* deja retire */ }
   fs.rmSync(s.brut, { recursive: true, force: true });
   // qui a pose probleme ? Seulement la premiere voiture inachevee si d'autres ont marche, sinon la grille est coupee en deux
