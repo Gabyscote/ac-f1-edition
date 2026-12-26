@@ -100,13 +100,13 @@ public static class Atelier {
   // part de l'image occupee par la voiture : sert a ecarter une photo ratee
   static double Part(byte[] k) { long s = 0; foreach (var v in k) if (v < 128) s++; return s / (double)k.Length; }
 
-  // eclaircit doucement les voitures sombres (les noirs et les blancs ne bougent pas)
+  // meme clarte pour toutes : les voitures sombres sont eclaircies, sans bruler les blancs ni griser les noirs
   static byte[] Courbe(Img n, byte[] k) {
     var h = new int[256]; int m = 0;
     for (int i = 0; i < k.Length; i++) if (k[i] < 13) { h[Math.Max(n.D[i * 3], Math.Max(n.D[i * 3 + 1], n.D[i * 3 + 2]))]++; m++; }
-    int s = 0, p = 0; while (p < 255 && s + h[p] < m * 0.7) s += h[p++];
-    double e = Math.Max(0.80, Math.Min(1, Math.Pow(Math.Max(p, 8) / 105.0, 0.22)));
-    var c = new byte[256]; for (int i = 0; i < 256; i++) c[i] = (byte)(255 * Math.Pow(i / 255.0, e) + 0.5);
+    int s = 0, p = 0; while (p < 255 && s + h[p] < m * 0.85) s += h[p++];
+    double v = Math.Max(4, Math.Min(250, p)) / 255.0, g = Math.Max(1, Math.Min(2.1, Math.Log(1 - 0.75) / Math.Log(1 - v)));
+    var c = new byte[256]; for (int i = 0; i < 256; i++) c[i] = (byte)(255 * (1 - Math.Pow(1 - i / 255.0, g)) + 0.5);
     return c;
   }
 

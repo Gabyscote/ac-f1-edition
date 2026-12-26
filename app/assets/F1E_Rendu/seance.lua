@@ -9,7 +9,7 @@ local FOV, ANGLE, PENTE = 28, math.rad(45), math.rad(8)
 local LARGE, HAUT = 0.80, 0.58 -- place maximale de la voiture dans la photo
 local function bas(h) return math.min(0.81, 0.52 + h / 2) end -- bas de la voiture, selon sa hauteur dans la photo
 local job, co, cam, fond, erreur, fini
-local expo, t0
+local expo, pose, t0 -- pose : exposition de la photo en cours, reimposee a chaque image (sinon le jeu reprend la sienne)
 
 local function clock() return os.preciseClock() end
 local function images(n) for _ = 1, n do coroutine.yield() end end
@@ -148,6 +148,7 @@ local function studio(car)
   local n = ac.findNodes('trackRoot:yes'):createNode('F1E_Studio', true)
   n:loadKN5(job.studio)
   pcall(function() n:findMeshes('{ material:emitter }'):setVisible(false) end)
+  if job.soleil ~= false then pcall(function() n:findMeshes('?'):setShadows(false) end) end -- sinon son plafond cache le soleil
   pcall(function()
     local m = n:findMeshes('?')
     m:setMaterialProperty('ksAmbient', 0); m:setMaterialProperty('ksDiffuse', 0)
@@ -169,18 +170,18 @@ end
 
 local function livree(i, it, c, v, sol, aspect)
   local t = clock()
-  cam.exposure = expo * (it.ef or 1)
+  pose = (it.expo or expo) * (it.ef or 1)
   fond = { centre = c.centre, fwd = v.fwd, rayon = c.rayon, sol = sol, gris = 0 }
   placer(v, sol, false); images(3)
-  photo(it.dossier .. '\\n.jpg', it.n or job.n or 24)
+  photo(it.dossier .. '\\n.jpg', job.n or 16)
   fond.gris = GRIS; images(3)
-  photo(it.dossier .. '\\g.jpg', 12)
+  photo(it.dossier .. '\\g.jpg', job.n or 16) -- autant d'images melangees que la premiere : bords identiques
   fond.gris = 0; fond.reflet = true
   placer(v, sol, true); images(3)
   photo(it.dossier .. '\\m.jpg', 8)
   local y0 = 1 -- roue la plus eloignee : le reflet commence la
   for w = 0, 3 do local _, y = ecran(c.car.wheels[w].contactPoint, v, aspect); if y then y0 = math.min(y0, y) end end
-  io.save(it.dossier .. '/photo.json', JSON.stringify({ ok = true, sol = y0, dist = c.dist, expo = cam.exposure, mesure = c.mesure, lumiere = M.lumiere, ms = math.floor((clock() - t) * 1000) }))
+  io.save(it.dossier .. '/photo.json', JSON.stringify({ ok = true, sol = y0, dist = c.dist, expo = pose, mesure = c.mesure, lumiere = M.lumiere, ms = math.floor((clock() - t) * 1000) }))
   M.faites = (M.faites or 0) + 1
   etat('photos')
 end
@@ -192,7 +193,8 @@ local function seance()
   cam, pourquoi = ac.grabCamera('AC Paddock : photos')
   if not cam then error('camera indisponible : ' .. tostring(pourquoi)) end
   expo = tonumber(job.expo) or 31 -- fixe : la meme lumiere d'une seance a l'autre
-  cam.exposure = expo
+  pose = expo
+  cam.exposure = pose
   pcall(function()
     local l, d = ac.getSim().lightDirection, ac.getCar(1).look
     M.lumiere = { lx = l.x, ly = l.y, lz = l.z, vx = d.x, vz = d.z, origine = cam.exposureOriginal }
@@ -258,6 +260,7 @@ function M.update(dt)
   end
   depuis = depuis + dt
   if depuis < (job.delai or 3) or not ac.getCar(0) then return end
+  if cam and pose then cam.exposure = pose end
   co = co or coroutine.create(seance)
   local ok, err = coroutine.resume(co)
   if not ok then ac.log('AC Paddock, photos : ' .. tostring(err)); return terminer(tostring(err)) end
