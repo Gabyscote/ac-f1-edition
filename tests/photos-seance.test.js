@@ -82,6 +82,7 @@ test('fond : formes dans l\'image, meme dessin pour l\'ecran et les vignettes, s
 
 test('nouvelle couleur : vignettes refaites sans ouvrir le jeu ; ancienne photo dans la file, photo detouree non', () => {
   const r = path.join(root, 'fonds'), put = (f, t) => { f = path.join(r, f); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
+  put('ac/content/cars/1_acsprh_v2_driver_viewer/ui/ui_car.json', '{"name":"Viewer"}'); put('ac/content/cars/1_acsprh_v2_driver_viewer/skins/a/preview.jpg', 'x'); // pas une voiture : jamais dans la file
   put('ac/content/cars/gt/ui/ui_car.json', JSON.stringify({ name: 'GT', brand: 'Audi', class: 'race', year: 2020 }));
   for (const [s, v] of [['neuve', 10], ['ancienne', 9], ['inconnue', 10]]) {
     put(`ac/content/cars/gt/skins/${s}/preview.jpg`, 'x');
