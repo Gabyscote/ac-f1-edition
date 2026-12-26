@@ -17,7 +17,10 @@ function Brain.softRank(shortName, longName, index, count)
   local s = string.lower((shortName or '') .. ' ' .. (longName or ''))
   local c = tonumber(string.match(s, 'c(%d)'))
   if c then return clamp((c - 1) / 5, 0, 1) end
-  if string.find(s, 'hyper', 1, true) or string.find(s, 'ultra', 1, true) or string.find(s, 'super', 1, true) then return 1 end
+  if string.find(s, 'super%s*hard') then return 0 end   -- la plus dure de 2018, pas une tendre
+  if string.find(s, 'hyper', 1, true) then return 1 end
+  if string.find(s, 'ultra', 1, true) then return 0.95 end
+  if string.find(s, 'super', 1, true) then return 0.9 end
   if string.find(s, 'soft', 1, true) or string.find(s, 'tendre', 1, true) then return 0.85 end
   if string.find(s, 'medium', 1, true) then return 0.5 end
   if string.find(s, 'hard', 1, true) then return 0.15 end

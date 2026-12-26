@@ -577,6 +577,8 @@ function writeAiConfig(acRoot, o) {
     'COPILOT_NAT=' + ((o.endu || {}).copilotNat || ''), 'PLAYER_NAT=' + ((o.endu || {}).playerNat || ''),
     // qualifications en trois phases : duree de chacune (minutes), vide = une seule seance
     'QSTAGES=' + (o.quali || []).join(','),
+    // pneus secs autorises a ce Grand Prix (F1), du plus dur au plus tendre ; vide = tous
+    'GOMMES=' + (o.gommes || []).join(','),
     'REFUEL=' + (o.refuel ? 1 : 0), 'PTS=' + (o.pts > 0 ? o.pts : 10), 'CLS=' + classLetters(o.classes),
     // trace des tours : coequipier (pour comparer, sans aucune consigne en course) ; contre-la-montre : l'appli note les tours et rien d'autre
     'TMATE=' + (o.teammate > 0 ? o.teammate : -1), 'TRACE_ONLY=' + (o.traceOnly ? 1 : 0),
