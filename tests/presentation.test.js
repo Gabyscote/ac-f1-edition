@@ -42,18 +42,18 @@ test('fabricant et nom de chaque championnat, selon l\'annee', () => {
 });
 test('commentateur : ne dit que ce qui est connu', () => {
   const { textes } = require('../app/lib/commentaire'), g = [1, 2, 3, 4, 5].map(pos => ({ pos, name: 'Pilote ' + pos, team: 'Ecurie ' + pos, me: pos === 4 }));
-  const d = { gp: 'Grand Prix de Monaco', manche: 8, circuit: { name: 'Monaco' }, pneus: [], grille: g, vedettes: P.vedettes(g) }, t = textes(d);
-  assert.deepStrictEqual(d.vedettes, [0, 1, 2, 3]); assert.deepStrictEqual(P.vedettes(g.map(x => Object.assign({}, x, { me: x.pos === 2 }))), [0, 1, 2]);
+  const d = { gp: 'Grand Prix de Monaco', manche: 8, circuit: { name: 'Monaco' }, pneus: [], grille: g, lignes: P.lignes(g) }, t = textes(d);
+  assert.deepStrictEqual(d.lignes, [[4], [3, 2], [1, 0]], 'du fond vers la pole'); assert.deepStrictEqual(P.lignes(Array.from({ length: 30 }))[9], [2, 1, 0]);
   assert.strictEqual(t.circuit, undefined); assert.strictEqual(t.pneus, undefined);
   assert.match(t.titre, /pour le Grand Prix de Monaco ! Huitième manche/);
-  assert.match(t.vedettes[0], /pole position, Pilote 1/); assert.match(t.vedettes[3], /Pilote 4.*quatrième place/); assert.match(t.remontee, /Pilote 5/);
+  assert.strictEqual(t.lignes.length, 3); assert.match(t.lignes[0], /Cinquième, Pilote 5/); assert.match(t.lignes[2], /pole position, Pilote 1 !$/);
   assert.match(textes(Object.assign({}, d, { engages: true })).carton, /engagés/);
 });
 test('musiques du joueur : celles de son dossier, sinon celle du launcher', () => {
   const M = require('../app/lib/musiques'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-mus-'));
   assert.strictEqual(M.avant(d).url, 'presentation/musique.mp3'); assert.strictEqual(M.fin(d), null); assert.strictEqual(M.fichier(d, '../x'), null);
-  fs.mkdirSync(path.join(d, 'musique')); fs.writeFileSync(path.join(d, 'musique', 'avant-course.mp3'), 'x'); fs.writeFileSync(path.join(d, 'musique', 'fin-de-course.mp3'), 'x'); fs.writeFileSync(path.join(d, 'musique', 'musique.json'), '{"grille":105.6}');
-  assert.deepStrictEqual(M.avant(d), { url: '/musique-perso/avant-course', grille: 105.6 });
+  fs.mkdirSync(path.join(d, 'musique')); fs.writeFileSync(path.join(d, 'musique', 'avant-course.mp3'), 'x'); fs.writeFileSync(path.join(d, 'musique', 'fin-de-course.mp3'), 'x'); fs.writeFileSync(path.join(d, 'musique', 'musique.json'), '{"grille":105.6,"boucle":[141.6,180]}');
+  assert.deepStrictEqual(M.avant(d), { url: '/musique-perso/avant-course', grille: 105.6, boucle: [141.6, 180] });
   assert.strictEqual(M.jeu(d, { musicVol: 0 }).musiqueVol, 0); assert.ok(M.jeu(d, {}).musiqueFin.endsWith('fin-de-course.mp3'));
 });
 module.exports = { ovale };
@@ -87,7 +87,7 @@ test('route : grille complete, circuit installe, partie inchangee ; endurance au
     assert.deepStrictEqual(p.circuit.virages.map(v => v.n), ['Abbey', 'Copse', 'Stowe', 'Club'], 'les noms du circuit, sans les lignes droites');
     assert.deepStrictEqual(p.circuit.drs, [[0.05, 0.2]]);
     assert.strictEqual(p.circuit.secteurs, undefined, 'secteurs inconnus : pas inventes');
-    assert.strictEqual(p.fabricant, 'Pirelli'); assert.strictEqual(p.marque.b, 'Grand Prix'); assert.ok(p.pneus.every(x => x.marque === 'Pirelli')); assert.strictEqual(p.voix.vedettes.length, p.vedettes.length);
+    assert.strictEqual(p.fabricant, 'Pirelli'); assert.strictEqual(p.marque.b, 'Grand Prix'); assert.ok(p.pneus.every(x => x.marque === 'Pirelli')); assert.strictEqual(p.voix.lignes.length, 10);
     assert.strictEqual((await fetch(base + '/musique-perso/avant-course')).status, 404); assert.strictEqual((await fetch(base + '/commentaire/x.wav')).status, 404);
     assert.strictEqual(p.pneus.length, 5);
     assert.ok(p.circuit.infos[0].lignes.every(l => l[0] !== 'Ton record'));

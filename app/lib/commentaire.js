@@ -1,6 +1,6 @@
 'use strict';
 // Texte du commentateur de la presentation d'avant-course : uniquement ce que montrent les images (donnees de presentation.js), rien d'invente.
-// { titre, circuit, pneus, carton, vedettes: [une phrase par pilote montre], remontee, grille } ; une partie sans texte reste muette.
+// { titre, circuit, pneus, carton, lignes: [une phrase par ligne de la grille], grille } ; une partie sans texte reste muette.
 const ORD = ['', 'première', 'deuxième', 'troisième', 'quatrième', 'cinquième', 'sixième', 'septième', 'huitième', 'neuvième', 'dixième', 'onzième', 'douzième', 'treizième', 'quatorzième', 'quinzième', 'seizième', 'dix-septième', 'dix-huitième', 'dix-neuvième', 'vingtième'];
 const ord = n => ORD[n] || n + 'e';
 const NB = ['zéro', 'une', 'deux', 'trois', 'quatre', 'cinq', 'six'];
@@ -8,12 +8,11 @@ const liste = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.lengt
 const virgule = (x, n) => String(+x.toFixed(n)).replace('.', ',');
 const chrono = ms => { const m = Math.floor(ms / 60000), s = Math.floor(ms % 60000 / 1000), k = Math.floor(ms % 1000 / 100); return (m ? m + (m > 1 ? ' minutes ' : ' minute ') : '') + s + ' secondes ' + k; };
 
-function vedette(d, g, i) {
-  const pour = g.team ? ', ' + (g.me ? 'avec' : 'pour') + ' ' + g.team : '', classes = new Set(d.grille.map(x => x.cls).filter(Boolean)).size > 1;
-  if (d.engages) return g.me ? `Et ${g.name}${pour}, à suivre de près.` : `${i ? 'Il y aura aussi' : 'Parmi les favoris,'} ${g.name}${pour}.`;
-  if (classes) return g.me ? `Et ${g.name}, en ${g.cls}${pour}.` : `En tête de la catégorie ${g.cls}, ${g.name}${pour}.`;
-  if (g.me) return g.pos === 1 ? `En pole position, ${g.name}${pour} !` : `Et ${g.name}${pour}, s'élancera de la ${ord(g.pos)} place.`;
-  return g.pos === 1 ? `En pole position, ${g.name}${pour} !` : g.pos === 2 ? `À ses côtés en première ligne, ${g.name}${pour}.` : `En ${ord(g.pos)} position, ${g.name}${pour}.`;
+// une ligne de la grille, de la moins bien placee a la mieux placee ; courte, pour garder le meme rythme partout
+function ligne(d, l, i) {
+  const maj = x => x.charAt(0).toUpperCase() + x.slice(1), par = l.map(k => d.grille[k]);
+  if (d.engages) return liste(par.map(g => g.name)) + '.';
+  return par.map((g, k) => g.pos === 1 ? `Et en pole position, ${g.name} !` : `${k ? maj(ord(g.pos)) : [maj(ord(g.pos)), 'En ' + ord(g.pos) + ' position', 'À la ' + ord(g.pos) + ' place'][i % 3]}, ${g.name}.`).join(' ');
 }
 function textes(d) {
   const c = d.circuit, out = {};
@@ -33,10 +32,8 @@ function textes(d) {
     }
   }
   if (d.grille.length) {
-    const vus = (d.vedettes || []).map(i => d.grille[i]), reste = d.grille.filter(g => !vus.includes(g)).slice(0, 3);
-    out.carton = d.engages ? 'Et voici les engagés.' : 'Et voici la grille de départ.';
-    out.vedettes = vus.map((g, i) => vedette(d, g, i));
-    if (reste.length) out.remontee = (d.engages ? 'On retrouve aussi ' : 'Derrière, on retrouve ') + liste(reste.map(g => g.name)) + (d.grille.length > vus.length + reste.length ? ', puis le reste du plateau.' : '.');
+    out.carton = d.engages ? 'Et voici les engagés.' : 'Et voici la grille de départ, du fond du peloton jusqu\'à la pole.';
+    if (d.grille.length <= 26) out.lignes = (d.lignes || []).map((l, i) => ligne(d, l, i)); // grand plateau : les images seules, sinon c'est trop long
     out.grille = (d.engages ? 'Place aux qualifications !' : 'Tout le monde est en place, le départ est proche !');
   }
   return out;
