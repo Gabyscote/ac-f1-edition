@@ -26,18 +26,21 @@ local function node(name) local n = setmetatable({ name = name, kids = {} }, N) 
 function N:createBoundingSphereNode(n) return node(n) end
 function N:createNode(n) local k = node(n) self.kids[#self.kids + 1] = k return k end
 function N:loadKN5(f) if ABSENT[f] then return nil end self.file = f if f:find('driver') then self.rig = rig() end return self end
-function N:findNodes(n) local t = self.rig and self.rig[n] local o = self return { size = function() return t and 1 or 0 end, getTransformationRaw = function() return t end, setVisible = function(_, v) if v then o.panneau = n end end } end
+function N:findNodes(n) local t = self.rig and self.rig[n] local o = self return { size = function() return t and 1 or 0 end, getTransformationRaw = function() return t end, 
+  setVisible = function(_, v) o.vus = o.vus or {} o.vus[n] = v and {} or nil end,
+  setPosition = function(q, p) o.vus[n].pos = p + o.pos return q end, setOrientation = function(q, l) o.vus[n].look = l return q end } end
 function N:findAny() return self end N.findMeshes = N.findAny N.findSkinnedMeshes = N.findAny
 function N:setMaterialsFrom() return self end function N:setVisible() return self end
 function N:setPosition(p) self.pos = p return self end function N:setOrientation(l) self.look = l return self end
 function N:dispose() self.gone = true for _, k in ipairs(self.kids) do k:dispose() end end
 function vivants(p) local n = 0 for _, x in ipairs(NODES) do if not x.gone and x.name:find(p) then n = n + 1 end end return n end
+function panneaux() local r = {} for _, x in ipairs(NODES) do if not x.gone and x.name == 'F1E_PARC' then for k, v in pairs(x.vus or {}) do r[tonumber(k:match('%d+'))] = v end end end return r end
 function rgb(r, g, b) return { r = r, g = g, b = b } end
 ac.findNodes = function() return node('racine') end
 ac.FolderID.Root = 0; ac.LightType = { Regular = 1 }; ac.LightSource = function() return { dispose = function() end } end
 ac.INIConfig = { carData = function() return { get = function() return MODELE or '' end } end }
 io.fileExists = function() return true end
-physics.setAICarPosition = function(i, p, d) IACAR[i] = p CARS[i].position = vec3(p.x, p.y, p.z) CARS[i].look = ENVERS and d * -1 or d end
+physics.setAICarPosition = function(i, p, d) IACAR[i] = p CARS[i].position = vec3(p.x, p.y, p.z) CARS[i].look = ENVERS and d or d * -1 end
 physics.setAINoInput = function() end physics.lockUserControlsFor = function() end physics.forceUserBrakesFor = function() FREIN = FREIN + 1 end
 physics.setGentleStop = function(i, on) DOUX[i] = on end
 -- sol a y = 0 ; stands le long de z, a 14 m a gauche de l'axe, un emplacement tous les 7 m ; mur des stands (x = 5) et garages (x = 18)
@@ -48,13 +51,13 @@ physics.raycastTrack = function(from, dir, l)
   return -1
 end
 for i = 0, 5 do CARS[i].lapCount = 10 CARS[i].pitTransform = { position = vec3(14, 0, 500 + i * 7), look = vec3(0, 0, 1) } end
-function avance(s) for _ = 1, math.floor(s * 50 + 0.5) do M.update(0.02, SIM, -1)
+function avance(s) for _ = 1, math.floor(s * 50 + 0.5) do BILAN.update(0.02, SIM, -1) M.update(0.02, SIM, -1)
   if M.on and CAM.transform.look and STORE['gabyStrat.scene'] == 1 then local l = CAM.transform.look assert(l.x == l.x and l:length() > 1, 'cadrage') PLANS = PLANS or {} PLANS[#PLANS + 1] = CAM.transform.position end end end
 function garer(i) local c = CARS[i] c.position = vec3(14, 0, 500 + i * 7) c.look = vec3(0, 0, 1) c.isInPitlane, c.isInPit, c.speedKmh = true, true, 0 end
 function fini(...) for _, i in ipairs({ ... }) do CARS[i].isRaceFinished = true CARS[i].racePosition = 1 avance(1) end end
-M = require('podium')
+M = require('podium') BILAN = require('bilan')
 CONF = { PODIUM = 1 }
-function depart() M.configure(CONF) avance(0.1) SIM.isSessionStarted = true avance(10) end
+function depart() BILAN.configure(CONF) M.configure(CONF) avance(0.1) SIM.isSessionStarted = true avance(10) end
 '''
 def monde(avant='', conf=None):
     L = lj.LuaRuntime(unpack_returned_tuples=True)
@@ -71,19 +74,19 @@ def test(f): TESTS.append(f); return f
 def vainqueur_au_milieu():
     # depart au milieu de la rangee : ta voiture a l'emplacement 2, voisins 1 et 3
     L = monde('for i, k in pairs({ [0] = 2, 1, 0, 3, 4, 5 }) do CARS[i].pitTransform.position.z = 500 + k * 7 end')
-    L.execute('hud()'); assert not dit(L, 'stand') and L.eval("vivants('PANNEAU')") == 0, 'rien pendant la course'
+    L.execute('hud()'); assert not dit(L, 'stand') and L.eval("vivants('F1E_PARC')") == 0, 'rien pendant la course'
     L.execute('fini(0, 4, 5) hud()'); assert dit(L, 'rentre au stand')
     L.execute('avance(10) hud()'); assert not dit(L, 'rentre au stand'), 'le rappel ne reste pas'
     L.execute('for i = 1, 5 do garer(i) CARS[i].position.z = CARS[i].pitTransform.position.z end')
     L.execute('CARS[0].isInPitlane = true CARS[0].speedKmh = 60 CARS[0].position = vec3(9, 0, 450) avance(1.1) hud()')
-    assert dit(L, '1re place') and dit(L, ' m') and L.eval("vivants('PANNEAU')") == 3, log(L)
-    pan = {n.name: (n.pos.z, n.panneau, n.look.z) for n in L.eval('NODES').values() if 'PANNEAU' in n.name and not n.gone}
-    assert pan['F1E_PANNEAU_1'][0] == 500 + 2 * 7 + 4.8 and pan['F1E_PANNEAU_1'][1:] == ('PANNEAU_1', -1), pan
+    assert dit(L, '1re place') and dit(L, ' m') and dit(L, 'panneau 1'), log(L)
+    pan = {n: (round(v.pos.x, 1), round(v.pos.z, 1), v.look.z) for n, v in L.eval('panneaux()').items()}
+    assert pan == {1: (16, 516.4, -1), 2: (16, 523.4, -1), 3: (16, 509.4, -1)}, pan  # du cote des garages, a hauteur du nez
     assert L.eval('PRISES') == 0, 'pas de scene en roulant'
     L.execute('CARS[0].position = vec3(14, 0, 514.5) CARS[0].speedKmh = 0 avance(1.2)'); assert L.eval('PRISES') == 1 and L.eval("STORE['gabyStrat.scene']") == 1
     L.execute('avance(1.5) hud()'); assert L.eval('hud()') is True and dit(L, 'PODIUM') and dit(L, 'Gabriel Roger') and dit(L, 'Pilote 4') and dit(L, 'Pilote 5'), log(L)
     assert (rangee(L, 4), rangee(L, 5)) == (3, 1), 'deuxieme et troisieme de chaque cote'
-    assert (rangee(L, 1), rangee(L, 3)) in ((4, 5), (5, 4)), 'les autres prennent les stands laisses'
+    assert sorted(rangee(L, i) for i in range(6)) == [0, 1, 2.07, 3, 4, 5], [rangee(L, i) for i in range(6)]  # une voiture par place
     assert L.eval("vivants('F1E_PODIUM')") == 1 and L.eval("vivants('F1E_PILOTE')") == 3 and L.eval("vivants('F1E_TROPHEE')") == 1, log(L)
     pod = [n for n in L.eval('NODES').values() if n.name == 'F1E_PODIUM'][0]; assert 7.6 < pod.pos.x < 11.5, pod.pos.x  # entre le mur et les voitures
     L.execute('avance(8) hud()'); L.execute('avance(20)')
@@ -93,12 +96,24 @@ def vainqueur_au_milieu():
 
 @test
 def deuxieme_troisieme_et_au_dela():
-    for ordre, moi, places in (((3, 0, 5), 0, {3: 1, 5: 2}), ((3, 5, 0), 0, {3: 1, 5: 2}), ((1, 2, 3, 0), 0, {})):
+    for ordre, moi, places in (((3, 0, 5), 0, {3: 1, 5: 2}), ((3, 5, 0), 0, {3: 1, 5: 2}), ((5, 4, 3, 0), 0, {5: 2, 4: 1, 3: 3})):
         L = monde(); L.execute('fini(%s) for i = 0, 5 do garer(i) end avance(4)' % ','.join(map(str, ordre)))
         assert L.eval('M.on'), log(L)
         for i, r in places.items(): assert rangee(L, i) == r, (ordre, i, rangee(L, i))
         L.execute('hud()'); assert dit(L, 'Gabriel Roger')
-        if not places: assert L.eval('next(IACAR)') is None and L.eval("vivants('F1E_PANNEAU_4')") == 1
+        assert L.eval('panneaux()[%d]' % (ordre.index(0) + 1)).pos.z == 502.4, 'ton panneau est a ta place'
+
+@test
+def parc_pour_tout_le_monde():
+    # sixieme sur six, tout le monde arrive sauf une voiture qui roule encore et garde sa course
+    L = monde(); L.execute('fini(5, 1, 4, 2, 0) garer(0) CARS[3].position = vec3(0, 0, 2000) avance(1.1) hud()'); assert dit(L, '5e place') or L.eval('M.on')
+    L.execute('avance(3)'); assert L.eval('M.on'), log(L)
+    assert L.eval('CARS[3].position.z') == 2000, 'elle finit sa course'
+    r = {i: rangee(L, i) for i in (0, 1, 2, 4, 5)}
+    assert r[0] == 0 and len(set(r.values())) == 5 and (r[1], r[5], r[4]) == (1, 2, 3) and r[2] in (4, 5), r
+    assert set(L.eval('panneaux()')) == {1, 2, 3, 4, 5}
+    L.execute('PLANS = {} avance(4.5) PLANS = {} avance(6)'); z = [p.z for p in L.eval('PLANS').values()]
+    assert max(z) - min(z) > 15 and all(5 < p.x < 14 for p in L.eval('PLANS').values()), (min(z), max(z))  # on longe le parc sans passer le mur
 
 @test
 def penalite_compte():
