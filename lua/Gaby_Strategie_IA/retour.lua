@@ -18,6 +18,7 @@ local C = {
   wait = 1.2,         -- s laissees au crash avant d'ouvrir l'ecran
   hold = 0.6,         -- s d'appui sur un autre bouton du volant pour valider
   warm = 5,           -- s de course avant le premier retour
+  guard = 2.5,        -- s apres le depart : moteurs proteges (M.guard)
   settle = 0.3,       -- s apres le depart : la position en piste lue dans le jeu a une image de retard
 }
 M.config = C
@@ -61,11 +62,11 @@ function M.stop() V, M.on = nil, false; if S then S.ring, S.settle = {}, nil end
 
 -- ---------- enregistrement ----------
 local function record(sim)
-  local e = { t = S.clock, st = {}, pit = {}, box = {}, lap = {}, life = ac.getCar(0).engineLifeLeft, x = M.hooks and M.hooks.save() }
+  local e = { t = S.clock, st = {}, pit = {}, box = {}, lap = {}, life = {}, gear = {}, x = M.hooks and M.hooks.save() }
   for i = 0, sim.carsCount - 1 do
     local c = ac.getCar(i)
     e.pit[i], e.box[i] = c.isInPitlane or c.isInPit, c.compoundIndex
-    e.lap[i] = M.laps(i, c)
+    e.lap[i], e.life[i], e.gear[i] = M.laps(i, c), c.engineLifeLeft or 1000, c.gear or 0
     ac.saveCarStateAsync(function(err, data)
       if data then e.st[i] = data
       elseif not S.err then S.err = true; say('etat refuse, voiture ' .. i .. ' : ' .. tostring(err)) end
@@ -110,7 +111,27 @@ local function open(sim, auto)
   M.on = true
   S.crash = nil
 end
+-- Vu en jeu : en repartant, une voiture peut se retrouver sur un rapport trop court (retrogradage en cours, palette encore demandee) et casser
+-- son moteur en une seconde. Pendant quelques instants, en surregime seulement, on remet un rapport plus long, et on rend la vie du moteur.
+local function guard(dt, sim)
+  local g = S.guard
+  g.t = g.t + dt
+  for i = 0, sim.carsCount - 1 do
+    local c, was = ac.getCar(i), g.e.gear[i]
+    local n = c.gear or 0
+    if g.t < 1 and n > 0 and g.t > (g.up[i] or 0) and (c.rpmLimiter or 0) > 0 and (c.rpm or 0) > c.rpmLimiter * 1.02 then
+      g.up[i] = g.t + 0.15
+      physics.engageGear(i, math.max(n + 1, g.t < 0.3 and was or 0))
+    end
+    if g.e.life[i] > 0 and (c.engineLifeLeft or 1000) < g.e.life[i] then physics.setCarEngineLife(i, g.e.life[i]) end
+  end
+  if g.t > C.guard then S.guard = nil end
+end
 local function close(sim)
+  -- repartir d'un etat garde tel quel : entre deux etats, la vitesse et le rapport peuvent ne pas aller ensemble
+  local best = V.ring[1]
+  for _, e in ipairs(V.ring) do if math.abs(e.t - V.at) < math.abs(best.t - V.at) then best = e end end
+  V.at = best.t
   put(sim, 30)
   local back = V.now - V.at
   local D = S.clock - V.at -- temps annule, pause comprise : a retirer du tour en cours
@@ -120,15 +141,16 @@ local function close(sim)
     S.wait[i] = (S.wait[i] or 0) + D
     if not stays(i, V.cur, V.ring[#V.ring]) and V.cur.lap[i] < (c.lapCount or 0) then S.over[i] = true end
   end
-  local life = V.cur.life or 0
-  if life > 0 and (ac.getCar(0).engineLifeLeft or 0) < life then pcall(physics.setCarEngineLife, 0, life) end
+  local now, g = V.ring[#V.ring], { life = {}, gear = {} }
+  for i = 0, sim.carsCount - 1 do local e = stays(i, V.cur, now) and now or V.cur; g.life[i], g.gear[i] = e.life[i], e.gear[i] end
   if back >= C.min then
     S.used = S.used + 1
     say(string.format('retour de %.1f s, %d utilise(s)', back, S.used))
   end
   if M.hooks then M.hooks.load(back >= C.min and V.cur.x or V.ring[#V.ring].x) end
   V, S.ring, S.speed, S.crash, S.hit = nil, {}, nil, nil, nil
-  S.broken = life <= 0 -- reparti avec le moteur casse : on ne rouvre pas l'ecran en boucle
+  S.guard = { t = 0, e = g, up = {} }
+  S.broken = g.life[0] <= 0 -- reparti avec le moteur casse : on ne rouvre pas l'ecran en boucle
   S.settle = C.settle
 end
 
@@ -195,9 +217,9 @@ local function watch(dt, me)
   while h[1][1] < S.clock - 0.3 do table.remove(h, 1) end
   local life = (me.engineLifeLeft or 1000)
   if life > 0 then S.broken = false end
-  if S.crash then S.crash = S.crash - dt return S.crash <= 0 and (life <= 0 and 'MOTEUR CASSÉ' or 'GROS CRASH') end
-  if life <= 0 and not S.broken then S.broken, S.crash = true, C.wait
-  elseif S.hit and S.clock - S.hit < 0.3 and h[1][2] - v >= C.crash then S.crash = C.wait end
+  if S.crash then S.crash = S.crash - dt return S.crash <= 0 and S.why end
+  if life <= 0 and not S.broken then S.broken, S.crash, S.why = true, C.wait, S.hit and S.clock - S.hit < 1.5 and 'GROS CRASH' or 'MOTEUR CASSÉ'
+  elseif S.hit and S.clock - S.hit < 0.3 and h[1][2] - v >= C.crash then S.crash, S.why = C.wait, 'GROS CRASH' end
   return false
 end
 pcall(function() ac.onCarCollision(0, function() if S then S.hit = S.clock end end) end)
@@ -211,6 +233,7 @@ function M.update(dt, sim)
   if not sim.isSessionStarted then if S and S.clock > 0 or not S then M.stop(); S = fresh() end return end
   if not S then S = fresh() end
   S.clock = S.clock + dt
+  if S.guard then local ok, err = pcall(guard, dt, sim); if not ok then S.guard = nil; say('moteurs : ' .. tostring(err)) end end
   if S.settle then S.settle = S.settle - dt; if S.settle <= 0 then S.settle, M.on = nil, false end return end
   if not V then countLaps(sim) end
   if S.dead then return end
@@ -237,6 +260,7 @@ end
 
 -- ---------- affichage ----------
 local function centered(t, size, x, y, kind, col) Style.text(t, size, vec2(x - Style.measure(t, size, kind) / 2, y), col or Style.C.WHITE, kind) end
+local function fit(t, size, w, kind) return size * math.min(1, w / math.max(1, Style.measure(t, size, kind))) end
 local function draw()
   local e = ui.windowSize()
   local u, x = e.y / 1080, e.x / 2
@@ -245,23 +269,27 @@ local function draw()
     ui.drawRectFilled(vec2(x - w / 2 - 28 * u, 150 * u), vec2(x + w / 2 + 28 * u, 212 * u), rgbm(0, 0, 0, 0.78), 6 * u)
     return centered(note.text, 30 * u, x, 162 * u, 'bold')
   end
-  local w, y = 900 * u, e.y - 330 * u
-  if V.phase == 'depart' then centered(tostring(math.max(1, math.ceil(V.t))), 200 * u, x, e.y * 0.3, 'bold') end
-  ui.drawRectFilled(vec2(x - w / 2 - 40 * u, y), vec2(x + w / 2 + 40 * u, y + 230 * u), rgbm(0, 0, 0, 0.8), 8 * u)
+  -- en haut au centre : en bas, le compteur de vitesse du HUD passe par-dessus
+  local w, y, go = 900 * u, 150 * u, V.phase == 'depart'
+  ui.drawRectFilled(vec2(x - w / 2 - 40 * u, y), vec2(x + w / 2 + 40 * u, y + 236 * u), rgbm(0, 0, 0, 0.85), 8 * u)
   local n = left()
-  Style.text((V.auto and V.auto .. '  ·  ' or '') .. 'RETOUR EN ARRIÈRE', 34 * u, vec2(x - w / 2, y + 18 * u), Style.C.WHITE, 'bold')
   local r = n == math.huge and 'Sans limite' or n .. (n > 1 and ' restants' or ' restant')
-  Style.text(r, 24 * u, vec2(x + w / 2 - Style.measure(r, 24 * u, 'med'), y + 26 * u), Style.C.GRAY, 'med')
+  local rw = Style.measure(r, 22 * u, 'med')
+  Style.text(r, 22 * u, vec2(x + w / 2 - rw, y + 26 * u), Style.C.GRAY, 'med')
+  local title = (V.auto and V.auto .. '  ·  ' or '') .. 'RETOUR EN ARRIÈRE'
+  Style.text(title, fit(title, 34 * u, w - rw - 40 * u, 'bold'), vec2(x - w / 2, y + 18 * u), Style.C.WHITE, 'bold')
   local span = V.now - V.ring[1].t
   local f = span > 0 and (V.at - V.ring[1].t) / span or 1
-  local by = y + 92 * u
+  local by = y + 82 * u
   ui.drawRectFilled(vec2(x - w / 2, by), vec2(x + w / 2, by + 12 * u), rgbm(1, 1, 1, 0.2), 4 * u)
   ui.drawRectFilled(vec2(x - w / 2, by), vec2(x - w / 2 + w * f, by + 12 * u), Style.C.RED, 4 * u)
   ui.drawRectFilled(vec2(x - w / 2 + w * f - 4 * u, by - 10 * u), vec2(x - w / 2 + w * f + 4 * u, by + 22 * u), Style.C.WHITE, 3 * u)
+  if go then return centered('Prépare-toi : départ dans ' .. math.max(1, math.ceil(V.t)), 48 * u, x, by + 50 * u, 'bold') end
   local back = V.now - V.at
   centered(back < C.min and 'Maintenant : continuer sans retour' or string.format('%.1f s en arrière', back):gsub('%.', ','), 32 * u, x, by + 28 * u, 'bold')
-  local help = V.phase == 'depart' and 'Prépare-toi, ça repart' or 'Palette ou gâchette gauche : reculer   ·   droite : avancer   ·   Valider : ' .. (btn and btn:boundTo() or 'Entrée') .. ', ou garde un autre bouton du volant enfoncé'
-  centered(help, 20 * u, x, y + 186 * u, 'med', Style.C.GRAY)
+  for k, t in ipairs({ 'Palette ou gâchette gauche : reculer   ·   droite : avancer', 'Repartir : ' .. (btn and btn:boundTo() or 'Entrée') .. ', ou garde un autre bouton du volant enfoncé' }) do
+    centered(t, fit(t, 20 * u, w, 'med'), x, by + (52 + k * 28) * u, 'med', Style.C.GRAY)
+  end
 end
 pcall(function()
   ui.onExclusiveHUD(function(mode)

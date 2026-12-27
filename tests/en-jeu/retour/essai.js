@@ -16,7 +16,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const L = ['[HEADER]', 'VERSION=2', '[REMOTE]', 'ACTIVE=0', '[REPLAY]', 'ACTIVE=0', '[BENCHMARK]', 'ACTIVE=0', '[RESTART]', 'ACTIVE=0', '[LAP_INVALIDATOR]', 'ALLOWED_TYRES_OUT=-1', '[GHOST_CAR]', 'RECORDING=0', 'PLAYING=0', 'LOAD=0', 'ENABLED=0',
     '[LIGHTING]', 'SUN_ANGLE=0', 'TIME_MULT=1.0', 'CLOUD_SPEED=0.2', '[TEMPERATURE]', 'AMBIENT=22', 'ROAD=28', '[WEATHER]', 'NAME=3_clear', '[DYNAMIC_TRACK]', 'SESSION_START=100', 'RANDOMNESS=0', 'LAP_GAIN=1', 'SESSION_TRANSFER=100',
     '[RACE]', 'TRACK=' + circuit, 'CONFIG_TRACK=', 'MODEL=' + car, 'MODEL_CONFIG=', 'SKIN=' + skins[0], 'CARS=' + N, 'AI_LEVEL=95', 'FIXED_SETUP=0', 'PENALTIES=0', 'DRIFT_MODE=0', 'RACE_LAPS=30', 'JUMP_START_PENALTY=0',
-    '[SESSION_0]', 'NAME=Course', 'DURATION_MINUTES=0', 'SPAWN_SET=START', 'TYPE=3', 'LAPS=30', 'STARTING_POSITION=10'];
+    '[SESSION_0]', 'NAME=Course', 'DURATION_MINUTES=0', 'SPAWN_SET=START', 'TYPE=3', 'LAPS=30', 'STARTING_POSITION=20'];
   for (let i = 0; i < N; i++) L.push('[CAR_' + i + ']', 'MODEL=' + car, 'SKIN=' + skins[i % skins.length], 'SETUP=', 'MODEL_CONFIG=', 'DRIVER_NAME=Essai ' + i, 'NATIONALITY=France', 'BALLAST=0', 'RESTRICTOR=0', ...(i ? ['AI_LEVEL=' + (97 - i % 6), 'AI_AGGRESSION=30'] : []));
   const garde = [ini, res, main, ...['f1e_ia.ini', 'f1e_partie.ini', 'f1e_race.json', 'f1e_grid.ini', 'f1e_meteo.ini', 'essai_retour.lua'].map(f => path.join(strat, f))].map(f => [f, fs.existsSync(f) ? fs.readFileSync(f) : null]);
   const sauve = path.join(here, 'avant'); fs.rmSync(sauve, { recursive: true, force: true }); fs.mkdirSync(sauve, { recursive: true });
@@ -29,12 +29,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     for (const f of ['f1e_partie.ini', 'f1e_grid.ini', 'f1e_meteo.ini', 'f1e_race.json']) fs.rmSync(path.join(strat, f), { force: true });
     fs.writeFileSync(ini, L.join('\r\n') + '\r\n');
     fs.writeFileSync(ia, ['[LAUNCHER]', 'DC_ONLY=1', 'PENALTIES=1', 'RETOURS=-1', 'LAPS=30', 'VSC=0', 'RADIO=0', 'TYRERULE=0', 'ASSIST=1', 'CLS=', 'MODE=perso', 'TRACK=' + circuit, 'CAR=' + car, 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n'));
+    const jrn = path.join(strat, 'essai_retour_journal.log');
+    for (let essai = 1; essai <= 3; essai++) {
     const t0 = Date.now();
     proc = cp.spawn(path.join(ac, 'acs.exe'), [], { cwd: ac, detached: true, stdio: 'ignore' }); proc.unref();
     let vu = false;
     while (Date.now() - t0 < 14 * 60e3) { await sleep(3000); const r = running(); if (r) vu = true; else if (vu || Date.now() - t0 > 60e3) break; }
     console.log(vu ? 'jeu ferme' : 'le jeu ne s\'est pas ouvert', Math.round((Date.now() - t0) / 1000) + ' s');
     if (running()) { console.log('encore ouvert, je ferme celui que j\'ai lance'); try { process.kill(proc.pid); } catch (e) { console.log(e.message); } await sleep(4000); }
+    if (!vu || !fs.existsSync(jrn) || !fs.readFileSync(jrn, 'utf8').includes('RATE')) break;
+    console.log('ma voiture ne roulait pas : je relance'); await sleep(5000);
+    }
   } finally {
     const sortie = path.join(here, 'resultat'); fs.rmSync(sortie, { recursive: true, force: true }); fs.mkdirSync(sortie, { recursive: true });
     for (const f of fs.readdirSync(strat)) if (/^essai_retour_.*\.(log|jpg)$/.test(f)) { fs.copyFileSync(path.join(strat, f), path.join(sortie, f)); fs.rmSync(path.join(strat, f)); }

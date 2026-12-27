@@ -56,7 +56,7 @@ function io.save(f, t) local h = io.open(f, 'w'); if h then h:write(t); h:close(
 function io.load(f, d) local h = io.open(f, 'r'); if not h then return d end local t = h:read('*a'); h:close(); return t end
 function io.createDir() end
 function io.fileExists(f) local h = io.open(f, 'r'); if h then h:close() return true end return false end
-physics = soft({ allowed = function() return true end, setCarEngineLife = function(i, l) CARS[i].engineLifeLeft = l; if l > 0 then LIFESET = l end end, setEngineStallEnabled = function(i, v) if i == 0 then STALL = v end end })
+physics = soft({ allowed = function() return true end, setCarEngineLife = function(i, l) CARS[i].engineLifeLeft = l; if l > 0 then LIFESET = l end end, engageGear = function(i, g) CARS[i].gear = g; CARS[i].rpm = 10000 end, setEngineStallEnabled = function(i, v) if i == 0 then STALL = v end end })
 web = any; JSON = { parse = function() return nil end, stringify = function() return '' end }
 script = {}; math.clamp = function(x, a, b) return math.max(a, math.min(b, x)) end
 rgbm = setmetatable({ colors = any }, { __call = function() return any end }); rgb = rgbm; function vec2(x, y) return { x = x or 0, y = y or 0 } end; vec3 = function() return any end; vec4 = vec3; refnumber = function(x) return { value = x } end
@@ -66,7 +66,7 @@ local V = {}; V.__index = V; V.__sub = function(a, b) return setmetatable({ x = 
 function vec(x, z) return setmetatable({ x = x, y = 0, z = z }, V) end
 for i = 0, 2 do
   CARS[i] = soft({ index = i, d = 60 - i * 20, v = 60, t0 = 0, lapCount = 0, isInPitlane = false, isInPit = false, isRetired = false, isRaceFinished = false, isConnected = true, isActive = true, isAIControlled = i > 0,
-    wheelsOutside = 0, previousLapTimeMs = 0, bestLapTimeMs = 0, isLastLapValid = true, compoundIndex = 0, racePosition = i + 1, fuel = 50, lapTimeMs = 0, engineLifeLeft = 1000, brake = 0, gas = 1, fuelPerLap = 2, gapToFront = 1, wheels = setmetatable({}, { __index = function() return { tyreWear = 0.1, tyreCoreTemperature = 90 } end }), localVelocity = vec(0, 50), look = vec(0, 1), aiLevel = 95, aiAggression = 0.3, collidedWith = 0 })
+    wheelsOutside = 0, previousLapTimeMs = 0, bestLapTimeMs = 0, isLastLapValid = true, compoundIndex = 0, racePosition = i + 1, fuel = 50, lapTimeMs = 0, engineLifeLeft = 1000, gear = 5, rpm = 10000, rpmLimiter = 12000, brake = 0, gas = 1, fuelPerLap = 2, gapToFront = 1, wheels = setmetatable({}, { __index = function() return { tyreWear = 0.1, tyreCoreTemperature = 90 } end }), localVelocity = vec(0, 50), look = vec(0, 1), aiLevel = 95, aiAggression = 0.3, collidedWith = 0 })
   CARS[i].worldToLocal = { transformPoint = function(_, p) return vec(p.x - CARS[i].position.x, p.z - CARS[i].position.z) end }
 end
 function place(i) local c = CARS[i]; c.splinePosition, c.speedKmh, c.position, c.velocity = (c.d / LEN) % 1, c.v * 3.6, vec(0, c.d), vec(0, c.v) end
@@ -170,6 +170,24 @@ def moteur_casse():
     # panne prevue par le launcher : le retour la fait oublier
     L, _ = monde(3, 'PENALTIES=1\nPUFAIL=0.05\nPUKIND=eng\n'); L.execute('jusqua(3050) run(2)'); assert L.eval('Retour.on') and L.eval('STALL') is True, L.eval('LOGS')
     L.execute('repart() run(20)'); assert L.eval('CARS[0].engineLifeLeft') == 1000 and L.eval('STALL') is False and not L.eval('Retour.on')
+
+@test
+def moteurs_proteges():
+    # vu en jeu : une voiture repart en premiere a pleine vitesse, son moteur casse en une seconde
+    L, _ = monde(); L.execute('run(30) appui() recule(3) appui() run(3) while Retour.on do step(0.02) end')
+    L.execute('CARS[2].gear = 1 CARS[2].rpm = 19000 CARS[2].engineLifeLeft = -12346 CARS[1].rpm = 13500 step(0.02)')
+    assert L.eval('CARS[2].engineLifeLeft') == 1000 and L.eval('CARS[2].gear') > 1 and L.eval('CARS[1].gear') == 6, (L.eval('CARS[2].gear'), L.eval('CARS[1].gear'))
+    L.execute('CARS[1].gear = 2 CARS[1].rpm = 8000 step(0.02)'); assert L.eval('CARS[1].gear') == 2, 'une voiture qui freine retrograde librement'
+    L.execute('run(4) CARS[2].engineLifeLeft = 0 run(1)'); assert L.eval('CARS[2].engineLifeLeft') == 0, 'ensuite, un moteur peut casser normalement'
+    propre(L)
+
+@test
+def ecran_dans_son_cadre():
+    L, _ = monde(-1, avant='BORDS = {} ui.dwriteDrawText = function(t, s, p) DRAW[#DRAW + 1] = t BORDS[#BORDS + 1] = { t, p.x, p.x + #t * s / 2, p.y, p.y + s } end')
+    L.execute('run(30) CARS[0].engineLifeLeft = 0 run(1.5) BORDS = {} hud()')
+    b = [list(x.values()) for x in L.eval('BORDS').values()]
+    assert len(b) == 5 and all(469 <= x[1] and x[2] <= 1451 and x[4] < 390 for x in b), b
+    assert not [1 for x in b for y in b if x is not y and x[1] < y[2] and y[1] < x[2] and x[3] < y[4] and y[3] < x[4]], ('textes superposes', b)
 
 @test
 def chrono_corrige():
