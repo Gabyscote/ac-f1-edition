@@ -25,6 +25,7 @@ function renderSettings() {
       h('label', { class: 'f' }, 'Piste', selectEl([['auto', 'Auto (verte le vendredi, gommée en course)'], ['green', 'Verte'], ['fast', 'Rapide'], ['optimum', 'Optimale']], st.trackState, v => { st.trackState = v; })),
       h('label', { class: 'f' }, 'Scène à l\'arrivée des courses', seg([[true, 'Oui'], [false, 'Non']], st.cutscene !== false, v => { st.cutscene = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Podium après la course', seg([[true, 'Oui'], [false, 'Non']], st.podium !== false, v => { st.podium = (v === true || v === 'true'); })),
+      h('label', { class: 'f' }, 'Retours en arrière par course (touche J)', seg([[0, 'Aucun'], [1, '1'], [3, '3'], [5, '5'], [-1, 'Infini']], +st.retours || 0, v => { st.retours = +v; })),
       h('label', { class: 'f' }, 'Distance des courses de formation (%)', h('input', { type: 'number', min: 10, max: 100, value: st.juniorDistancePct || 50, onchange: e => { st.juniorDistancePct = +e.target.value; } })))],
     ['Son & volant',
     h('div', { class: 'form' },
