@@ -50,6 +50,16 @@ def le_jeu_se_fige_aux_resultats():
         L.execute('avance(24)'); assert L.eval('FERME') == 1, fige + log(L)
 
 @test
+def musique_de_fin():
+    faux = '''SON = {n = 0, v = 0, on = false} ui.MediaPlayer = function() SON.n = SON.n + 1 local x = {} function x:setSource(f) SON.f = f return x end function x:setAutoPlay(b) SON.on = b return x end
+      function x:setLooping() return x end function x:setVolume(v) SON.v = v return x end function x:pause() SON.on = false return x end return x end '''
+    L = monde(faux, "PODIUM = 1, FINAL = 1, MUSIQUE = 'D:/data/fin.mp3', MUSIQUE_VOL = 50")
+    L.execute('fini(3, 0, 5, 1, 2, 4) ' + RES + 'avance(1)'); assert L.eval('SON.n') == 0
+    L.execute('avance(8)'); assert L.eval('SON.n') == 1 and L.eval('SON.f') == 'D:/data/fin.mp3' and abs(L.eval('SON.v') - 0.5) < 0.01, log(L)
+    L.execute('avance(25)'); assert L.eval('FINAL.on') and L.eval('SON.n') == 1, 'un seul lecteur, sans coupure'
+    L = monde(faux); L.execute('fini(3, 0, 5, 1, 2, 4) ' + RES + 'avance(40)'); assert L.eval('SON.n') == 0, 'aucune musique choisie'
+
+@test
 def sans_podium_ou_sans_arrivee():
     L = monde(conf='FINAL = 1'); L.execute('fini(3, 0, 5, 1, 2, 4) ' + RES + 'avance(3)'); caches(L); assert L.eval('FINAL.on'), log(L)
     L = monde(); L.execute('fini(3, 5, 1, 2, 4) ' + RES + 'avance(4)'); caches(L); assert L.eval('FINAL.on'); L.execute('avance(24)'); assert L.eval('FERME') == 1, 'abandon : ' + log(L)

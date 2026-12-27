@@ -43,7 +43,7 @@ module.exports = async function (req, res, url) {
     save.settings = Object.assign({}, store.settings(), Store.migrate(save.settings || {}));
     const sub = mm[2] || '';
     if (!sub && req.method === 'GET') return send(res, 200, saveView(save));
-    if (sub === '/presentation') return send(res, 200, { p: require('../../presentation').donnees(ctx(), CFG.acRoot, save, require('../../tours')(() => CFG.acRoot, DATA).list()) });
+    if (sub === '/presentation') return send(res, 200, { p: require('../../presentation').donnees(ctx(), CFG.acRoot, save, require('../../tours')(() => CFG.acRoot, DATA).list()), musique: require('../../musiques').avant(DATA) });
     const b = req.method === 'POST' ? await readBody(req) : {};
     if ((mm = sub.match(/^\/archive\/(\d+)$/))) {
       const a = U.readJson(path.join(archiveDir(save.id), (+mm[1]) + '.json'), null);

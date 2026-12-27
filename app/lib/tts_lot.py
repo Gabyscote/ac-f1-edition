@@ -22,13 +22,13 @@ def ecrire(buf, out):
         f.writeframes((np.clip(w, -1, 1) * 32767).astype(np.int16).tobytes())
     os.replace(tmp, out)   # le jeu ne voit jamais un fichier a moitie ecrit
 
-async def une(sem, voix, out, txt):
+async def une(sem, voix, out, txt, debit):
     import edge_tts
     async with sem:
         for essai in range(2):
             try:
                 buf = b''
-                async for ch in edge_tts.Communicate(txt, voix, rate='+6%').stream():
+                async for ch in edge_tts.Communicate(txt, voix, rate=debit).stream():
                     if ch['type'] == 'audio': buf += ch['data']
                 if buf: ecrire(buf, out); return
             except Exception as e:
@@ -38,7 +38,7 @@ async def une(sem, voix, out, txt):
 async def main():
     d = json.loads(sys.stdin.buffer.read().decode('utf-8'))
     sem = asyncio.Semaphore(4)
-    await asyncio.gather(*[une(sem, d['voice'], o, t) for o, t in d['items']])
+    await asyncio.gather(*[une(sem, d['voice'], o, t, d.get('rate') or '+6%') for o, t in d['items']])
 
 if __name__ == '__main__':
     asyncio.run(main())
