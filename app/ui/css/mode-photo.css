@@ -1,0 +1,11 @@
+/* Mode photo : la liste des voitures de la scene, dans le recapitulatif de droite (course-perso.css pour le reste) */
+.mp-list { flex: 1; min-height: 120px; display: flex; flex-direction: column; }
+.mp-car { display: grid; grid-template-columns: 74px minmax(0, 1fr) 30px; gap: 10px; align-items: center; padding: 0 6px 0 0; background: rgba(255,255,255,.035); min-width: 0; }
+.mp-car.me { box-shadow: inset 3px 0 0 var(--red); }
+.mp-car .im { height: 100%; background: #0c0d12 center / cover no-repeat; }
+.mp-car b, .mp-car small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-car small { color: var(--mut); font-size: 12px; }
+.mp-car button.nom { text-align: left; min-width: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.mp-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 28px; }
+.mp-keys div { display: flex; gap: 12px; align-items: baseline; min-width: 0; }
+.mp-keys kbd { flex: none; min-width: 108px; font: 700 13px/1.3 var(--cond); letter-spacing: .05em; text-transform: uppercase; }
