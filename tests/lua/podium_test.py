@@ -51,13 +51,13 @@ physics.raycastTrack = function(from, dir, l)
   return -1
 end
 for i = 0, 5 do CARS[i].lapCount = 10 CARS[i].pitTransform = { position = vec3(14, 0, 500 + i * 7), look = vec3(0, 0, 1) } end
-function avance(s) for _ = 1, math.floor(s * 50 + 0.5) do M.update(0.02, SIM, -1)
+function avance(s) for _ = 1, math.floor(s * 50 + 0.5) do BILAN.update(0.02, SIM, -1) M.update(0.02, SIM, -1)
   if M.on and CAM.transform.look and STORE['gabyStrat.scene'] == 1 then local l = CAM.transform.look assert(l.x == l.x and l:length() > 1, 'cadrage') PLANS = PLANS or {} PLANS[#PLANS + 1] = CAM.transform.position end end end
 function garer(i) local c = CARS[i] c.position = vec3(14, 0, 500 + i * 7) c.look = vec3(0, 0, 1) c.isInPitlane, c.isInPit, c.speedKmh = true, true, 0 end
 function fini(...) for _, i in ipairs({ ... }) do CARS[i].isRaceFinished = true CARS[i].racePosition = 1 avance(1) end end
-M = require('podium')
+M = require('podium') BILAN = require('bilan')
 CONF = { PODIUM = 1 }
-function depart() M.configure(CONF) avance(0.1) SIM.isSessionStarted = true avance(10) end
+function depart() BILAN.configure(CONF) M.configure(CONF) avance(0.1) SIM.isSessionStarted = true avance(10) end
 '''
 def monde(avant='', conf=None):
     L = lj.LuaRuntime(unpack_returned_tuples=True)

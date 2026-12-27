@@ -11,6 +11,7 @@ local okS, Style = pcall(require, 'cmrtstyle')
 local Passer = require('passer')
 local Arrivee = require('arrivee')
 local Bonhomme = require('bonhomme')
+local Bilan = require('bilan')
 local okH, Hud = pcall(require, 'hud')
 
 local C = {
@@ -36,7 +37,6 @@ local function say(t) ac.log('[F1E podium] ' .. t) end
 local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
 local function flat(v) return vec3(v.x, 0, v.z):normalize() end
 local function left(d) return vec3(d.z, 0, -d.x) end -- la gauche de quelqu'un qui regarde vers d
-local function cls(i) local s = tostring(cfg.CLS or ''); return s:sub(i + 1, i + 1) end
 
 -- ---------- modeles 3D ----------
 local function root(name, radius)
@@ -57,24 +57,13 @@ local function clear(from, to)
 end
 
 -- ---------- classement ----------
--- penalites en attente, en secondes : celles que l'appli publie (toi : « sorties|s », IA : « voiture:s;... »)
-local function penalties()
-  local r = { [0] = tonumber(tostring(ac.load('gabyStrat.pen') or ''):match('|(%d+)')) or 0 }
-  for i, s in tostring(ac.load('gabyStrat.penAll') or ''):gmatch('(%d+):(%d+)') do r[tonumber(i)] = tonumber(s) end
-  return r
-end
 -- voitures arrivees de ta categorie, dans l'ordre, penalites comprises
 local function ranking()
-  local pen, list = penalties(), {}
-  for i, f in pairs(S.fin) do if cls(i) == cls(0) then list[#list + 1] = { i = i, laps = f.laps, t = f.t + (pen[i] or 0), pos = f.pos } end end
-  table.sort(list, function(a, b)
-    if a.laps ~= b.laps then return a.laps > b.laps end
-    if a.t ~= b.t then return a.t < b.t end
-    return a.pos < b.pos
-  end)
-  for n, r in ipairs(list) do r.n, r.name = n, tostring(ac.getDriverName(r.i) or '') end
-  return list
+  local l = {}
+  for _, r in ipairs(Bilan.ranking()) do if r.fin then l[#l + 1] = r; r.n = #l end end
+  return l
 end
+local function done(i) local d = Bilan.data(); return d and d.cars[i] and d.cars[i].fin end
 local function mine(list) for _, r in ipairs(list) do if r.i == 0 then return r.n end end end
 
 -- ---------- emplacements ----------
@@ -143,13 +132,13 @@ local function parc(list, place, sim, sc)
       local c = ac.getCar(i)
       local there = (c.position - b.pos):length() < 6
       if free(b) then
-        if S.fin[i] then give(i, b) elseif there then used[#used + 1] = b end
-      elseif S.fin[i] or there then lost[#lost + 1] = i end
+        if done(i) then give(i, b) elseif there then used[#used + 1] = b end
+      elseif done(i) or there then lost[#lost + 1] = i end
     end
   end
   for _, i in ipairs(lost) do
     for _, b in ipairs(all) do
-      if (S.fin[b.own] or b.own == i) and free(b) then give(i, b) break end
+      if (done(b.own) or b.own == i) and free(b) then give(i, b) break end
     end
   end
   return slots, goes
@@ -289,6 +278,7 @@ local function clean()
   S = nil
 end
 M.stop = finish
+function M.seen() return S ~= nil and S.shown == true end -- le podium a ete montre
 function M.configure(c)
   clean()
   cfg = c and tonumber(c.PODIUM or 0) == 1 and c or nil
@@ -358,7 +348,7 @@ local function start(sim, list, place, sl, goes)
   cam.ownShare = 0
   V = { cam = cam, phase = 'noir', t = 0, list = list, place = place, slots = sl, goes = goes, box = box(0), moved = {}, held = {}, nodes = {}, skip = Passer(C.hold), mode = mode, plan = {} }
   V.lane = laneSide(V.box)
-  S.done, M.on = true, true
+  S.done, S.shown, M.on = true, true, true
   ac.store('gabyStrat.scene', 1)
 end
 local function play(dt, sim)
@@ -418,7 +408,7 @@ function M.update(dt, sim, sc)
   local ses, me = ac.getSession(sim.currentSessionIndex), ac.getCar(0)
   if not me or not ses or ses.type ~= ac.SessionType.Race then if S then clean() end return end
   if sim.isPaused then return end
-  if not S or not sim.isSessionStarted and S.seen > 0 then clean(); S = { seen = 0, clock = 0, fin = {}, hint = 0, still = 0, look = 0 } end
+  if not S or not sim.isSessionStarted and S.seen > 0 then clean(); S = { seen = 0, hint = 0, still = 0, look = 0 } end
   if S.back then -- le jeu remet la vue d'avant ; s'il est reste en camera libre, on le fait
     S.back.t = S.back.t + dt
     if S.back.t > 0.3 then
@@ -427,12 +417,7 @@ function M.update(dt, sim, sc)
     end
   end
   if not sim.isSessionStarted then return end
-  S.clock = S.clock + dt
   if not me.isRaceFinished then S.seen = S.seen + dt end
-  for i = 0, sim.carsCount - 1 do
-    local c = ac.getCar(i)
-    if c and i ~= sc and c.isRaceFinished and not S.fin[i] then S.fin[i] = { laps = c.lapCount or 0, t = S.clock, pos = c.racePosition or 999 } end
-  end
   if V then
     local ok, err = pcall(play, dt, sim)
     if not ok then finish('erreur : ' .. tostring(err)) end
