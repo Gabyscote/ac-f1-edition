@@ -44,7 +44,7 @@ local function etat(tag)
 end
 local function toutes(tag)
   local l = {}
-  for i = 0, ac.getSim().carsCount - 1 do local c = vraie(i); l[#l + 1] = string.format('%d:%.0fkm/h,%.1fm,P%d,t%d,r%d,%.0ftr,g%.2f,f%.2f%s%s', i, c.speedKmh, ecart(i), c.racePosition, c.lapCount, c.gear, c.rpm, c.gas, c.brake, c.isRetired and ',ABANDON' or '', c.isInPitlane and ',STAND' or '') end
+  for i = 0, ac.getSim().carsCount - 1 do local c = vraie(i); l[#l + 1] = string.format('%d:%.0fkm/h,%.1fm,P%d,t%d,r%d,%.0ftr,g%.2f,f%.2f%s%s%s', i, c.speedKmh, ecart(i), c.racePosition, c.lapCount, c.gear, c.rpm, c.gas, c.brake, (c.engineLifeLeft or 1000) < 990 and string.format(',MOTEUR %.0f', c.engineLifeLeft) or '', c.isRetired and ',ABANDON' or '', c.isInPitlane and ',STAND' or '') end
   say('%s : %s', tag, table.concat(l, '  '))
 end
 local function photo(n) pcall(ac.makeSimpleScreenshot, ac.ScreenshotFormat.JPG, function(err, d) if d then io.save(DIR .. n .. '.jpg', d) else say('photo refusee : %s', tostring(err)) end end) end
