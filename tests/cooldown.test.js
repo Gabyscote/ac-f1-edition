@@ -17,7 +17,7 @@ test('un tour de cooldown boucle ne fait pas gagner la course', () => {
   assert.strictEqual(r.rows[1].time, 12 * 90500);
   assert.strictEqual(r.leaderLaps, 12);
 });
-  assert.deepStrictEqual(r.rows.map(x => [x.car, x.laps]), [[1, 5], [0, 5], [2, 4]]);
+
 test('un tour de cooldown invalide n\'est pas une infraction', () => {
   const r = lire([...tours(0, n(5, 90000)), { car: 0, time: 95000, cuts: 3 }, ...tours(1, n(5, 90500))]);
   assert.strictEqual(r.penalty.infractions, 0);
