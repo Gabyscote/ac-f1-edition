@@ -10,7 +10,8 @@ local C = { dark = 0.5, show = 22, out = 0.8, hold = 0.6, row = 0.09 } -- s : fo
 M.config = C
 local cfg, V, done = nil, nil, false
 local PURPLE, UP_, DOWN = rgbm(0.72, 0.35, 1, 1), rgbm(0.04, 0.81, 0.25, 1), rgbm(1, 0.3, 0.26, 1)
-local RED, INK, DIM = rgbm(0.88, 0.02, 0.02, 1), rgbm(0.05, 0.05, 0.07, 1), rgbm(0.72, 0.72, 0.76, 1)
+local TV = okS and Style.TV or {}
+local RED, INK, DIM = TV.RED, TV.INK, TV.DIM
 local function say(t) ac.log('[F1E final] ' .. t) end
 local function smooth(x) x = math.max(0, math.min(1, x)); return x * x * (3 - 2 * x) end
 
@@ -77,20 +78,13 @@ function M.update(dt, sim)
 end
 
 -- ---------- affichage ----------
-local function a(col, k) return rgbm(col.r, col.g, col.b, col.mult * k) end
-local function chrono(ms) ms = math.floor(ms + 0.5); return string.format('%d:%02d.%03d', math.floor(ms / 60000), math.floor(ms / 1000) % 60, ms % 1000) end
-local function gap(r, k)
-  if not r.fin then return r.out and 'ABANDON' or 'EN PISTE' end
-  if k == 1 then local s = r.t; return s >= 3600 and string.format('%d:%02d:%06.3f', math.floor(s / 3600), math.floor(s / 60) % 60, s % 60) or chrono(s * 1000) end
-  if r.gap then return r.gap >= 60 and '+' .. chrono(r.gap * 1000) or string.format('+%.3f', r.gap) end
-  return r.down and '+' .. r.down .. (r.down > 1 and ' tours' or ' tour') or ''
-end
+local a, chrono = okS and Style.fade, okS and Style.chrono
 local function draw()
   local e = ui.windowSize()
   local u = e.y / 1080
   local dark = V.t < C.dark and V.t / C.dark or math.max(0, 1 - (V.t - C.dark) / 0.5)
   if V.cam and V.t < C.dark then ui.drawRectFilled(vec2(0, 0), e, rgbm(0, 0, 0, dark)) return end
-  ui.drawRectFilled(vec2(0, 0), e, rgbm(0.024, 0.04, 0.095, V.cam and 0.5 or 1))
+  ui.drawRectFilled(vec2(0, 0), e, a(TV.NIGHT, V.cam and 0.5 or 1))
   local W = math.min(e.x - 160 * u, 1560 * u)
   local x, t0 = (e.x - W) / 2, V.t - C.dark
   local text = function(t, s, tx, ty, col, k, kind) Style.text(t, s, vec2(tx, ty), a(col, k), kind) end
@@ -111,7 +105,7 @@ local function draw()
     if s > 0 then
       local ry = y + (k - 1) * h
       local rx, ty, col = x - 50 * u * (1 - s), ry + (h - 4 * u - size * 1.25) / 2, me and INK or Style.C.WHITE
-      ui.drawRectFilled(vec2(rx, ry), vec2(rx + W, ry + h - 4 * u), me and rgbm(0.95, 0.95, 0.97, 0.95 * s) or rgbm(0.04, 0.055, 0.115, 0.88 * s))
+      ui.drawRectFilled(vec2(rx, ry), vec2(rx + W, ry + h - 4 * u), a(me and TV.ME or TV.CARD, s))
       ui.drawRectFilled(vec2(rx, ry), vec2(rx + 8 * u, ry + h - 4 * u), a(okH and Hud and Hud.colorOf and Hud.colorOf(r.i) or DIM, s))
       right(tostring(k), size * 1.1, rx + 62 * u, ty - size * 0.06, col, s, 'bold')
       text(r.name, size, rx + 90 * u, ty, col, s, 'bold')
@@ -125,7 +119,7 @@ local function draw()
       if g then right(g > 0 and '+' .. g or g < 0 and tostring(g) or '=', size, cG, ty, g > 0 and UP_ or g < 0 and DOWN or me and INK or DIM, s, 'bold') end
       right(tostring(r.d.stops), size, cA, ty, col, s, 'med')
       if r.d.best then right(chrono(r.d.best), size, cT, ty, r == V.best and PURPLE or col, s, r == V.best and 'bold' or 'med') end
-      right(gap(r, k), size, cE, ty, col, s, 'bold')
+      right(Style.gap(r), size, cE, ty, col, s, 'bold')
     end
   end
   local t = 'Retour au launcher : maintiens un bouton du volant ou Espace'

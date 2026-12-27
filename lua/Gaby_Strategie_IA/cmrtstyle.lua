@@ -8,6 +8,18 @@ S.C = {
   LIGHT = rgbm(1, 1, 1, 0.4), YELLOW = rgbm(1, 228 / 255, 0, 1), GREEN = rgbm(9 / 255, 207 / 255, 46 / 255, 1),
   RED = rgbm(1, 31 / 255, 31 / 255, 1), CYAN = rgbm(0, 225 / 255, 1, 1),
 }
+-- habillage tele (arrivee, cooldown, podium, classement final) : memes couleurs que la presentation d'avant-course du launcher
+S.TV = { CARD = rgbm(0.04, 0.055, 0.115, 0.88), NIGHT = rgbm(0.024, 0.04, 0.095, 1), RED = rgbm(0.88, 0.02, 0.02, 1), ME = rgbm(0.95, 0.95, 0.97, 0.95), INK = rgbm(0.05, 0.05, 0.07, 1), DIM = rgbm(0.72, 0.72, 0.76, 1) }
+function S.fade(c, k) return rgbm(c.r, c.g, c.b, c.mult * k) end
+-- ecart affiche : temps du premier, puis ecarts, tours de retard, abandon (r : une ligne de Bilan.ranking)
+function S.chrono(ms) ms = math.floor(ms + 0.5); return string.format('%d:%02d.%03d', math.floor(ms / 60000), math.floor(ms / 1000) % 60, ms % 1000) end
+function S.gap(r)
+  if not r.fin then return r.out and 'ABANDON' or 'EN PISTE' end
+  if r.n == 1 then local s = r.t; return s >= 3600 and string.format('%d:%02d:%06.3f', math.floor(s / 3600), math.floor(s / 60) % 60, s % 60) or S.chrono(s * 1000) end
+  if r.gap then return r.gap >= 60 and '+' .. S.chrono(r.gap * 1000) or string.format('+%.3f', r.gap) end
+  return (r.down or 0) > 0 and '+' .. r.down .. (r.down > 1 and ' tours' or ' tour') or ''
+end
+
 local okF, F = pcall(function() return {
   bold = ui.DWriteFont('Archivo SemiExpanded:/fonts;Weight=Bold'),
   med = ui.DWriteFont('Archivo SemiExpanded:/fonts;Weight=Medium'),
