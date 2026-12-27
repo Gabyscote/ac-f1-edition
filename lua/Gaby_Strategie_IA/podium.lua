@@ -161,7 +161,7 @@ end
 
 -- ---------- montage pendant l'ecran noir ----------
 local function put(i, b)
-  physics.setAICarPosition(i, b.pos, b.dir)
+  physics.setAICarPosition(i, b.pos, b.dir * -1) -- la direction a donner est l'oppose du nez
   physics.setAINoInput(i, true, true)
   V.moved[i] = b
 end
@@ -188,10 +188,10 @@ local function place(sim)
   end
   for i, b in pairs(goes) do put(i, b); V.trio = true end
 end
--- le sens de « dir » a change d'une version de CSP a l'autre : une voiture posee a l'envers est retournee
+-- si une version de CSP attend l'inverse, la voiture posee a l'envers est retournee
 local function check()
   for i, b in pairs(V.moved) do
-    if dot(ac.getCar(i).look, b.dir) < 0 then physics.setAICarPosition(i, b.pos, b.dir * -1) end
+    if dot(ac.getCar(i).look, b.dir) < 0 then physics.setAICarPosition(i, b.pos, b.dir) end
   end
 end
 local STEPS = { { 0, 0.75, 'trophee' }, { -1.55, 0.52, 'poing' }, { 1.55, 0.38, 'salut' } } -- x, hauteur, geste (meme modele que podium.kn5)
@@ -319,13 +319,13 @@ local function play(dt, sim)
     end
     if not V.built then
       V.built = true
-      pcall(check)
       local ok, err = pcall(build, sim)
       if not ok then say('podium : ' .. tostring(err)); V.at = nil end
       if not V.at then for _, n in ipairs(V.nodes) do drop(n) end V.nodes, V.men, V.cup = {}, nil, nil end
       V.plan[1] = { 'voitures', V.at and C.cars or C.cars * 2 }
       if V.at then for k, n in ipairs({ 'face', 'gagnant', 'trois' }) do V.plan[#V.plan + 1] = { n, C.shots[k] } end end
     end
+    if not V.checked and V.t >= C.dark + 0.3 then V.checked = true; pcall(check) end -- le temps que le jeu ait bouge les voitures
     if V.t >= C.dark + C.setup then V.phase, V.shot, V.t = 'plans', 1, 0 end
     V.men = V.men or {}
   end

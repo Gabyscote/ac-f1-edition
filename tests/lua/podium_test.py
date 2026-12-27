@@ -37,7 +37,7 @@ ac.findNodes = function() return node('racine') end
 ac.FolderID.Root = 0; ac.LightType = { Regular = 1 }; ac.LightSource = function() return { dispose = function() end } end
 ac.INIConfig = { carData = function() return { get = function() return MODELE or '' end } end }
 io.fileExists = function() return true end
-physics.setAICarPosition = function(i, p, d) IACAR[i] = p CARS[i].position = vec3(p.x, p.y, p.z) CARS[i].look = ENVERS and d * -1 or d end
+physics.setAICarPosition = function(i, p, d) IACAR[i] = p CARS[i].position = vec3(p.x, p.y, p.z) CARS[i].look = ENVERS and d or d * -1 end
 physics.setAINoInput = function() end physics.lockUserControlsFor = function() end physics.forceUserBrakesFor = function() FREIN = FREIN + 1 end
 physics.setGentleStop = function(i, on) DOUX[i] = on end
 -- sol a y = 0 ; stands le long de z, a 14 m a gauche de l'axe, un emplacement tous les 7 m ; mur des stands (x = 5) et garages (x = 18)
