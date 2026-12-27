@@ -24,9 +24,11 @@ local function save()
   for k, l in ipairs(S.laps) do laps[k] = l.txt end
   for _, o in pairs(S.best) do others[#others + 1] = o.txt end
   local c = T.cfg
+  local splits = {} -- debut des secteurs, pour la presentation d'avant-course
+  pcall(function() local sp = ac.getSim().lapSplits; for k = 0, #sp - 1 do splits[#splits + 1] = string.format('%.4f', sp[k]) end end)
   io.createDir(DIR)
   io.save(DIR .. '/' .. S.id .. '.json', '{"v":1,"when":' .. S.when .. ',"type":' .. str(S.type) .. ',"track":' .. str(ac.getTrackID()) .. ',"layout":' .. str(ac.getTrackLayout())
-    .. ',"len":' .. floor(S.len) .. ',"n":' .. S.n .. ',"car":' .. str(ac.getCarID(0)) .. ',"mode":' .. str(c.MODE) .. ',"cat":' .. str(c.CAT)
+    .. ',"len":' .. floor(S.len) .. ',"n":' .. S.n .. ',"splits":[' .. table.concat(splits, ',') .. '],"car":' .. str(ac.getCarID(0)) .. ',"mode":' .. str(c.MODE) .. ',"cat":' .. str(c.CAT)
     .. ',"pos":[' .. (S.pos or '') .. '],"laps":[' .. table.concat(laps, ',\n') .. '],"others":[' .. table.concat(others, ',\n') .. ']}')
 end
 T.save = save

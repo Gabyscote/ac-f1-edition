@@ -23,6 +23,7 @@ function renderSettings() {
       h('div', { class: 'muted small' }, 'En direct, Pure et CSP restent actifs. Les préréglages de Content Manager (par voiture, par mode, angle du volant) ne s\'appliquent pas. Si le jeu ne s\'ouvre pas, Content Manager prend le relais.'),
       h('label', { class: 'f' }, 'Accélération du temps', selectEl([[1, 'x1 (réel)'], [2, 'x2'], [4, 'x4'], [8, 'x8']], st.timeMult, v => { st.timeMult = +v; })),
       h('label', { class: 'f' }, 'Piste', selectEl([['auto', 'Auto (verte le vendredi, gommée en course)'], ['green', 'Verte'], ['fast', 'Rapide'], ['optimum', 'Optimale']], st.trackState, v => { st.trackState = v; })),
+      h('label', { class: 'f' }, 'Présentation avant la course (F1)', seg([[true, 'Oui'], [false, 'Non']], st.presentation !== false, v => { st.presentation = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Scène à l\'arrivée des courses', seg([[true, 'Oui'], [false, 'Non']], st.cutscene !== false, v => { st.cutscene = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Podium après la course', seg([[true, 'Oui'], [false, 'Non']], st.podium !== false, v => { st.podium = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Distance des courses de formation (%)', h('input', { type: 'number', min: 10, max: 100, value: st.juniorDistancePct || 50, onchange: e => { st.juniorDistancePct = +e.target.value; } })))],
