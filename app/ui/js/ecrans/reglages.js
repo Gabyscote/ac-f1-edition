@@ -26,6 +26,7 @@ function renderSettings() {
       h('label', { class: 'f' }, 'Piste', selectEl([['auto', 'Auto (verte le vendredi, gommée en course)'], ['green', 'Verte'], ['fast', 'Rapide'], ['optimum', 'Optimale']], st.trackState, v => { st.trackState = v; })),
       h('label', { class: 'f' }, 'Présentation avant la course', seg([[true, 'Oui'], [false, 'Non']], st.presentation !== false, v => { st.presentation = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Commentateur de la présentation', seg([[true, 'Oui'], [false, 'Non']], st.commentateur !== false, v => { st.commentateur = (v === true || v === 'true'); })),
+      h('label', { class: 'f' }, 'Menu avant de prendre la piste', seg([[true, 'Dans la voiture'], [false, 'Celui du jeu']], st.garage !== false, v => { st.garage = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Scène à l\'arrivée des courses', seg([[true, 'Oui'], [false, 'Non']], st.cutscene !== false, v => { st.cutscene = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Podium après la course', seg([[true, 'Oui'], [false, 'Non']], st.podium !== false, v => { st.podium = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Retours en arrière par course (touche J)', seg([[0, 'Aucun'], [1, '1'], [3, '3'], [5, '5'], [-1, 'Infini']], +st.retours || 0, v => { st.retours = +v; })),

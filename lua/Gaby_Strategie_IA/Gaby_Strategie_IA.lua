@@ -44,6 +44,7 @@ Tableau = require('tableau') -- panneau du tour de cooldown (globale : meme rais
 Retour = require('retour')   -- retour en arriere en course (globale : meme raison)
 Fin = require('fin')         -- nos scenes a la place du menu de fin du jeu (globale : meme raison)
 Final = require('final')     -- classement final puis retour au launcher (globale : meme raison)
+Garage = require('garage')   -- menu d'avant la piste, assis dans la voiture (globale : meme raison)
 
 local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
@@ -108,7 +109,7 @@ local function readLauncherConfig()
   Pepins.configure(nil)
   Stands.configure(nil)
   Formation.configure(nil)
-  Podium.configure(nil); Bilan.configure(nil); Tableau.configure(nil); Retour.configure(nil); Fin.configure(nil); Final.configure(nil)
+  Podium.configure(nil); Bilan.configure(nil); Tableau.configure(nil); Retour.configure(nil); Fin.configure(nil); Final.configure(nil); Garage.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -119,6 +120,7 @@ local function readLauncherConfig()
   f:close()
   if not cfgMatchesSession(cfg) then ac.log('[Strategie IA] f1e_ia.ini ignoré : pas la partie lancée par le launcher'); noLauncherSession(); Direction.configure(nil); return end
   Trace.configure(cfg)
+  Garage.configure(cfg)
   if tonumber(cfg.TRACE_ONLY or 0) == 1 then noLauncherSession(); Direction.configure(nil); return end -- contre-la-montre : l'appli note les tours et rien d'autre
   Direction.configure(cfg)
   Combat.configure(cfg)
@@ -1548,7 +1550,7 @@ function script.update(dt)
   end
   errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
   safeRun('resume', Resume.update, dt, sim)
-  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); Retour.stop(); Final.stop(); safeRun('moments', Moments.update, dt, sim); return end
+  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); Retour.stop(); Final.stop(); Garage.stop(); safeRun('moments', Moments.update, dt, sim); return end
   if sim.isOnlineRace then return end
   if not data then loadData() end
 
@@ -1578,6 +1580,7 @@ function script.update(dt)
     redReset()
   end
 
+  safeRun('garage', Garage.update, dt, sim)
   safeRun('retour', Retour.update, dt, sim)
   if Retour.on then return end -- la course est figee : aucun autre module ne doit y toucher
   safeRun('trace', Trace.update, dt, sim, Direction.track.mode ~= 'green')
