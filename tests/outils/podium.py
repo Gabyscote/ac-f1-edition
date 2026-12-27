@@ -5,6 +5,7 @@ import io, math, os, struct
 from PIL import Image, ImageDraw, ImageFont
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'lua', 'Gaby_Strategie_IA')
 RED, INK, WHITE = (225, 6, 0), (16, 17, 22), (244, 245, 248)
+METAL = {1: (232, 184, 76), 2: (196, 202, 212), 3: (190, 124, 74)} # or, argent, bronze
 def font(px): return ImageFont.truetype(os.path.join(APP, 'fonts', 'Archivo-SemiExpanded-Bold.ttf'), px)
 def png(im):
     b = io.BytesIO(); im.save(b, 'PNG'); return b.getvalue()
@@ -77,31 +78,26 @@ def lathe(part, m, prof, n=28, cx=0, cz=0):
 
 flat = lambda c: Image.new('RGB', (8, 8), c)
 def step(n, w, h):
-    im = Image.new('RGB', (w, h), WHITE); d = ImageDraw.Draw(im)
-    d.rectangle((0, 0, w, h // 14), fill=RED); label(d, (0, h // 14, w, h), str(n), int(h * 0.78), INK); return im
-def wall():
-    im = Image.new('RGB', (1408, 1024), INK); d = ImageDraw.Draw(im)
-    for i in range(-6, 17): d.line((i * 90, 1024, i * 90 + 420, 0), fill=(24, 26, 33), width=26)
-    d.rectangle((0, 0, 1408, 18), fill=RED); d.rectangle((0, 1006, 1408, 1024), fill=RED)
-    f = font(150); a, b = d.textlength('AC ', font=f), d.textlength('PADDOCK', font=f); x = (1408 - a - b) / 2
-    d.text((x, 60), 'AC', font=f, fill=RED); d.text((x + a, 60), 'PADDOCK', font=f, fill=WHITE); return im
-def board(t, sub):
-    im = Image.new('RGB', (512, 640), INK); d = ImageDraw.Draw(im)
-    d.rectangle((0, 0, 512, 640), outline=WHITE, width=14); d.rectangle((14, 14, 498, 120), fill=RED); label(d, (14, 14, 498, 120), sub, 54, WHITE)
-    if t: label(d, (0, 130, 512, 630), t, 440, WHITE)
-    else:
-        for i in range(6):
-            for j in range(6):
-                if (i + j) % 2 == 0: d.rectangle((58 + i * 66, 180 + j * 66, 58 + i * 66 + 65, 180 + j * 66 + 65), fill=WHITE)
+    im = Image.new('RGB', (w, h), INK); d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, w, 11), fill=METAL[n]); label(d, (0, 12, w, h), str(n), int(h * 0.7), WHITE); return im
+CELL, COLS, PLACES = (256, 320), 8, 30
+def boards():
+    """les 30 panneaux dans une seule image"""
+    im = Image.new('RGB', (CELL[0] * COLS, CELL[1] * 4), INK); d = ImageDraw.Draw(im)
+    for n in range(1, PLACES + 1):
+        x, y = (n - 1) % COLS * CELL[0], (n - 1) // COLS * CELL[1]
+        top = METAL.get(n)
+        if top: d.rectangle((x, y, x + 255, y + 319), fill=top)
+        else: d.rectangle((x, y, x + 255, y + 9), fill=RED)
+        label(d, (x, y + 10, x + 256, y + 320), str(n), 230 if n < 10 else 150, INK if top else WHITE)
     return im
 
 def podium():
-    M = Model(); grey, white, red = M.mat('PODIUM_Sol', flat((44, 46, 54))), M.mat('PODIUM_Blanc', flat(WHITE)), M.mat('PODIUM_Rouge', flat(RED))
-    mur = M.mat('PODIUM_Mur', wall(), spec=0.05); p = M.node('PODIUM')
-    box(p, grey, -2.7, 2.7, 0, 0.12, -1.3, 1.5); box(p, red, -2.7, 2.7, 0, 0.121, 1.5, 1.53)
+    M = Model(); floor, dark, light = M.mat('PODIUM_Sol', flat((30, 32, 38)), spec=0.3, exp=40), M.mat('PODIUM_Marche', flat(INK), spec=0.3, exp=40), M.mat('PODIUM_Filet', flat(WHITE)); p = M.node('PODIUM')
+    box(p, floor, -2.7, 2.7, 0, 0.1, -1.1, 1.5); box(p, light, -2.7, 2.7, 0.07, 0.101, 1.5, 1.515)
     for n, x, h in ((2, -1.55, 0.52), (1, 0, 0.75), (3, 1.55, 0.38)): # le deuxieme a la droite du vainqueur
-        box(p, white, x - 0.75, x + 0.75, 0.12, h, -0.7, 0.55, M.mat('PODIUM_%d' % n, step(n, 512, int(512 * (h - 0.12) / 1.5))))
-    box(p, grey, -2.7, 2.7, 0.12, 4.05, -1.3, -1.22, mur)
+        box(p, dark, x - 0.75, x + 0.75, 0.1, h, -0.7, 0.55, M.mat('PODIUM_%d' % n, step(n, 512, int(512 * (h - 0.1) / 1.5))))
+        box(p, M.mat('PODIUM_Bord%d' % n, flat(METAL[n]), spec=0.5, exp=50), x - 0.75, x + 0.75, h - 0.02, h + 0.002, 0.53, 0.56)
     M.write(os.path.join(APP, 'podium', 'podium.kn5'))
 def trophee():
     M = Model(); gold, black = M.mat('TROPHEE_Or', flat((236, 186, 74)), 0.45, 0.5, 0.9, 60), M.mat('TROPHEE_Socle', flat((22, 22, 26)), spec=0.4); p = M.node('TROPHEE')
@@ -112,10 +108,12 @@ def trophee():
         for (xa, ya), (xb, yb) in zip(pts, pts[1:]): box(p, gold, min(xa, xb) - 0.008, max(xa, xb) + 0.008, ya, yb, -0.009, 0.009)
     M.write(os.path.join(APP, 'podium', 'trophee.kn5'))
 def panneaux():
-    M = Model(); pole = M.mat('PANNEAU_Pied', flat((60, 62, 70)))
-    for n, t, sub in (('PANNEAU_1', '1', '1ER'), ('PANNEAU_2', '2', '2E'), ('PANNEAU_3', '3', '3E'), ('PANNEAU_0', '', 'ICI')):
-        p = M.node(n); box(p, pole, -0.4, 0.4, 0, 0.04, -0.22, 0.22); box(p, pole, -0.03, 0.03, 0.04, 0.6, -0.03, 0.03)
-        box(p, pole, -0.4, 0.4, 0.55, 1.55, -0.03, 0.03, M.mat(n, board(t, sub)))
+    M = Model(); pole, face = M.mat('PANNEAU_Pied', flat((60, 62, 70))), M.mat('PANNEAU_Faces', boards())
+    for n in range(1, PLACES + 1):
+        u, v = (n - 1) % COLS / COLS, (n - 1) // COLS / 4
+        p = M.node('PANNEAU_%d' % n); box(p, pole, -0.3, 0.3, 0, 0.03, -0.2, 0.2); box(p, pole, -0.02, 0.02, 0.03, 0.6, -0.02, 0.02)
+        box(p, pole, -0.36, 0.36, 0.55, 1.45, -0.025, 0.025)
+        tri(p, face, [(-0.36, 1.45, 0.027), (0.36, 1.45, 0.027), (0.36, 0.55, 0.027), (-0.36, 0.55, 0.027)], (0, 0, 1), [(u, v), (u + 1 / COLS, v), (u + 1 / COLS, v + 0.25), (u, v + 0.25)])
     M.write(os.path.join(APP, 'podium', 'panneaux.kn5'))
 if __name__ == '__main__':
     podium(); trophee(); panneaux()
