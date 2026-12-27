@@ -7,7 +7,6 @@ local Stab = require('stability')
 local Radio = require('radio')
 local Team = require('team')
 local Hud = require('hud')
-local Duel = require('duel')
 local okSetup, Setup = pcall(require, 'setup')
 SetupOn = okSetup and type(Setup) == 'table'
 local setupErrLogged = false
@@ -26,6 +25,7 @@ ErsOn = okErs and type(Ers) == 'table'
 local ersErrLogged = false
 -- drapeaux jaunes et VSC (globale : script.update est pres de la limite de 60 variables externes de LuaJIT)
 Direction = require('direction')
+Combat = require('combat')   -- pilotage des IA : place laissee, depassements, defense (globale : meme raison)
 Trace = require('trace') -- trace des tours, pour « Où je perds du temps » dans le launcher (globale : meme raison)
 Depart = require('depart')   -- depart lance (globale : meme raison)
 Relais = require('relais')   -- changement de pilote a l'arret
@@ -43,12 +43,12 @@ Retour = require('retour')   -- retour en arriere en course (globale : meme rais
 local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
 local DATA_DIR = APP_DIR .. '/data'
+Combat.dossier = DATA_DIR .. '/ia' -- contacts de chaque course, lus par la page « Pilotage des IA » du launcher
 local NUZZI_FIA_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Nuzzis_FIA_App'
 
 local settings = ac.storage({
   auto = true,              -- mode auto (sinon : strategie manuelle de Nuzzis Pit App)
   stability = true,         -- IA plus stables (anti tete-a-queue)
-  duel = false,             -- directeur des combats (coupe : zigzags au depart) (attaques, defenses, roue contre roue)
   assist = 1,               -- anti-glisse : 0 coupe, 1 normal, 2 fort
   pitLoss = 22,             -- temps perdu pour un arret (s), si rien n'a ete appris
   learnPitLoss = true,      -- apprendre la perte au stand en course
@@ -93,6 +93,7 @@ local function readLauncherConfig()
   launcherCfg = nil
   raceCfg = nil
   Trace.configure(nil)
+  Combat.configure(nil)
   Moments.configure(nil)
   Qualifs.configure(nil)
   Depart.configure(nil)
@@ -112,6 +113,7 @@ local function readLauncherConfig()
   Trace.configure(cfg)
   if tonumber(cfg.TRACE_ONLY or 0) == 1 then noLauncherSession(); Direction.configure(nil); return end -- contre-la-montre : l'appli note les tours et rien d'autre
   Direction.configure(cfg)
+  Combat.configure(cfg)
   Moments.configure(cfg)
   Qualifs.configure(cfg)
   Depart.configure(cfg)
@@ -124,6 +126,7 @@ local function readLauncherConfig()
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
   if cfg.VOICE then Radio.voice = cfg.VOICE ~= 0 end
   if cfg.VOICE_VOL then Radio.volume = math.max(0, math.min(1, cfg.VOICE_VOL / 100)) end
+  if cfg.CALM_AGGRESSION then Stab.config.calmAggression = math.max(0.05, math.min(1, cfg.CALM_AGGRESSION)) end
   raceCfg = cfg
   if tonumber(cfg.DC_ONLY or 0) == 1 then noLauncherSession(); pcall(ac.store, 'gabyStrat.drsLap', cfg.DRSLAP or 0); return end
   launcherCfg = cfg
@@ -138,8 +141,6 @@ local function readLauncherConfig()
   ac.store('gabyStrat.present', 1)
   if cfg.ASSIST then settings.assist = math.max(0, math.min(2, math.floor(cfg.ASSIST))) end
   if cfg.STABILITY then settings.stability = cfg.STABILITY ~= 0 end
-  if cfg.DUEL then settings.duel = cfg.DUEL ~= 0 end
-  if cfg.CALM_AGGRESSION then Stab.config.calmAggression = math.max(0.05, math.min(1, cfg.CALM_AGGRESSION)) end
   -- coequipier (lance par le launcher)
   if RemoteOn then pcall(Remote.configure, cfg) end
   Team.radio = Radio
@@ -179,7 +180,6 @@ local planInfo = { computed = false }
 local startTyresApplied = false
 local sessionIdx = -1
 local scActive = false
-local duelErrLogged = false
 local scCarCached = -1
 local scTimer = 0
 local events = {}             -- derniers changements de strategie (affiches dans la fenetre)
@@ -731,7 +731,7 @@ ac.onRelease(function()
   pcall(Trace.save)
   Moments.save()
   pcall(Radio.release)
-  pcall(Duel.reset)
+  Combat.reset()
   Stab.reset()
   if dirty then saveData() end
 end)
@@ -1059,7 +1059,7 @@ Retour.hooks = {
       rec.outNow, rec.aiOut, rec.lastContactT, rec.aiCT, rec.dirty = false, {}, nil, nil, true
       f1ePenStore(); aiPenStore()
     end
-    Trace.jump(); Moments.jump()
+    Trace.jump(); Moments.jump(); Combat.jump()
     for _, st in pairs(carState) do st.skipNext = true end -- ce tour n'apprend rien sur l'essence ni les pneus
     if puFailDone then pcall(physics.setEngineStallEnabled, 0, false) end
   end,
@@ -1542,7 +1542,7 @@ function script.update(dt)
     if dirty then saveData() end
     sessionIdx = sim.currentSessionIndex
     Stab.reset()
-    pcall(Duel.reset)
+    Combat.reset()
     if ErsOn then pcall(Ers.reset) end
     if SetupOn then pcall(Setup.reset) end
     if ParcOn then pcall(ParcF.reset) end
@@ -1575,7 +1575,7 @@ function script.update(dt)
   safeRun('tableau', Tableau.update, dt, sim)
 
   -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
-  -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, duels, ERS, meteo ni radio du launcher.
+  -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, bagarres, ERS, meteo ni radio du launcher.
   if not launcherCfg then
     if not errLogged.__idle then errLogged.__idle = true; ac.store('gabyStrat.present', 0); ac.store('gabyStrat.on', 0); if not Direction.cfg then pcall(ac.store, 'gabyStrat.drsLap', 0) end end
     -- course perso : l'ERS des IA est gere ici (celui de Nuzzis AI Battery Control n'est coupe que dans une partie du launcher)
@@ -1590,6 +1590,10 @@ function script.update(dt)
       safeRun('enregistreur', recUpdate, dt, sim)
       if raceCfg.PENALTIES == 1 then pcall(delUpdate, sim) end
       safeRun('gommes', Gommes.update, dt, sim, Radio, -1)
+      -- IA : anti-glisse et bagarres, comme dans les autres modes
+      Stab.config.assist = raceCfg.ASSIST or 0
+      safeRun('stabilite', Stab.update, dt, Stab.config.assist > 0, data, function() dirty = true end, Direction.track.mode == 'vsc', -1, isRaceSession())
+      safeRun('combat', Combat.update, dt, sim, { course = isRaceSession(), neutre = Direction.track.mode == 'vsc', tenue = Direction.tient })
     end
     return
   end
@@ -1624,15 +1628,13 @@ function script.update(dt)
   safeRun('apprentissage', collect)
   Stab.config.assist = settings.assist or 1
   safeRun('stabilite', Stab.update, dt, settings.stability, data, function() dirty = true end, scActive, scCarCached, isRaceSession())
-  -- directeur des combats (attaques, defenses, roue contre roue, retardataires, fautes rares)
-  Duel.config.enabled = settings.duel ~= false
-  local okD, errD = pcall(Duel.update, dt, sim, scActive or Depart.on, isRaceSession())
+  -- bagarres des IA ; sous safety car, VSC et pendant le tour de lancement, elles restent en file
+  safeRun('combat', Combat.update, dt, sim, { course = isRaceSession(), neutre = scActive or Depart.on, tenue = Direction.tient, ignore = { [scCarCached or -1] = true, [tonumber(launcherCfg.MPGHOST) or -1] = true } })
   -- ERS des IA (course seulement ; l'ancienne gestion de Nuzzi est coupee par le launcher)
   if isRaceSession() and ErsOn then
     local okE, errE = pcall(Ers.update, dt, sim, { laps = (currentSession() or {}).laps or 0, sc = scCarCached, caution = scActive })
     if not okE and not ersErrLogged then ersErrLogged = true; ac.log('[F1E] ERS : ' .. tostring(errE)) end
   end
-  if not okD and not duelErrLogged then duelErrLogged = true; ac.log('[F1E duel] erreur : ' .. tostring(errD)) end
   pcall(Hud.update, dt, sim, scCarCached)
   -- ordres au coequipier, puis radio de l'ingenieur
   if launcherCfg then
@@ -1757,11 +1759,8 @@ local function drawStability(readOnly)
     ui.text('(' .. (labels[settings.assist or 1] or '') .. ')')
   end
   if not Stab.features.grip then ui.textColored('CSP trop ancien : mode simple (les IA lèvent le pied).', ORANGE) end
-  if not readOnly and ui.checkbox('Combats d\'IA : attaques sur le côté, défense, roue contre roue propre, fautes rares', settings.duel ~= false) then
-    settings.duel = settings.duel == false
-  end
-  local dt0 = Duel.stats
-  ui.text(string.format('Combats : %d attaques, %d défenses, %d roue contre roue, %d retardataires, %d fautes', dt0.attacks, dt0.defends, dt0.sideBySide, dt0.blue, dt0.mistakes))
+  local cb = Combat.stats
+  ui.text(string.format('Bagarres : %d attaques, %d réussies, %d défenses, %d contacts entre IA, %d avec toi', cb.attaques, cb.reussies, cb.defenses, cb.contacts, cb.contactsMoi))
   local st = Stab.stats
   if st.disabled then ui.textColored(st.reason, ORANGE) end
   ui.text(string.format('Cette session : %d glissades rattrapées, %d tête-à-queue', st.saves, st.spins))

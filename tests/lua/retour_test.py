@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Retour en arriere (retour.lua) dans la vraie appli, avec un faux Assetto Corsa. python3 tests/lua/retour_test.py (pip install lupa)
 Le faux jeu se comporte comme le vrai, essaye le 2026-12-27 : l'etat charge replace la voiture, mais ni le chrono ni le compteur de tours ne reculent."""
-import json, os, shutil, sys, tempfile, traceback
+import json, os, shutil, sys, tempfile, time, traceback
 import lupa.luajit21 as lj
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'lua', 'Gaby_Strategie_IA')
 MOCK = r'''
@@ -66,7 +66,7 @@ local V = {}; V.__index = V; V.__sub = function(a, b) return setmetatable({ x = 
 function vec(x, z) return setmetatable({ x = x, y = 0, z = z }, V) end
 for i = 0, 2 do
   CARS[i] = soft({ index = i, d = 60 - i * 20, v = 60, t0 = 0, lapCount = 0, isInPitlane = false, isInPit = false, isRetired = false, isRaceFinished = false, isConnected = true, isActive = true, isAIControlled = i > 0,
-    wheelsOutside = 0, previousLapTimeMs = 0, bestLapTimeMs = 0, isLastLapValid = true, compoundIndex = 0, racePosition = i + 1, fuel = 50, lapTimeMs = 0, engineLifeLeft = 1000, brake = 0, gas = 1, fuelPerLap = 2, gapToFront = 1, wheels = setmetatable({}, { __index = function() return { tyreWear = 0.1, tyreCoreTemperature = 90 } end }), localVelocity = vec(0, 50), collidedWith = 0 })
+    wheelsOutside = 0, previousLapTimeMs = 0, bestLapTimeMs = 0, isLastLapValid = true, compoundIndex = 0, racePosition = i + 1, fuel = 50, lapTimeMs = 0, engineLifeLeft = 1000, brake = 0, gas = 1, fuelPerLap = 2, gapToFront = 1, wheels = setmetatable({}, { __index = function() return { tyreWear = 0.1, tyreCoreTemperature = 90 } end }), localVelocity = vec(0, 50), look = vec(0, 1), aiLevel = 95, aiAggression = 0.3, collidedWith = 0 })
   CARS[i].worldToLocal = { transformPoint = function(_, p) return vec(p.x - CARS[i].position.x, p.z - CARS[i].position.z) end }
 end
 function place(i) local c = CARS[i]; c.splinePosition, c.speedKmh, c.position, c.velocity = (c.d / LEN) % 1, c.v * 3.6, vec(0, c.d), vec(0, c.v) end
@@ -96,7 +96,7 @@ function recule(s) PADDLE = 'gauche' run(s / 5) PADDLE = nil end
 function repart() appui() run(3.5) end
 '''
 APPS = []
-def monde(retours=3, cfg='DC_ONLY=1\nPENALTIES=1\n', avant=''):
+def monde(retours=3, cfg='DC_ONLY=1\nPENALTIES=1\nIA_STYLE=propre\nIA_COMBAT=1\nASSIST=1\nSTAMP=%d\n' % time.time(), avant=''):
     root = tempfile.mkdtemp(); app = root + '/Gaby_Strategie_IA'; APPS.append(root)
     shutil.copytree(SRC, app, ignore=shutil.ignore_patterns('voi*', '*.wav', '*.mp3', 'fonts', 'data')); os.makedirs(app + '/data')
     open(app + '/f1e_ia.ini', 'w').write('TRACK=piste\nCAR=auto\nMODE=perso\nLAPS=20\nVSC=0\nRADIO=0\nTYRERULE=0\nRETOURS=%d\n' % retours + cfg)
