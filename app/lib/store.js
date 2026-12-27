@@ -28,7 +28,7 @@ class Store {
       difficulty: 95, spread: 4, aggression: 35, distancePct: 25, format: 'full', practiceMin: 30, qualiMin: 18,
       sprints: true, weather: 'auto', weatherChange: 'auto', redFlag: 'rare', engineerRadio: 'important', engineerVoice: true, engineerVolume: 80, engineerAi: 'auto', specialLiveries: true, penalties: true, components: true, parcFerme: true, jumpStart: 2, drsLap: 'auto', applyNuzzi: true,
       safetyCar: 'on', vsc: 'auto', aiAssist: 1, adaptive: true, perfMode: 'auto', perfScale: 1, repaintNumbers: true, safetyCarModel: 'auto', musicVol: 35, sfxVol: 60, pad: {},
-      engineerVoiceName: 'fr-FR-RemyMultilingualNeural', launchMethod: 'cm', timeMult: 1, trackState: 'auto', allTeams: false, engineerSetup: true,
+      engineerVoiceName: 'fr-FR-RemyMultilingualNeural', launchMethod: 'cm', timeMult: 1, trackState: 'auto', allTeams: false, engineerSetup: true, presentation: true, commentateur: true, cutscene: true, podium: true, finLauncher: true,
     }, Store.migrate(this.get('settings.json', {})));
   }
   // reglages d'avant la mise a jour DRS/SC : l'ancien DRS fixe au tour 3 devient « selon l'epoque »

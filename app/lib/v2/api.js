@@ -19,6 +19,7 @@ const { send, fail, readBody } = require('../core/http');
 module.exports = function v2(o) {
   // o = { S, store, cfg: () => CFG, data, port, version, weatherName: () => fn, contentChanged: () => void }
   const S = o.S, store = o.store;
+  const Musiques = require('../musiques');
   const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), playerSkins: () => S.playerSkins, port: o.port, weatherName: o.weatherName, casque: o.casque });
   const COTE = require('./a-cote')({ S, store, EM, ctx: o.ctx, summaryOf: o.summaryOf, cardOf: o.cardOf });
   const CP = require('./course-perso')({ S, data: o.data, port: o.port, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName, casque: o.casque, fin: (ev, res) => (ev.defi ? DEFIS.fin(ev, res) : ev.champ ? MESURE.fin(ev, res) : null) });
@@ -402,6 +403,7 @@ module.exports = function v2(o) {
         const sub = m[2] || '';
         if (!sub) return send(res, 200, EM.view(s));
         if (sub === '/event') return send(res, 200, EM.status(s));
+        if (sub === '/presentation') return send(res, 200, { p: EM.presentation(s, require('../tours')(() => o.cfg().acRoot, o.data).list()), musique: Musiques.avant(o.data) });
         if (sub === '/career') return send(res, 200, EM.careerInfo(s));
         if (req.method !== 'POST') return fail(res, 'Action inconnue', 404);
         const b = await readBody(req);

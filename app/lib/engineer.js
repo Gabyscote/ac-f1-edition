@@ -136,14 +136,14 @@ module.exports = function (getAcRoot, DATA) {
   const wordFile = (sub, text) => path.join(dir(), 'mots', sub, crypto.createHash('sha1').update(text).digest('hex').slice(0, 16) + '.wav');
   const tried = new Set();   // deja demande a la voix neuronale depuis le demarrage : on n'insiste pas
   let batch = null;
-  function edgeBatch(voice, items) {
+  function edgeBatch(voice, items, rate) {
     return new Promise(resolve => findPython(p => {
       if (!p) return resolve();
       const c = cp.spawn(p[0], p[1].concat([path.join(__dirname, 'tts_lot.py')]), { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
       const timer = setTimeout(() => { try { c.kill(); } catch (e) { /* */ } }, 240000);
       c.on('error', () => { clearTimeout(timer); resolve(); }); c.on('exit', () => { clearTimeout(timer); resolve(); });
       c.stdin.on('error', () => { /* */ });
-      c.stdin.end(JSON.stringify({ voice, items }), 'utf8');
+      c.stdin.end(JSON.stringify({ voice, items, rate }), 'utf8');
     }));
   }
   function sapiBatch(items) {   // secours hors-ligne : voix Windows, un seul lancement pour toute la liste
@@ -180,6 +180,20 @@ module.exports = function (getAcRoot, DATA) {
     return { ready, left: missing.length };
   }
 
+  // commentateur de la presentation d'avant-course : l'autre voix que celle de l'ingenieur, enregistree avant de commencer.
+  // Rend, dans l'ordre, { url, dur } ou null pour chaque texte ; au bout de « patience » ms, on part avec ce qui est pret.
+  const comDir = () => path.join(dir(), 'commentaire'), phrase = nom => { const f = path.join(comDir(), String(nom)); return /^[0-9a-f]{16}\.wav$/.test(nom || '') && fs.existsSync(f) ? f : null; };
+  async function commentaire(textes, patience = 15000) {
+    const voix = altVoice(), l = (Array.isArray(textes) ? textes : []).slice(0, 30).map(t => String(t || '').slice(0, 500)), nom = t => crypto.createHash('sha1').update(voix + t).digest('hex').slice(0, 16) + '.wav';
+    try {
+      fs.mkdirSync(comDir(), { recursive: true });
+      for (const f of fs.readdirSync(comDir())) { const p = path.join(comDir(), f); if (Date.now() - fs.statSync(p).mtimeMs > 14 * 864e5) fs.unlinkSync(p); }
+      const manque = [...new Set(l.filter(t => t && !phrase(nom(t))))];
+      if (manque.length) await Promise.race([edgeBatch(voix, manque.map(t => [path.join(comDir(), nom(t)), t]), '+12%'), new Promise(r => setTimeout(r, patience))]);
+    } catch (e) { /* sans commentateur */ }
+    return l.map(t => { const f = t && phrase(nom(t)); return f ? { url: '/commentaire/' + nom(t), dur: wavDur(f) } : null; });
+  }
+
   // ecoute d'essai d'une voix (menu Reglages)
   async function sample(voice) {
     voice = /^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$/.test(voice || '') ? voice : 'fr-FR-RemyMultilingualNeural';
@@ -194,5 +208,5 @@ module.exports = function (getAcRoot, DATA) {
     }));
     return dur ? out : null;
   }
-  return { ask, sample, say, words };
+  return { ask, sample, say, words, commentaire, phrase };
 };

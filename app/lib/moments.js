@@ -99,7 +99,7 @@ module.exports = function (getAcRoot, getDocs, DATA) {
     if (!r) throw new Error('Le replay de cette course n\'est plus sur le PC.');
     if (Game.isAcRunning()) throw new Error('Assetto Corsa est déjà ouvert : ferme-le d\'abord.');
     const m = d.list.find(x => x.n === +n);
-    U.writeJson(path.join(dir(), 'ouvrir.json'), { id: d.id, k: m ? m.n : 0, at: Math.floor(Date.now() / 1000) });
+    U.writeJson(path.join(dir(), 'ouvrir.json'), { id: d.id, k: m ? m.n : 0, tv: n === 'tv' ? 1 : 0, at: Math.floor(Date.now() / 1000) });
     return Game.lancerReplay(Object.assign({ file: r.file, dir: replays(), track: d.track, layout: d.layout }, o));
   }
 

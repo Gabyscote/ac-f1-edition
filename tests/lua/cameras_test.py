@@ -32,7 +32,7 @@ PRISES, LIBEREES, TEXTES, CAM, TAGS = 0, 0, {}, nil, {}
 script = {}
 ac = { FolderID = { ACAppsLua = 1 }, CameraMode = { Cockpit = 0, Car = 1, Drivable = 2 }, DrivableCamera = { Bonnet = 2, Bumper = 3 }, Camera = {}, getSim = function() return SIM end, getCar = function() return VOITURE end,
   getFolder = function() return DOSSIER end, getTrackID = function() return 'spa' end, getCarID = function() return 'auto_x' end, getCarTags = function() return TAGS end, log = function(t) if not JOURNAL then error(t) end JOURNAL = t end,
-  onRelease = function() end, storage = function(t) return t end, findNodes = function() return { raycast = function(_, r) local h = r.z > 0.4 and 0.9 or 1.1 return 3 - h end } end,
+  onRelease = function() end, load = function() return SCENE end, storage = function(t) return t end, findNodes = function() return { raycast = function(_, r) local h = r.z > 0.4 and 0.9 or 1.1 return 3 - h end } end,
   grabCamera = function() error('prise de camera interdite') end, accessCarCamera = function(i) return F6[i] end,
   setCurrentCamera = function(m) DEMANDE.cameraMode = m end, setCurrentCarCamera = function(i) DEMANDE.carCameraIndex = i end, setCurrentDrivableCamera = function(m) DEMANDE.driveableCameraMode = m end,
   looksLeft = function() return GAUCHE end, looksRight = function() return DROITE end, looksBehind = function() return ARRIERE end, getJoystickLook = function() return nil end }
@@ -80,6 +80,9 @@ L.execute('SIM.driveableCameraMode = 2 images(50)'); assert g.SIM.cameraMode == 
 L.execute('SIM.cameraMode = 2 images(50)'); assert (g.SIM.cameraMode, g.SIM.driveableCameraMode) == (2, 3)  # le jeu revient sur la vue capot : vue suivante
 L.execute('SIM.driveableCameraMode = 2 images(50) SIM.carCameraIndex = 1 images(50)'); assert g.SIM.carCameraIndex == 1 and origine(g.F6[0], 0.3)  # F6
 L.execute('SIM.cameraMode = 2 SIM.driveableCameraMode = 2 images(50) SIM.isInMainMenu = true images(5)'); assert origine(g.F6[0], 0.3)
+# scene d'arrivee (arrivee.lua) : l'appli attend sans rien changer, puis la vue TV Pod reprend
+L = tv(P, C()); L.execute('images(50) SCENE = 1 SIM.cameraMode = 6 images(50) SIM.cameraMode = 1 images(1) SCENE = 2 images(50)'); g = L.globals()
+assert g.SIM.cameraMode == 1 and g.BASCULES == 1 and g.F6[0].fov == 54
 # un autre programme se bat pour la vue, le jeu refuse, ou la voiture n'a pas de camera : l'appli s'arrete seule et le dit
 L = tv(P, C(), 'JOURNAL = ""'); L.execute('for _ = 1, 100 do SIM.cameraMode, SIM.driveableCameraMode = 2, 2 images(5) end windowMain(0)'); g = L.globals()
 assert g.BASCULES <= 5 and 'trop de changements' in g.JOURNAL and 'arretee' in g.TEXTES[1] and origine(g.F6[0], 0.3)

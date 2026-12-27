@@ -39,6 +39,14 @@ test('en jeu : la course devient une liste juste, et le replay se place au bon i
   assert.match(out.efface[3], /effacé/);
 });
 
+test('resume TV : demande ecrite pour le jeu, puis extraits enchaines dans le replay', { skip: sansLua && 'luajit absent' }, async () => {
+  const o = dossier(); course(o, ID); await o.api.keep();
+  o.api.show(ID, 'tv', { acRoot: o.root, docsAc: path.join(o.root, 'docs') });
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(o.d, 'ouvrir.json'))).tv, 1);
+  const r = cp.spawnSync('luajit', [path.join(__dirname, 'lua/resume_test.lua')], { encoding: 'utf8', cwd: path.join(__dirname, '..') });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+});
+
 test('apres la course : le replay est garde, seulement les cinq derniers, sans toucher a ceux du joueur', async () => {
   const o = dossier();
   fs.writeFileSync(path.join(o.replay, 'mon plus beau tour.acreplay'), 'a moi');
@@ -75,7 +83,7 @@ test('revoir un moment : demande ecrite pour le jeu, resultat en attente protege
   fs.writeFileSync(out, '{"players":[1]}'); fs.utimesSync(out, AT, AT);
   o.api.show(ID, 2, { acRoot: o.root, docsAc: docs });
   const d = JSON.parse(fs.readFileSync(path.join(o.d, 'ouvrir.json')));
-  assert.deepStrictEqual([d.id, d.k], [ID, 2]);
+  assert.deepStrictEqual([d.id, d.k, d.tv], [ID, 2, 0]);
   fs.writeFileSync(out, '{"players":[]}'); // le jeu ecrit un resultat vide en quittant le replay
   Game.finReplay(docs, true);
   const r = Game.readResults(docs, ID * 1000);

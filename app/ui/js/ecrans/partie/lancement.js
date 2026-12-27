@@ -53,6 +53,7 @@ async function wheelGate() {
 
 async function launch(id) {
   if (!(await wheelGate())) return;
+  if ((await presentation('/save/' + id)) === false) return;
   document.querySelectorAll('.overlay').forEach(o => o.remove());
   const wait = h('div', { class: 'overlay' }, h('div', { class: 'modal' }, h('div', { class: 'lights on' }, h('i'), h('i'), h('i'), h('i'), h('i')),
     h('h2', null, 'Préparation de la course…'), h('div', { class: 'muted mt' }, 'Livrées (ton numéro, ton casque, transferts), règles DRS / voiture de sécurité, réglages des IA. La première fois, repeindre un numéro peut prendre quelques secondes par voiture.')));
