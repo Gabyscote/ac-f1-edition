@@ -57,6 +57,9 @@ local function release(i)
   S.capped[i] = nil
 end
 
+-- l'accelerateur de cette voiture est-il deja limite ici (VSC, drapeau bleu) ?
+function D.tient(i) return S.capped[i] ~= nil or S.blue[i] ~= nil end
+
 function D.reset()
   if S then
     for i in pairs(S.capped) do release(i) end

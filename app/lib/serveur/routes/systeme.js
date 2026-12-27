@@ -9,6 +9,7 @@ const Apps = require('../../apps');
 const Volant = require('../../volant');
 const Cameras = require('../../cameras');
 const Graphismes = require('../../graphismes');
+const Ia = require('../../ia');
 const Affichage = require('../../affichage');
 const UPD = require('../../update');
 const { send, readBody, fail } = require('../../core/http');
@@ -41,6 +42,8 @@ module.exports = async function (req, res, url) {
   if (p === '/api/graphismes' && req.method === 'POST') return send(res, 200, Graphismes.enregistrer(await readBody(req)));
   if (p === '/api/affichage' && req.method === 'POST') return send(res, 200, Affichage.enregistrer(await readBody(req)));
   if (p === '/api/affichage') return send(res, 200, Affichage.vue());
+  if (p === '/api/ia' && req.method === 'POST') return send(res, 200, Ia.enregistrer(await readBody(req)));
+  if (p === '/api/ia') return send(res, 200, Ia.vue());
   if (p === '/api/graphismes') return send(res, 200, Graphismes.vue());
   if (p === '/api/assists') return send(res, 200, { current: Apps.readAssists(CFG.docsAc), saved: store.settings().assists || null });
   if (p === '/api/settings' && req.method === 'POST') {
