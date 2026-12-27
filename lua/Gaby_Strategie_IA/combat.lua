@@ -31,7 +31,7 @@ local st, piste, S = {}, nil, nil
 M.rancune = {} -- [voiture] = true : pilote qui en veut au joueur
 M.stats = {}
 local function neuf()
-  S = { t = 0, acc = 0, vote = 0, chocs = {}, ecrit = 0, sale = false }
+  S = { t = 0, acc = 0, vote = 0, chocs = {}, ecrit = 0 }
   M.stats = { attaques = 0, reussies = 0, renonce = 0, defenses = 0, cote = 0, evite = 0, fautes = 0, contacts = 0, contactsMoi = 0, chocs = 0 }
 end
 neuf()
@@ -120,8 +120,7 @@ end
 
 -- ---------- contacts (pour comparer les reglages dans le launcher) ----------
 local function ecrire()
-  if not S.sale or not M.dossier or not M.partie then return end
-  S.sale = false
+  if not M.dossier or not M.partie then return end
   local r = M.stats
   pcall(io.createDir, M.dossier)
   pcall(io.save, M.dossier .. '/' .. M.partie.id .. '.json', string.format('{"at":%s,"style":"%s","voitures":%d,"minutes":%.1f,"contacts":%d,"moi":%d,"chocs":%d,"attaques":%d,"reussies":%d,"renonce":%d,"defenses":%d}',
@@ -139,7 +138,6 @@ function M.contact(i)
   local r, dx, dz = M.stats, a.velocity.x - b.velocity.x, a.velocity.z - b.velocity.z
   if i == 0 or j == 0 then r.contactsMoi = r.contactsMoi + 1 else r.contacts = r.contacts + 1 end
   if dx * dx + dz * dz > 36 then r.chocs = r.chocs + 1 end
-  S.sale = true
 end
 pcall(function() ac.onCarCollision(-1, function(i) pcall(M.contact, i) end) end)
 
@@ -227,7 +225,7 @@ local function decider(a, cars, dt, opts)
     s.duree = s.duree + dt
     local C = face(a.i, s.cible)
     if not o or o.dd > s.ecart0 + 15 then finir(s, t, s.cible, C.pause); M.stats.renonce = M.stats.renonce + 1
-    elseif o.dd < -(o.len + 3) then finir(s, t); M.stats.reussies = M.stats.reussies + 1; S.sale = true
+    elseif o.dd < -(o.len + 3) then finir(s, t); M.stats.reussies = M.stats.reussies + 1
     elseif o.dd > o.len * 0.7 and (loin < a.v * 1.1 or freine or s.duree > 12) then
       -- pas arrive a hauteur avant le virage : on se range derriere
       finir(s, t, s.cible, C.pause); M.stats.renonce = M.stats.renonce + 1; s.range = t + 2
@@ -259,7 +257,7 @@ local function decider(a, cars, dt, opts)
       local cote = coteLibre(a, vus, o, o.wid + C.place + 0.2, sens)
       if cote then
         s.mode, s.cible, s.cote, s.ecart0, s.duree, s.colle = 'attaque', o.b.i, cote, o.dd, 0, 0
-        M.stats.attaques = M.stats.attaques + 1; S.sale = true
+        M.stats.attaques = M.stats.attaques + 1
         want, vmax = o.b.x + cote * (o.wid + C.place + 0.2), 2.4
       end
     end
@@ -274,7 +272,7 @@ local function decider(a, cars, dt, opts)
       -- l'autre a deja choisi l'interieur : trop tard, on lui laisse
       if x <= dr and x >= -g and o.dx * sens < 0.8 and libre(a, vus, x, 12) then
         s.mode, s.vise = 'defense', x; want, vmax = x, 1.6
-        M.stats.defenses = M.stats.defenses + 1; S.sale = true
+        M.stats.defenses = M.stats.defenses + 1
       end
     end
   end
@@ -315,6 +313,12 @@ local function decider(a, cars, dt, opts)
     end
   elseif s.mode == 'attaque' and droit then p = math.min(p, 0.8) end -- deboite : plus personne devant
   if serre then gz = math.min(gz, 0.5); p = math.max(p, 2) end -- plus la place a deux : celui de derriere cede
+  if a.v < 17 then gz = 1 end -- a basse vitesse la prudence suffit : une IA ne doit jamais rester plantee a cause de nous
+  -- trace pour comprendre un ralentissement anormal : nous, ou une glissade du jeu ?
+  if a.v < 12 and loin > 60 and t > 20 and t - (s.lente or -99) > 30 then
+    s.lente = t
+    ac.log(string.format('[F1E combat] voiture %d a %.0f km/h, ligne droite, t=%.0f s : mode %s, decalage %.1f m, ecart %.1f m, prudence %.1f, accelerateur %s, devant %s', a.i, a.v * 3.6, t, s.mode, s.off, a.x, s.prud or 1, s.gaz and 'limite' or 'libre', devant and string.format('%d a %.0f m', devant.b.i, devant.dd) or 'personne'))
+  end
   s.p = p > (s.p or 1) and p or math.max(p, (s.p or 1) - 1.5 * dt)
   prudence(a.i, s, s.p)
   gaz(a.i, s, gz, opts.tenue and opts.tenue(a.i))
@@ -403,7 +407,11 @@ function M.update(dt, sim, opts)
 end
 
 function M.reset()
-  if S and S.t > 60 then ecrire() end
+  if S and S.t > 60 and M.partie then
+    ecrire()
+    local r = M.stats
+    ac.log(string.format('[F1E combat] bilan %.0f s, style %s : %d attaques, %d reussies, %d defenses, %d fois cote a cote, %d evitements, %d contacts entre IA, %d avec le joueur, sens %d', S.t, M.partie.style, r.attaques, r.reussies, r.defenses, r.cote, r.evite, r.contacts, r.contactsMoi, memo.signe))
+  end
   for i in pairs(st) do rendre(i) end
   st, piste = {}, nil
   neuf()

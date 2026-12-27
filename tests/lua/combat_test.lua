@@ -274,4 +274,8 @@ test('style Origine ou partie hors AC Paddock : rien n\'est touche', function()
   monde({ n = 10 }); rouler(60, { cfg = { IA_COMBAT = 0 } }); assert(W.ecritures == 0)
   M.configure(nil); M.update(1, W.sim, { course = true }); assert(W.ecritures == 0)
 end)
+test('course calme, sans contact ni attaque : le bilan est ecrit quand meme', function()
+  monde({ n = 2 }); W.cars[1].splinePosition = 0.6
+  rouler(25, {}); assert(W.fichier and W.fichier:find('"contacts":0,"moi":0', 1, true))
+end)
 print(nb .. ' tests passes')
