@@ -52,6 +52,18 @@ local function tyreOf(i, car)
   return s
 end
 
+-- place de chaque voiture : celle du jeu, puis l'ordre fige par l'enregistreur des que quelqu'un a passe l'arrivee (tour de cooldown)
+local finTxt, finPos = '', {}
+local function placeOf(i, c)
+  local f = ac.load and ac.load('gabyStrat.fin')
+  if type(f) ~= 'string' then f = '' end
+  if f ~= finTxt then
+    finTxt, finPos = f, {}
+    for a, b in f:gmatch('(%d+):(%d+)') do finPos[tonumber(a)] = tonumber(b) end
+  end
+  return finPos[i] or c.racePosition or 0
+end
+
 -- suivi : arrets, changements de position
 function H.update(dt, sim, scCar)
   clock = clock + dt
@@ -60,7 +72,7 @@ function H.update(dt, sim, scCar)
     if c and i ~= scCar then
       if c.isInPitlane and not inPit[i] and sim.isSessionStarted and c.lapCount > 0 then stops[i] = (stops[i] or 0) + 1 end
       inPit[i] = c.isInPitlane
-      local p = c.racePosition or 0
+      local p = placeOf(i, c)
       if p > 0 then
         if lastPos[i] and p ~= lastPos[i] and sim.isSessionStarted then change[i] = { d = lastPos[i] - p, t = clock } end
         lastPos[i] = p
@@ -73,7 +85,7 @@ local function order(sim, scCar)
   local list = {}
   for i = 0, sim.carsCount - 1 do
     local c = ac.getCar(i)
-    if c and i ~= scCar and c.isConnected ~= false then list[#list + 1] = { i = i, c = c, d = c.lapCount + c.splinePosition, p = (c.racePosition and c.racePosition > 0) and c.racePosition or 999 } end
+    if c and i ~= scCar and c.isConnected ~= false then list[#list + 1] = { i = i, c = c, d = c.lapCount + c.splinePosition, p = placeOf(i, c) > 0 and placeOf(i, c) or 999 } end
   end
   table.sort(list, function(a, b) if a.p ~= b.p then return a.p < b.p end return a.d > b.d end)
   return list

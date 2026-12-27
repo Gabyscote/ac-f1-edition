@@ -154,6 +154,7 @@ local function readLauncherConfig()
     ParcF.radio = Radio
   end
   pcall(ac.store, 'gabyStrat.pen', '')
+  pcall(ac.store, 'gabyStrat.fin', '')
 end
 
 local MIN_STINT = 4
@@ -731,12 +732,13 @@ end)
 -- ---------- Enregistreur de course (pour le launcher AC F1 Edition) ----------
 -- AC n'ecrit pas les tours de la course dans son fichier de resultats : on les note ici, voiture par voiture.
 local contactSeen = {}
-local rec = { laps = {}, last = {}, dirty = false, timer = 0, sess = -1 }
+local rec = { laps = {}, last = {}, dirty = false, timer = 0, sess = -1, done = {} }
 local function recReset(idx)
-  rec = { laps = {}, last = {}, dirty = true, timer = 0, sess = idx, inf = 0, exits = 0, contacts = {}, tyres = {}, tyreList = {}, clock = 0, outNow = false, lastExit = -99, wasPit = false, pitFix = false, msgId = 0, cSec = 0, pens = {}, aiExits = {}, aiOut = {} }
+  rec = { laps = {}, last = {}, dirty = true, timer = 0, sess = idx, inf = 0, exits = 0, contacts = {}, tyres = {}, tyreList = {}, clock = 0, outNow = false, lastExit = -99, wasPit = false, pitFix = false, msgId = 0, cSec = 0, pens = {}, aiExits = {}, aiOut = {}, done = {}, nDone = 0, finT = 0 }
   contactSeen = {}
   pcall(ac.store, 'gabyStrat.pen', '0|0')
   pcall(ac.store, 'gabyStrat.penAll', '')
+  pcall(ac.store, 'gabyStrat.fin', '')
 end
 -- ecrit le fichier lu par le launcher
 local function recSave()
@@ -778,6 +780,37 @@ local function aiPenalize(i, sec, why)
   aiPenStore()
   -- pas de message a l'ecran : le carre rouge ne concerne que toi, la penalite de l'IA apparait au classement
 end
+-- Arrivee : des qu'une voiture passe le drapeau a damier, sa course est figee. Pendant le tour de cooldown, plus rien n'est note pour elle :
+-- ni tour, ni sortie de piste, ni contact, ni arret, ni penalite. rec.done[i] = { laps, n = rang d'arrivee, t }
+-- gabyStrat.fin (lu par hud.lua et le HUD CMRT) : ordre de la course « voiture:place;... », vide tant que personne n'a fini.
+local function finUpdate(dt, sim)
+  local ses, news = currentSession(), false
+  local total = ses and ses.isTimedRace ~= true and tonumber(ses.laps) or 0
+  for i = 0, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if c and not rec.done[i] and rec.clock > 12 and c.lapCount >= 1 and (c.isRaceFinished == true or (total > 0 and c.lapCount >= total)) then
+      rec.nDone = rec.nDone + 1
+      rec.done[i] = { laps = c.lapCount, n = rec.nDone, t = rec.clock }
+      news = true
+    end
+  end
+  if rec.nDone == 0 then return end
+  rec.finT = rec.finT - dt
+  if not news and rec.finT > 0 then return end
+  rec.finT = 0.5
+  local list = {}
+  for i = 0, sim.carsCount - 1 do
+    local c, d = ac.getCar(i), rec.done[i]
+    if c then list[#list + 1] = { i = i, d = d and d.laps or c.lapCount + c.splinePosition, n = d and d.n or 999 } end
+  end
+  table.sort(list, function(a, b)
+    if a.d ~= b.d then return a.d > b.d end
+    if a.n ~= b.n then return a.n < b.n end
+    return a.i < b.i
+  end)
+  for k, e in ipairs(list) do list[k] = e.i .. ':' .. k end
+  pcall(ac.store, 'gabyStrat.fin', table.concat(list, ';'))
+end
 -- qui est fautif entre deux voitures ? (a tape b par l'arriere, ou a se rabat sur b)
 local function judge(a, b)
   local pl = a.worldToLocal:transformPoint(b.position)
@@ -797,6 +830,7 @@ local function onAiContact(ci, other)
   if contactSeen[key] and rec.clock - contactSeen[key] < 3 then return end
   contactSeen[key] = rec.clock
   rec.aiCT = rec.aiCT or {}; rec.aiCT[ci] = rec.clock; rec.aiCT[other] = rec.clock
+  if rec.done[ci] or rec.done[other] then return end   -- l'une des deux a fini sa course
   local rel = (a.velocity - o.velocity):length()
   if rel < 5 then return end
   local fa, fo = judge(a, o)
@@ -829,6 +863,7 @@ local function onContact(ci)
   local rel = (me.velocity - o.velocity):length()
   rec.lastContactT = rec.clock
   rec.aiCT = rec.aiCT or {}; rec.aiCT[other] = rec.clock
+  if rec.done[0] or rec.done[other] then return end -- l'une des deux a fini sa course : on s'en fiche
   if rel < 5 then return end                       -- simple touchette (moins de ~18 km/h d'ecart) : jamais de penalite
   local pl = me.worldToLocal:transformPoint(o.position)
   local ol = o.worldToLocal:transformPoint(me.position)
@@ -900,9 +935,10 @@ local function recUpdate(dt, sim)
   end
   rec.started = true
   rec.clock = (rec.clock or 0) + dt
+  finUpdate(dt, sim)
   do
     local me = ac.getCar(0)
-    if me then
+    if me and not rec.done[0] then
       -- sorties de piste : 4 roues dehors (hors stands), une par sortie
       local out = (me.wheelsOutside or 0) >= 4 and not me.isInPitlane and me.speedKmh > 40
       if out and not rec.outNow then rec.outV0 = me.speedKmh; rec.outMin = me.speedKmh; rec.outT = 0 end
@@ -951,7 +987,7 @@ local function recUpdate(dt, sim)
   for i = 0, sim.carsCount - 1 do
     local car = ac.getCar(i)
     -- limites de piste des IA : meme regle que toi (3 avertissements, puis +10 s)
-    if car and i > 0 and raceCfg.PENALTIES == 1 and rec.clock > 12 then
+    if car and i > 0 and not rec.done[i] and raceCfg.PENALTIES == 1 and rec.clock > 12 then
       local out = (car.wheelsOutside or 0) >= 4 and not car.isInPitlane and car.speedKmh > 40
       local st2 = rec.aiOut[i]
       if out and not st2 then st2 = { v0 = car.speedKmh, vmin = car.speedKmh, t = 0 }; rec.aiOut[i] = st2 end
@@ -974,7 +1010,9 @@ local function recUpdate(dt, sim)
       elseif lc > prev then
         rec.last[i] = lc
         local t = car.previousLapTimeMs
-        if t and t > 0 then
+        local d = rec.done[i]
+        if d and rec.clock - d.t < 2 then d.laps = lc end   -- l'arrivee peut etre signalee juste avant le compteur de tours
+        if t and t > 0 and (not d or d.laps == lc) then
           local ok = true
           pcall(function() ok = car.isLastLapValid ~= false end)
           local lap = { car = i, time = math.floor(t), cuts = ok and 0 or 1 }

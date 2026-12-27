@@ -26,7 +26,7 @@ function ac.store(k, v) STORE[k] = v end
 function ac.load(k) return STORE[k] end
 function ac.log(m) LOGS = (LOGS or '') .. tostring(m) .. '\n' end
 function ac.onCarCollision(_, f) CB.hit = f end
-function ac.onSessionStart(f) end
+function ac.onSessionStart(f) local p = CB.start; CB.start = function() if p then p() end f() end end
 function ac.onRelease(f) end
 function ac.storage(t) return t end
 function io.save(f, t) local h = io.open(f, 'w'); if h then h:write(t); h:close() end return true end
@@ -77,4 +77,46 @@ verifie('regle coupee : aucune penalite', S['gabyStrat.pen'] in ('0|0', None), S
 L, app = monde('DC_ONLY=1\nPENALTIES=1\n'); S = L.globals().STORE
 L.execute('SESSION.type = 2; run(2); CARS[0].lapCount = 1; CARS[0].isLastLapValid = false; run(1)')
 verifie('qualifications : tour supprime annonce', S['gabyStrat.del'] == 1, S['gabyStrat.del'])
+
+# --- tour de cooldown : apres l'arrivee, rien ne compte plus
+ARRIVEE = '''
+function franchit(i, tours, ms, fini) CARS[i].lapCount = tours; CARS[i].previousLapTimeMs = ms; CARS[i].isRaceFinished = fini == true end
+function heurte(i) CARS[i].speedKmh = 150; CARS[0].collidedWith = i + 1; CB.hit(0) end
+'''
+def course(cfg='DC_ONLY=1\nPENALTIES=1\n'):
+    L, app = monde(cfg); L.execute(ARRIVEE)
+    L.execute('run(15); for t = 1, 4 do franchit(0, t, 90000); franchit(1, t, 91000); run(5) end')
+    return L, app, L.globals().STORE
+def tours(app, i):
+    import json
+    return len([l for l in json.load(open(app + '/f1e_race.json'))['laps'] if l['car'] == i])
+
+L, app, S = course()
+L.execute('cut(); cut(); cut(); franchit(0, 5, 90000, true); run(1); franchit(1, 5, 91000, true); run(1)')
+L.execute('AVANT = STORE["gabyStrat.msg"]; cut(); cut(); heurte(1); run(4)')
+verifie('cooldown : ni sortie de piste ni contact comptes', S['gabyStrat.pen'] == '3|0' and not S['gabyStrat.penAll'], (S['gabyStrat.pen'], S['gabyStrat.penAll']))
+verifie('cooldown : aucun message', S['gabyStrat.msg'] == L.globals().AVANT, S['gabyStrat.msg'])
+L.execute('franchit(0, 6, 140000, true); run(5)')
+verifie('cooldown : le tour en plus n\'est pas note', (tours(app, 0), tours(app, 1)) == (5, 5), (tours(app, 0), tours(app, 1)))
+L.execute('ac.getTyresName = function() return "H" end; CARS[0].isInPitlane = true; CARS[0].speedKmh = 0; run(2); CARS[0].isInPitlane = false; run(5)')
+rec = open(app + '/f1e_race.json').read()
+verifie('cooldown : arret et gommes d\'apres l\'arrivee ignores', '"stops":0' in rec and '"tyres":["S"]' in rec, rec[:300])
+
+L, app, S = course()
+L.execute('franchit(1, 5, 91000, true); run(3); CARS[1].splinePosition = 0.9; CARS[0].splinePosition = 0.5; run(1)')
+verifie('ordre : le premier arrive reste devant', S['gabyStrat.fin'] == '1:1;0:2', S['gabyStrat.fin'])
+L.execute('heurte(1); run(5); cut(); cut(); cut(); cut()')
+verifie('tu cours encore : tes sorties comptent, pas le contact avec une voiture arrivee', S['gabyStrat.pen'] == '4|10' and not S['gabyStrat.penAll'], (S['gabyStrat.pen'], S['gabyStrat.penAll']))
+L.execute('franchit(0, 5, 90000, true); run(5); franchit(0, 6, 90000, true); CARS[0].splinePosition = 0.8; run(3)')
+verifie('ordre : doubler apres l\'arrivee ne change rien', S['gabyStrat.fin'] == '1:1;0:2', S['gabyStrat.fin'])
+
+L, app, S = course()
+L.execute('CARS[0].isRaceFinished = true; run(0.1); franchit(0, 5, 90000, true); run(5)')
+verifie('arrivee signalee une image avant le compteur : dernier tour garde', tours(app, 0) == 5, tours(app, 0))
+
+L, app, S = course()
+L.execute('SESSION.laps = 0; franchit(0, 5, 90000, true); run(3); franchit(1, 4, 91000, true); run(3); cut(); cut(); cut(); cut(); franchit(1, 5, 99000, true); run(5)')
+verifie('course au temps : retardataire fige a son arrivee', tours(app, 1) == 4 and S['gabyStrat.fin'] == '0:1;1:2' and S['gabyStrat.pen'] == '0|0', (tours(app, 1), S['gabyStrat.fin'], S['gabyStrat.pen']))
+L.execute('for i = 0, 1 do franchit(i, 0, 0) end; rec = nil; CB.start(); run(15); cut()')
+verifie('course relancee : les penalites comptent de nouveau', S['gabyStrat.pen'] == '1|0' and S['gabyStrat.fin'] == '', (S['gabyStrat.pen'], S['gabyStrat.fin']))
 sys.exit(1 if ko else 0)
