@@ -21,7 +21,9 @@ local S = nil
 local function clamp(x) return math.max(0, math.min(1, x)) end
 local function say(radio, prio, fam, cd) if radio then pcall(radio.push, prio, { { f = fam } }, fam, cd or 60) end end
 local function bride(v)
-  if not S or S.bride == v then return end
+  local car = ac.getCar(0)
+  -- un retour en arriere peut remettre l'ancienne bride : on verifie la vraie valeur
+  if not S or S.bride == v and car and math.abs((car.restrictor or 0) - (S.base or 0) - v) < 0.6 then return end
   S.bride = v
   pcall(physics.setCarRestrictor, 0, (S.base or 0) + v)
 end
@@ -87,7 +89,7 @@ function M.update(dt, sim, radio)
   if car.isRaceFinished or car.isRetired then finish(); S.done = true; return end
   S.t = S.t + dt
   if S.t < 60 or car.isAIControlled then return end
-  local prog = (car.lapCount + (car.splinePosition or 0)) / laps
+  local prog = ((Retour and Retour.laps(0, car) or car.lapCount) + (car.splinePosition or 0)) / laps
   if not M.on then
     if prog < at then return end
     if not physics.allowed() then S.done = true; return end

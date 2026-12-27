@@ -4,7 +4,7 @@
 local F = { on = false }
 local okS, Style = pcall(require, 'cmrtstyle')
 local FREE = 1000
-local C = { near = 300, park = 35, wait = 40, max = 420, settle = 2.5 }
+local C = { near = 300, park = 35, wait = 40, max = 420, settle = 2.5, own = 3.5 }
 F.config = C
 local enabled, S = false, nil
 
@@ -32,17 +32,29 @@ function F.configure(cfg)
 end
 
 -- pose la voiture sur sa case et l'y garde
+-- (essaye en jeu le 2026-12-27 : setCarPosition cale le moteur et fait perdre le tour ; on recharge plutot l'etat note avant les feux)
 local function place(i)
-  local g = S.slot[i]
+  local g, c = S.slot[i], ac.getCar(i)
   S.placed[i] = true
   if i == 0 then
     physics.lockUserControlsFor(0.5)
-    physics.setCarPosition(0, g.pos, nil)
-  else
-    physics.setAICarPosition(i, g.pos, nil)
-    physics.setAINoInput(i, true)
+    -- bien gare : sa place est la sienne, pneus chauds gardes
+    if S.phase == 'tour' and c.speedKmh < 4 and (c.position - g.pos):length() < C.own then g.pos = c.position:clone(); return end
   end
+  local ok, done = pcall(function() return g.state and ac.loadCarState(g.state, nil, 0, 30, i) end)
+  if not (ok and g.state and done ~= false) then
+    if not S.old then S.old = true; ac.log('[F1E formation] etat indisponible : voitures posees autrement') end
+    if i == 0 then physics.setCarPosition(0, g.pos, nil) else physics.setAICarPosition(i, g.pos, nil) end
+  end
+  if i > 0 then physics.setAINoInput(i, true) end
   physics.setCarVelocity(i, vec3(0, 0, 0))
+end
+-- etat complet de chaque voiture sur sa case, note avant les feux
+local function note(sim, sc)
+  for i = 0, sim.carsCount - 1 do
+    local g = S.slot[i]
+    if g and i ~= sc then pcall(ac.saveCarStateAsync, function(_, d) if d then g.state = d end end, i) end
+  end
 end
 
 local function lap(dt, sim, sc)
@@ -54,11 +66,12 @@ local function lap(dt, sim, sc)
       local s = (c.splinePosition or 0) % 1
       if s > 0.35 and s < 0.65 then S.half[i] = true end
       local left = ((g.s - s) % 1) * L
-      local here = S.half[i] and (left > L / 2 and s > 0.65 or s < 0.3 or c.lapCount > 0)   -- deja passe sa case
+      local here = S.half[i] and (left > L / 2 and s > 0.65 or s < 0.3)   -- deja passe sa case
       local close = S.half[i] and left < C.near
       S.stuck[i] = close and c.speedKmh < 5 and (S.stuck[i] or 0) + dt or 0
       if i == 0 then
-        if here or close and (left < 8 or left < C.park and c.speedKmh < 4) then place(0)
+        -- le joueur se gare lui-meme : on attend qu'il s'arrete, ou qu'il depasse sa case
+        if (here or close and left < C.park) and c.speedKmh < 4 or here and (c.position - g.pos):length() > C.own then place(0)
         elseif c.speedKmh > S.cap * 1.2 + 3 then pcall(physics.forceUserThrottleFor, 0.25, 0) end
       elseif here or close and left < C.park or S.stuck[i] > 10 then place(i)
       else
@@ -104,15 +117,17 @@ function F.update(dt, sim, radio, sc)
   if not sim.isSessionStarted then
     if F.on then stop(sim) end
     -- avant les feux : on note la case de chacun
-    S = { t = 0, phase = 'grille', slot = {}, half = {}, placed = {}, stuck = {}, lead = 1 }
+    local w, last, slot = (S and S.phase == 'grille' and S.w or 0) + dt, S and S.phase == 'grille' and S.last or 0, S and S.phase == 'grille' and S.slot or {}
+    S = { t = 0, w = w, last = last, phase = 'grille', slot = slot, half = {}, placed = {}, stuck = {}, lead = 1 }
     local best = 999
     for i = 0, sim.carsCount - 1 do
       local c = ac.getCar(i)
       if c and i ~= sc then
-        S.slot[i] = { pos = c.position:clone(), s = (c.splinePosition or 0) % 1 }
+        S.slot[i] = { pos = c.position:clone(), s = (c.splinePosition or 0) % 1, state = slot[i] and slot[i].state }
         if (c.racePosition or 999) < best then best, S.lead = c.racePosition, i end
       end
     end
+    if S.w - S.last >= 1 then S.last = S.w; note(sim, sc) end
     return
   end
   if not S or S.phase == 'fini' then return end

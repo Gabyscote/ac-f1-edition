@@ -41,6 +41,7 @@ Formation = require('formation') -- tour de formation (globale : meme raison)
 Bilan = require('bilan')     -- temps, vitesses, arrets et ordre d'arrivee (globale : meme raison)
 Podium = require('podium')   -- retour au stand et podium (globale : meme raison)
 Tableau = require('tableau') -- panneau du tour de cooldown (globale : meme raison)
+Retour = require('retour')   -- retour en arriere en course (globale : meme raison)
 
 local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
@@ -105,7 +106,7 @@ local function readLauncherConfig()
   Pepins.configure(nil)
   Stands.configure(nil)
   Formation.configure(nil)
-  Podium.configure(nil); Bilan.configure(nil); Tableau.configure(nil)
+  Podium.configure(nil); Bilan.configure(nil); Tableau.configure(nil); Retour.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -128,7 +129,7 @@ local function readLauncherConfig()
   Pepins.configure(cfg)
   Stands.configure(cfg)
   Formation.configure(cfg)
-  Podium.configure(cfg); Bilan.configure(cfg); Tableau.configure(cfg)
+  Podium.configure(cfg); Bilan.configure(cfg); Tableau.configure(cfg); Retour.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -302,7 +303,7 @@ local function puFailUpdate(dt, sim)
   local car = ac.getCar(0)
   local laps = tonumber(c.LAPS) or 0
   if not car or laps <= 0 or car.isInPit and car.lapCount == 0 then return end
-  local prog = (car.lapCount + (car.splinePosition or 0)) / laps
+  local prog = (Retour.laps(0, car) + (car.splinePosition or 0)) / laps
   if not puWarned and prog >= frac - 0.06 then
     puWarned = true
     Radio.tell(3, 'Attention, signes de fatigue : ' .. puNom() .. '. Ménage la voiture.', 'pu_warn', 999)
@@ -857,6 +858,7 @@ local function onAiContact(ci, other)
 end
 -- contacts : qui est responsable ? (toi seul : tu tapes par l'arriere, ou tu te rabats sur une voiture a ton cote)
 local function onContact(ci)
+  if Retour.on then return end -- retour en arriere en cours : les voitures sont posees a la main
   if not (raceCfg and raceCfg.PENALTIES == 1 and isRaceSession()) then return end
   local sim = ac.getSim()
   if not sim.isSessionStarted or rec.clock < 12 then return end
@@ -1027,7 +1029,7 @@ local function recUpdate(dt, sim)
       if prev == nil then rec.last[i] = lc
       elseif lc > prev then
         rec.last[i] = lc
-        local t = car.previousLapTimeMs
+        local t = Retour.lapTime(i, car)
         local d = rec.done[i]
         if d and rec.clock - d.t < 2 then d.laps = lc end   -- l'arrivee peut etre signalee juste avant le compteur de tours
         if t and t > 0 and (not d or d.laps == lc) then
@@ -1051,6 +1053,29 @@ local function recUpdate(dt, sim)
     recSave()
   end
 end
+
+-- Retour en arriere : les penalites, sorties de piste et contacts d'apres l'instant choisi n'ont pas eu lieu
+Retour.hooks = {
+  save = function()
+    local s = { exits = rec.exits, cSec = rec.cSec, lastExit = rec.lastExit, contacts = #(rec.contacts or {}), pens = {}, aiExits = {} }
+    for i, v in pairs(rec.pens or {}) do s.pens[i] = v end
+    for i, v in pairs(rec.aiExits or {}) do s.aiExits[i] = v end
+    return s
+  end,
+  load = function(s)
+    if s.exits and rec.sess ~= -1 then
+      rec.exits, rec.cSec, rec.lastExit, rec.pens, rec.aiExits = s.exits, s.cSec, s.lastExit, {}, {}
+      for i, v in pairs(s.pens) do rec.pens[i] = v end
+      for i, v in pairs(s.aiExits) do rec.aiExits[i] = v end
+      while #rec.contacts > s.contacts do table.remove(rec.contacts) end
+      rec.outNow, rec.aiOut, rec.lastContactT, rec.aiCT, rec.dirty = false, {}, nil, nil, true
+      f1ePenStore(); aiPenStore()
+    end
+    Trace.jump(); Moments.jump(); Combat.jump()
+    for _, st in pairs(carState) do st.skipNext = true end -- ce tour n'apprend rien sur l'essence ni les pneus
+    if puFailDone then pcall(physics.setEngineStallEnabled, 0, false) end
+  end,
+}
 
 -- Essais / qualifs : tour supprime (limites de piste) -> widget CMRT Penalty + message radio
 local delInfo = { last = nil, sess = -1, count = 0 }
@@ -1521,7 +1546,7 @@ function script.update(dt)
   end
   errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
   safeRun('resume', Resume.update, dt, sim)
-  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); safeRun('moments', Moments.update, dt, sim); return end
+  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); Retour.stop(); safeRun('moments', Moments.update, dt, sim); return end
   if sim.isOnlineRace then return end
   if not data then loadData() end
 
@@ -1551,6 +1576,8 @@ function script.update(dt)
     redReset()
   end
 
+  safeRun('retour', Retour.update, dt, sim)
+  if Retour.on then return end -- la course est figee : aucun autre module ne doit y toucher
   safeRun('trace', Trace.update, dt, sim, Direction.track.mode ~= 'green')
   safeRun('moments', Moments.update, dt, sim)
   safeRun('qualifs', Qualifs.update, dt, sim, Radio, scCarCached)
@@ -1865,6 +1892,7 @@ if MicOn then Team.aiReply = Mic.mateReply end
 
 function script.windowMain(dt)
   ui.textColored('Stratégie IA ' .. VERSION, CYAN)
+  Retour.settings()
   if not launcherCfg then
     ui.textWrapped('Cette course n\'a pas été lancée par AC Paddock : l\'appli reste en veille (aucune règle, aucun widget, Nuzzis Pit App gère les arrêts des IA).')
     return

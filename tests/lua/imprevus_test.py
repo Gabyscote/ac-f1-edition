@@ -150,6 +150,31 @@ def formation_feux():
     L.execute('run(2.5)'); assert L.eval('V.lock') == 0 or L.eval('V.gear') > 0
     L.execute('while M.on do run(0.05) end'); assert L.eval('V.lock') == 0 and L.eval('V.gear') == 0, 'tout est rendu au vert'
 
+ETATS = '''ETAT, REFUS = {}, false
+ac.saveCarStateAsync = function(cb, i) cb(nil, { i = i, dist = CARS[i].dist }) end
+ac.loadCarState = function(a, b, _, _, i) assert(a.i == i and b == nil) if REFUS then return false end
+  ETAT[i] = (ETAT[i] or 0) + 1 CARS[i].dist = a.dist + CARS[i].tours * L CARS[i].position = vec3(0, 0, a.dist % L) return true end'''
+@test
+def formation_etats():
+    # etat note avant les feux recharge : setCarPosition (moteur cale, tour perdu) ne sert plus
+    L = grille(avant=ETATS); L.execute('while T < 5 or M.on do run(0.5) if T > 600 then break end end')
+    assert L.eval('T') < 260 and L.eval('next(V.pose)') is None and all(L.eval('ETAT[%d]' % i) for i in range(6))
+    assert all(abs(L.eval('(CARS[%d].dist - GRILLE[%d]) / L' % (i, i)) - 1) < 0.02 for i in range(6))
+    L = grille(avant=ETATS + ' REFUS = true'); L.execute('while T < 5 or M.on do run(0.5) if T > 600 then break end end')
+    assert L.eval('V.pose[0]') and L.eval('V.pose[3]') and 'etat indisponible' in L.eval('log()'), 'refus du jeu : ancienne methode'
+    # joueur bien gare a 2 m de sa case : on ne touche pas a sa voiture, mais elle ne peut pas avancer aux feux
+    L = grille(avant=ETATS, joueur='function(c) return POUSSE or c.dist < GRILLE[0] + L - 2 and 100 or 0 end')
+    L.execute('while T < 500 and not (M.on and V.gear > 0) do run(0.05) end'); assert L.eval('M.on') and L.eval('ETAT[0]') is None
+    L.execute('POUSSE = 3 run(3) POUSSE = nil'); assert L.eval('ETAT[0]') >= 1, 'depart vole : remis sur sa case'
+
+@test
+def pepin_et_retour():
+    # course remontee : le tour deja compte par le jeu ne fait pas arriver le probleme trop tot, et la bride est reposee
+    L = course("PEPIN = 'chauffe', PEPIN_AT = 0.3", 'RECUL = 1 Retour = { laps = function(_, c) return c.lapCount - RECUL end }')
+    L.execute('CARS[0].lapCount = 3 run(1)'); assert not L.eval('M.on')
+    L.execute('RECUL = 0 run(300, %s)' % FOND); assert L.eval('CARS[0].restrictor') == 16
+    L.execute('CARS[0].restrictor = 4 run(1, %s)' % FOND); assert L.eval('CARS[0].restrictor') == 16
+
 @test
 def formation_retardataires():
     L = grille(avant='CARS[3].panne = true'); L.execute('while M.on ~= false or T < 5 do run(0.5) if T > 600 then break end end'); assert L.eval('M.on') is False and L.eval('T') < 450, L.eval('T')

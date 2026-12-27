@@ -127,7 +127,7 @@ local function ecrire()
     M.partie.id, M.partie.style, S.voitures or 0, S.t / 60, r.contacts, r.contactsMoi, r.chocs, r.attaques, r.reussies, r.renonce, r.defenses))
 end
 function M.contact(i)
-  if not M.partie or not S.course then return end
+  if not M.partie or not S.course or Retour and Retour.on then return end
   local a = ac.getCar(i)
   local j = a and (a.collidedWith or 0) - 1 or -1
   local b = j >= 0 and ac.getCar(j)
@@ -381,7 +381,7 @@ function M.update(dt, sim, opts)
     if c and c.isActive ~= false and not (opts.ignore and opts.ignore[i]) and not (c.isInPitlane or c.isInPit or c.isRetired) then
       local z = c.aabbSize
       local a = { i = i, c = c, s = c.splinePosition % 1, v = c.speedKmh / 3.6, x = ecart(c), l = borne(z and z.z or 5, 3.5, 6.2), w = borne(z and z.x or 2, 1.5, 2.3) }
-      a.d = ((c.lapCount or 0) + a.s) * piste.L
+      a.d = ((Retour and Retour.laps(i, c) or c.lapCount or 0) + a.s) * piste.L
       -- hors piste (stands, degagement, muret) : pas une voiture a menager
       if math.abs(a.x) < 25 then
         cars[#cars + 1] = a
@@ -405,6 +405,9 @@ function M.update(dt, sim, opts)
     end
   end
 end
+
+-- retour en arriere : les manoeuvres en cours n'existent plus, les voitures sont rendues au jeu
+function M.jump() for i in pairs(st) do rendre(i) end end
 
 function M.reset()
   if S and S.t > 60 and M.partie then
