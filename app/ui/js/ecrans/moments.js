@@ -35,7 +35,7 @@ async function renderMoments(id) {
 function moDraw() {
   const D = MO.D, can = D.replay && D.marks;
   fullPage({ title: 'Moments forts', sub: [D.trackName, D.carName, tpWhen(D), moCount(D)].filter(Boolean).join(' · '), st: MO, redraw: () => { MO.page = 0; moDraw(); },
-    tools: D.replay ? h('button', { class: 'btn', onclick: () => moSee(D.id, 0) }, icon('play', 17), ' Tout le replay') : null,
+    tools: D.replay ? h('div', { class: 'row' }, can ? h('button', { class: 'btn pri', onclick: () => moSee(D.id, 'tv') }, icon('play', 17), ' Résumé TV') : null, h('button', { class: 'btn', onclick: () => moSee(D.id, 0) }, icon('play', 17), ' Tout le replay')) : null,
     tabs: [['all', 'Toute la course'], ['pass', 'Dépassements'], ['hit', 'Accrochages'], ['list', 'Mes courses']] }, tab => {
     if (tab === 'list') return cpPaged(MO.list, r => h('button', { class: 'mo-r race' + (r.id === MO.id ? ' top' : ''), onclick: () => { if (r.id === MO.id) { MO.tab = 'all'; moDraw(); } else go('#/moments/' + r.id); } },
       h('b', null, r.trackName), h('span', { class: 'muted' }, r.carName), h('span', null, moCount(r)), h('span', { class: 'muted' }, r.replay ? 'Replay gardé' : 'Sans replay'), h('span', { class: 'muted' }, tpWhen(r))),
@@ -64,7 +64,7 @@ function momentsCard(since) {
     const top = r.list.filter(m => m.k === 'pass' || MO_HITS.includes(m.k)).sort((a, b) => (b.sev || 1.5) - (a.sev || 1.5)).slice(0, 3).sort((a, b) => a.t - b.t);
     box.append(h('div', { class: 'grow' }, h('h3', null, 'Moments forts'), h('p', { class: 'muted' }, moCount(r)),
       top.map(m => h('div', { class: 'mo-m', style: { '--mc': MO_TYPES[m.k][1] } }, h('span', { class: 'muted' }, 'Tour ' + m.lap), h('b', null, moText(m)), r.replay && r.marks ? h('button', { class: 'btn sm', onclick: () => moSee(r.id, m.n) }, 'Revoir') : null))),
-      h('button', { class: 'btn', onclick: () => go('#/moments/' + r.id) }, 'Tout voir ▸'));
+      h('div', { class: 'row' }, r.replay && r.marks ? h('button', { class: 'btn pri', onclick: () => moSee(r.id, 'tv') }, 'Résumé TV') : null, h('button', { class: 'btn', onclick: () => go('#/moments/' + r.id) }, 'Tout voir ▸')));
     box.hidden = false;
   }).catch(() => { MO.mini = null; /* facultatif */ });
   return box;
