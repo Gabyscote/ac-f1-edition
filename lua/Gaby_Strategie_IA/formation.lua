@@ -190,21 +190,23 @@ local function draw()
   if S.phase == 'tour' then
     local t = S.placed[0] and 'EN PLACE' or 'TOUR DE FORMATION'
     local h = S.placed[0] and 'On attend les derniers' or 'Garde ta position et reviens sur ta case'
+    x = x + 390 * u   -- a droite du radar du HUD, qui occupe le centre
     ui.drawRectFilled(vec2(x - 230 * u, 128 * u), vec2(x + 230 * u, 192 * u), rgbm(0, 0, 0, 0.72), 4 * u)
     Style.text(t, 22 * u, vec2(x - Style.measure(t, 22 * u, 'bold') / 2, 134 * u), rgbm(1, 1, 1, 1), 'bold')
     Style.text(h, 15 * u, vec2(x - Style.measure(h, 15 * u, 'med') / 2, 164 * u), rgbm(0.8, 0.82, 0.86, 1), 'med')
     return
   end
   local n = S.phase == 'feux' and math.max(0, math.min(5, math.floor(S.p - C.settle) + 1)) or 0
-  ui.drawRectFilled(vec2(x - 250 * u, 150 * u), vec2(x + 250 * u, 250 * u), rgbm(0.03, 0.03, 0.04, 0.92), 10 * u)
+  -- sous le radar, au-dessus de la voiture
+  ui.drawRectFilled(vec2(x - 175 * u, 383 * u), vec2(x + 175 * u, 453 * u), rgbm(0.03, 0.03, 0.04, 0.92), 10 * u)
   for k = 1, 5 do
-    local a = x + (k - 3) * 92 * u
-    ui.drawRectFilled(vec2(a - 34 * u, 166 * u), vec2(a + 34 * u, 234 * u), k <= n and rgbm(1, 0.05, 0.03, 1) or rgbm(0.16, 0.16, 0.18, 1), 34 * u)
+    local a = x + (k - 3) * 66 * u
+    ui.drawRectFilled(vec2(a - 26 * u, 392 * u), vec2(a + 26 * u, 444 * u), k <= n and rgbm(1, 0.05, 0.03, 1) or rgbm(0.16, 0.16, 0.18, 1), 26 * u)
   end
 end
 pcall(function()
   ui.onExclusiveHUD(function(mode)
-    if mode == 'game' and okS and S and (F.on or S.phase == 'vert' and S.p < 2) then pcall(draw) end
+    if mode == 'game' and okS and S and (F.on or S.phase == 'vert' and S.p < 0.7) then pcall(draw) end
   end, true)
 end)
 pcall(ac.onRelease, function() stop() end)
