@@ -13,11 +13,12 @@ const Ia = require('../../ia');
 const Affichage = require('../../affichage');
 const Replays = require('../../replays');
 const Store = require('../../store');
+const VIE = require('../../vivant');
 const CATS = require('../../categories');
 const CRULES = require('../../categories/rules');
 const { send, readBody, fail } = require('../../core/http');
 const { ctx, store, S, CFG } = require('../etat');
-const { saveView, gridSizeOf } = require('../vues');
+const { saveView, avantCourse, gridSizeOf } = require('../vues');
 const { createSave, penaltyOpts, summaryOf, startTeamSeason } = require('../parties');
 const { launchNext } = require('../lancement');
 const { archiveDir, eventStatus, afterApply, careerStats, raceSnapshot, archiveSeason } = require('../suivi');
@@ -149,6 +150,12 @@ module.exports = async function (req, res, url) {
         store.save(save);
       }
       return send(res, 200, Modes.PU.view(save, full));
+    }
+    if (sub === '/avant') return send(res, 200, avantCourse(save));
+    if (sub === '/interview' && req.method === 'POST') {
+      try { VIE.answer(save, +b.n); } catch (e) { return fail(res, e.message); }
+      store.save(save);
+      return send(res, 200, saveView(save));
     }
     if (sub === '/launch') { const ev = launchNext(save, {}); return send(res, 200, { event: ev, save: saveView(save) }); }
     if (sub === '/simulate') {

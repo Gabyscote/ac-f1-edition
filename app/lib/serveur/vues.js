@@ -1,6 +1,6 @@
 'use strict';
 // Ce que l'interface affiche : plateaux, livrees, fiche d'une partie.
-module.exports = { seriesOf, seriesPack, carLiveries, teamPreview, ownLiveries, packSummary, seriesState, diagCached, packDetail, saveView, gridSizeOf }; // avant les require : les modules s'appellent entre eux
+module.exports = { seriesOf, seriesPack, carLiveries, teamPreview, ownLiveries, packSummary, seriesState, diagCached, packDetail, saveView, avantCourse, gridSizeOf }; // avant les require : les modules s'appellent entre eux
 const path = require('path');
 const U = require('../util');
 const Seasons = require('../seasons');
@@ -8,6 +8,7 @@ const Modes = require('../modes');
 const RU = require('../data/rules');
 const SER = require('../data/series');
 const RI = require('../raceini');
+const VIE = require('../vivant');
 const Apps = require('../apps');
 const { ctx, S, CFG, store } = require('./etat');
 const { playerTokens } = require('./contenu');
@@ -128,6 +129,48 @@ function gridSizeOf(save) {
   } catch (e) { return 22; }
 }
 
+// nom, ecurie et couleur de chaque pilote de la saison (relations)
+function driverNames(save, pack) {
+  const out = {};
+  for (const t of (pack && pack.teams) || []) for (const d of t.drivers.concat(t.reserves || [])) out[d.id] = { name: d.name, color: t.color, team: t.name };
+  for (const d of (save.season.cfg.extraDrivers || [])) out[d.id] = Object.assign({ color: null }, out[d.id], { name: d.name });
+  for (const r of save.season.calendar || []) for (const res of Object.values(r.results || {})) for (const [id, d] of Object.entries((res && res.drivers) || {})) out[id] = { name: d.name, color: d.color, team: d.teamName };
+  return out;
+}
+
+// ecran d'avant-course : circuit, grille ou favoris, ce qui se joue. Rien n'est enregistre : a appeler sur une partie qu'on vient de lire.
+function avantCourse(save) {
+  const ev = Modes.prepareEvent(ctx(), save), s = save.season, r = s.calendar[ev.roundIdx], st = Modes.standings(s), D = st.drivers;
+  const humeur = VIE.moods(save), lay = ((S.content.tracks[ev.track] || { layouts: {} }).layouts[ev.layout || '']) || {};
+  const row = e => ({ name: e.name, team: e.teamName, color: e.color || e.teamColor || null, me: !!e.isPlayer, mood: humeur[e.id] || '' });
+  const par = Object.fromEntries(ev.entries.map(e => [e.id, e])), moi = ev.entries.find(e => e.isPlayer) || {};
+  const force = e => (e.level || 0) + ((e.teamRating || 0) * 0.35);
+  const grille = ev.startingPosition ? (r.gridUsed || []).map(id => par[id]).filter(Boolean).map(row) : null;
+  const enjeux = [], dire = (k, t) => { if (t && enjeux.length < 4) enjeux.push({ k, t }); }, pts = n => (Math.round(n * 10) / 10 + '').replace('.', ',') + (n > 1 ? ' points' : ' point');
+  const i = D.findIndex(d => d.id === 'player'), couru = D.some(d => d.points > 0);
+  if (save.type !== 'quick') {
+    if (!couru) dire('Championnat', 'Première course de la saison : tout le monde repart à zéro.');
+    else if (i === 0) dire('Championnat', D[1] ? 'Tu mènes avec ' + pts(D[0].points - D[1].points) + ' d\'avance sur ' + D[1].name + '.' : 'Tu mènes le championnat.');
+    else if (i > 0) dire('Championnat', 'Tu es ' + (i + 1) + 'e, à ' + pts(D[i - 1].points - D[i].points) + ' de ' + D[i - 1].name + '.');
+  }
+  const ch = save.career && save.career.challenge;
+  if (ch && ch.round === r.round) dire('Défi', ch.title);
+  const mechants = ev.entries.filter(e => humeur[e.id] === 'rancune').map(e => e.name);
+  if (mechants.length) dire('Rancune', mechants.slice(0, 2).join(' et ') + (mechants.length > 1 ? ' t\'en veulent encore.' : ' t\'en veut encore.'));
+  const vie = VIE.view(save, {}), reste = vie && vie.permis ? vie.permis.max - vie.permis.total : 99;
+  if (reste <= 5) dire('Permis', 'Plus que ' + pts(reste) + ' avant une course de suspension.');
+  const pen = r.gridPens && r.gridPens.player;
+  if (pen) dire('Pénalité', pen >= 99 ? 'Départ en fond de grille (moteur ou boîte).' : 'Tu recules de ' + pen + ' places sur la grille.');
+  if (s.objective && save.type !== 'quick') dire('Objectif', s.objective.label);
+  const mate = ev.entries.find(e => !e.isPlayer && e.teamId === moi.teamId);
+  if (mate) dire('Coéquipier', 'Finir devant ' + mate.name + '.');
+  return { gp: r.gp, name: r.name, flag: r.flag, date: r.date, titre: ev.title, manche: save.type === 'quick' ? null : [r.round, s.calendar.length], step: ev.step,
+    track: { id: ev.track, layout: ev.layout || '', name: r.trackName || r.track, length: lay.length || null },
+    sessions: ev.sessions, meteo: ev.weather, voitures: ev.entries.length, formation: !!(save.settings || {}).formation && ev.sessions.some(x => x.type === 'R' && x.laps > 0),
+    moi: { name: moi.name, number: moi.number, team: moi.teamName, color: moi.color || moi.teamColor || null, image: moi.model ? teamPreview(moi.model, moi.skin) : null, place: ev.startingPosition || null },
+    grille, favoris: grille ? null : ev.entries.filter(e => !e.isPlayer).sort((a, b) => force(b) - force(a)).slice(0, 6).map(row), enjeux };
+}
+
 function saveView(save) {
   let dv = Modes.ensureCareerDev(save);
   if (save.myteam) { dv = Modes.ECURIE.ensure(save) || dv; Modes.ECURIE.syncMate(save, Modes.getPack(ctx(), save.season)); }
@@ -161,6 +204,8 @@ function saveView(save) {
     out.pack = pack ? packDetail(pack) : null;
     try { out.cars = gridCars(save.season, pack); } catch (e) { out.cars = {}; }
     if (out.next) { const cfg = save.season.cfg, st1 = save.settings || {}, x = (cfg.extraTeams || []).find(t => t.id === cfg.player.team); out.next.car = (st1.liveryPlayer === 'custom' && st1.liveryCustom && st1.liveryCustom.car) || (x && x.car) || (out.cars.player || {}).car || null; } // ta voiture
+    if (out.next) out.next.banned = VIE.banned(save, out.next.roundIdx);
+    out.vie = VIE.view(save, driverNames(save, pack));
     out.rules = save.season.level === 'F1' || (SER.get(save.season.level) || {}).f1 ? RU.gridInfo(save.season.year) : SER.rulesInfo(save.season.level);
     if (pack) {
       const G = require('../grid');

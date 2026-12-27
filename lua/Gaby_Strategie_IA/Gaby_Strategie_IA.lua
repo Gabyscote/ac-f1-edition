@@ -34,6 +34,9 @@ Moments = require('moments') -- depassements et accrochages a revoir dans le rep
 Moments.place = Direction.placeOf
 Resume = require('resume')   -- resume TV dans le replay (globale : meme raison)
 Arrivee = require('arrivee') -- scene de fin de course (globale : meme raison)
+Pepins = require('pepins')   -- probleme a gerer pendant la course (globale : meme raison)
+Stands = require('stands')   -- ecrou coince ou arret parfait (globale : meme raison)
+Formation = require('formation') -- tour de formation (globale : meme raison)
 Combat = require('combat')   -- pilotage des IA : place laissee, depassements, defense (globale : meme raison)
 
 local VERSION = '1.7'
@@ -96,6 +99,9 @@ local function readLauncherConfig()
   Gommes.configure(nil)
   Arrivee.configure(nil)
   Combat.configure(nil)
+  Pepins.configure(nil)
+  Stands.configure(nil)
+  Formation.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -115,6 +121,9 @@ local function readLauncherConfig()
   Gommes.configure(cfg)
   Arrivee.configure(cfg)
   Combat.configure(cfg)
+  Pepins.configure(cfg)
+  Stands.configure(cfg)
+  Formation.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -266,31 +275,34 @@ end
 
 -- panne mecanique du joueur (moteur ou boite) decidee par le launcher : PUFAIL = fraction de course, PUKIND = eng|gb
 local puFailDone, puWarned, puLast = false, false, 0
+local function puNom()
+  local NOMS = { gb = 'boîte de vitesses', eng = 'moteur', tc = 'turbo', mh = 'MGU-H', mk = 'MGU-K', es = 'batterie', ce = 'électronique de contrôle' }
+  return NOMS[tostring(launcherCfg and launcherCfg.PUKIND or 'eng')] or 'moteur'
+end
+-- la panne elle-meme (globale : pepins.lua l'appelle quand une piece usee n'a pas ete menagee)
+function PuPanne()
+  local nom = puNom()
+  puFailDone = true
+  pcall(physics.setCarEngineLife, 0, 0)
+  pcall(physics.setEngineStallEnabled, 0, true)
+  pcall(physics.setEngineRPM, 0, 0)
+  pcall(ac.setMessage, 'PANNE', 'Panne de ' .. nom .. ' : abandon.')
+  Radio.tell(4, 'Panne : ' .. nom .. '. C\'est fini pour nous, gare-toi à l\'abri.', 'pu_fail', 999)
+end
 local function puFailUpdate(dt, sim)
   local c = launcherCfg
-  if not c or puFailDone then return end
+  if not c or puFailDone or tonumber(c.PEPIN_FATAL or 0) == 1 then return end   -- piece a menager : pepins.lua s'en occupe
   local frac = tonumber(c.PUFAIL) or -1
   if frac <= 0 or not isRaceSession() then return end
   local car = ac.getCar(0)
   local laps = tonumber(c.LAPS) or 0
   if not car or laps <= 0 or car.isInPit and car.lapCount == 0 then return end
   local prog = (car.lapCount + (car.splinePosition or 0)) / laps
-  local kind = tostring(c.PUKIND or 'eng')
-  local NOMS = { gb = 'boîte de vitesses', eng = 'moteur', tc = 'turbo', mh = 'MGU-H', mk = 'MGU-K', es = 'batterie', ce = 'électronique de contrôle' }
-  local nom = NOMS[kind] or 'moteur'
   if not puWarned and prog >= frac - 0.06 then
     puWarned = true
-    Radio.tell(3, 'Attention, signes de fatigue : ' .. nom .. '. Ménage la voiture.', 'pu_warn', 999)
+    Radio.tell(3, 'Attention, signes de fatigue : ' .. puNom() .. '. Ménage la voiture.', 'pu_warn', 999)
   end
-  if prog >= frac then
-    puFailDone = true
-    pcall(physics.setCarEngineLife, 0, 0)
-    pcall(physics.setEngineStallEnabled, 0, true)
-    pcall(physics.setEngineRPM, 0, 0)
-    pcall(ac.setMessage, 'PANNE', 'Panne de ' .. nom .. ' : abandon.')
-    Radio.tell(4, 'Panne : ' .. nom .. '. C\'est fini pour nous, gare-toi à l\'abri.', 'pu_fail', 999)
-    ac.log('[F1E] panne ' .. nom .. ' a ' .. string.format('%.2f', prog))
-  end
+  if prog >= frac then PuPanne(); ac.log('[F1E] panne ' .. puNom() .. ' a ' .. string.format('%.2f', prog)) end
 end
 
 -- temps accelere pendant la course : course courte (ex. 25 % de distance) -> soleil et meteo avancent plus vite
@@ -935,13 +947,13 @@ local function recUpdate(dt, sim)
     return
   end
   rec.started = true
-  rec.clock = (rec.clock or 0) + dt
+  rec.clock = Formation.on and 0 or (rec.clock or 0) + dt   -- tour de formation : ni contact ni sortie de piste
   finUpdate(dt, sim)
   do
     local me = ac.getCar(0)
     if me and not rec.done[0] then
       -- sorties de piste : 4 roues dehors (hors stands), une par sortie
-      local out = (me.wheelsOutside or 0) >= 4 and not me.isInPitlane and me.speedKmh > 40
+      local out = not Formation.on and (me.wheelsOutside or 0) >= 4 and not me.isInPitlane and me.speedKmh > 40
       if out and not rec.outNow then rec.outV0 = me.speedKmh; rec.outMin = me.speedKmh; rec.outT = 0 end
       if out then rec.outMin = math.min(rec.outMin or 999, me.speedKmh); rec.outT = (rec.outT or 0) + dt end
       -- on juge la sortie quand la voiture revient : un raccourci pris a vitesse (court, sans ralentir) compte ;
@@ -1616,6 +1628,9 @@ function script.update(dt)
   end
   if not Depart.on then pcall(slowCarsUpdate, dt, sim) end
   safeRun('depart lance', Depart.update, dt, sim, Radio, scCarCached) -- en dernier : ses vitesses passent avant les autres
+  safeRun('tour de formation', Formation.update, dt, sim, Radio, scCarCached)
+  safeRun('probleme a gerer', Pepins.update, dt, sim, Radio)
+  safeRun('stands', Stands.update, dt, sim, Radio)
   safeRun('changement de pilote', Relais.update, dt, sim, Radio)
   -- essais libres : missions de l'ingenieur et reglages automatiques (seulement lance par le launcher)
   if SetupOn and launcherCfg then

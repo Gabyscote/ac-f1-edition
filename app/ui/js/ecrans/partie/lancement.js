@@ -11,7 +11,8 @@ function finPartie(id, avant, sv) {
   const res = last.res, who = o => Object.assign({ name: o.id }, res.drivers[o.id]);
   const i = res.order.findIndex(o => o.id === 'player'), g = (res.grid || res.quali || []).indexOf('player');
   const n = sv.next, r = n && sv.season.calendar[n.roundIdx], quick = sv.type === 'quick';
-  finDeCourse({ title: last.round.gp, since: p.launchedAt,
+  const vie = p.step === 'sprint' ? {} : sv.vie || {}, une = (vie.unes || [])[0];
+  finDeCourse({ id, title: last.round.gp, since: p.launchedAt, itw: vie.itw && !vie.itw.done ? vie.itw : null, une: une && une.round === last.round.round && une.season === sv.season.label ? une : null,
     podium: res.order.filter(o => !o.dnf).slice(0, 3).map(o => { const d = who(o); return { name: d.name, team: d.teamName, color: d.color, me: o.id === 'player' }; }),
     me: i >= 0 ? { pos: i + 1, dnf: res.order[i].dnf, of: res.order.length, grid: g >= 0 ? g + 1 : (res.report && res.report.me && res.report.me.grid) || null } : null,
     before: quick ? null : avant.standings.drivers, after: quick ? null : sv.standings.drivers, stdTitle: 'Classement du championnat',
@@ -52,6 +53,8 @@ async function wheelGate() {
 }
 
 async function launch(id) {
+  const partie = window.CUR && window.CUR.id === id ? window.CUR : null;
+  if ((partie ? partie.settings : STATE.settings).avantCourse !== false && !(await avantCourse(id))) return;
   if (!(await wheelGate())) return;
   document.querySelectorAll('.overlay').forEach(o => o.remove());
   const wait = h('div', { class: 'overlay' }, h('div', { class: 'modal' }, h('div', { class: 'lights on' }, h('i'), h('i'), h('i'), h('i'), h('i')),

@@ -29,6 +29,8 @@ class Store {
       sprints: true, weather: 'auto', weatherChange: 'auto', redFlag: 'rare', engineerRadio: 'important', engineerVoice: true, engineerVolume: 80, engineerAi: 'auto', specialLiveries: true, penalties: true, components: true, parcFerme: true, jumpStart: 2, drsLap: 'auto', applyNuzzi: true,
       safetyCar: 'on', vsc: 'auto', aiAssist: 1, adaptive: true, perfMode: 'auto', perfScale: 1, repaintNumbers: true, safetyCarModel: 'auto', musicVol: 35, sfxVol: 60, pad: {},
       engineerVoiceName: 'fr-FR-RemyMultilingualNeural', launchMethod: 'cm', timeMult: 1, trackState: 'auto', allTeams: false, engineerSetup: true, cutscene: true,
+      // vie de pilote (carriere et Mon Ecurie), puis imprevus et ambiance de course
+      interviews: true, permis: true, journal: true, rancune: true, pepins: true, standsVivants: true, avantCourse: true, formation: false,
     }, Store.migrate(this.get('settings.json', {})));
   }
   // reglages d'avant la mise a jour DRS/SC : l'ancien DRS fixe au tour 3 devient « selon l'epoque »

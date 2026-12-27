@@ -1,10 +1,10 @@
 'use strict';
-// Fin de course, une fois le resultat valide : podium, classement, moments forts, virage a travailler, puis la suite.
+// Fin de course, une fois le resultat valide : podium, interview, une du journal, classement, moments forts, virage a travailler, puis la suite.
 // Le bouton principal avance d'une etape ; « Passer » ferme tout de suite.
 
 // etapes a montrer, dans l'ordre : seulement celles qui ont quelque chose a dire
 function finEtapes(o) {
-  return [o.podium && o.podium.length && ['podium', 'Podium'], o.after && o.after.length && ['classement', 'Classement'], o.moments && ['moments', 'Moments forts'], o.virages && ['virages', 'À travailler'],
+  return [o.podium && o.podium.length && ['podium', 'Podium'], o.itw && ['interview', 'Interview'], o.une && ['journal', 'La une'], o.after && o.after.length && ['classement', 'Classement'], o.moments && ['moments', 'Moments forts'], o.virages && ['virages', 'À travailler'],
     o.next ? ['suite', 'Prochaine course'] : o.over ? ['saison', 'Saison terminée'] : null].filter(Boolean);
 }
 // points gagnes et places bougees entre deux classements (fleche absente a la premiere course ou pour un nouveau venu)
@@ -46,6 +46,8 @@ async function finDeCourse(o) {
         h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: d.color || 'var(--red)' } }), h('b', null, d.name))), h('td', { class: 'muted' }, d.teamName || d.team || ''),
         h('td', { class: 'fin-g' }, d.gain ? '+' + d.gain : ''), h('td', { class: 'pts' }, d.points))))];
     },
+    interview: () => [interviewCard(o.id, o.itw, () => renderHub(o.id))],
+    journal: () => [uneCard(o.une)],
     moments: () => [momentsCard(o.since)],
     virages: () => [lostTimeCard(o.since)],
     suite: () => { const n = o.next; return [h('div', { class: 'fin-next' }, n.track ? h('img', { src: '/img/track/' + encodeURIComponent(n.track) + '/' + encodeURIComponent(n.layout || '-') + '/outline.png', onerror: 'this.remove()' }) : null,

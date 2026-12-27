@@ -13,6 +13,7 @@ const SCAR = require('./safetycar');
 const DEV = require('./dev');
 const EXTRA = require('./extra');
 const ECURIE = require('./ecurie');
+const VIE = require('./vivant');
 const NOMS = require('./noms');
 const OVALES = require('./ovales');
 const QUALIFS = require('./qualifs');
@@ -367,6 +368,7 @@ function storeResult(save, ev, data) {
       PU.afterGp(save, ev.roundIdx, res, full, tid => tr[tid] != null ? tr[tid] : 90, { played: !!ev.puChecked, puFail: ev.puFail || null, totalLaps: rs && rs.laps || 0 });
     } catch (e) { /* composants : jamais bloquant */ }
   }
+  if (!data.simulated) { try { VIE.afterStep(save, ev, res, data.report && data.report.penalty); } catch (e) { console.error('Vie de pilote', e.message); } }
   afterRound(save, ev.roundIdx);
   return res;
 }
@@ -499,6 +501,7 @@ function adaptiveDifficulty(save, ev, parsed) {
 }
 
 function simulateEvent(save, ev, playerGuess) {
+  if (VIE.banned(save, ev.roundIdx)) VIE.replace(save, ev, ev.reserve); // suspendu : un reserviste prend ta voiture
   const ents = playerGuess != null ? ev.entries.map(e => Object.assign({}, e, { level: e.isPlayer ? playerGuess : e.level })) : simEntries(ev.entries, save);
   const wet = /rain|drizzle|storm/.test(ev.weather || '');
   const hasQ = ev.sessions.some(x => x.type === 'Q');
@@ -573,6 +576,7 @@ function afterRound(save, roundIdx) {
   if (save.career && s.dev) { DEV.afterRound(save, roundIdx, standings(s)); DEV.roundIncome(save, roundIdx); }
   if (save.career) { try { EXTRA.afterRound(save, roundIdx, standings(s)); } catch (e) { /* evenement facultatif */ } }
   if (save.career) { try { updateTrust(save); } catch (e) { /* */ } }
+  try { VIE.afterRound(save, roundIdx, standings(s)); } catch (e) { console.error('Vie de pilote', e.message); }
 }
 
 // Carriere : argent + developpement (ajoute aussi aux carrieres deja commencees)
@@ -858,7 +862,7 @@ function updateTrust(save) {
   const pos = st.drivers.findIndex(d => d.id === 'player') + 1 || st.drivers.length;
   const d = EXTRA.mateDuels(s);
   const w = Math.min(1, done / Math.max(4, (s.calendar.length || 20) * 0.4)); // en debut de saison, on juge peu
-  const t = U.clamp(60 + ((s.objective.target - pos) * 5 + (d.me - d.mate) * 4) * w, 0, 100);
+  const t = U.clamp(60 + ((s.objective.target - pos) * 5 + (d.me - d.mate) * 4) * w + (s.trustItw || 0), 0, 100); // + ce que tes interviews ont change
   s.trust = Math.round(t);
   c.feed = c.feed || [];
   if (s.trust < 30 && !c.warned && done >= 3) {

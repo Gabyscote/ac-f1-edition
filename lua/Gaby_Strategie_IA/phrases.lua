@@ -15,6 +15,28 @@ return {
   quali_2 = "C'est la qualif. Un tour propre, c'est tout ce qu'il faut.",
   lance_go_1 = "Tour de lancement. Reste en file, chauffe les pneus et les freins, pas de dépassement.",
   lance_vert_1 = "Drapeau vert, c'est parti !",
+  form_go_1 = "Tour de formation. Chauffe les pneus et les freins, garde ta position et reviens sur ta case.",
+  form_vert_1 = "C'est parti, allez, allez !",
+
+  -- problemes a gerer (pepins.lua)
+  pep_drs_1 = "On a un souci : le DRS reste fermé. On cherche une solution, défends-toi sans lui.",
+  pep_drs_2 = "Le DRS ne répond plus. Fais sans pour l'instant, on travaille dessus.",
+  pep_drs_ok_1 = "C'est bon, le DRS remarche. Tu peux l'utiliser.",
+  pep_chauffe_1 = "Le moteur chauffe, on perd de la puissance. Lève le pied un peu avant les freinages.",
+  pep_chauffe_2 = "Températures trop hautes. Lève le pied en bout de ligne droite pour refroidir.",
+  pep_chauffe_max_1 = "C'est trop chaud ! Lève le pied avant chaque freinage, il faut sauver ce moteur.",
+  pep_chauffe_ok_1 = "Températures revenues à la normale. Beau travail, tu peux attaquer.",
+  pep_chauffe_tient_1 = "Ça refroidit bien. Garde ce rythme et on ira au bout.",
+  pep_boite_1 = "La boîte est fragile. Passe les rapports un par un, sans te presser.",
+  pep_boite_mal_1 = "Doucement avec la boîte, laisse un temps entre chaque rapport.",
+  pep_boite_mal_2 = "La boîte souffre. Un rapport à la fois.",
+
+  -- arrets aux stands (stands.lua)
+  stand_coince_1 = "Attends, attends ! Un écrou est coincé.",
+  stand_coince_2 = "Reste sur les freins, il y a un problème sur une roue.",
+  stand_lent_1 = "Un peu long, cet arrêt. Allez, on y va.",
+  stand_parfait_1 = "Arrêt parfait ! Fonce.",
+  stand_parfait_2 = "Superbe arrêt des mécanos. À toi de jouer.",
   q1_in_1 = "Q1 terminée, tu passes en Q2.",
   q2_in_1 = "Q2 terminée, tu es en Q3. Maintenant, on joue la pole.",
   q1_out_1 = "C'est fini, éliminé en Q1. On prépare la course.",

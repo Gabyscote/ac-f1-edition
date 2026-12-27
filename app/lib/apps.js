@@ -623,6 +623,9 @@ function writeAiConfig(acRoot, o) {
     'REFUEL=' + (o.refuel ? 1 : 0), 'PTS=' + (o.pts > 0 ? o.pts : 10), 'CLS=' + classLetters(o.classes),
     // trace des tours : coequipier (pour comparer, sans aucune consigne en course) ; contre-la-montre : l'appli note les tours et rien d'autre
     'TMATE=' + (o.teammate > 0 ? o.teammate : -1), 'TRACE_ONLY=' + (o.traceOnly ? 1 : 0),
+    // imprevus de course (vivant.js) : probleme a gerer, niveau des mecaniciens, tour de formation
+    'PEPIN=' + (o.pepin ? o.pepin.kind : ''), 'PEPIN_AT=' + (o.pepin ? o.pepin.at : 0), 'PEPIN_FATAL=' + (o.pepin && o.pepin.fatal ? 1 : 0),
+    'STANDS=' + (o.stands != null ? Math.round(o.stands) : -1), 'FORMATION=' + (o.formation ? 1 : 0),
     // pilotage des IA (ia.js, combat.lua) ; rancune : voitures qui en veulent au joueur
     ...(o.traceOnly ? [] : require('./ia').ini(o.rancune)),
     'CUTSCENE=' + (o.cutscene ? 1 : 0), // scene de fin de course (arrivee.lua)

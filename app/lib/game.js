@@ -292,7 +292,7 @@ function parseResults(out, nCars, opts) {
         if (opts.tyreRule !== false && (out.f1eNcomp || 0) >= 2 && names.length === 1 && !wet && raceLaps >= 10 && mine >= raceLaps * 0.9 && mine >= Math.max(1, leaderLaps - 1)) tyreSec = opts.tyreSeconds || 30;
         extra = contactSec + tyreSec;
         penalty = { car: pc, infractions: inf, tolerance: tol, count, seconds: count * sec + extra, exitSeconds: count * sec, contactSeconds: contactSec,
-          contacts: faults.length, contactsAll: (out.f1eContacts || []).length, tyreSeconds: tyreSec, tyres: out.f1eTyres || null };
+          contacts: faults.length, contactsAll: (out.f1eContacts || []).length, list: (out.f1eContacts || []).filter(c => c.other != null && (c.fault || c.bf)).map(c => ({ other: c.other, sev: c.sev, fault: !!c.fault, bf: !!c.bf })), tyreSeconds: tyreSec, tyres: out.f1eTyres || null };
         if (penalty.seconds > 0 && total[pc] > 0 && !orderOnly) {
           total[pc] += penalty.seconds * 1000;
           const others = order.filter(i => i !== pc);
