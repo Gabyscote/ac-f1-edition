@@ -9,7 +9,7 @@ const GMENU = [
   ['Options', [['settings', 'Réglages', '#/reglages', 'Course, volant, image, affichage, règles'], ['ai', 'Analyse des IA', '#/analyse-ia', 'Leur niveau face à toi'], ['diag', 'Diagnostic', '#/diag', 'Ce que le launcher a trouvé']]],
 ];
 // tous les reglages au meme endroit : ces pages partagent une barre, en haut
-const OPTIONS = [['#/reglages', 'Course et launcher'], ['#/volant', 'Volant et caméras'], ['#/graphismes', 'Graphismes'], ['#/affichage', 'Affichage en course'], ['#/categories', 'Catégories et règles']];
+const OPTIONS = [['#/reglages', 'Course et launcher'], ['#/volant', 'Volant et caméras'], ['#/ia', 'Pilotage des IA'], ['#/graphismes', 'Graphismes'], ['#/affichage', 'Affichage en course'], ['#/categories', 'Catégories et règles']];
 const optNav = () => h('div', { class: 'optnav' }, OPTIONS.map(([href, t]) => h('button', { class: 'cp-chip' + (location.hash === href ? ' on' : ''), onclick: () => { FX.play('tab'); go(href); } }, t)));
 // modes de la categorie choisie, en premiere colonne du menu general
 function catSection() {
