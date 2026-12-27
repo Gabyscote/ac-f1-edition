@@ -94,7 +94,7 @@ function ttLaunch(b) {
     entries: [{ model: me.model, skin: skinCasque(me.model, me.skin), name: me.name, nat: me.nat, natName: me.natName }], penalties: false, trackState: 'optimum',
     geo: L.geo, base }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
   try { Apps.clearLauncherState(CFG.acRoot, { track: b.track, car: me.model }); } catch (e) { /* */ }
-  try { Apps.writeAiConfig(CFG.acRoot, { traceOnly: true, mode: 'chrono', cat: solo ? PERSO.catId(solo.group.id) : 'f1', track: b.track, car: me.model }); } catch (e) { console.error('Trace', e.message); }
+  try { Apps.writeAiConfig(CFG.acRoot, { traceOnly: true, garage: store.settings().garage, mode: 'chrono', cat: solo ? PERSO.catId(solo.group.id) : 'f1', track: b.track, car: me.model }); } catch (e) { console.error('Trace', e.message); }
   const iniFile = path.join(DATA, 'courses', 'tt_' + Date.now() + '.ini');
   Volant.debut({ car: me.model });
   Affichage.debut({ car: me.model, voitures: 1 });

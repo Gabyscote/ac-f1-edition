@@ -42,6 +42,9 @@ local function load()
   return s, w
 end
 
+-- ce reglage est-il bloque en ce moment ? (menu garage.lua)
+function PF.locked(n) return PF.enabled and snap ~= nil and not freed and sessType == ac.SessionType.Race and snap[n] ~= nil end
+
 function PF.reset()
   sessType, t, freed = nil, 0, false
 end
