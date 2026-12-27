@@ -43,10 +43,10 @@ test('fabricant et nom de chaque championnat, selon l\'annee', () => {
 test('commentateur : ne dit que ce qui est connu', () => {
   const { textes } = require('../app/lib/commentaire'), g = [1, 2, 3, 4, 5].map(pos => ({ pos, name: 'Pilote ' + pos, team: 'Ecurie ' + pos, me: pos === 4 }));
   const d = { gp: 'Grand Prix de Monaco', manche: 8, circuit: { name: 'Monaco' }, pneus: [], grille: g, vedettes: P.vedettes(g) }, t = textes(d);
-  assert.deepStrictEqual(d.vedettes, [2, 1, 0, 3]);
+  assert.deepStrictEqual(d.vedettes, [0, 1, 2, 3]); assert.deepStrictEqual(P.vedettes(g.map(x => Object.assign({}, x, { me: x.pos === 2 }))), [0, 1, 2]);
   assert.strictEqual(t.circuit, undefined); assert.strictEqual(t.pneus, undefined);
   assert.match(t.titre, /pour le Grand Prix de Monaco ! Huitième manche/);
-  assert.match(t.vedettes[2], /pole position, Pilote 1/); assert.match(t.vedettes[3], /Pilote 4.*quatrième place/); assert.match(t.grille, /Pilote 5/);
+  assert.match(t.vedettes[0], /pole position, Pilote 1/); assert.match(t.vedettes[3], /Pilote 4.*quatrième place/); assert.match(t.remontee, /Pilote 5/);
   assert.match(textes(Object.assign({}, d, { engages: true })).carton, /engagés/);
 });
 test('musiques du joueur : celles de son dossier, sinon celle du launcher', () => {

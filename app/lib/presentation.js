@@ -101,10 +101,10 @@ function pneusSerie(cat) {
 }
 
 // ---------- tout ----------
-// ceux qu'on montre en grand : du troisieme au premier (ou le premier de chaque categorie), puis toi
+// ceux qu'on montre en grand, dans l'ordre : les trois premiers (ou le premier de chaque categorie), puis toi si tu n'y es pas
 function vedettes(g) {
-  const cls = [...new Set(g.map(x => x.cls).filter(Boolean))], l = cls.length > 1 ? cls.map(c => g.findIndex(x => x.cls === c)) : [2, 1, 0].filter(i => g[i]), moi = g.findIndex(x => x.me);
-  return moi < 0 ? l : l.filter(i => i !== moi).concat(moi);
+  const cls = [...new Set(g.map(x => x.cls).filter(Boolean))], l = cls.length > 1 ? cls.map(c => g.findIndex(x => x.cls === c)) : [0, 1, 2].filter(i => g[i]), moi = g.findIndex(x => x.me);
+  return moi < 0 || l.includes(moi) ? l : l.concat(moi);
 }
 // ta meilleure place de chrono et les secteurs du circuit, d'apres tes tours notes en jeu ; cat : categorie des tours
 function mesTours(tours, r, cat) {
