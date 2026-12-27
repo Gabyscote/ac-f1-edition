@@ -631,6 +631,8 @@ function writeAiConfig(acRoot, o) {
     // endurance : depart lance et changement de pilote (depart.lua, relais.lua)
     'ROLLING=' + (o.endu && o.endu.rolling ? 1 : 0), 'RELAY=' + ((o.endu || {}).relay || 0), 'COPILOT=' + ((o.endu || {}).copilot || ''),
     'COPILOT_NAT=' + ((o.endu || {}).copilotNat || ''), 'PLAYER_NAT=' + ((o.endu || {}).playerNat || ''),
+    // pilotage des IA (ia.js, combat.lua, a la place de duel.lua) ; rancune : voitures qui en veulent au joueur
+    ...(o.traceOnly ? [] : require('./ia').ini(o.rancune)),
     // qualifications en trois phases : duree de chacune (minutes), vide = une seule seance
     'QSTAGES=' + (o.quali || []).join(','),
     // pneus secs autorises a ce Grand Prix (F1), du plus dur au plus tendre ; vide = tous
@@ -638,11 +640,9 @@ function writeAiConfig(acRoot, o) {
     'REFUEL=' + (o.refuel ? 1 : 0), 'PTS=' + (o.pts > 0 ? o.pts : 10), 'CLS=' + classLetters(o.classes),
     // trace des tours : coequipier (pour comparer, sans aucune consigne en course) ; contre-la-montre : l'appli note les tours et rien d'autre
     'TMATE=' + (o.teammate > 0 ? o.teammate : -1), 'TRACE_ONLY=' + (o.traceOnly ? 1 : 0),
-    // pilotage des IA (ia.js, combat.lua) ; rancune : voitures qui en veulent au joueur
-    ...(o.traceOnly ? [] : require('./ia').ini(o.rancune)),
-    'CUTSCENE=' + (o.cutscene ? 1 : 0), 'PODIUM=' + (o.podium ? 1 : 0), // scene de fin de course (arrivee.lua), retour au stand et podium (podium.lua)
+    'CUTSCENE=' + (o.cutscene ? 1 : 0), 'PODIUM=' + (o.podium ? 1 : 0), 'FINAL=' + (o.final ? 1 : 0), // scene de fin de course (arrivee.lua), podium (podium.lua), classement final puis retour au launcher (final.lua)
     'RETOURS=' + ([-1, 1, 3, 5].includes(+o.retours) ? +o.retours : 0), // retours en arriere par course (retour.lua) : -1 = sans limite, 0 = aucun
-    'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n');
+    'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
   fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
   // grille (couleurs du classement CMRT) et plan meteo de la partie d'avant : ceux de celle-ci, s'il y en a, sont ecrits apres
   for (const f of ['f1e_race.json', 'f1e_grid.ini', 'f1e_meteo.ini']) { try { fs.unlinkSync(path.join(dir, f)); } catch (e) { /* absent */ } }

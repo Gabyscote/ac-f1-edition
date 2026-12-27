@@ -5,7 +5,7 @@
 local M = {}
 local okS, Style = pcall(require, 'cmrtstyle')
 local okH, Hud = pcall(require, 'hud')
-local Arrivee, Podium, Bilan = require('arrivee'), require('podium'), require('bilan')
+local Arrivee, Podium, Bilan, Fin = require('arrivee'), require('podium'), require('bilan'), require('fin')
 local C = { page = 9, all = 12, rows = 10, slide = 0.35 } -- s par page ; s pour le classement complet ; lignes des autres pages ; s d'apparition
 M.config = C
 local cfg, V = nil, nil
@@ -111,11 +111,11 @@ M.stop = hide
 function M.update(dt, sim)
   local d = cfg and Bilan.data()
   local me = d and d.cars[0]
-  if not me or not me.fin or Arrivee.busy() or Podium.on or Podium.seen() or sim.isInMainMenu or sim.isLookingAtSessionResults then return hide() end
-  if sim.isPaused then return end
+  if not me or not me.fin or Arrivee.busy() or Podium.on or Podium.seen() or Fin.menu(sim) or Fin.over() then return hide() end
+  if sim.isPaused and not Fin.own then return end
   if not V then
     if d.clock - me.fin.t < 1 then return end -- la scene d'arrivee part dans la seconde
-    V = { t = 0, refresh = 0, all = 0 }
+    V = { t = -0.25, refresh = 0, all = -0.25 } -- le temps que le classement du HUD s'efface
     V.n, V.page = turn(1)
     ac.store('gabyStrat.tableau', 1)
   end
@@ -194,12 +194,11 @@ local function draw()
   ui.drawRectFilled(vec2(x, by_), vec2(x + w, by_ + 4 * u), rgbm(1, 1, 1, 0.18 * k0))
   ui.drawRectFilled(vec2(x, by_), vec2(x + w * math.min(1, V.t / (page[3] or C.page)), by_ + 4 * u), a(RED, k0))
 end
-pcall(function()
-  ui.onExclusiveHUD(function(mode)
-    if mode ~= 'game' or not V or not V.page or Podium.on then return end
-    local ok, err = pcall(draw)
-    if not ok and not M.err then M.err = true; ac.log('[F1E tableau] affichage : ' .. tostring(err)) end
-  end, true)
-end)
+function M.hud()
+  if not V or not V.page or V.all < 0 or Podium.on then return end
+  local ok, err = pcall(draw)
+  if not ok and not M.err then M.err = true; ac.log('[F1E tableau] affichage : ' .. tostring(err)) end
+end
+pcall(function() ui.onExclusiveHUD(function(mode) if mode == 'game' then M.hud() end end, true) end) -- « results » : final.lua
 pcall(ac.onRelease, hide)
 return M

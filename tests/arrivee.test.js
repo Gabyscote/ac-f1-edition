@@ -14,6 +14,8 @@ test('reglage transmis a l\'appli du jeu', () => {
   assert.match(lu({ cutscene: false }), /^CUTSCENE=0\r$/m);
   assert.match(lu({ podium: true }), /^PODIUM=1\r$/m);
   assert.match(lu({}), /^PODIUM=0\r$/m);
+  assert.match(lu({ final: true }), /^FINAL=1\r$/m);
+  assert.match(lu({}), /^FINAL=0\r$/m);
 });
 
 test('scene : plans, volant rendu, passage, aucune voiture sans pilote', t => {
@@ -34,5 +36,12 @@ test('panneau du tour de cooldown', t => {
   const py = process.platform === 'win32' ? 'python' : 'python3';
   if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
   const r = cp.spawnSync(py, [path.join(__dirname, 'lua', 'tableau_test.py')], { encoding: 'utf8', env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+});
+
+test('classement final : le menu du jeu cache, jamais bloque, Echap le rend', t => {
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
+  const r = cp.spawnSync(py, [path.join(__dirname, 'lua', 'final_test.py')], { encoding: 'utf8', env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) });
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
 });
