@@ -143,6 +143,7 @@ function patchCmrt(acRoot) {
   r.heure = patchCmrtHeure(acRoot);
   r.arrivee = patchCmrtArrivee(acRoot);
   r.limites = patchCmrtLimites(acRoot);
+  r.tableau = patchCmrtTableau(acRoot);
   // 5) DRS : memes regles que l'appli DRS (tour d'activation de la saison, pas de DRS sous safety car Nuzzi, ni avant 2011)
   r.drs = cmrtFile(acRoot, 'drs/first.lua', (t, nl) => {
     let x = rep(t, /local is_first_lap = is_race_session and player_lapcount < 1/,
@@ -218,12 +219,12 @@ function patchCmrtHeure(acRoot) {
 
 // Tour de cooldown : le classement du HUD reste celui de l'arrivee (ordre fige par l'enregistreur, gabyStrat.fin « voiture:place;... »),
 // et le widget des limites de piste n'annonce plus de tour invalide.
-function cmrtEnPlace(acRoot, rel, transforme) {
+function cmrtEnPlace(acRoot, rel, transforme, marque = 'F1E_FIN_COURSE') {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
   try {
     if (!U.exists(file)) return 'absent';
     const tx = P.lire(file);
-    if (tx.includes('F1E_FIN_COURSE')) return 'ok';
+    if (tx.includes(marque)) return 'ok';
     const nl = tx.includes('\r\n') ? '\r\n' : '\n', out = transforme(tx.replace(/\r\n/g, '\n'));
     if (!out) return 'introuvable';
     P.ecrire(file, out.replace(/\n/g, nl));
@@ -253,6 +254,20 @@ function patchCmrtLimites(acRoot) {
     const re = /\n( *)-- Layout: shift main element down when info bar is visible\n/;
     return re.test(t) ? t.replace(re, (m, sp) => '\n' + sp + 'if is_race and my_car.isRaceFinished then show_info_bar = false end -- F1E_FIN_COURSE' + m) : null;
   });
+}
+
+// Tour de cooldown : le classement laisse sa place au panneau de fin de course (tableau.lua), qui se pose au meme endroit.
+function patchCmrtTableau(acRoot) {
+  return cmrtEnPlace(acRoot, 'leaderboard/first.lua', t => {
+    const tete = 'function module.main()\n';
+    return t.includes(tete) ? t.replace(tete, () => tete + [
+      '    do -- F1E_TABLEAU : panneau du tour de cooldown d\'AC F1 Edition',
+      '        local p = ui.windowPos()',
+      '        local at = math.floor(p.x) .. \'|\' .. math.floor(p.y + 22)',
+      '        if at ~= F1E_lbAt then F1E_lbAt = at; ac.store(\'gabyStrat.lb\', at) end',
+      '        if tonumber(ac.load(\'gabyStrat.tableau\') or 0) == 1 then return end',
+      '    end', ''].join('\n')) : null;
+  }, 'F1E_TABLEAU');
 }
 
 // Classement CMRT facon F1 TV (pneus + arrets, couleur d'ecurie, coequipier surligne, tag +10 s)
@@ -610,7 +625,7 @@ function writeAiConfig(acRoot, o) {
   if (!U.exists(dir)) return false;
   const cl = x => String(x || '').replace(/[;=\r\n]/g, ' ').trim();
   const txt = ['; Ecrit par AC F1 Edition avant chaque course', 'PLAYER=' + String(o.player || '').replace(/[;=\r\n]/g, ' ').trim(), 'ASSIST=' + Math.max(0, Math.min(2, o.assist | 0)), 'STABILITY=' + (o.stability === false ? 0 : 1),
-    'CALM_AGGRESSION=' + (o.calmAggression != null ? o.calmAggression : 0.25), 'FUEL_RACE=' + (o.fuelRace > 0 ? o.fuelRace : 0), 'PENALTIES=' + (o.penalties ? 1 : 0), 'MATE=' + (o.mate != null && o.mate >= 0 ? o.mate : -1), 'MPGHOST=' + (o.mpGhost > 0 ? o.mpGhost : -1), 'PUFAIL=' + (o.puFail ? o.puFail.frac : -1), 'PUKIND=' + (o.puFail ? o.puFail.kind : ''), 'BASEMULT=' + (o.baseMult > 0 ? o.baseMult : 1), 'RACEMULT=' + (o.raceMult > 0 ? o.raceMult : 1), 'RADIO=' + (o.radio != null ? o.radio : 2), 'LAPS=' + (o.laps > 0 ? o.laps : 0), 'VOICE=' + (o.voice === false ? 0 : 1), 'ENG_AI=' + (o.engAi === 'off' ? 0 : o.engAi === 'local' ? 2 : 1), 'ENG_PORT=' + (o.enginePort || 8726), 'VOICE_VOL=' + (o.voiceVol != null ? o.voiceVol : 80), 'STATUS=' + (o.status || 0), 'DRSLAP=' + (o.drsLap != null ? o.drsLap : 0), 'WEAR=' + (o.wear > 0 ? o.wear : 1), 'DUEL=0', 'VSC=' + (o.vsc ? 1 : 0), 'DC_ONLY=' + (o.dcOnly ? 1 : 0), 'SETUP=' + (o.setup === false ? 0 : 1), 'DOWNFORCE=' + (o.downforce || 'med'), 'PARCFERME=' + (o.parcFerme ? 1 : 0), 'SPRINT=' + (o.sprint ? 1 : 0), 'TYRERULE=' + (o.tyreRule === false ? 0 : 1), 'GPLAPS=' + (o.gpLaps > 0 ? o.gpLaps : 0), 'REDFLAG=' + (o.redFlag ? 1 : 0), 'TRACKKEY=' + String(o.trackKey || '').replace(/[^\w.-]/g, '_'),
+    'CALM_AGGRESSION=' + (o.calmAggression != null ? o.calmAggression : 0.25), 'FUEL_RACE=' + (o.fuelRace > 0 ? o.fuelRace : 0), 'PENALTIES=' + (o.penalties ? 1 : 0), 'MATE=' + (o.mate != null && o.mate >= 0 ? o.mate : -1), 'MPGHOST=' + (o.mpGhost > 0 ? o.mpGhost : -1), 'PUFAIL=' + (o.puFail ? o.puFail.frac : -1), 'PUKIND=' + (o.puFail ? o.puFail.kind : ''), 'BASEMULT=' + (o.baseMult > 0 ? o.baseMult : 1), 'RACEMULT=' + (o.raceMult > 0 ? o.raceMult : 1), 'RADIO=' + (o.radio != null ? o.radio : 2), 'LAPS=' + (o.laps > 0 ? o.laps : 0), 'VOICE=' + (o.voice === false ? 0 : 1), 'ENG_AI=' + (o.engAi === 'off' ? 0 : o.engAi === 'local' ? 2 : 1), 'ENG_PORT=' + (o.enginePort || 8726), 'VOICE_VOL=' + (o.voiceVol != null ? o.voiceVol : 80), 'STATUS=' + (o.status || 0), 'DRSLAP=' + (o.drsLap != null ? o.drsLap : 0), 'WEAR=' + (o.wear > 0 ? o.wear : 1), 'VSC=' + (o.vsc ? 1 : 0), 'DC_ONLY=' + (o.dcOnly ? 1 : 0), 'SETUP=' + (o.setup === false ? 0 : 1), 'DOWNFORCE=' + (o.downforce || 'med'), 'PARCFERME=' + (o.parcFerme ? 1 : 0), 'SPRINT=' + (o.sprint ? 1 : 0), 'TYRERULE=' + (o.tyreRule === false ? 0 : 1), 'GPLAPS=' + (o.gpLaps > 0 ? o.gpLaps : 0), 'REDFLAG=' + (o.redFlag ? 1 : 0), 'TRACKKEY=' + String(o.trackKey || '').replace(/[^\w.-]/g, '_'),
     // partie lancee : l'appli verifie que la session en jeu est bien celle-ci (circuit, voiture, heure) avant d'appliquer quoi que ce soit
     // ingenieur : ravitaillement autorise, nombre de places qui marquent, classe de chaque voiture (une lettre par voiture)
     // endurance : depart lance et changement de pilote (depart.lua, relais.lua)
@@ -623,8 +638,10 @@ function writeAiConfig(acRoot, o) {
     'REFUEL=' + (o.refuel ? 1 : 0), 'PTS=' + (o.pts > 0 ? o.pts : 10), 'CLS=' + classLetters(o.classes),
     // trace des tours : coequipier (pour comparer, sans aucune consigne en course) ; contre-la-montre : l'appli note les tours et rien d'autre
     'TMATE=' + (o.teammate > 0 ? o.teammate : -1), 'TRACE_ONLY=' + (o.traceOnly ? 1 : 0),
-    'CUTSCENE=' + (o.cutscene ? 1 : 0), // scene de fin de course (arrivee.lua)
-    'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n'); // directeur des combats coupe : zigzags et accrochages au depart
+    // pilotage des IA (ia.js, combat.lua) ; rancune : voitures qui en veulent au joueur
+    ...(o.traceOnly ? [] : require('./ia').ini(o.rancune)),
+    'CUTSCENE=' + (o.cutscene ? 1 : 0), 'PODIUM=' + (o.podium ? 1 : 0), // scene de fin de course (arrivee.lua), retour au stand et podium (podium.lua)
+    'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n');
   fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
   // grille (couleurs du classement CMRT) et plan meteo de la partie d'avant : ceux de celle-ci, s'il y en a, sont ecrits apres
   for (const f of ['f1e_race.json', 'f1e_grid.ini', 'f1e_meteo.ini']) { try { fs.unlinkSync(path.join(dir, f)); } catch (e) { /* absent */ } }

@@ -35,13 +35,17 @@ test('HUD CMRT : classement fige et limites de piste muettes apres l\'arrivee', 
   const P = put('common/players.lua', ['local mod = {}', 'local function sort_table(to_sort)', '            return a.car.racePosition < b.car.racePosition', 'end', 'local function simple_sort(to_sort)',
     '        return a.car.racePosition < b.car.racePosition', 'end', '    return leaderboard_info.car.racePosition', 'return mod', ''].join('\r\n'));
   const L = put('limits/first.lua', ['    end', '', '    -- Layout: shift main element down when info bar is visible', '    local bar_h = 1', ''].join('\r\n'));
+  const T = put('leaderboard/first.lua', ['local module = {}', 'function module.main()', '    local x = 1', 'end', 'return module', ''].join('\r\n'));
   const r = Apps.patchCmrt(root);
-  assert.deepStrictEqual([r.arrivee, r.limites], ['modifié', 'modifié']);
+  assert.deepStrictEqual([r.arrivee, r.limites, r.tableau], ['modifié', 'modifié', 'modifié']);
   const p = P(), l = L(), moitie = p.split('else -- F1E_ORIGINE');
   assert.strictEqual((moitie[0].match(/f1ePlace\(/g) || []).length, 6); // la fonction, 2 comparaisons (2 fois chacune), la place
   assert.ok(!/f1ePlace/.test(moitie[1]), 'version d\'origine intacte');
   assert.match(l.split('else -- F1E_ORIGINE')[0], /isRaceFinished then show_info_bar = false end/);
   assert.ok(!/[^\r]\n/.test(p) && !/[^\r]\n/.test(l));
+  const tb = T(), tm = tb.split('else -- F1E_ORIGINE');
+  assert.match(tm[0], /function module\.main\(\)\r\n    do -- F1E_TABLEAU[\s\S]*gabyStrat\.tableau[\s\S]*then return end\r\n    end\r\n    local x = 1/);
+  assert.ok(!/F1E_TABLEAU/.test(tm[1]), 'version d\'origine intacte');
   const again = Apps.patchCmrt(root);
-  assert.deepStrictEqual([again.arrivee, again.limites, P(), L()], ['ok', 'ok', p, l]);
+  assert.deepStrictEqual([again.arrivee, again.limites, again.tableau, P(), L(), T()], ['ok', 'ok', 'ok', p, l, tb]);
 });

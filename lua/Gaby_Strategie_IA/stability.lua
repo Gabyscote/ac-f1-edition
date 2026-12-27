@@ -256,7 +256,7 @@ function S.update(dt, enabled, data, markDirty, scActive, scCarIndex, isRace)
 
       if st.base and st.base > 0 then
         local mul = (ov and ov.level) or 1
-        local target = math.min(1, st.base * mul) * factor
+        local target = math.min(math.max(1, st.base), st.base * mul) * factor -- un niveau au-dessus de 100 % reste ce qu'il est
         if factor < 0.9995 or math.abs(mul - 1) > 0.0005 then
           if not st.applied or math.abs((st.lastSet or 0) - target) > 0.002 then
             physics.setAILevel(i, target * st.scale)
