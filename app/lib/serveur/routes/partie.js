@@ -16,7 +16,7 @@ const Store = require('../../store');
 const CATS = require('../../categories');
 const CRULES = require('../../categories/rules');
 const { send, readBody, fail } = require('../../core/http');
-const { ctx, store, S, CFG } = require('../etat');
+const { ctx, store, S, CFG, DATA } = require('../etat');
 const { saveView, gridSizeOf } = require('../vues');
 const { createSave, penaltyOpts, summaryOf, startTeamSeason } = require('../parties');
 const { launchNext } = require('../lancement');
@@ -42,6 +42,7 @@ module.exports = async function (req, res, url) {
     save.settings = Object.assign({}, store.settings(), Store.migrate(save.settings || {}));
     const sub = mm[2] || '';
     if (!sub && req.method === 'GET') return send(res, 200, saveView(save));
+    if (sub === '/presentation') return send(res, 200, { p: require('../../presentation').donnees(ctx(), CFG.acRoot, save, require('../../tours')(() => CFG.acRoot, DATA).list()) });
     const b = req.method === 'POST' ? await readBody(req) : {};
     if ((mm = sub.match(/^\/archive\/(\d+)$/))) {
       const a = U.readJson(path.join(archiveDir(save.id), (+mm[1]) + '.json'), null);
