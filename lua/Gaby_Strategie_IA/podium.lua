@@ -12,6 +12,7 @@ local Passer = require('passer')
 local Arrivee = require('arrivee')
 local Bonhomme = require('bonhomme')
 local Bilan = require('bilan')
+local Fin = require('fin')
 local okH, Hud = pcall(require, 'hud')
 
 local C = {
@@ -207,6 +208,11 @@ local function place()
     end
     physics.setAINoInput(i, true, true)
   end
+  local me = ac.getCar(0)
+  if (me.position - V.box.pos):length() > C.near * 2 then
+    local ok, err = pcall(physics.setCarPosition, 0, V.box.pos, V.box.dir * -1)
+    if not ok then say('ta voiture : ' .. tostring(err)) end
+  end
   V.parked = true
 end
 -- si une version de CSP attend l'inverse, la voiture posee a l'envers est retournee
@@ -279,6 +285,7 @@ local function clean()
 end
 M.stop = finish
 function M.seen() return S ~= nil and S.shown == true end -- le podium a ete montre
+function M.wanted() return cfg ~= nil and S ~= nil and not S.done and ac.getCar(0).isRaceFinished == true end -- il reste a montrer
 function M.configure(c)
   clean()
   cfg = c and tonumber(c.PODIUM or 0) == 1 and c or nil
@@ -353,7 +360,7 @@ local function start(sim, list, place, sl, goes)
 end
 local function play(dt, sim)
   V.t = V.t + dt
-  if sim.isInMainMenu or sim.isLookingAtSessionResults then return finish('scene arretee') end
+  if Fin.menu(sim) then return finish('scene arretee') end
   pcall(physics.lockUserControlsFor, 0.5)
   pcall(physics.forceUserBrakesFor, 0.5, 1)
   if V.phase == 'noir' then
@@ -407,8 +414,8 @@ function M.update(dt, sim, sc)
   if not cfg then return end
   local ses, me = ac.getSession(sim.currentSessionIndex), ac.getCar(0)
   if not me or not ses or ses.type ~= ac.SessionType.Race then if S then clean() end return end
-  if sim.isPaused then return end
-  if not S or not sim.isSessionStarted and S.seen > 0 then clean(); S = { seen = 0, hint = 0, still = 0, look = 0 } end
+  if sim.isPaused and not Fin.own then return end
+  if not S or not sim.isSessionStarted and not Fin.own and S.seen > 0 then clean(); S = { seen = 0, hint = 0, still = 0, look = 0 } end
   if S.back then -- le jeu remet la vue d'avant ; s'il est reste en camera libre, on le fait
     S.back.t = S.back.t + dt
     if S.back.t > 0.3 then
@@ -416,7 +423,7 @@ function M.update(dt, sim, sc)
       S.back = nil
     end
   end
-  if not sim.isSessionStarted then return end
+  if not sim.isSessionStarted and not Fin.own then return end
   if not me.isRaceFinished then S.seen = S.seen + dt end
   if V then
     local ok, err = pcall(play, dt, sim)
@@ -425,7 +432,7 @@ function M.update(dt, sim, sc)
   end
   if S.done or not me.isRaceFinished then return end
   if S.seen < 5 then S.done = true return end -- appli relancee apres l'arrivee
-  if Arrivee.busy() or sim.isInMainMenu or sim.isLookingAtSessionResults then return end
+  if Arrivee.busy() or Fin.menu(sim) then return end
   S.box = S.box or box(0)
   if not S.box then S.done = true return say('emplacement de stand inconnu') end
   S.hint = S.hint + dt
@@ -452,7 +459,14 @@ function M.update(dt, sim, sc)
     end
   end
   S.still = S.place and (S.dist < C.near or me.isInPit) and (me.speedKmh or 0) < 2 and S.still + dt or 0
-  if S.still < C.still then return end
+  if S.still < C.still then
+    if not Fin.over() then return end
+    -- le jeu a ouvert ses resultats avant ton retour au stand : la scene part d'ici, ta voiture est posee a sa place pendant l'ecran noir
+    S.list = ranking()
+    S.place = mine(S.list) or 99
+    S.slots, S.goes = parc(S.list, S.place, sim, sc)
+    if S.boards ~= false then pcall(boards, S.slots) end
+  end
   if sim.isVRMode then S.done = true return end -- casque : une camera qui bouge seule donne la nausee
   local ok, err = pcall(start, sim, S.list, S.place, S.slots, S.goes)
   if not ok then finish('erreur : ' .. tostring(err)); S.done = true end
@@ -499,31 +513,34 @@ local function draw()
   local rows = {}
   for n = 1, 3 do rows[#rows + 1] = V.list[n] end
   if V.place > 3 and V.list[V.place] then rows[#rows + 1] = V.list[V.place] end
-  local h = 58 * u
+  local TV, fade = Style.TV, Style.fade
+  local h, w = 58 * u, 760 * u
   local y0 = e.y - 100 * u - #rows * h
-  text('PODIUM', 44 * u, x, y0 - 66 * u, 1, 'bold')
   local since = V.shot > 1 and 9 or V.t
+  local k0 = smooth(since / 0.5)
+  ui.drawRectFilled(vec2(x, y0 - 74 * u), vec2(x + 8 * u, y0 - 74 * u + 54 * u * k0), TV.RED)
+  Style.text('PODIUM', 44 * u, vec2(x + 26 * u, y0 - 76 * u), fade(Style.C.WHITE, k0), 'bold')
   for k, r in ipairs(rows) do
     local s, y, me = smooth((since - 0.2 - k * 0.12) / 0.35), y0 + (k - 1) * h, r.i == 0
-    ui.drawRectFilled(vec2(x, y), vec2(x + 620 * u, y + h - 6 * u), me and rgbm(1, 1, 1, 0.92 * s) or rgbm(0, 0, 0, 0.7 * s))
-    ui.drawRectFilled(vec2(x, y), vec2(x + 6 * u, y + h - 6 * u), a(colorOf(r.i) or (me and RED or Style.C.GRAY), s))
-    local col = me and rgbm(0.05, 0.05, 0.07, 1) or Style.C.WHITE
-    text(tostring(r.n), 30 * u, x + 26 * u, y + 7 * u, s, 'bold', col)
-    text(r.name, 30 * u, x + 90 * u, y + 7 * u, s, 'med', col)
+    local col, gap = me and TV.INK or Style.C.WHITE, Style.gap(r)
+    ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h - 6 * u), fade(me and TV.ME or TV.CARD, s))
+    ui.drawRectFilled(vec2(x, y), vec2(x + 8 * u, y + h - 6 * u), a(colorOf(r.i) or TV.DIM, s))
+    text(tostring(r.n), 30 * u, x + 28 * u, y + 7 * u, s, 'bold', col)
+    text(r.name, 30 * u, x + 92 * u, y + 7 * u, s, 'bold', col)
+    text(gap, 26 * u, x + w - 22 * u - Style.measure(gap, 26 * u, 'med'), y + 10 * u, s, 'med', col)
   end
   local t = 'Maintiens un bouton du volant ou Espace pour passer'
   text(t, 18 * u, e.x - x - Style.measure(t, 18 * u, 'med'), e.y - 62 * u, 0.7, 'med')
   local dip = math.max(0, 1 - V.t / 0.3)
   if dip > 0 then ui.drawRectFilled(vec2(0, 0), e, rgbm(0, 0, 0, dip)) end
 end
-pcall(function()
-  ui.onExclusiveHUD(function(mode)
-    if mode ~= 'game' or not cfg or not S or not okS or not V and (S.done or S.hint == 0 or Arrivee.busy()) then return end
-    local ok, err = pcall(draw)
-    if not ok and not M.err then M.err = true; say('affichage : ' .. tostring(err)) end
-    return V and (V.phase == 'plans' or V.t >= C.dark) and true or nil
-  end, true)
-end)
+function M.hud()
+  if not cfg or not S or not okS or not V and (S.done or S.hint == 0 or Arrivee.busy()) then return end
+  local ok, err = pcall(draw)
+  if not ok and not M.err then M.err = true; say('affichage : ' .. tostring(err)) end
+  return V and (V.phase == 'plans' or V.t >= C.dark) and true or nil
+end
+pcall(function() ui.onExclusiveHUD(function(mode) if mode == 'game' then return M.hud() end end, true) end) -- « results » : final.lua
 pcall(ac.onRelease, clean)
 
 return M

@@ -1,0 +1,45 @@
+-- Fin de course : quand Assetto Corsa ouvre son menu de resultats, nos scenes le remplacent (podium.lua, final.lua, tableau.lua).
+-- M.own : la fin est a nous. Le menu du jeu revient si une scene se bloque, ou avec Echap.
+-- Gabriel Roger & Claude, 2026
+local M = { own = false, t = 0, still = 0 }
+local C = { frozen = 1.5, max = 150 } -- s immobile avant de considerer que tu ne roules plus ; s immobile au plus avant de rendre le menu
+M.config = C
+local cfg, seen, last = nil, 0, nil
+
+function M.configure(c)
+  cfg = c and tonumber(c.FINAL or 0) == 1 and c or nil
+  M.own, M.t, M.still, seen, last = false, 0, 0, 0, nil
+end
+-- derniere seance du week-end : sinon le jeu doit passer a la suivante
+function M.last(sim) return (sim.currentSessionIndex or 0) >= (sim.sessionsCount or 1) - 1 end
+function M.results(sim) return sim.isLookingAtSessionResults == true end
+-- un menu du jeu est ouvert et ce n'est pas a nous de le remplacer
+function M.menu(sim) return not M.own and (sim.isInMainMenu or sim.isLookingAtSessionResults) or false end
+-- le jeu a fini la course et ta voiture ne roule plus : on enchaine
+function M.over() return M.own and M.still >= C.frozen end
+function M.release(why)
+  if M.own then ac.log('[F1E fin] menu du jeu rendu : ' .. why) end
+  M.own, cfg = false, nil
+end
+
+function M.update(dt, sim)
+  local ses = ac.getSession(sim.currentSessionIndex)
+  if not cfg or sim.isVRMode or not ses or ses.type ~= ac.SessionType.Race or not M.last(sim) then M.own = false return end
+  if not M.results(sim) then
+    if M.own and M.t > 0 then M.own, M.t, M.still, seen = false, 0, 0, 0 end -- course recommencee
+    if sim.isSessionStarted and not sim.isPaused then seen = seen + dt end
+    return
+  end
+  if not M.own then
+    if seen < 5 then return end
+    M.own, M.t, M.still, last = true, 0, 0, nil
+    ac.log('[F1E fin] resultats du jeu remplaces')
+  end
+  M.t = M.t + dt
+  local p = ac.getCar(0).position
+  M.still = last and (p - last):length() < 0.5 * dt and M.still + dt or 0
+  last = vec3(p.x, p.y, p.z)
+  if ac.isKeyDown(27) and M.t > 0.5 then return M.release('Echap') end
+  if M.still > C.max then M.release('trop long') end
+end
+return M

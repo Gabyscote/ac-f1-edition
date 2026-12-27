@@ -8,6 +8,7 @@ local M = {}
 local okS, Style = pcall(require, 'cmrtstyle')
 local Passer = require('passer')
 local okH, Hud = pcall(require, 'hud')
+local Fin = require('fin')
 
 local C = {
   wait = 0.5,                      -- s apres la ligne : le dernier tour est note avant que le pilote automatique n'invalide le suivant
@@ -159,7 +160,7 @@ end
 
 local function play(dt, sim, me)
   V.t = V.t + dt
-  if sim.isInMainMenu or sim.isLookingAtSessionResults or me.isInPitlane then return finish('scene arretee') end
+  if Fin.menu(sim) or me.isInPitlane then return finish('scene arretee') end
   if V.phase == 'auto' then
     if me.isAIControlled then
       local cam, why = ac.grabCamera('AC Paddock : arrivee')
@@ -288,7 +289,7 @@ end
 
 pcall(function()
   ui.onExclusiveHUD(function(mode)
-    if mode ~= 'game' or not V or not okS or not M.on then return end
+    if mode ~= 'game' and mode ~= 'results' or not V or not okS or not M.on then return end
     local ok, err = pcall(draw)
     if not ok and not M.err then M.err = true; say('affichage : ' .. tostring(err)) end
     return V.phase == 'plans' and true or nil -- pendant les plans, ni compteurs ni applis ; ensuite tout revient

@@ -42,6 +42,8 @@ Bilan = require('bilan')     -- temps, vitesses, arrets et ordre d'arrivee (glob
 Podium = require('podium')   -- retour au stand et podium (globale : meme raison)
 Tableau = require('tableau') -- panneau du tour de cooldown (globale : meme raison)
 Retour = require('retour')   -- retour en arriere en course (globale : meme raison)
+Fin = require('fin')         -- nos scenes a la place du menu de fin du jeu (globale : meme raison)
+Final = require('final')     -- classement final puis retour au launcher (globale : meme raison)
 
 local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
@@ -106,7 +108,7 @@ local function readLauncherConfig()
   Pepins.configure(nil)
   Stands.configure(nil)
   Formation.configure(nil)
-  Podium.configure(nil); Bilan.configure(nil); Tableau.configure(nil); Retour.configure(nil)
+  Podium.configure(nil); Bilan.configure(nil); Tableau.configure(nil); Retour.configure(nil); Fin.configure(nil); Final.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -129,7 +131,7 @@ local function readLauncherConfig()
   Pepins.configure(cfg)
   Stands.configure(cfg)
   Formation.configure(cfg)
-  Podium.configure(cfg); Bilan.configure(cfg); Tableau.configure(cfg); Retour.configure(cfg)
+  Podium.configure(cfg); Bilan.configure(cfg); Tableau.configure(cfg); Retour.configure(cfg); Fin.configure(cfg); Final.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -1546,7 +1548,7 @@ function script.update(dt)
   end
   errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
   safeRun('resume', Resume.update, dt, sim)
-  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); Retour.stop(); safeRun('moments', Moments.update, dt, sim); return end
+  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); Retour.stop(); Final.stop(); safeRun('moments', Moments.update, dt, sim); return end
   if sim.isOnlineRace then return end
   if not data then loadData() end
 
@@ -1581,10 +1583,12 @@ function script.update(dt)
   safeRun('trace', Trace.update, dt, sim, Direction.track.mode ~= 'green')
   safeRun('moments', Moments.update, dt, sim)
   safeRun('qualifs', Qualifs.update, dt, sim, Radio, scCarCached)
+  safeRun('fin', Fin.update, dt, sim)
   safeRun('arrivee', Arrivee.update, dt, sim, scCarCached)
   safeRun('bilan', Bilan.update, dt, sim, scCarCached)
   safeRun('podium', Podium.update, dt, sim, scCarCached)
   safeRun('tableau', Tableau.update, dt, sim)
+  safeRun('final', Final.update, dt, sim)
 
   -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
   -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, bagarres, ERS, meteo ni radio du launcher.

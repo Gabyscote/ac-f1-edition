@@ -222,7 +222,7 @@ module.exports = function (getAcRoot, DATA) {
         if (b && (!recs[k] || b.ms < recs[k].ms)) { recs[k] = { ms: b.ms, wet, when: d.when, lap: b }; fs.mkdirSync(own, { recursive: true }); U.writeJson(recFile(d), recs); }
       }
       const best = bestLap(d.laps);
-      idx[id] = { key, id, when: d.when, at: st.mtimeMs, type: d.type, track: d.track, layout: d.layout || '', car: d.car, mode: d.mode, cat: d.cat, laps: d.laps.length, clean: d.laps.filter(usable).length, best: best ? best.ms : null };
+      idx[id] = { key, id, when: d.when, at: st.mtimeMs, type: d.type, track: d.track, layout: d.layout || '', car: d.car, mode: d.mode, cat: d.cat, laps: d.laps.length, clean: d.laps.filter(usable).length, best: best ? best.ms : null, splits: Array.isArray(d.splits) ? d.splits.filter(x => x > 0.001 && x < 0.999) : undefined };
       changed = true;
     }
     for (const id of Object.keys(idx)) if (!files.includes(id + '.json')) { delete idx[id]; changed = true; }
@@ -245,4 +245,4 @@ module.exports = function (getAcRoot, DATA) {
   }
   return { list, get };
 };
-Object.assign(module.exports, { analyse, findCorners, parseTurn, spoken, readSession });
+Object.assign(module.exports, { analyse, findCorners, parseTurn, readTurns, spoken, readSession });

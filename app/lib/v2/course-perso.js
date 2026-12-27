@@ -261,7 +261,7 @@ module.exports = function coursePerso(o) {
       const idxG = groupIndex(S), anneeF1 = (content.cars[cfg.car] || {}).year;
       const pneus = !free && (cfg.rules || {}).gommesGP !== false && cid && anneeF1 && entries.every(e => groupOf(content.cars[e.model], idxG) === 'f1') ? GOMMES.gommes(anneeF1, cid) : null;
       Apps.applyF1Rules(CFG.acRoot, { drsLap: drsLapOf(grp, content.cars[cfg.car]), sc: false, vsc });
-      Apps.writeAiConfig(CFG.acRoot, { cutscene: st.cutscene !== false, podium: st.podium !== false, retours: st.retours, dcOnly: true, assist: st.aiAssist != null ? st.aiAssist : 1, gommes: pneus && pneus.annee ? pneus.liste : null, quali: phases, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
+      Apps.writeAiConfig(CFG.acRoot, { cutscene: st.cutscene !== false, podium: st.podium !== false, final: st.finLauncher !== false, retours: st.retours, dcOnly: true, assist: st.aiAssist != null ? st.aiAssist : 1, gommes: pneus && pneus.annee ? pneus.liste : null, quali: phases, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
         radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, drsLap: drsLapOf(grp, content.cars[cfg.car]),
         cat: catId(grp), track: cfg.track, car: cfg.car, setup: false });
     } catch (e) { console.error('Direction de course', e.message); }
