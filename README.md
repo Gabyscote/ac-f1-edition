@@ -1,6 +1,6 @@
 # Assetto Corsa F1 Edition
 
-Un launcher façon jeu F1 officiel pour **Assetto Corsa** (Content Manager + Custom Shaders Patch) : carrière multi-saisons de 2007 à 2026, championnat, Mon Écurie, course rapide, showroom, ingénieur radio en français, stratégies des IA, pénalités, moteurs et boîtes limités, parc fermé…
+Un launcher façon jeu F1 officiel pour **Assetto Corsa** (Content Manager + Custom Shaders Patch) : carrière multi-saisons de 2007 à 2026, championnat, Mon Écurie, course rapide, showroom, mode photo, ingénieur radio en français, stratégies des IA, pénalités, moteurs et boîtes limités, parc fermé…
 
 Créé par Gabriel Roger (avec Claude).
 

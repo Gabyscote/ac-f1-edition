@@ -22,6 +22,7 @@ module.exports = function v2(o) {
   const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), playerSkins: () => S.playerSkins, port: o.port, weatherName: o.weatherName, casque: o.casque });
   const COTE = require('./a-cote')({ S, store, EM, ctx: o.ctx, summaryOf: o.summaryOf, cardOf: o.cardOf });
   const CP = require('./course-perso')({ S, data: o.data, port: o.port, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName, casque: o.casque, fin: (ev, res) => (ev.defi ? DEFIS.fin(ev, res) : ev.champ ? MESURE.fin(ev, res) : null) });
+  const PHOTO = require('./mode-photo')({ S, data: o.data, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName, casque: o.casque });
   const DEFIS = require('./defis')({ S, data: o.data, CP, profile: () => store.profile(), settings: () => store.settings() });
   const MESURE = require('./sur-mesure')({ S, data: o.data, CP });
 
@@ -364,6 +365,15 @@ module.exports = function v2(o) {
         if (req.method !== 'POST') return send(res, 200, url.searchParams.get('id') ? MESURE.get(url.searchParams.get('id')) : MESURE.view());
         const b = await readBody(req), f = { '/sur-mesure': 'create', '/sur-mesure/launch': 'launch', '/sur-mesure/simulate': 'simulate', '/sur-mesure/delete': 'remove' }[p];
         return f ? send(res, 200, MESURE[f](b)) : fail(res, 'Action inconnue', 404);
+      }
+      if (p.startsWith('/photo')) {
+        if (req.method !== 'POST') return p === '/photo' ? send(res, 200, PHOTO.view()) : p === '/photo/event' ? send(res, 200, PHOTO.status()) : fail(res, 'Action inconnue', 404);
+        const b = await readBody(req);
+        if (p === '/photo/launch') return send(res, 200, PHOTO.launch(b));
+        if (p === '/photo/finish') return send(res, 200, PHOTO.finish());
+        if (p === '/photo/scene') return send(res, 200, PHOTO.save(b));
+        if (p === '/photo/scene/delete') return send(res, 200, PHOTO.remove(String(b.id || '')));
+        return fail(res, 'Action inconnue', 404);
       }
       if (p.startsWith('/perso')) {
         // course perso : n'importe quelle voiture, n'importe quel circuit, ses propres regles
