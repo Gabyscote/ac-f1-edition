@@ -42,6 +42,7 @@ local function finish(why)
   flag(0)
 end
 M.stop = finish
+function M.busy() return V ~= nil end -- pilote automatique ou camera encore a la scene
 
 function M.configure(c)
   finish()
