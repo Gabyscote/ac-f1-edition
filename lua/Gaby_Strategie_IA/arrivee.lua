@@ -6,6 +6,7 @@
 -- ac.store('gabyStrat.scene') : 1 = la scene tient la camera, 2 = vue rendue mais pilote automatique encore actif, 0 = rien.
 local M = {}
 local okS, Style = pcall(require, 'cmrtstyle')
+local Passer = require('passer')
 local okH, Hud = pcall(require, 'hud')
 
 local C = {
@@ -143,31 +144,10 @@ local SHOTS = {
 }
 
 -- ---------- deroulement ----------
--- une palette ou une vitesse engagee ne passe pas la scene : il faut garder l'appui
-local function pressed()
-  if ac.isKeyDown(32) or ac.isKeyDown(13) then return true end
-  for g = 0, 7 do if ac.isGamepadButtonPressed(g, ac.GamepadButton.A) then return true end end
-  for j = 0, ac.getJoystickCount() - 1 do
-    for b = 0, ac.getJoystickButtonsCount(j) - 1 do
-      local id = j * 1000 + b
-      local down = ac.isJoystickButtonPressed(j, b)
-      if V.t0 then if not down then V.stuck[id] = nil elseif not V.stuck[id] then return true end
-      elseif down then V.stuck[id] = true end -- deja appuye au debut (levier en H, bouton bloque)
-    end
-  end
-  return false
-end
-local function skipped(dt)
-  local ok, p = pcall(pressed)
-  V.t0 = true
-  V.held = ok and p and V.held + dt or 0
-  return V.held >= C.hold
-end
-
 local function start(sim, me)
   if sim.isVRMode or me.isInPitlane or me.isInPit or (me.speedKmh or 0) < 60 then return end -- casque : une camera qui bouge seule donne la nausee
   if not physics.allowed() then return say('pilote automatique indisponible sur ce circuit, pas de scene') end
-  V = { phase = 'auto', t = 0, held = 0, stuck = {}, mode = sim.cameraMode, res = sum(me), auto = true }
+  V = { phase = 'auto', t = 0, skip = Passer(C.hold), mode = sim.cameraMode, res = sum(me), auto = true }
   physics.setCarAutopilot(true)
 end
 
@@ -190,7 +170,7 @@ local function play(dt, sim, me)
   end
   if V.phase == 'plans' then
     if not me.isAIControlled then return finish('pilote automatique coupe, scene arretee') end
-    if skipped(dt) then return release() end
+    if V.skip(dt) then return release() end
     while V.t >= C.shots[V.shot] do
       V.t, V.shot = V.t - C.shots[V.shot], V.shot + 1
       if not C.shots[V.shot] then return release() end

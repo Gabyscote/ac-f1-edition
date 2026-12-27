@@ -33,6 +33,7 @@ Qualifs = require('qualifs') -- Q1, Q2, Q3 dans une seule seance (globale : meme
 Gommes = require('gommes')   -- pneus autorises au Grand Prix (globale : meme raison)
 Moments = require('moments') -- depassements et accrochages a revoir dans le replay (globale : meme raison)
 Moments.place = Direction.placeOf
+Resume = require('resume')   -- resume TV dans le replay (globale : meme raison)
 Arrivee = require('arrivee') -- scene de fin de course (globale : meme raison)
 
 local VERSION = '1.7'
@@ -1502,6 +1503,7 @@ function script.update(dt)
     ac.log(string.format('[F1E] saccade : image %.0f ms | app (image precedente) %.0f ms | plus lent : %s %.0f ms | depart=%s', dt * 1000, (errLogged.__lua or 0) * 1000, tostring(errLogged.__topName), (errLogged.__top or 0) * 1000, tostring(sim.isSessionStarted)))
   end
   errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
+  safeRun('resume', Resume.update, dt, sim)
   if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); safeRun('moments', Moments.update, dt, sim); return end
   if sim.isOnlineRace then return end
   if not data then loadData() end

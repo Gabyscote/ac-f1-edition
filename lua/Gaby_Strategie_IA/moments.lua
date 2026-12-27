@@ -232,6 +232,12 @@ function M.show(k)
   end
 end
 
+-- pour le resume TV (resume.lua) : se placer a un instant de la course, savoir ou en est le replay
+function M.moments() return S and mark and S.list end
+function M.goTo(t) M.arrived = false; seek = { id = S.id, t = t, n = 0, wait = 3 } end
+function M.seeking() return seek ~= nil end
+function M.clock() return S and mark and mark.id == S.id and mark.t or nil end
+
 -- une etape de recherche ; true = termine. lo et hi : images connues trop tot et trop tard
 local function step(sim)
   local n, cur, ms = sim.replayFrames or 0, sim.replayCurrentFrame or 0, sim.replayFrameMs or 0
@@ -267,7 +273,8 @@ local function replay(sim)
     -- demande recente seulement : un replay ouvert plus tard depuis Content Manager commence normalement
     if ok and type(d) == 'table' and math.abs(os.time() - (tonumber(d.at) or 0)) < 900 then
       S = read(d.id) or S
-      if S and S.id == d.id and (tonumber(d.k) or 0) > 0 then M.show(d.k) end
+      if S and S.id == d.id and tonumber(d.tv) == 1 then M.tvAsked = true
+      elseif S and S.id == d.id and (tonumber(d.k) or 0) > 0 then M.show(d.k) end
     end
   end
   if S and not M.opened then M.opened = true; pcall(function() ac.setWindowOpen('moments', true) end) end
@@ -277,7 +284,7 @@ local function replay(sim)
   if seek.wait > 0 then return end
   seek.wait = 3
   if seek.n == 0 then M.note = '' end
-  if step(sim) then seek = nil; pcall(ac.focusCar, 0) end
+  if step(sim) then M.arrived = mark.id == seek.id and math.abs((mark.t or 0) - seek.t) < 3; seek = nil; pcall(ac.focusCar, 0) end
 end
 
 function M.update(dt, sim)
@@ -315,6 +322,7 @@ function M.draw()
   if not can then ui.textWrapped('À revoir après l\'arrivée.')
   elseif (M.note or '') ~= '' then ui.textWrapped(M.note)
   else ui.textWrapped('Clique sur un moment pour le revoir.') end
+  if can and mark and M.tv and ui.button('Résumé TV') then M.tv() end
   ui.separator()
   for k, m in ipairs(S.list) do
     local txt = 'Tour ' .. m.lap .. '  ·  ' .. M.text(m) .. (m.where ~= '' and '  ·  ' .. m.where or '')
