@@ -25,6 +25,7 @@ ErsOn = okErs and type(Ers) == 'table'
 local ersErrLogged = false
 -- drapeaux jaunes et VSC (globale : script.update est pres de la limite de 60 variables externes de LuaJIT)
 Direction = require('direction')
+Combat = require('combat')   -- pilotage des IA : place laissee, depassements, defense (globale : meme raison)
 Trace = require('trace') -- trace des tours, pour « Où je perds du temps » dans le launcher (globale : meme raison)
 Depart = require('depart')   -- depart lance (globale : meme raison)
 Relais = require('relais')   -- changement de pilote a l'arret
@@ -34,8 +35,9 @@ Moments = require('moments') -- depassements et accrochages a revoir dans le rep
 Moments.place = Direction.placeOf
 Resume = require('resume')   -- resume TV dans le replay (globale : meme raison)
 Arrivee = require('arrivee') -- scene de fin de course (globale : meme raison)
-Combat = require('combat')   -- pilotage des IA : place laissee, depassements, defense (globale : meme raison)
+Bilan = require('bilan')     -- temps, vitesses, arrets et ordre d'arrivee (globale : meme raison)
 Podium = require('podium')   -- retour au stand et podium (globale : meme raison)
+Tableau = require('tableau') -- panneau du tour de cooldown (globale : meme raison)
 
 local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
@@ -90,14 +92,14 @@ local function readLauncherConfig()
   launcherCfg = nil
   raceCfg = nil
   Trace.configure(nil)
+  Combat.configure(nil)
   Moments.configure(nil)
   Qualifs.configure(nil)
   Depart.configure(nil)
   Relais.configure(nil)
   Gommes.configure(nil)
   Arrivee.configure(nil)
-  Combat.configure(nil)
-  Podium.configure(nil)
+  Podium.configure(nil); Bilan.configure(nil); Tableau.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -110,14 +112,14 @@ local function readLauncherConfig()
   Trace.configure(cfg)
   if tonumber(cfg.TRACE_ONLY or 0) == 1 then noLauncherSession(); Direction.configure(nil); return end -- contre-la-montre : l'appli note les tours et rien d'autre
   Direction.configure(cfg)
+  Combat.configure(cfg)
   Moments.configure(cfg)
   Qualifs.configure(cfg)
   Depart.configure(cfg)
   Relais.configure(cfg)
   Gommes.configure(cfg)
   Arrivee.configure(cfg)
-  Combat.configure(cfg)
-  Podium.configure(cfg)
+  Podium.configure(cfg); Bilan.configure(cfg); Tableau.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -1507,7 +1509,7 @@ function script.update(dt)
   end
   errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
   safeRun('resume', Resume.update, dt, sim)
-  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); safeRun('moments', Moments.update, dt, sim); return end
+  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); safeRun('moments', Moments.update, dt, sim); return end
   if sim.isOnlineRace then return end
   if not data then loadData() end
 
@@ -1541,7 +1543,9 @@ function script.update(dt)
   safeRun('moments', Moments.update, dt, sim)
   safeRun('qualifs', Qualifs.update, dt, sim, Radio, scCarCached)
   safeRun('arrivee', Arrivee.update, dt, sim, scCarCached)
+  safeRun('bilan', Bilan.update, dt, sim, scCarCached)
   safeRun('podium', Podium.update, dt, sim, scCarCached)
+  safeRun('tableau', Tableau.update, dt, sim)
 
   -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
   -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, bagarres, ERS, meteo ni radio du launcher.

@@ -29,3 +29,10 @@ test('podium : place au stand, voitures voisines, pilotes debout, tout enleve a 
   const r = cp.spawnSync(py, [path.join(__dirname, 'lua', 'podium_test.py')], { encoding: 'utf8', env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) });
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
 });
+
+test('panneau du tour de cooldown', t => {
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
+  const r = cp.spawnSync(py, [path.join(__dirname, 'lua', 'tableau_test.py')], { encoding: 'utf8', env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+});

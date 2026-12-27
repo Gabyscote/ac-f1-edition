@@ -143,6 +143,7 @@ function patchCmrt(acRoot) {
   r.heure = patchCmrtHeure(acRoot);
   r.arrivee = patchCmrtArrivee(acRoot);
   r.limites = patchCmrtLimites(acRoot);
+  r.tableau = patchCmrtTableau(acRoot);
   // 5) DRS : memes regles que l'appli DRS (tour d'activation de la saison, pas de DRS sous safety car Nuzzi, ni avant 2011)
   r.drs = cmrtFile(acRoot, 'drs/first.lua', (t, nl) => {
     let x = rep(t, /local is_first_lap = is_race_session and player_lapcount < 1/,
@@ -218,12 +219,12 @@ function patchCmrtHeure(acRoot) {
 
 // Tour de cooldown : le classement du HUD reste celui de l'arrivee (ordre fige par l'enregistreur, gabyStrat.fin « voiture:place;... »),
 // et le widget des limites de piste n'annonce plus de tour invalide.
-function cmrtEnPlace(acRoot, rel, transforme) {
+function cmrtEnPlace(acRoot, rel, transforme, marque = 'F1E_FIN_COURSE') {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
   try {
     if (!U.exists(file)) return 'absent';
     const tx = P.lire(file);
-    if (tx.includes('F1E_FIN_COURSE')) return 'ok';
+    if (tx.includes(marque)) return 'ok';
     const nl = tx.includes('\r\n') ? '\r\n' : '\n', out = transforme(tx.replace(/\r\n/g, '\n'));
     if (!out) return 'introuvable';
     P.ecrire(file, out.replace(/\n/g, nl));
@@ -253,6 +254,20 @@ function patchCmrtLimites(acRoot) {
     const re = /\n( *)-- Layout: shift main element down when info bar is visible\n/;
     return re.test(t) ? t.replace(re, (m, sp) => '\n' + sp + 'if is_race and my_car.isRaceFinished then show_info_bar = false end -- F1E_FIN_COURSE' + m) : null;
   });
+}
+
+// Tour de cooldown : le classement laisse sa place au panneau de fin de course (tableau.lua), qui se pose au meme endroit.
+function patchCmrtTableau(acRoot) {
+  return cmrtEnPlace(acRoot, 'leaderboard/first.lua', t => {
+    const tete = 'function module.main()\n';
+    return t.includes(tete) ? t.replace(tete, () => tete + [
+      '    do -- F1E_TABLEAU : panneau du tour de cooldown d\'AC F1 Edition',
+      '        local p = ui.windowPos()',
+      '        local at = math.floor(p.x) .. \'|\' .. math.floor(p.y + 22)',
+      '        if at ~= F1E_lbAt then F1E_lbAt = at; ac.store(\'gabyStrat.lb\', at) end',
+      '        if tonumber(ac.load(\'gabyStrat.tableau\') or 0) == 1 then return end',
+      '    end', ''].join('\n')) : null;
+  }, 'F1E_TABLEAU');
 }
 
 // Classement CMRT facon F1 TV (pneus + arrets, couleur d'ecurie, coequipier surligne, tag +10 s)

@@ -1,8 +1,9 @@
--- Apres la course : on rentre au stand, on se gare devant son panneau (1er au milieu, 2e et 3e de chaque cote), puis le podium.
+-- Apres la course : tout le monde se gare dans le parc, chacun a cote de son panneau (1er au milieu, 2e et 3e de chaque cote), puis le podium.
 -- Gabriel Roger & Claude, 2026
 --
--- La place a prendre est ton propre emplacement de stand : toujours libre, plat et accessible, sur tous les circuits. Les deux autres
--- voitures du podium sont posees sur les emplacements voisins pendant un ecran noir. Le podium est monte dans la voie des stands, la
+-- Le parc est la rangee des emplacements de stand. Ta place est ton propre emplacement : toujours libre, plat et accessible, sur tous les
+-- circuits. Les trois premiers ont trois emplacements cote a cote, autour du tien si tu en fais partie. Les voitures des IA arrivees y
+-- sont posees pendant un ecran noir ; celles qui roulent encore finissent leur course. Le podium est monte dans la voie des stands, la
 -- ou le sol est plat et degage ; s'il n'y a pas la place, la scene montre les voitures et le resultat.
 -- gabyStrat.scene (voir arrivee.lua) : 1 pendant la scene.
 local M = {}
@@ -10,16 +11,20 @@ local okS, Style = pcall(require, 'cmrtstyle')
 local Passer = require('passer')
 local Arrivee = require('arrivee')
 local Bonhomme = require('bonhomme')
+local Bilan = require('bilan')
 local okH, Hud = pcall(require, 'hud')
 
 local C = {
   near = 3,        -- m : gare a sa place
   still = 1,       -- s a l'arret
   dark = 0.7,      -- s de fondu au noir avant la scene
-  setup = 0.6,     -- s d'ecran noir pour poser les voitures et le podium
+  setup = 0.8,     -- s d'ecran noir pour poser les voitures et le podium
   hold = 0.6,      -- s d'appui pour passer
   hint = 10,       -- s du rappel « rentre au stand » apres la ligne
-  cars = 4.5,      -- s du plan sur les voitures
+  cars = 4.5,      -- s du plan sur les trois premieres voitures
+  parc = 6.5,      -- s du passage le long du parc
+  sweep = 60,      -- m parcourus au plus pendant ce passage
+  boards = 30,     -- panneaux numerotes dans panneaux.kn5
   shots = { 5.5, 4.5, 5 }, -- s : face au podium, le vainqueur, les trois de pres
 }
 M.config = C
@@ -32,11 +37,10 @@ local function say(t) ac.log('[F1E podium] ' .. t) end
 local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
 local function flat(v) return vec3(v.x, 0, v.z):normalize() end
 local function left(d) return vec3(d.z, 0, -d.x) end -- la gauche de quelqu'un qui regarde vers d
-local function cls(i) local s = tostring(cfg.CLS or ''); return s:sub(i + 1, i + 1) end
 
 -- ---------- modeles 3D ----------
-local function root(name)
-  local ok, n = pcall(function() return ac.findNodes('carsRoot:yes'):createBoundingSphereNode(name, 12) end)
+local function root(name, radius)
+  local ok, n = pcall(function() return ac.findNodes('carsRoot:yes'):createBoundingSphereNode(name, radius or 12) end)
   return ok and n or nil
 end
 local function drop(n) if n then pcall(function() n:dispose() end) end end
@@ -53,24 +57,13 @@ local function clear(from, to)
 end
 
 -- ---------- classement ----------
--- penalites en attente, en secondes : celles que l'appli publie (toi : « sorties|s », IA : « voiture:s;... »)
-local function penalties()
-  local r = { [0] = tonumber(tostring(ac.load('gabyStrat.pen') or ''):match('|(%d+)')) or 0 }
-  for i, s in tostring(ac.load('gabyStrat.penAll') or ''):gmatch('(%d+):(%d+)') do r[tonumber(i)] = tonumber(s) end
-  return r
-end
 -- voitures arrivees de ta categorie, dans l'ordre, penalites comprises
 local function ranking()
-  local pen, list = penalties(), {}
-  for i, f in pairs(S.fin) do if cls(i) == cls(0) then list[#list + 1] = { i = i, laps = f.laps, t = f.t + (pen[i] or 0), pos = f.pos } end end
-  table.sort(list, function(a, b)
-    if a.laps ~= b.laps then return a.laps > b.laps end
-    if a.t ~= b.t then return a.t < b.t end
-    return a.pos < b.pos
-  end)
-  for n, r in ipairs(list) do r.n, r.name = n, tostring(ac.getDriverName(r.i) or '') end
-  return list
+  local l = {}
+  for _, r in ipairs(Bilan.ranking()) do if r.fin then l[#l + 1] = r; r.n = #l end end
+  return l
 end
+local function done(i) local d = Bilan.data(); return d and d.cars[i] and d.cars[i].fin end
 local function mine(list) for _, r in ipairs(list) do if r.i == 0 then return r.n end end end
 
 -- ---------- emplacements ----------
@@ -82,20 +75,18 @@ local function box(i)
   if p.x == 0 and p.z == 0 then return nil end
   return { pos = vec3(p.x, p.y, p.z), dir = flat(t.look), own = i }
 end
--- emplacements des trois premiers, autour du tien ; { [place] = box }
-local function slots(place, sim, sc)
-  local me = box(0)
-  if not me then return {} end
-  local r = { [place] = me }
-  if place > 3 then return r end
+-- 1 si la voie des stands est a gauche de l'emplacement, -1 a droite : elle est du cote de la piste
+local function laneSide(b)
+  local z = ac.worldCoordinateToTrack(b.pos).z
+  return dot(ac.trackCoordinateToWorld(vec3(0, 0, z)) - b.pos, left(b.dir)) < 0 and -1 or 1
+end
+-- emplacements des trois premiers, cote a cote : autour du tien si tu en es, sinon les plus proches de toi ; { [place] = box }
+local function trio(place, me, all)
   local row = {}
-  for i = 1, sim.carsCount - 1 do
-    local b = i ~= sc and box(i)
-    if b then
-      local d = b.pos - me.pos
-      b.at = dot(d, me.dir)
-      if math.abs(dot(d, left(me.dir))) < 4 and math.abs(d.y) < 1.5 and math.abs(b.at) > 3 and math.abs(b.at) < 40 then row[#row + 1] = b end
-    end
+  for _, b in ipairs(all) do
+    local d = b.pos - me.pos
+    b.at = dot(d, me.dir)
+    if math.abs(dot(d, left(me.dir))) < 4 and math.abs(d.y) < 1.5 and math.abs(b.at) > 3 and math.abs(b.at) < 60 then row[#row + 1] = b end
   end
   local function side(s) -- voisins d'un cote, du plus proche au plus loin
     local l = {}
@@ -104,41 +95,88 @@ local function slots(place, sim, sc)
     return l
   end
   local front, back = side(1), side(-1)
-  if place == 1 then r[2], r[3] = front[1], back[1]
-  else
+  if place == 1 then return { me, front[1], back[1] } end
+  if place <= 3 then
     local l = (place == 2 and #back >= 2 or #front < 2) and back or front
-    r[1], r[5 - place] = l[1], l[2]
+    return { [place] = me, [1] = l[1], [5 - place] = l[2] }
   end
-  return r
+  local l = #front >= 3 and front or back
+  return #l >= 3 and { l[2], l[1], l[3] } or {}
+end
+-- tout le parc : slots { [place] = box } pour ta categorie, goes { [voiture] = box } pour toutes les IA a garer
+local function parc(list, place, sim, sc)
+  local me, all, slots, goes = box(0), {}, {}, {}
+  if not me then return slots, goes end
+  for i = 1, sim.carsCount - 1 do
+    local b = i ~= sc and box(i)
+    if b then all[#all + 1] = b end
+  end
+  local top, used, rank = trio(place, me, all), { me }, {}
+  local function free(b)
+    for _, o in ipairs(used) do if (o.pos - b.pos):length() < 2 then return false end end
+    return true
+  end
+  local function give(i, b)
+    used[#used + 1] = b
+    if rank[i] then slots[rank[i]] = b end
+    goes[i] = b
+  end
+  for _, r in ipairs(list) do rank[r.i] = r.n end
+  slots[place] = me
+  for n = 1, 3 do if list[n] and top[n] and list[n].i ~= 0 then give(list[n].i, top[n]) end end
+  -- les autres sur leur propre emplacement ; delogees par les trois premiers, elles prennent celui que ceux-ci laissent
+  local lost = {}
+  for _, b in ipairs(all) do
+    local i = b.own
+    if not goes[i] then
+      local c = ac.getCar(i)
+      local there = (c.position - b.pos):length() < 6
+      if free(b) then
+        if done(i) then give(i, b) elseif there then used[#used + 1] = b end
+      elseif done(i) or there then lost[#lost + 1] = i end
+    end
+  end
+  for _, i in ipairs(lost) do
+    for _, b in ipairs(all) do
+      if (done(b.own) or b.own == i) and free(b) then give(i, b) break end
+    end
+  end
+  return slots, goes
 end
 
--- panneaux devant les places
-local function boards(list)
-  for _, n in ipairs(S.boards or {}) do drop(n) end
-  S.boards = {}
-  for place, b in pairs(list) do
-    local eye = b.pos + UP * 0.7
-    local free, hit = clear(eye, eye + b.dir * 5.2)
-    local at = free and 4.8 or hit - 0.4
-    local p = b.pos + b.dir * at
-    local y = ground(p)
-    if at > 3.2 and y then
-      local n = root('F1E_PANNEAU_' .. place)
-      local m = n and n:loadKN5('podium/panneaux.kn5')
-      if m then
-        for k = 0, 3 do m:findNodes('PANNEAU_' .. k):setVisible(k == (place <= 3 and place or 0)) end
-        n:setPosition(vec3(p.x, y, p.z)):setOrientation(b.dir * -1, UP)
-        S.boards[#S.boards + 1] = n
+-- un panneau numerote par place, a cote du nez de la voiture, du cote des garages
+local function boards(slots)
+  local me = box(0)
+  if not S.boards then
+    local n = root('F1E_PARC', 400)
+    if not n or not n:loadKN5('podium/panneaux.kn5') then S.boards = false return say('panneaux introuvables') end
+    n:setPosition(me.pos)
+    S.boards = n
+  end
+  local out = left(me.dir) * -laneSide(me)
+  for k = 1, C.boards do
+    local b, node = slots[k], S.boards:findNodes('PANNEAU_' .. k)
+    local p, y
+    if b then
+      local eye = b.pos + UP * 0.7
+      local free, hit = clear(eye, eye + out * 2.6)
+      local side = free and 2 or hit - 0.55
+      if side >= 1.45 then p = b.pos + out * side + b.dir * 2.4
+      else -- mur trop pres : devant la voiture
+        free, hit = clear(eye, eye + b.dir * 5.2)
+        local at = free and 4.8 or hit - 0.4
+        p = at > 3.2 and b.pos + b.dir * at or nil
       end
+      y = p and ground(p)
     end
+    node:setVisible(y and true or false)
+    if y then node:setPosition(vec3(p.x, y, p.z) - me.pos):setOrientation(b.dir * -1, UP) end
   end
 end
 
 -- une place plate et degagee pour le podium, dans la voie des stands ; il regarde vers les voitures
 local function spot(sim, b)
-  local z = ac.worldCoordinateToTrack(b.pos).z
-  local lane = left(b.dir)
-  if dot(ac.trackCoordinateToWorld(vec3(0, 0, z)) - b.pos, lane) < 0 then lane = lane * -1 end -- la voie est du cote de la piste
+  local lane = left(b.dir) * laneSide(b)
   for _, a in ipairs({ 15, -15, 19, -19, 24, -24, 30, -30, 38, -38 }) do
     for _, l in ipairs({ 4.2, 5, 3.6, 6, 7.5 }) do
       local p, f = b.pos + b.dir * a + lane * l, b.dir * (a > 0 and -1 or 1)
@@ -160,43 +198,26 @@ local function spot(sim, b)
 end
 
 -- ---------- montage pendant l'ecran noir ----------
-local function put(i, b)
-  physics.setAICarPosition(i, b.pos, b.dir)
-  physics.setAINoInput(i, true, true)
-  V.moved[i] = b
+local function place()
+  for i, b in pairs(V.goes) do
+    local c = ac.getCar(i)
+    if (c.position - b.pos):length() > 1.5 or dot(c.look, b.dir) < 0.9 then
+      physics.setAICarPosition(i, b.pos, b.dir * -1) -- la direction a donner est l'oppose du nez
+      V.moved[i] = b
+    end
+    physics.setAINoInput(i, true, true)
+  end
+  V.parked = true
 end
--- les deux autres sur leur emplacement ; la voiture qui l'occupe prend le stand laisse libre
-local function place(sim)
-  local goes, home = {}, {}
-  for n = 1, 3 do
-    local r, b = V.list[n], V.slots[n]
-    if r and b and r.i ~= 0 then goes[r.i] = b end
-  end
-  for i, b in pairs(goes) do
-    home[#home + 1] = { i = i, box = box(i) }
-    b.taken = true
-  end
-  local free = {}
-  for _, h in ipairs(home) do
-    local used = false
-    for _, b in pairs(goes) do if h.box and (b.pos - h.box.pos):length() < 1 then used = true end end
-    if h.box and not used then free[#free + 1] = h.box end
-  end
-  for i, b in pairs(goes) do
-    local o = ac.getCar(b.own)
-    if b.own ~= i and not goes[b.own] and (o.position - b.pos):length() < 6 and #free > 0 then put(b.own, table.remove(free)) end
-  end
-  for i, b in pairs(goes) do put(i, b); V.trio = true end
-end
--- le sens de « dir » a change d'une version de CSP a l'autre : une voiture posee a l'envers est retournee
+-- si une version de CSP attend l'inverse, la voiture posee a l'envers est retournee
 local function check()
   for i, b in pairs(V.moved) do
-    if dot(ac.getCar(i).look, b.dir) < 0 then physics.setAICarPosition(i, b.pos, b.dir * -1) end
+    if dot(ac.getCar(i).look, b.dir) < 0 then physics.setAICarPosition(i, b.pos, b.dir) end
   end
 end
 local STEPS = { { 0, 0.75, 'trophee' }, { -1.55, 0.52, 'poing' }, { 1.55, 0.38, 'salut' } } -- x, hauteur, geste (meme modele que podium.kn5)
 local function build(sim)
-  local p = V.box and spot(sim, V.box)
+  local p = spot(sim, V.slots[1] or V.box)
   if not p then return say('pas de place pour le podium, voitures et resultat seulement') end
   local n = root('F1E_PODIUM')
   if not n then return end
@@ -232,7 +253,7 @@ local function hold(sim, on)
   local me = ac.getCar(0)
   for i = 1, sim.carsCount - 1 do
     local c = ac.getCar(i)
-    if on and not V.moved[i] and not V.held[i] and c.isInPitlane and (c.position - me.position):length() < 90 then V.held[i] = true; pcall(physics.setGentleStop, i, true) end
+    if on and not V.goes[i] and not V.held[i] and c.isInPitlane and (c.position - me.position):length() < 90 then V.held[i] = true; pcall(physics.setGentleStop, i, true) end
   end
   if not on then for i in pairs(V.held) do pcall(physics.setGentleStop, i, false) end end
 end
@@ -253,10 +274,11 @@ local function finish(why)
 end
 local function clean()
   finish()
-  if S then for _, n in ipairs(S.boards or {}) do drop(n) end end
+  if S and S.boards then drop(S.boards) end
   S = nil
 end
 M.stop = finish
+function M.seen() return S ~= nil and S.shown == true end -- le podium a ete montre
 function M.configure(c)
   clean()
   cfg = c and tonumber(c.PODIUM or 0) == 1 and c or nil
@@ -279,26 +301,54 @@ local SHOTS = {
   -- les voitures garees devant leur panneau ; un mur trop pres rapproche la camera
   voitures = function(k)
     local c = ac.getCar(0).position + UP * 0.6
-    if V.trio and V.slots[1] then c = V.slots[1].pos + UP * 0.6 end
+    if V.parked and V.slots[1] then c = V.slots[1].pos + UP * 0.6 end
     local d = V.box.dir
     local to = c + d * (9 - 4 * k) + left(d) * V.lane * (5.5 + k) + UP * (1.6 + 0.8 * k)
     local free, hit = clear(c, to)
     if not free then to = c + (to - c) * (math.max(3, hit - 0.4) / (to - c):length()) end
     aim(to, c, 48)
   end,
+  -- on longe le parc, au-dessus de la voie des stands, en finissant vers toi
+  parc = function(k)
+    local w, d = V.walk, V.box.dir
+    local p = V.box.pos + d * (w.from + (w.to - w.from) * smooth(k)) + left(d) * V.lane * w.side + UP * 2.7
+    aim(p, p + d * (w.to > w.from and 9 or -9) - left(d) * V.lane * (w.side + 0.5) - UP * 2.4, 52)
+  end,
 }
 
+-- trajet du passage le long du parc ; nil s'il y a trop peu de voitures
+local function walk()
+  local d, lo, hi, n, side = V.box.dir, 0, 0, 0, 6
+  local out = left(d) * V.lane
+  for _, b in pairs(V.slots) do
+    local e = b.pos - V.box.pos
+    local at = dot(e, d)
+    if math.abs(dot(e, out)) < 4 and math.abs(e.y) < 1.5 and math.abs(at) < 90 then
+      lo, hi, n = math.min(lo, at), math.max(hi, at), n + 1
+      local c = b.pos + UP * 2.7
+      local free, hit = clear(c, c + out * 6.5)
+      if not free then side = math.min(side, hit - 0.5) end
+    end
+  end
+  if n < 4 or side < 3 then return end
+  local from, to = hi, lo
+  if V.place > 3 and hi > -lo or V.place <= 3 then from, to = to, from end
+  if V.place > 3 then to, from = 0, math.abs(from) > math.abs(to) and from or to end
+  local s = to > from and 1 or -1
+  to = to - s * 5 -- la camera regarde devant elle : elle s'arrete avant la derniere voiture
+  from = to - s * math.max(8, math.min(C.sweep, math.abs(to - from) + 4))
+  return { from = from, to = to, side = side }
+end
+
 -- ---------- deroulement ----------
-local function start(sim, list, place, sl)
+local function start(sim, list, place, sl, goes)
   local mode = sim.cameraMode
   local cam, why = ac.grabCamera('AC Paddock : podium')
   if not cam then S.done = true; return say('camera indisponible : ' .. tostring(why)) end
   cam.ownShare = 0
-  V = { cam = cam, phase = 'noir', t = 0, list = list, place = place, slots = sl, box = box(0), moved = {}, held = {}, nodes = {}, skip = Passer(C.hold), mode = mode, plan = {} }
-  local b = V.box
-  local z = ac.worldCoordinateToTrack(b.pos).z
-  V.lane = dot(ac.trackCoordinateToWorld(vec3(0, 0, z)) - b.pos, left(b.dir)) < 0 and -1 or 1
-  S.done, M.on = true, true
+  V = { cam = cam, phase = 'noir', t = 0, list = list, place = place, slots = sl, goes = goes, box = box(0), moved = {}, held = {}, nodes = {}, skip = Passer(C.hold), mode = mode, plan = {} }
+  V.lane = laneSide(V.box)
+  S.done, S.shown, M.on = true, true, true
   ac.store('gabyStrat.scene', 1)
 end
 local function play(dt, sim)
@@ -311,19 +361,23 @@ local function play(dt, sim)
     if not V.set then
       V.set = true
       if physics.allowed() then
-        local ok, err = pcall(place, sim)
+        local ok, err = pcall(place)
         if not ok then say('voitures : ' .. tostring(err)) end
         pcall(hold, sim, true)
       end
       return
     end
-    if not V.built then
+    -- le temps que le jeu ait bouge les voitures
+    if not V.checked and V.t >= C.dark + 0.3 then V.checked = true; pcall(check) end
+    if not V.built and V.t >= C.dark + 0.4 then
       V.built = true
-      pcall(check)
       local ok, err = pcall(build, sim)
       if not ok then say('podium : ' .. tostring(err)); V.at = nil end
       if not V.at then for _, n in ipairs(V.nodes) do drop(n) end V.nodes, V.men, V.cup = {}, nil, nil end
-      V.plan[1] = { 'voitures', V.at and C.cars or C.cars * 2 }
+      V.plan[1] = { 'voitures', C.cars }
+      if V.parked then V.walk = walk() end
+      if V.walk then V.plan[2] = { 'parc', C.parc } elseif not V.at then V.plan[1][2] = C.cars * 2 end
+      V.podium = #V.plan + 1 -- premier plan sur le podium
       if V.at then for k, n in ipairs({ 'face', 'gagnant', 'trois' }) do V.plan[#V.plan + 1] = { n, C.shots[k] } end end
     end
     if V.t >= C.dark + C.setup then V.phase, V.shot, V.t = 'plans', 1, 0 end
@@ -337,7 +391,7 @@ local function play(dt, sim)
     if not V.plan[V.shot] then return finish() end
   end
   local p = V.plan[V.shot]
-  if V.shot > 1 then
+  if V.shot >= V.podium then
     V.show = (V.show or 0) + dt
     for _, m in ipairs(V.men) do m:pose(m.geste, V.show) end
     if V.cup and V.men[1] and V.men[1].geste == 'trophee' then
@@ -354,7 +408,7 @@ function M.update(dt, sim, sc)
   local ses, me = ac.getSession(sim.currentSessionIndex), ac.getCar(0)
   if not me or not ses or ses.type ~= ac.SessionType.Race then if S then clean() end return end
   if sim.isPaused then return end
-  if not S or not sim.isSessionStarted and S.seen > 0 then clean(); S = { seen = 0, clock = 0, fin = {}, hint = 0, still = 0, look = 0 } end
+  if not S or not sim.isSessionStarted and S.seen > 0 then clean(); S = { seen = 0, hint = 0, still = 0, look = 0 } end
   if S.back then -- le jeu remet la vue d'avant ; s'il est reste en camera libre, on le fait
     S.back.t = S.back.t + dt
     if S.back.t > 0.3 then
@@ -363,12 +417,7 @@ function M.update(dt, sim, sc)
     end
   end
   if not sim.isSessionStarted then return end
-  S.clock = S.clock + dt
   if not me.isRaceFinished then S.seen = S.seen + dt end
-  for i = 0, sim.carsCount - 1 do
-    local c = ac.getCar(i)
-    if c and i ~= sc and c.isRaceFinished and not S.fin[i] then S.fin[i] = { laps = c.lapCount or 0, t = S.clock, pos = c.racePosition or 999 } end
-  end
   if V then
     local ok, err = pcall(play, dt, sim)
     if not ok then finish('erreur : ' .. tostring(err)) end
@@ -389,16 +438,23 @@ function M.update(dt, sim, sc)
     S.list = ranking()
     local n = mine(S.list) or 99
     -- les panneaux sortent quand tu arrives, et suivent le classement s'il change encore
-    if S.pit and n ~= S.place then
-      S.place, S.slots = n, slots(n, sim, sc)
-      local ok, err = pcall(boards, S.slots)
-      if not ok then say('panneaux : ' .. tostring(err)) end
+    if S.pit then
+      S.place, S.slots, S.goes = n, parc(S.list, n, sim, sc)
+      local who = {}
+      for k, b in pairs(S.slots) do who[k] = k .. ':' .. b.own end
+      local key = ''
+      for k = 1, C.boards do key = key .. (who[k] or '-') .. ';' end
+      if key ~= S.key and S.boards ~= false then
+        S.key = key
+        local ok, err = pcall(boards, S.slots)
+        if not ok then say('panneaux : ' .. tostring(err)) end
+      end
     end
   end
   S.still = S.place and (S.dist < C.near or me.isInPit) and (me.speedKmh or 0) < 2 and S.still + dt or 0
   if S.still < C.still then return end
   if sim.isVRMode then S.done = true return end -- casque : une camera qui bouge seule donne la nausee
-  local ok, err = pcall(start, sim, S.list, S.place, S.slots)
+  local ok, err = pcall(start, sim, S.list, S.place, S.slots, S.goes)
   if not ok then finish('erreur : ' .. tostring(err)); S.done = true end
 end
 
@@ -412,7 +468,7 @@ local function rang(n) return n == 1 and '1re' or n .. 'e' end
 local function hint(e, u)
   local t
   if S.pit and S.place then
-    t = S.dist < C.near and 'Arrête-toi ici' or S.place <= 3 and rang(S.place) .. ' place : gare-toi devant le panneau ' .. S.place or 'Gare-toi devant le panneau à damier'
+    t = S.dist < C.near and 'Arrête-toi ici' or rang(S.place) .. ' place : gare-toi à côté du panneau ' .. S.place
     if S.dist >= C.near and S.dist < 400 then t = t .. '   ·   ' .. math.floor(S.dist / 5) * 5 .. ' m' end
   elseif S.hint < C.hint then t = 'Boucle ton tour et rentre au stand pour le podium' end
   if not t then return end
@@ -438,7 +494,7 @@ local function draw()
   if not V then return hint(e, u) end
   if V.phase == 'noir' then ui.drawRectFilled(vec2(0, 0), e, rgbm(0, 0, 0, math.min(1, V.t / C.dark))) return end
   local x = math.max(90 * u, (e.x - e.y * 2.4) / 2 + 90 * u) -- ecran tres large : on reste vers le centre
-  if V.shot > 1 then confetti(e, u, V.show or 0) end
+  if V.podium and V.shot >= V.podium then confetti(e, u, V.show or 0) end
   ui.drawRectFilledMultiColor(vec2(0, e.y * 0.62), e, rgbm(0, 0, 0, 0), rgbm(0, 0, 0, 0), rgbm(0, 0, 0, 0.85), rgbm(0, 0, 0, 0.85))
   local rows = {}
   for n = 1, 3 do rows[#rows + 1] = V.list[n] end
