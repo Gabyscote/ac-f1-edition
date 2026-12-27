@@ -30,6 +30,9 @@ end
 
 function H.reset() stops, inPit, lastPos, change = {}, {}, {}, {}; H.loadGrid() end
 
+-- couleur de l'ecurie, nil hors d'une grille du launcher
+function H.colorOf(i) return grid[i] and grid[i].color end
+
 local function abbrOf(i)
   local g = grid[i]
   if g and g.abbr ~= '' then return g.abbr end

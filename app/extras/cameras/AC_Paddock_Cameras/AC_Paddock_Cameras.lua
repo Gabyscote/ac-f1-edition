@@ -194,6 +194,8 @@ end
 
 function script.update(dt)
   temps = temps + dt
+  -- scene de fin de course (Gaby_Strategie_IA/arrivee.lua) : elle tient la camera, puis la vue d'avant revient telle quelle
+  if tonumber(ac.load('gabyStrat.scene') or 0) == 1 then return end
   if tenue then
     local la = sim.cameraMode == ac.CameraMode.Car and sim.carCameraIndex == tenue.index
     if not permis() then

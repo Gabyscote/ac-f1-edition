@@ -33,6 +33,7 @@ Qualifs = require('qualifs') -- Q1, Q2, Q3 dans une seule seance (globale : meme
 Gommes = require('gommes')   -- pneus autorises au Grand Prix (globale : meme raison)
 Moments = require('moments') -- depassements et accrochages a revoir dans le replay (globale : meme raison)
 Moments.place = Direction.placeOf
+Arrivee = require('arrivee') -- scene de fin de course (globale : meme raison)
 
 local VERSION = '1.7'
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
@@ -92,6 +93,7 @@ local function readLauncherConfig()
   Depart.configure(nil)
   Relais.configure(nil)
   Gommes.configure(nil)
+  Arrivee.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -109,6 +111,7 @@ local function readLauncherConfig()
   Depart.configure(cfg)
   Relais.configure(cfg)
   Gommes.configure(cfg)
+  Arrivee.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -1461,7 +1464,7 @@ function script.update(dt)
     ac.log(string.format('[F1E] saccade : image %.0f ms | app (image precedente) %.0f ms | plus lent : %s %.0f ms | depart=%s', dt * 1000, (errLogged.__lua or 0) * 1000, tostring(errLogged.__topName), (errLogged.__top or 0) * 1000, tostring(sim.isSessionStarted)))
   end
   errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
-  if sim.isReplayActive or sim.isReplayOnlyMode then safeRun('moments', Moments.update, dt, sim); return end
+  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); safeRun('moments', Moments.update, dt, sim); return end
   if sim.isOnlineRace then return end
   if not data then loadData() end
 
@@ -1494,6 +1497,7 @@ function script.update(dt)
   safeRun('trace', Trace.update, dt, sim, Direction.track.mode ~= 'green')
   safeRun('moments', Moments.update, dt, sim)
   safeRun('qualifs', Qualifs.update, dt, sim, Radio, scCarCached)
+  safeRun('arrivee', Arrivee.update, dt, sim, scCarCached)
 
   -- course qui ne vient pas d'AC Paddock (Content Manager, partie entre potes...) : l'appli ne fait rien du tout.
   -- Nuzzis Pit App reprend la main sur les arrets des IA, pas de stabilite, duels, ERS, meteo ni radio du launcher.
