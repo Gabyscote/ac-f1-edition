@@ -1,6 +1,7 @@
 -- Bilan de la course, tenu pendant qu'elle se court : tours, vitesse de pointe, arrets, place de depart, puis l'ordre d'arrivee penalites
 -- comprises. Lu par le panneau du tour de cooldown (tableau.lua) et le podium (podium.lua). La course d'une voiture s'arrete a la ligne.
 -- Gabriel Roger & Claude, 2026
+local Fin = require('fin')
 local M = {}
 local cfg, S = nil, nil
 
@@ -19,6 +20,7 @@ function M.update(dt, sim, sc)
   local ses = ac.getSession(sim.currentSessionIndex)
   if not cfg or not ses or ses.type ~= ac.SessionType.Race then S = nil return end
   if sim.isPaused then return end
+  if Fin.own and S and not sim.isSessionStarted then return end -- resultats du jeu ouverts : la course reste en memoire
   if not S or S.ses ~= sim.currentSessionIndex or not sim.isSessionStarted and S.clock > 0 then S = { clock = 0, cars = {}, ses = sim.currentSessionIndex } end
   if not sim.isSessionStarted then return end
   S.clock = S.clock + dt
