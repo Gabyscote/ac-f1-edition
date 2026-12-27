@@ -625,7 +625,7 @@ function writeAiConfig(acRoot, o) {
     'TMATE=' + (o.teammate > 0 ? o.teammate : -1), 'TRACE_ONLY=' + (o.traceOnly ? 1 : 0),
     // pilotage des IA (ia.js, combat.lua) ; rancune : voitures qui en veulent au joueur
     ...(o.traceOnly ? [] : require('./ia').ini(o.rancune)),
-    'CUTSCENE=' + (o.cutscene ? 1 : 0), // scene de fin de course (arrivee.lua)
+    'CUTSCENE=' + (o.cutscene ? 1 : 0), 'PODIUM=' + (o.podium ? 1 : 0), // scene de fin de course (arrivee.lua), retour au stand et podium (podium.lua)
     'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n');
   fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
   // grille (couleurs du classement CMRT) et plan meteo de la partie d'avant : ceux de celle-ci, s'il y en a, sont ecrits apres
