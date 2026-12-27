@@ -182,13 +182,32 @@ function penaltyOf(parsed, car) {
   return !p ? 0 : car === p.car ? p.seconds : (p.botPenalties || {})[car] || 0;
 }
 
+// Tours de la course seulement : le tour de cooldown boucle apres l'arrivee ne compte pas. La course d'une voiture s'arrete au nombre de tours
+// prevu, ou a son premier passage de la ligne apres l'arrivee du vainqueur (retardataires). Deja trie par l'appli si _recorded.
+function toursDeCourse(s) {
+  const laps = s.laps || [], prevus = s.lapsCount || 0;
+  if (s.type !== 3 || !(prevus > 0)) return laps;
+  const passages = fin => {
+    const k = {}, t = {};
+    return laps.filter(l => {
+      if (l.car == null || !(l.time > 0)) return true;
+      if (k[l.car] >= prevus || t[l.car] >= fin) return false;
+      k[l.car] = (k[l.car] || 0) + 1; t[l.car] = (t[l.car] || 0) + l.time;
+      if (k[l.car] === prevus) arrivees.push(t[l.car]);
+      return true;
+    });
+  };
+  const arrivees = [], garde = passages(Infinity);
+  return s._recorded || !arrivees.length ? garde : passages(Math.min(...arrivees));
+}
+
 // Analyse d'un resultat AC -> classements exploitables (index = numero de CAR_n)
 function parseResults(out, nCars, opts) {
   opts = opts || {};
   const res = { quali: null, race: null, practice: null, players: out.players || [] };
   const n = nCars || (out.players || []).length;
   for (const s of out.sessions || []) {
-    const laps = s.laps || [];
+    const laps = toursDeCourse(s);
     const best = new Array(n).fill(null);
     const lapCount = new Array(n).fill(0);
     const total = new Array(n).fill(0);
@@ -239,7 +258,8 @@ function parseResults(out, nCars, opts) {
       } catch (e) { /* */ }
     }
     if (s.type === 3) {
-      const lapsTotal = (s.lapstotal && s.lapstotal.length ? s.lapstotal : lapCount).slice(0, n);
+      const enTrop = laps.length < (s.laps || []).length ? new Set(s.laps.filter(l => !laps.includes(l)).map(l => l.car)) : new Set();
+      const lapsTotal = (s.lapstotal && s.lapstotal.length ? s.lapstotal : lapCount).slice(0, n).map((v, i) => enTrop.has(i) ? lapCount[i] : v);
       const raceLaps = s.lapsCount || 0;
       let order = (s.raceResult && s.raceResult.length ? s.raceResult : Array.from({ length: n }, (_, i) => i)).filter(i => i < n);
       for (let i = 0; i < n; i++) if (!order.includes(i)) order.push(i);
