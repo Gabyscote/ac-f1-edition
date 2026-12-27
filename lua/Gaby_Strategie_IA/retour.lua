@@ -112,17 +112,16 @@ local function open(sim, auto)
   S.crash = nil
 end
 -- Vu en jeu : en repartant, une voiture peut se retrouver sur un rapport trop court (retrogradage en cours, palette encore demandee) et casser
--- son moteur en une seconde. Pendant quelques instants on remet le rapport garde, on monte un rapport en surregime et on rend la vie du moteur.
+-- son moteur en une seconde. Pendant quelques instants, en surregime seulement, on remet un rapport plus long, et on rend la vie du moteur.
 local function guard(dt, sim)
   local g = S.guard
   g.t = g.t + dt
   for i = 0, sim.carsCount - 1 do
     local c, was = ac.getCar(i), g.e.gear[i]
     local n = c.gear or 0
-    if g.t < 0.3 and n > 0 and n < was then physics.engageGear(i, was)
-    elseif g.t < 1 and n > 0 and g.t > (g.up[i] or 0) and (c.rpmLimiter or 0) > 0 and (c.rpm or 0) > c.rpmLimiter * 1.02 then
+    if g.t < 1 and n > 0 and g.t > (g.up[i] or 0) and (c.rpmLimiter or 0) > 0 and (c.rpm or 0) > c.rpmLimiter * 1.02 then
       g.up[i] = g.t + 0.15
-      physics.engageGear(i, n + 1)
+      physics.engageGear(i, math.max(n + 1, g.t < 0.3 and was or 0))
     end
     if g.e.life[i] > 0 and (c.engineLifeLeft or 1000) < g.e.life[i] then physics.setCarEngineLife(i, g.e.life[i]) end
   end

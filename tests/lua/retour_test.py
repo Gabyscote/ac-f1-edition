@@ -177,6 +177,7 @@ def moteurs_proteges():
     L, _ = monde(); L.execute('run(30) appui() recule(3) appui() run(3) while Retour.on do step(0.02) end')
     L.execute('CARS[2].gear = 1 CARS[2].rpm = 19000 CARS[2].engineLifeLeft = -12346 CARS[1].rpm = 13500 step(0.02)')
     assert L.eval('CARS[2].engineLifeLeft') == 1000 and L.eval('CARS[2].gear') > 1 and L.eval('CARS[1].gear') == 6, (L.eval('CARS[2].gear'), L.eval('CARS[1].gear'))
+    L.execute('CARS[3].gear = 2 CARS[3].rpm = 8000 step(0.02)'); assert L.eval('CARS[3].gear') == 2, 'une voiture qui freine retrograde librement'
     L.execute('run(4) CARS[2].engineLifeLeft = 0 run(1)'); assert L.eval('CARS[2].engineLifeLeft') == 0, 'ensuite, un moteur peut casser normalement'
     propre(L)
 

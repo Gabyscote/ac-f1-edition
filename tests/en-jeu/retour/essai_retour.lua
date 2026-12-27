@@ -56,12 +56,13 @@ physics.engageGear = function(i, g) if nLignes < 300 then nLignes = nLignes + 1;
 physics.setCarEngineLife = function(i, l) if nLignes < 300 then nLignes = nLignes + 1; say('vie moteur remise v%d : %.0f vers %.0f', i, vraie(i).engineLifeLeft, l) end return vie(i, l) end
 M.rapports = rapports
 local function deroule()
-  attend(5); physics.setCarAutopilot(true); say('pilote automatique'); attend(45)
+  attend(0.2); physics.setCarAutopilot(true); say('pilote automatique'); attend(50)
+  if vraie(0).isInPitlane or vraie(0).speedKmh < 25 then etat('RATE : ma voiture ne roule pas'); attend(1); ac.shutdownAssettoCorsa() return end
   etat('avant'); lentes('avant')
   say('=== 1. bouton'); appui(); attend(0.5); etat('ecran ouvert'); note(); attend(2); say('voitures figees : la plus deplacee a bouge de %.2f m', bouge()); photo('1_maintenant')
   pal = -1 attend(1.6) pal = 0; attend(0.3); etat('recule de 8 s'); note(); attend(2); say('tenues 2 s : %.2f m', bouge()); photo('2_recule')
   appui(); attend(1.5); photo('3_decompte'); say('repart : %s', tostring(jusque(function() return not Retour.on end, 10))); suivi('apres 1')
-  say('=== 4. par-dessus la ligne'); physics.setAIPitStopRequest(0, false); local n = vraie(0).lapCount
+  say('=== 4. par-dessus la ligne'); local n = vraie(0).lapCount
   if jusque(function() return vraie(0).lapCount > n end, 150) then attend(1.5); etat('ligne passee'); appui(); attend(0.3); pal = -1 attend(1) pal = 0; attend(0.2); etat('recule de 5 s'); appui(); jusque(function() return not Retour.on end, 10); suivi('apres 4') end
   -- 2 : vrai choc, la voiture est lancee vers le mur
   say('=== 2. crash')
@@ -90,6 +91,7 @@ function M.fin()
     if not sim.isSessionStarted or sim.isPaused then return end
     t = t + dt
     M.rapports(dt)
+    if t % 1 < dt then physics.setAIPitStopRequest(0, false) end
     if t > 10 then mesure(Retour.on and 'pendant l\'ecran' or avant > 0 and 'juste apres un enregistrement' or 'normale', dt) end
     avant = nRec > n and 1 or 0
     if coroutine.status(co) ~= 'dead' then local ok, err = coroutine.resume(co); if not ok then say('ERREUR ESSAI %s', tostring(err)); ac.shutdownAssettoCorsa() end end
