@@ -1,4 +1,4 @@
-// Presentation d'avant-course, comme a la television : titre, circuit en 3D, pneus, premiers de la grille et toi, grille complete.
+// Presentation d'avant-course, comme a la television : titre, circuit en 3D, pneus, remontee de grille jusqu'a la pole, grille complete.
 // window.Presentation.jouer(donnees, { son }) -> Promise(true pour lancer la course, false pour revenir). Donnees : app/lib/presentation.js.
 // Toute l'image depend d'un seul temps (en secondes) : passer, revenir ou filmer ne demande rien d'autre que de changer ce temps.
 import * as THREE from 'three';
@@ -15,17 +15,17 @@ const POLICE = "'Arch', 'Bahnschrift', 'Segoe UI', sans-serif";
 
 // ---------- deroule (s) ; une partie sans donnees (circuit illisible, grille pas encore faite) est sautee ----------
 const MESURE = 2.4; // une mesure de la musique : chaque partie en dure un nombre entier
-const vedettes = d => (d.vedettes || []).map(i => d.grille[i]);
 // voix : phrases du commentateur { url, dur } ; une partie attend la fin de la sienne. D.loc(nom, t) : temps dans la partie, a la cadence des animations.
 function deroule(d, voix) {
   const v = voix || {}, pl = d.grille.length > 0, tient = (base, x) => Math.max(base, x ? Math.ceil((x.dur + 0.9) / MESURE) : 0) * MESURE;
   const P = [['titre', tient(3, v.titre), true, 6], ['circuit', tient(9, v.circuit), !!d.circuit.pts, 22], ['pneus', tient(5, v.pneus), !!(d.pneus && d.pneus.length), 12], ['carton', tient(v.carton ? 2 : 1, v.carton), pl, 3.6]];
-  let t = 0; const D = { rythme: {}, ved: [] };
+  let t = 0; const D = { rythme: {} };
   for (const [nom, s, la, base] of P) if (la) { D[nom] = [t, t + s]; D.rythme[nom] = base / s; t += s; }
   if (pl) {
-    const t0 = t; vedettes(d).forEach((g, i) => { const s = tient(1, (v.vedettes || [])[i]); D.ved.push([t, t + s]); t += s; });
-    if (t > t0) D.vedettes = [t0, t];
-    D.grille = [t, t + 14.4]; t += 14.4;
+    // toutes les lignes durent autant : celle dont la phrase est la plus longue donne le rythme (au demi-temps de mesure)
+    const n = (d.lignes || []).length, long = Math.max(0, ...(v.lignes || []).map(x => (x ? x.dur + 0.7 : 0)));
+    if (n > 1) { D.pas = Math.max(4, Math.ceil(long / 1.2)) * 1.2; D.remontee = [t, t + n * D.pas]; t = D.remontee[1]; }
+    D.grille = [t, t + 9.6]; t += 9.6;
   }
   D.fin = t; D.loc = (nom, x) => (x - D[nom][0]) * (D.rythme[nom] || 1);
   return D;
@@ -283,10 +283,14 @@ function habillage(d, racine, D) {
   if (D.carton) {
     O.voile = el('pr-voile', '', racine);
     O.carton = el('pr-carton', `<div>${marque}<span>${H}</span><h1>${net(d.titreGrille || 'Grille de départ')}</h1><em>${net(d.circuit.name)}</em></div>`, racine);
-    O.vedettes = vedettes(d).map(g => { const [prenom, ...nom] = String(g.name || '').split(' '), e = el('pr-ved', `${g.image ? `<img src="${net(g.image)}" alt="">` : ''}<div class="pr-num">${g.pos}</div><div class="pr-nom">${g.me ? '<strong>Toi</strong>' : g.cls ? `<strong>${net(g.cls)}</strong>` : ''}<span>${net(nom.length ? prenom : '')}</span><h2>${net(nom.length ? nom.join(' ') : prenom)}</h2><small>${net(g.team)}</small></div>`, racine); e.style.setProperty('--c', g.color || d.marque.couleur); const im = e.querySelector('img'); if (im) im.onerror = () => im.remove(); return e; });
+    O.remontee = el('pr-rem', '', racine);
+    O.rangees = (d.lignes || []).map(l => { const e = el('pr-rang r' + (d.lignes[0].length > 2 || d.lignes.some(x => x.length > 2) ? 3 : 2), l.map(k => { const g = d.grille[k], [prenom, ...nom] = String(g.name || '').split(' ');
+      return `<article class="${g.me ? 'me' : ''}" style="--c:${net(g.color || '#888')}">${g.image ? `<img src="${net(g.image)}" alt="">` : ''}${d.engages ? '' : `<b>${g.pos}<sup>${g.pos === 1 ? 'er' : 'e'}</sup></b>`}<div>${g.me ? '<strong>Toi</strong>' : ''}<span>${net(nom.length ? prenom : '')}</span><h2>${net(nom.length ? nom.join(' ') : prenom)}</h2><small>${net([g.numero && '#' + g.numero, g.cls, g.team].filter(Boolean).join('  ·  '))}</small></div></article>`; }).join(''), O.remontee); e.querySelectorAll('img').forEach(im => { im.onerror = () => im.remove(); }); return e; });
+    // la grille en petit, en bas, pole a droite : chaque place s'allume quand elle est passee
+    O.liste = d.grille.length > 26 ? [] : d.grille.map((g, i) => { const e = el('pr-li' + (g.me ? ' me' : ''), `<b>${d.engages ? net(g.numero) : g.pos}</b>${net(String(g.name || '').split(' ').pop().slice(0, 3).toUpperCase())}`, O.remontee); e.style.setProperty('--c', g.color || '#888'); const col = Math.ceil(d.grille.length / 2), pas = 90 / col; e.style.top = i % 2 ? '92.2%' : '86.6%'; e.style.left = 5 + (col - 1 - Math.floor(i / 2)) * pas + (i % 2 ? 0 : pas * 0.12) + '%'; e.style.width = pas * 0.84 + '%'; return e; });
     O.grille = el('pr-grille', `<header><h2>${net(d.titreGrille || 'Grille de départ')}</h2><span>${H}</span></header>`, racine);
-    const zone = el('pr-g' + (d.grille.length > 26 ? ' large' : ''), '', O.grille), col = d.grille.length > 26 ? 4 : 2;
-    O.cases = d.grille.map(g => el('pr-c' + (g.me ? ' me' : ''), `<b>${g.pos}</b><div><span>${net(g.name)}</span><small>${net([g.cls, g.team].filter(Boolean).join(' · '))}</small></div>${g.image ? `<img src="${net(g.image)}" alt="">` : ''}`, zone));
+    const n = d.grille.length, col = n <= 9 ? 3 : n <= 20 ? 4 : n <= 30 ? 5 : 6, zone = el('pr-g', '', O.grille);
+    O.cases = d.grille.map(g => el('pr-c' + (g.me ? ' me' : ''), `${g.image ? `<img src="${net(g.image)}" alt="">` : ''}<b>${g.pos}</b><div><span>${net(g.name)}</span><small>${net([g.cls, g.team].filter(Boolean).join(' · '))}</small></div>`, zone));
     O.cases.forEach((c, i) => { c.style.setProperty('--c', d.grille[i].color || '#888'); c.querySelectorAll('img').forEach(im => { im.onerror = () => im.remove(); }); });
     zone.style.setProperty('--n', Math.ceil(d.grille.length / col)); zone.style.setProperty('--col', col);
   }
@@ -298,11 +302,11 @@ function habillage(d, racine, D) {
 function rendHabillage(O, d, D, t, scenes) {
   const dans = n => D[n] && t >= D[n][0] && t < D[n][1], loc = n => D.loc(n, t), pct = (e, p) => { e.style.left = p[0] * 100 + '%'; e.style.top = p[1] * 100 + '%'; };
   // 1. titre : les lames s'ouvrent, le nom monte devant des trainees de lumiere
-  { const x = loc('titre'), on = dans('titre'), a = part(x, 0.35, 1.2), z = doux(part(x, 5, 5.6)); montre(O.fond, on || dans('carton') ? 1 : 0); const y = dans('carton') ? loc('carton') + 2 : x; [...O.fond.children].forEach((e, i) => { const q = ((y * (0.16 + i * 0.035) + i * 0.31) % 1.4) - 0.2; e.style.transform = `translateX(${mix(-60, 160, q)}vw) skewX(-24deg)`; });
+  { const x = loc('titre'), on = dans('titre'), a = part(x, 0.35, 1.2), z = doux(part(x, 5, 5.6)); montre(O.fond, on || dans('carton') || dans('remontee') ? 1 : 0); const y = on ? x : D.carton ? t - D.carton[0] + 2 : 0; [...O.fond.children].forEach((e, i) => { const q = ((y * (0.16 + i * 0.035) + i * 0.31) % 1.4) - 0.2; e.style.transform = `translateX(${mix(-60, 160, q)}vw) skewX(-24deg)`; });
     montre(O.titre, on ? 1 - z : 0, `scale(${1 + x * 0.01 + z * 0.12})`); [...O.titre.children].forEach((e, i) => { const k = sortie(part(x, 0.35 + i * 0.16, 1.15 + i * 0.16)); e.style.opacity = a ? k : 0; e.style.translate = `0 ${(1 - k) * 5}vh`; e.style.clipPath = `inset(-20% ${(1 - k) * 100}% -20% -5%)`; });
     const l = sortie(part(x, 0.05, 0.9)); montre(O.barH, on ? 1 - z : 0, `translateY(${-110 + l * 110 - z * 110}%) skewY(35deg)`); montre(O.barB, on ? 1 - z : 0, `translateY(${110 - l * 110 + z * 110}%) skewY(35deg)`); }
   // rappel du championnat, en haut a gauche
-  { const on = dans('circuit') || dans('pneus') || dans('vedettes'); montre(O.coin, on ? 1 : 0); montre(O.ombre, dans('circuit') || dans('pneus') ? 1 : 0); }
+  { const on = dans('circuit') || dans('pneus') || dans('remontee'); montre(O.coin, on ? 1 : 0); montre(O.ombre, dans('circuit') || dans('pneus') ? 1 : 0); }
   // 2. circuit : un panneau puis l'autre, et le nom des virages
   { const x = dans('circuit') ? loc('circuit') : -9; O.panneaux.forEach((e, i) => { const t0 = i ? 10.4 : 3, t1 = i || O.panneaux.length < 2 ? 17.2 : 10, a = sortie(part(x, t0, t0 + 0.6)), z = doux(part(x, t1, t1 + 0.35)); montre(e, x < 0 ? 0 : a * (1 - z)); e.style.clipPath = `inset(${z * 100}% 0 ${(1 - a) * 100}% 0)`; [...e.querySelectorAll('div')].forEach((l, k) => { const q = sortie(part(x, t0 + 0.3 + k * 0.14, t0 + 0.9 + k * 0.14)); l.style.opacity = q; l.style.transform = `translateX(${(1 - q) * -3}vh)`; }); });
     O.virages.forEach((e, i) => { const V = x > 0 && scenes.circuit ? scenes.circuit.vir[i] : null; montre(e, V && V.nom ? V.a : 0, 'translate(-50%, -100%)'); if (V && V.a > 0) pct(e, scenes.circuit.ecran(V)); }); }
@@ -312,13 +316,18 @@ function rendHabillage(O, d, D, t, scenes) {
   // 4. carton, les premiers et toi, puis la grille
   if (O.carton) {
     const x = dans('carton') ? loc('carton') : -9; montre(O.carton, x < 0 ? 0 : 1, `scale(${1 + Math.max(0, x) * 0.012})`); [...O.carton.firstChild.children].forEach((e, i) => { const k = sortie(part(x, 0.35 + i * 0.12, 1 + i * 0.12)); e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * 4}vh)`; });
-    const w = dans('vedettes') ? loc('vedettes') : -9; O.vedettes.forEach((e, i) => { const u = t - D.ved[i][0], on = w >= 0 && u >= 0 && t < D.ved[i][1] + 0.35; montre(e, on ? 1 : 0); if (!on) return; e.style.zIndex = i; const a = i ? sortie(part(u, 0, 0.5)) : 1; e.style.clipPath = `polygon(${mix(130, -30, a)}% 0, 130% 0, 130% 100%, ${mix(100, -60, a)}% 100%)`;
-      const im = e.querySelector('img'), k = sortie(part(u, 0.15, 0.9)); if (im) im.style.transform = `translateX(${(1 - k) * 12 - u * 0.7}%) scale(${1.05 + u * 0.012})`; e.querySelector('.pr-num').style.transform = `translateX(${(1 - k) * -30 + u * 0.5}vh)`; const n = e.querySelector('.pr-nom'), q = sortie(part(u, 0.3, 0.95)); n.style.opacity = q; n.style.transform = `translateX(${(1 - q) * -10}vh)`; });
-    const y = D.grille && t >= D.grille[0] ? t - D.grille[0] : -9; montre(O.voile, y < 0 ? 0 : 1); montre(O.grille, y < 0 ? 0 : 1); O.grille.firstChild.style.opacity = part(y, 0.3, 0.8); O.cases.forEach((c, i) => { const q = 0.6 + i * Math.min(0.3, 7 / O.cases.length), b = sortie(part(y, q, q + 0.6)); montre(c, y < 0 ? 0 : b, `translateX(${(1 - b) * (i % 2 ? 9 : -9)}vh)`); });
+    // remontee : la ligne suivante descend d'en haut, comme si on avancait sur la grille ; les voitures finissent de glisser a leur place
+    const r = D.remontee && t >= D.remontee[0] && t < D.remontee[1] + 0.5 ? t - D.remontee[0] : -9, n = O.rangees.length; montre(O.remontee, r < 0 ? 0 : 1);
+    if (r >= 0) {
+      O.rangees.forEach((e, i) => { const u = r - i * D.pas, a = i ? doux(part(u, -0.3, 0.3)) : 1, z = i < n - 1 ? doux(part(u, D.pas - 0.3, D.pas + 0.3)) : 0, on = a > 0 && z < 1; montre(e, on ? 1 : 0, `translateY(${(z - (1 - a)) * 100}%)`); if (!on) return;
+        [...e.children].forEach((c, k) => { const q = sortie(part(u, 0 + k * 0.12, 0.8 + k * 0.12)), im = c.querySelector('img'), v = Math.max(0, u); if (im) im.style.transform = `translateX(${(1 - q) * 22 - v * 0.45}%)`; c.querySelectorAll('b, div').forEach((x, j) => { const y = sortie(part(u, 0.15 + k * 0.12 + j * 0.1, 0.75 + k * 0.12 + j * 0.1)); x.style.opacity = y; x.style.translate = `${(1 - y) * 8}vh 0`; }); }); });
+      O.liste.forEach((e, i) => { const k = d.lignes.findIndex(l => l.includes(i)), u = r - k * D.pas; montre(e, 0.28 + 0.72 * part(u, 0.4, 0.8), `scale(${1 + 0.25 * part(u, 0.4, 0.55) * (1 - part(u, 0.55, 0.9))})`); e.classList.toggle('ici', u >= 0.4 && u < D.pas); });
+    }
+    const y = D.grille && t >= D.grille[0] ? t - D.grille[0] : -9; montre(O.voile, y < 0 ? 0 : 1); montre(O.grille, y < 0 ? 0 : 1); O.grille.firstChild.style.opacity = part(y, 0.3, 0.8); O.cases.forEach((c, i) => { const q = 0.4 + i * Math.min(0.12, 3 / O.cases.length), b = sortie(part(y, q, q + 0.5)); montre(c, y < 0 ? 0 : b, `translateY(${(1 - b) * 5}vh)`); });
   }
   // bandes en biais entre deux parties
-  { let k = -1; for (const n of ['circuit', 'pneus', 'carton', 'vedettes', 'grille']) if (D[n] && Math.abs(t - D[n][0]) < 0.5) k = part(t, D[n][0] - 0.45, D[n][0] + 0.45); montre(O.volet, k < 0 ? 0 : 1); if (k >= 0) [...O.volet.children].forEach((e, i) => { const p = clamp(k * 1.24 - i * 0.12); e.style.transform = `translateX(${mix(-150, 150, p)}%) skewX(-24deg)`; }); }
-  const f = O.passer.classList.contains('fin'); O.passer.classList.toggle('fin', !!D.grille && t > D.grille[0] + 1.5 || t >= D.fin);
+  { let k = -1; for (const n of ['circuit', 'pneus', 'carton', 'remontee', 'grille']) if (D[n] && Math.abs(t - D[n][0]) < 0.5) k = part(t, D[n][0] - 0.45, D[n][0] + 0.45); montre(O.volet, k < 0 ? 0 : 1); if (k >= 0) [...O.volet.children].forEach((e, i) => { const p = clamp(k * 1.24 - i * 0.12); e.style.transform = `translateX(${mix(-150, 150, p)}%) skewX(-24deg)`; }); }
+  O.passer.classList.toggle('haut', dans('remontee')); const f = O.passer.classList.contains('fin'); O.passer.classList.toggle('fin', !!D.grille && t > D.grille[0] + 1.5 || t >= D.fin);
   if (!f && O.passer.classList.contains('fin')) O.passer.querySelector('[data-r=oui]').focus({ preventScroll: true }); // la manette et le volant valident le bon bouton
 }
 
@@ -339,18 +348,19 @@ async function prepare(d, racine, voix) {
     R.domElement.style.visibility = n && s ? 'visible' : 'hidden'; racine.classList.toggle('floue', n === 'grille'); rendHabillage(O, d, D, t, scenes);
   }, fin() { window.removeEventListener('resize', taille); for (const s of Object.values(scenes)) s.S.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) { if (m.map) m.map.dispose(); m.dispose(); } }); env.dispose(); R.dispose(); R.forceContextLoss(); } };
 }
-// o.son : { url, grille (s dans le morceau ou la grille doit tomber), volume } ; o.voix : { titre, circuit, pneus, carton, grille, vedettes: [] } de { url, dur }
+// o.son : { url, grille (s dans le morceau ou la grille doit tomber), volume } ; o.voix : { titre, circuit, pneus, carton, grille, lignes: [] } de { url, dur }
 // La musique demarre plus loin dans le morceau quand la presentation est plus courte : la grille tombe toujours sur le changement.
 function bande(D, son, voix) {
   const depart = D.carton ? D.carton[0] : 0, A = son ? new Audio(son.url) : null, dites = []; let dit = null, muet = false, niveau = 0, fini = false;
   const cale = t => son.grille - depart + t; // instant du morceau
-  if (voix) { for (const n of ['titre', 'circuit', 'pneus', 'carton', 'grille']) if (D[n] && voix[n]) dites.push([D[n][0] + (n === 'grille' ? 0.5 : 0.7), voix[n]]); D.ved.forEach(([t0], i) => { const v = voix.vedettes && voix.vedettes[i]; if (v) dites.push([t0 + 0.35, v]); }); }
+  if (voix) { for (const n of ['titre', 'circuit', 'pneus', 'carton', 'grille']) if (D[n] && voix[n]) dites.push([D[n][0] + (n === 'grille' ? 0.5 : 0.7), voix[n]]); if (D.remontee) (voix.lignes || []).forEach((v, i) => { if (v) dites.push([D.remontee[0] + i * D.pas + 0.3, v]); }); }
   const L = dites.map(([t, v]) => { const a = new Audio(v.url); a.preload = 'auto'; return { t, a, dur: v.dur, fait: false }; });
   if (A) { A.preload = 'auto'; A.volume = 0; if (cale(0) > 0) A.currentTime = cale(0); }
   return {
     avance(t, dt) {
       if (fini) return;
       if (A && A.paused && cale(t) >= 0 && !A.ended) A.play().catch(() => {});
+      if (A && son.boucle && A.currentTime >= son.boucle[1]) A.currentTime -= son.boucle[1] - son.boucle[0]; // un nombre entier de phrases musicales
       for (const x of L) if (!x.fait && t >= x.t) { x.fait = true; if (t < x.t + 1) { if (dit) dit.a.pause(); dit = x; x.a.muted = muet; x.a.play().catch(() => { dit = null; }); x.a.onended = () => { if (dit === x) dit = null; }; } }
       const vise = dit && !muet ? 0.3 : 1; niveau += clamp(vise - niveau, -dt * 2.2, dt * (niveau < 0.3 ? 1.2 : 0.8)); if (A) A.volume = clamp(son.volume * niveau);
     },

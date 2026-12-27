@@ -10,12 +10,12 @@ async function presentation(chemin) {
   FX.setRace(true); // la musique des menus se tait
   let voix = null, son = null;
   try {
-    const v = p.voix || {}, ved = v.vedettes || [], ordre = [v.titre, v.circuit, v.pneus, v.carton, v.grille].concat(ved);
+    const v = p.voix || {}, ordre = [v.titre, v.circuit, v.pneus, v.carton, v.grille].concat(v.lignes || []);
     const [l, m] = await Promise.all([
       st.commentateur === false ? null : API.post('/commentaire', { textes: ordre }).then(x => x.voix).catch(() => null),
       vol ? fetch(r.musique.url).then(x => (x.ok ? x.blob() : null)).catch(() => null) : null]);
-    if (l && l.some(Boolean)) voix = { titre: l[0], circuit: l[1], pneus: l[2], carton: l[3], grille: l[4], vedettes: l.slice(5) };
-    if (m) son = { url: URL.createObjectURL(m), grille: r.musique.grille, volume: Math.min(1, vol * 1.6) };
+    if (l && l.some(Boolean)) voix = { titre: l[0], circuit: l[1], pneus: l[2], carton: l[3], grille: l[4], lignes: l.slice(5) };
+    if (m) son = { url: URL.createObjectURL(m), grille: r.musique.grille, boucle: r.musique.boucle, volume: Math.min(1, vol * 1.6) };
   } catch (e) { /* sans son */ }
   try { const suite = window.Presentation.jouer(p, { son, voix, pret: () => attente.remove() }); return await suite; }
   finally { attente.remove(); if (son) setTimeout(() => URL.revokeObjectURL(son.url), 3000); FX.setRace(false); }

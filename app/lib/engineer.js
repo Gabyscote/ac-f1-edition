@@ -183,8 +183,8 @@ module.exports = function (getAcRoot, DATA) {
   // commentateur de la presentation d'avant-course : l'autre voix que celle de l'ingenieur, enregistree avant de commencer.
   // Rend, dans l'ordre, { url, dur } ou null pour chaque texte ; au bout de « patience » ms, on part avec ce qui est pret.
   const comDir = () => path.join(dir(), 'commentaire'), phrase = nom => { const f = path.join(comDir(), String(nom)); return /^[0-9a-f]{16}\.wav$/.test(nom || '') && fs.existsSync(f) ? f : null; };
-  async function commentaire(textes, patience = 12000) {
-    const voix = altVoice(), l = (Array.isArray(textes) ? textes : []).slice(0, 20).map(t => String(t || '').slice(0, 500)), nom = t => crypto.createHash('sha1').update(voix + t).digest('hex').slice(0, 16) + '.wav';
+  async function commentaire(textes, patience = 15000) {
+    const voix = altVoice(), l = (Array.isArray(textes) ? textes : []).slice(0, 30).map(t => String(t || '').slice(0, 500)), nom = t => crypto.createHash('sha1').update(voix + t).digest('hex').slice(0, 16) + '.wav';
     try {
       fs.mkdirSync(comDir(), { recursive: true });
       for (const f of fs.readdirSync(comDir())) { const p = path.join(comDir(), f); if (Date.now() - fs.statSync(p).mtimeMs > 14 * 864e5) fs.unlinkSync(p); }

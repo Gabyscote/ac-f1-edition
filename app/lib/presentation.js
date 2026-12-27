@@ -101,10 +101,11 @@ function pneusSerie(cat) {
 }
 
 // ---------- tout ----------
-// ceux qu'on montre en grand : du troisieme au premier (ou le premier de chaque categorie), puis toi
-function vedettes(g) {
-  const cls = [...new Set(g.map(x => x.cls).filter(Boolean))], l = cls.length > 1 ? cls.map(c => g.findIndex(x => x.cls === c)) : [2, 1, 0].filter(i => g[i]), moi = g.findIndex(x => x.me);
-  return moi < 0 ? l : l.filter(i => i !== moi).concat(moi);
+// remontee de grille : du fond vers la pole, deux voitures par ligne (trois quand le plateau est grand), la mieux placee a droite
+function lignes(g) {
+  const par = g.length > 26 ? 3 : 2, out = [];
+  for (let i = Math.floor((g.length - 1) / par) * par; i >= 0; i -= par) out.push(g.slice(i, i + par).map((x, k) => i + k).reverse());
+  return out;
 }
 // ta meilleure place de chrono et les secteurs du circuit, d'apres tes tours notes en jeu ; cat : categorie des tours
 function mesTours(tours, r, cat) {
@@ -117,7 +118,7 @@ function infos(ci, titre, lignes, avecDrs) {
   if (ci.pts) ci.infos.push({ titre: ci.name, lignes: [ci.denivele >= 1 && ['Dénivelé', Math.round(ci.denivele), 'm'], ['Plus longue ligne droite', Math.round(ci.droite), 'm'], ci.virages.some(v => typeof v.n === 'number') && ['Virages', Math.max(...ci.virages.map(v => +v.n || 0))], ci.drs.length && avecDrs && ['Zones DRS', ci.drs.length]].filter(Boolean) });
   if (!avecDrs) ci.drs = [];
 }
-function complet(p) { p.vedettes = vedettes(p.grille); p.voix = Commentaire.textes(p); return p; }
+function complet(p) { p.lignes = lignes(p.grille); p.voix = Commentaire.textes(p); return p; }
 const image = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
 const disposition = (content, r) => ((content.tracks[r.track] || {}).layouts || {})[r.layout || ''];
 
@@ -139,7 +140,7 @@ function donnees(ctx, acRoot, save, tours) {
   return complet(Object.assign({
     marque: MARQUES.nom(cat), fabricant, titrePneus: f1 ? 'Pneus du Grand Prix' : 'Pneus de la course', serie: (f1 ? 'Saison' : sd.title || cat) + ' ' + s.year, gp: r.gp, annee: s.year, manche, pays: r.country || c.country || '',
     seance: qualif ? 'Qualifications et course' : ns.step === 'sprint' ? 'Sprint' : 'Course', tours: course ? course.laps : 0, recordMs: ms, engages: qualif, titreGrille: qualif ? 'Les engagés' : 'Grille de départ', circuit: ci,
-    grille: liste.map((e, i) => ({ pos: i + 1, name: e.name, team: e.teamName || '', color: e.color || null, me: !!e.isPlayer, image: image(e.model, e.skin) })),
+    grille: liste.map((e, i) => ({ pos: i + 1, name: e.name, team: e.teamName || '', color: e.color || null, numero: String(e.number || ''), me: !!e.isPlayer, image: image(e.model, e.skin) })),
   }, g));
 }
 // Endurance et GT : roster = les voitures dans l'ordre de la grille ; une gomme par categorie, chez son fabricant
@@ -153,7 +154,7 @@ function enduranceDonnees({ content, acRoot, s, rd, roster, classes, hours, tour
   return complet({
     marque: MARQUES.nom(gt ? 'gt' : 'endurance'), fabricant: commun, titrePneus: 'Pneus de la course', serie: 'Saison ' + an, gp: rd.name, annee: an, manche: saison ? rd.round : null, pays: c.country || '',
     seance: qualif ? 'Qualifications et course' : 'Course', heures: hours, recordMs: ms, engages: qualif, titreGrille: qualif ? 'Les engagés' : 'Grille de départ', circuit: ci, gammes: [], pneus: [Object.assign({ marque: commun }, PLUIE)].concat(P),
-    grille: roster.map((e, i) => ({ pos: i + 1, name: e.name, team: e.team || e.carName || '', cls: la.length > 1 ? label[e.cls].label : '', color: la.length > 1 ? label[e.cls].color : null, me: !!e.isPlayer, image: image(e.car, e.skin) })),
+    grille: roster.map((e, i) => ({ pos: i + 1, name: e.name, team: e.team || e.carName || '', cls: la.length > 1 ? label[e.cls].label : '', color: la.length > 1 ? label[e.cls].color : null, numero: String(e.number || ''), me: !!e.isPlayer, image: image(e.car, e.skin) })),
   });
 }
-module.exports = { donnees, enduranceDonnees, lireLigne, reguliers, virages, pneus, vedettes };
+module.exports = { donnees, enduranceDonnees, lireLigne, reguliers, virages, pneus, lignes };
