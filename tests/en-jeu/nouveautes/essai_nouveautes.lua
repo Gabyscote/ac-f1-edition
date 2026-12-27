@@ -25,14 +25,14 @@ ac.loadCarState = function(a, b, f, n, i)
   if i == 0 then touche = true end
   return ok
 end
-local appels = {}
+local appels, demandes = {}, 0
 local function espion(nom)
   local ok, f = pcall(function() return physics[nom] end)
   if not ok or not f then return say('physics.%s absente', nom) end
   local mis = pcall(function() physics[nom] = function(...) appels[nom] = (appels[nom] or 0) + 1 return f(...) end end)
   if not mis then say('physics.%s : pas suivie', nom) end
 end
-for _, n in ipairs({ 'setCarPosition', 'setAICarPosition', 'lockUserGearboxFor', 'setCarRestrictor', 'setCarDRS', 'forceUserThrottleFor' }) do espion(n) end
+for _, n in ipairs({ 'setCarPosition', 'setAICarPosition', 'setCarVelocity', 'lockUserGearboxFor', 'setCarRestrictor', 'setCarDRS', 'forceUserThrottleFor' }) do espion(n) end
 local function appel(n) return appels[n] or 0 end
 local dits, Radio = {}, require('radio')
 local function suivreRadio() if Radio.push and not dits.f then dits.f = Radio.push; Radio.push = function(p, parts, ...) say('radio : %s', tostring(parts and parts[1] and parts[1].f)); return dits.f(p, parts, ...) end end end
@@ -44,7 +44,7 @@ local function etat(tag)
 end
 local function toutes(tag)
   local l = {}
-  for i = 0, ac.getSim().carsCount - 1 do local c = vraie(i); l[#l + 1] = string.format('%d:%.0fkm/h,%.1fm,P%d,t%d', i, c.speedKmh, ecart(i), c.racePosition, c.lapCount) end
+  for i = 0, ac.getSim().carsCount - 1 do local c = vraie(i); l[#l + 1] = string.format('%d:%.0fkm/h,%.1fm,P%d,t%d,r%d,%.0ftr,g%.2f,f%.2f%s%s', i, c.speedKmh, ecart(i), c.racePosition, c.lapCount, c.gear, c.rpm, c.gas, c.brake, c.isRetired and ',ABANDON' or '', c.isInPitlane and ',STAND' or '') end
   say('%s : %s', tag, table.concat(l, '  '))
 end
 local function photo(n) pcall(ac.makeSimpleScreenshot, ac.ScreenshotFormat.JPG, function(err, d) if d then io.save(DIR .. n .. '.jpg', d) else say('photo refusee : %s', tostring(err)) end end) end
@@ -69,8 +69,30 @@ local function gare()
   physics.forceUserBrakesFor(0, 0); etat('gare')
 end
 
+-- plusieurs facons de tenir puis de relancer une IA, dans la meme course (essai « depasse ») : la 1 est celle de l'appli
+local function methodes()
+  local tient, relance, fait = Formation.hold, Formation.wake, {}
+  local function m(i) return i <= 4 and 1 or i <= 6 and 2 or i <= 8 and 3 or 4 end
+  Formation.hold = function(i)
+    local k = genre == 'depasse' and m(i) or 1
+    if k == 2 then physics.setAITopSpeed(i, 0); physics.setAIThrottleLimit(i, 0)   -- vitesse limitee a zero
+    elseif k == 3 then physics.setAIStopCounter(i, 1)                              -- arret demande a l'IA
+    else tient(i) end
+  end
+  Formation.wake = function(i)
+    local k = genre == 'depasse' and m(i) or 1
+    fait[i] = (fait[i] or 0) + 1; say('relance %d (fois %d, methode %d)', i, fait[i], k)
+    if k == 1 then return relance(i) end
+    physics.setAITopSpeed(i, 1000); physics.setAIThrottleLimit(i, 1); physics.setAIStopCounter(i, 0)
+    if k == 4 or fait[i] > 1 then physics.engageGear(i, 1) end
+    if fait[i] > 1 then relance(i) end
+  end
+end
+
 local function deroule()
+  methodes()
   suivreRadio()
+  say('depart demande %d fois', demandes)
   say('genre=%s voitures=%d etats notes=%d formation=%s', genre, ac.getSim().carsCount, sauves, tostring(Formation.on))
   physics.setCarAutopilot(true); attend(3); etat('parti'); toutes('parti'); photo(genre .. '_1_tour')
   if genre == 'gare' then gare()
@@ -78,7 +100,7 @@ local function deroule()
   attend(0.3); etat('en place'); toutes('en place'); photo(genre .. '_2_place')
   -- les feux partent quand tout le monde est pose
   local n = 0
-  while Formation.on and n < 90 do attend(1); n = n + 1; etat('attente'); if n % 3 == 1 then toutes('attente') end photo(genre .. '_3_feux' .. (n % 4)) end
+  while Formation.on and n < 90 do attend(1); n = n + 1; etat('attente'); if n % 3 == 1 then toutes('attente') end photo(genre .. '_3_feux' .. n) end
   physics.setCarAutopilot(true); say('VERT apres %d s, setCarPosition=%d setAICarPosition=%d', n, appel('setCarPosition'), appel('setAICarPosition'))
   for _, s in ipairs({ 1, 2, 3, 5, 10 }) do attend(s); etat('vert +' .. s); toutes('vert +' .. s) end
   if genre == 'gare' then
@@ -96,7 +118,7 @@ local function deroule()
   say('=== boite'); Pepins.configure({ PEPIN = 'boite', PEPIN_AT = 0.01, LAPS = 12 }); appels.lockUserGearboxFor = 0
   jusque(function() return Pepins.on end, 70); photo('depasse_6_boite')
   for _ = 1, 4 do attend(8); etat('boite, blocages=' .. appel('lockUserGearboxFor')) end
-  say('=== drs'); Pepins.configure({ PEPIN = 'drs', PEPIN_AT = 0.01, LAPS = 12, DRSLAP = 1 }); say('drs present=%s', tostring(vraie(0).drsPresent))
+  say('=== drs'); Pepins.configure({ PEPIN = 'drs', PEPIN_AT = (vraie(0).lapCount + vraie(0).splinePosition + 0.1) / 12, LAPS = 12, DRSLAP = 1 }); say('drs present=%s', tostring(vraie(0).drsPresent))
   jusque(function() return Pepins.on end, 70); photo('depasse_7_drs')
   local f, vu = t + 60, 0
   while t < f do if vraie(0).drsActive then vu = vu + 1 end if not vraie(0).drsActive and vraie(0).speedKmh > 180 then physics.setCarDRS(0, true) end coroutine.yield() end
@@ -107,7 +129,10 @@ function M.fin()
   script.update = function(dt)
     local sim = ac.getSim()
     if not sim.isSessionStarted then
-      if not lance then lance = true; say('voitures=%d physique=%s', sim.carsCount, tostring(physics.allowed())); pcall(ac.tryToStart, true) end
+      if not lance then lance = 0; say('voitures=%d physique=%s', sim.carsCount, tostring(physics.allowed())) end
+      -- redemande chaque seconde : au premier essai « gare », un seul appel n'avait pas suffi
+      lance = lance + dt; if lance >= 1 then lance = 0; demandes = demandes + 1; pcall(ac.tryToStart, true) end
+      if demandes == 15 then photo('attente_depart'); demandes = demandes + 1 end
       for i = 0, sim.carsCount - 1 do cases[i] = vraie(i).position:clone() end
     end
     maj(dt)

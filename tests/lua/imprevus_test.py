@@ -139,7 +139,7 @@ def formation_complete():
     assert L.eval("dits('form_vert')") == 1 and L.eval('Depart.on') is False
     for i in range(6):
         assert L.eval('V.pose[%d]' % i) and abs(L.eval('(CARS[%d].dist - GRILLE[%d]) / L' % (i, i)) - 1) < 0.02, i   # un seul tour, sur sa case
-        assert i == 0 or (L.eval('V.tenu[%d]' % i) is False and L.eval('V.top[%d]' % i) >= 1000)
+        assert i == 0 or (L.eval('V.tenu[%d]' % i) is None and L.eval('V.top[%d]' % i) >= 1000)
     assert L.eval('V.lock') <= 0.3
     L.execute('run(200)'); assert L.eval("dits('form_go')") == 1 and not L.eval('M.on'), 'jamais relance'
 
@@ -162,6 +162,11 @@ def formation_etats():
     assert all(abs(L.eval('(CARS[%d].dist - GRILLE[%d]) / L' % (i, i)) - 1) < 0.02 for i in range(6))
     L = grille(avant=ETATS + ' REFUS = true'); L.execute('while T < 5 or M.on do run(0.5) if T > 600 then break end end')
     assert L.eval('V.pose[0]') and L.eval('V.pose[3]') and 'etat indisponible' in L.eval('log()'), 'refus du jeu : ancienne methode'
+    # l'etat du vrai depart (en mouvement) relance chaque IA, une seule fois si elle roule
+    L = grille(avant=ETATS + ''' GO = {} local s = ac.saveCarStateAsync ac.saveCarStateAsync = function(cb, i) if CARS[i].speedKmh > 5 then cb(nil, { i = i, dist = CARS[i].dist, go = true }) else s(cb, i) end end
+      local l = ac.loadCarState ac.loadCarState = function(a, b, c, d, i) if a.go then GO[i] = (GO[i] or 0) + 1 end return l(a, b, c, d, i) end''', joueur='function() return 100 end')
+    L.execute('while T < 5 or M.on do for i = 1, 5 do if T < 0.2 then V.top[i] = 15 end end run(0.05) if T > 600 then break end end run(10)')
+    assert all(L.eval('GO[%d]' % i) == 1 for i in range(1, 6)) and L.eval('GO[0]') is None, dict(L.eval('GO'))
     # joueur bien gare a 2 m de sa case : on ne touche pas a sa voiture, mais elle ne peut pas avancer aux feux
     L = grille(avant=ETATS, joueur='function(c) return POUSSE or c.dist < GRILLE[0] + L - 2 and 100 or 0 end')
     L.execute('while T < 500 and not (M.on and V.gear > 0) do run(0.05) end'); assert L.eval('M.on') and L.eval('ETAT[0]') is None

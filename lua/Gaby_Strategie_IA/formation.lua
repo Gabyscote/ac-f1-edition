@@ -4,23 +4,40 @@
 local F = { on = false }
 local okS, Style = pcall(require, 'cmrtstyle')
 local FREE = 1000
-local C = { near = 300, park = 35, wait = 40, max = 420, settle = 2.5, own = 3.5 }
+local C = { near = 300, park = 12, wait = 40, max = 420, settle = 2.5, own = 3.5, react = 0.3, wake = 6 }
 F.config = C
 local enabled, S = false, nil
 
 local function say(radio, prio, fam) if radio then pcall(radio.push, prio, { { f = fam } }, fam, 30) end end
 local function setOn(v) F.on = v; if Depart then Depart.on = v end end -- comme le depart lance : ni drapeaux, ni combats, ni voitures lentes
+-- essaye en jeu le 2026-12-27 : une IA arretee par setAINoInput ne repart plus, puis le jeu la compte en abandon. Comme le retour en arriere :
+-- son etat est recharge a chaque image, puis elle repart avec celui de son vrai depart, note juste apres les feux du jeu.
+local function hold(i)
+  local g = S.slot[i]
+  if g.state then pcall(ac.loadCarState, g.state, nil, 0, 5, i)
+  else pcall(physics.setCarVelocity, i, vec3(0, 0, 0)) end
+  pcall(physics.setAIStopCounter, i, 0)
+end
+local function wake(i)
+  local g = S and S.slot[i]
+  if g and g.go then pcall(ac.loadCarState, g.go, nil, 0, 5, i) else pcall(physics.engageGear, i, 1) end
+  pcall(physics.setAIStopCounter, i, 0)
+end
+F.hold, F.wake = hold, wake
 local function freeAll(sim)
   for i = 0, sim.carsCount - 1 do
     if i > 0 then
-      pcall(physics.setAINoInput, i, false)
       pcall(physics.setAITopSpeed, i, FREE); pcall(physics.setAIThrottleLimit, i, 1); pcall(physics.setAICaution, i, 1)
     end
   end
   pcall(physics.lockUserControlsFor, 0); pcall(physics.lockUserGearboxFor, 0)
 end
 local function stop(sim, why)
-  if F.on then freeAll(sim or ac.getSim()); setOn(false) end
+  if F.on then
+    freeAll(sim or ac.getSim()); setOn(false)
+    if why ~= 'vert' and S then for i in pairs(S.placed) do if i > 0 then pcall(F.wake, i) end end end
+  end
+  if why == 'vert' then return end
   if S then S.phase = 'fini' end
   if why then ac.log('[F1E formation] ' .. why) end
 end
@@ -29,6 +46,20 @@ function F.configure(cfg)
   stop()
   S = nil
   enabled = cfg ~= nil and tonumber(cfg.FORMATION or 0) == 1 and tonumber(cfg.ROLLING or 0) ~= 1
+end
+
+-- feu vert : chaque IA part apres son temps de reaction ; une voiture restee sur place est relancee
+local function green(dt)
+  S.p = S.p + dt
+  for i, at in pairs(S.last) do
+    if at and S.p < at then F.hold(i)
+    elseif at then S.last[i] = false; F.wake(i)
+    elseif not S.again and S.p > 3 and ac.getCar(i).speedKmh < 2 and (ac.getCar(i).position - S.slot[i].pos):length() < 4 then
+      F.wake(i); ac.log('[F1E formation] voiture ' .. i .. ' relancee')
+    end
+  end
+  if S.p > 3 then S.again = true end
+  if S.p > C.wake then S.phase = 'fini' end
 end
 
 -- pose la voiture sur sa case et l'y garde
@@ -46,7 +77,6 @@ local function place(i)
     if not S.old then S.old = true; ac.log('[F1E formation] etat indisponible : voitures posees autrement') end
     if i == 0 then physics.setCarPosition(0, g.pos, nil) else physics.setAICarPosition(i, g.pos, nil) end
   end
-  if i > 0 then physics.setAINoInput(i, true) end
   physics.setCarVelocity(i, vec3(0, 0, 0))
 end
 -- etat complet de chaque voiture sur sa case, note avant les feux
@@ -57,11 +87,18 @@ local function note(sim, sc)
   end
 end
 
+-- les IA posees restent sur leur case
+local function holdAll() for i in pairs(S.placed) do if i > 0 then F.hold(i) end end end
+
 local function lap(dt, sim, sc)
   local L = (sim.trackLengthM or 0) > 500 and sim.trackLengthM or 5000
   local all = true
   for i = 0, sim.carsCount - 1 do
     local c, g = ac.getCar(i), S.slot[i]
+    if c and g and i > 0 and i ~= sc and not g.asked and c.speedKmh > 5 then
+      g.asked = true
+      if c.speedKmh < 25 then pcall(ac.saveCarStateAsync, function(_, d) if d then g.go = d end end, i) end
+    end
     if c and g and i ~= sc and not S.placed[i] then
       local s = (c.splinePosition or 0) % 1
       if s > 0.35 and s < 0.65 then S.half[i] = true end
@@ -76,9 +113,9 @@ local function lap(dt, sim, sc)
       elseif here or close and left < C.park or S.stuck[i] > 10 then place(i)
       else
         local top = i == S.lead and s < 0.9 and S.cap * 0.88 or S.cap
-        if close then top = math.min(top, 40 + left * 0.25) end
+        if close then top = math.min(top, 14 + left * 0.35) end
         pcall(physics.setAITopSpeed, i, top)
-        pcall(physics.setAIThrottleLimit, i, c.speedKmh < 30 and 1 or 0.7)
+        pcall(physics.setAIThrottleLimit, i, c.speedKmh < 30 and (close and 0.5 or 1) or 0.7)
         pcall(physics.setAICaution, i, i == S.lead and 1 or 3)
       end
       if not S.placed[i] then all = false end
@@ -95,15 +132,18 @@ end
 local function step(dt, sim, radio, sc)
   S.t = S.t + dt
   if S.phase == 'tour' then
+    holdAll()
     if lap(dt, sim, sc) then S.phase, S.p = 'feux', 0; S.go = C.settle + 5 + 0.6 + 2 * math.random() end
     if S.placed[0] then pcall(physics.lockUserControlsFor, 0.5) end
     return
   end
   S.p = S.p + dt
   if S.p >= S.go then
-    stop(sim); S.phase, S.p = 'vert', 0
+    stop(sim, 'vert'); S.phase, S.p, S.last = 'vert', 0, {}
+    for i in pairs(S.placed) do if i > 0 then S.last[i] = C.react * (0.7 + math.random()) end end
     return say(radio, 4, 'form_vert')
   end
+  holdAll()
   -- pendant les feux : pedales libres, boite tenue comme sur une vraie grille ; la voiture ne quitte pas sa case
   if S.p < C.settle then physics.lockUserControlsFor(0.3) else physics.lockUserGearboxFor(0.3, false) end
   local me, g = ac.getCar(0), S.slot[0]
@@ -131,7 +171,7 @@ function F.update(dt, sim, radio, sc)
     return
   end
   if not S or S.phase == 'fini' then return end
-  if S.phase == 'vert' then S.p = S.p + dt; if S.p > 2 then S.phase = 'fini' end return end
+  if S.phase == 'vert' then pcall(green, dt) return end
   if S.phase == 'grille' then
     if not physics.allowed() then S.phase = 'fini'; ac.log('[F1E formation] pas possible sur ce circuit'); return end
     S.phase = 'tour'
@@ -164,7 +204,7 @@ local function draw()
 end
 pcall(function()
   ui.onExclusiveHUD(function(mode)
-    if mode == 'game' and okS and S and (F.on or S.phase == 'vert') then pcall(draw) end
+    if mode == 'game' and okS and S and (F.on or S.phase == 'vert' and S.p < 2) then pcall(draw) end
   end, true)
 end)
 pcall(ac.onRelease, function() stop() end)
