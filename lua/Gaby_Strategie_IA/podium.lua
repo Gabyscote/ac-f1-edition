@@ -513,17 +513,21 @@ local function draw()
   local rows = {}
   for n = 1, 3 do rows[#rows + 1] = V.list[n] end
   if V.place > 3 and V.list[V.place] then rows[#rows + 1] = V.list[V.place] end
-  local h = 58 * u
+  local TV, fade = Style.TV, Style.fade
+  local h, w = 58 * u, 760 * u
   local y0 = e.y - 100 * u - #rows * h
-  text('PODIUM', 44 * u, x, y0 - 66 * u, 1, 'bold')
   local since = V.shot > 1 and 9 or V.t
+  local k0 = smooth(since / 0.5)
+  ui.drawRectFilled(vec2(x, y0 - 74 * u), vec2(x + 8 * u, y0 - 74 * u + 54 * u * k0), TV.RED)
+  Style.text('PODIUM', 44 * u, vec2(x + 26 * u, y0 - 76 * u), fade(Style.C.WHITE, k0), 'bold')
   for k, r in ipairs(rows) do
     local s, y, me = smooth((since - 0.2 - k * 0.12) / 0.35), y0 + (k - 1) * h, r.i == 0
-    ui.drawRectFilled(vec2(x, y), vec2(x + 620 * u, y + h - 6 * u), me and rgbm(1, 1, 1, 0.92 * s) or rgbm(0, 0, 0, 0.7 * s))
-    ui.drawRectFilled(vec2(x, y), vec2(x + 6 * u, y + h - 6 * u), a(colorOf(r.i) or (me and RED or Style.C.GRAY), s))
-    local col = me and rgbm(0.05, 0.05, 0.07, 1) or Style.C.WHITE
-    text(tostring(r.n), 30 * u, x + 26 * u, y + 7 * u, s, 'bold', col)
-    text(r.name, 30 * u, x + 90 * u, y + 7 * u, s, 'med', col)
+    local col, gap = me and TV.INK or Style.C.WHITE, Style.gap(r)
+    ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h - 6 * u), fade(me and TV.ME or TV.CARD, s))
+    ui.drawRectFilled(vec2(x, y), vec2(x + 8 * u, y + h - 6 * u), a(colorOf(r.i) or TV.DIM, s))
+    text(tostring(r.n), 30 * u, x + 28 * u, y + 7 * u, s, 'bold', col)
+    text(r.name, 30 * u, x + 92 * u, y + 7 * u, s, 'bold', col)
+    text(gap, 26 * u, x + w - 22 * u - Style.measure(gap, 26 * u, 'med'), y + 10 * u, s, 'med', col)
   end
   local t = 'Maintiens un bouton du volant ou Espace pour passer'
   text(t, 18 * u, e.x - x - Style.measure(t, 18 * u, 'med'), e.y - 62 * u, 0.7, 'med')

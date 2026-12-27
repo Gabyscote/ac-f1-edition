@@ -10,7 +10,8 @@ local C = { page = 9, all = 12, rows = 10, slide = 0.35 } -- s par page ; s pour
 M.config = C
 local cfg, V = nil, nil
 local PURPLE, UP_, DOWN = rgbm(0.72, 0.35, 1, 1), rgbm(0.04, 0.81, 0.25, 1), rgbm(1, 0.3, 0.26, 1)
-local RED, INK, DIM = rgbm(0.88, 0.02, 0.02, 1), rgbm(0.05, 0.05, 0.07, 1), rgbm(0.72, 0.72, 0.76, 1)
+local TV = okS and Style.TV or {}
+local RED, INK, DIM = TV.RED, TV.INK, TV.DIM
 
 local function chrono(ms)
   ms = math.floor(ms + 0.5)
@@ -155,7 +156,7 @@ local function draw()
   local text = function(t, s, tx, ty, col, k, kind) Style.text(t, s, vec2(tx, ty), a(col, k), kind) end
   local right = function(t, s, tx, ty, col, k, kind) text(t, s, tx - Style.measure(t, s, kind), ty, col, k, kind) end
   -- titre
-  ui.drawRectFilled(vec2(x, y), vec2(x + w * k0, y + head), rgbm(0.05, 0.05, 0.07, 0.94))
+  ui.drawRectFilled(vec2(x, y), vec2(x + w * k0, y + head), a(TV.CARD, 1.09))
   ui.drawRectFilled(vec2(x, y), vec2(x + 6 * u, y + head), RED)
   text(page[1], 24 * u, x + 22 * u, y + 10 * u, Style.C.WHITE, smooth(V.t / C.slide) * k0, 'bold')
   -- lignes, l'une apres l'autre
@@ -164,14 +165,14 @@ local function draw()
     local ry = y + head + (k - 1) * h
     local ty, dx = ry + (h - 2 * u - size * 1.25) / 2, -14 * u * (1 - s)
     if card then
-      ui.drawRectFilled(vec2(x, ry), vec2(x + w, ry + h - 2 * u), rgbm(0.05, 0.05, 0.07, 0.82 * k0))
+      ui.drawRectFilled(vec2(x, ry), vec2(x + w, ry + h - 2 * u), a(TV.CARD, k0))
       text(card[k][1], size, x + 22 * u + dx, ty, DIM, s, 'med')
       right(card[k][2], size, x + w - 18 * u, ty, Style.C.WHITE, s, 'bold')
     else
       local l = rows[k]
       local r, me = l.r, l.r.i == 0
       local col = me and INK or Style.C.WHITE
-      ui.drawRectFilled(vec2(x, ry), vec2(x + w, ry + h - 2 * u), me and rgbm(0.95, 0.95, 0.97, 0.94 * k0) or rgbm(0.05, 0.05, 0.07, 0.82 * k0))
+      ui.drawRectFilled(vec2(x, ry), vec2(x + w, ry + h - 2 * u), a(me and TV.ME or TV.CARD, k0))
       right(tostring(l.k), size, x + 42 * u + dx, ty, col, s, 'bold')
       ui.drawRectFilled(vec2(x + 54 * u, ry + 6 * u), vec2(x + 59 * u, ry + h - 8 * u), a(okH and Hud and Hud.colorOf and Hud.colorOf(r.i) or DIM, s))
       local vx = x + w - 18 * u
