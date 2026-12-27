@@ -10,8 +10,8 @@ function M.configure(c) cfg, S = c, nil end
 -- { clock, cars = { [voiture] = { start, laps, best, bestLap, vmax, stops, pit, fin = { laps, t } } } } ; nil hors course
 function M.data() return S end
 
-local function lap(d, c)
-  local t = c.previousLapTimeMs
+local function lap(d, c, i)
+  local t = Retour and Retour.lapTime(i, c) or c.previousLapTimeMs
   if not t or t <= 0 then return end
   d.laps[#d.laps + 1] = t
   if c.isLastLapValid ~= false and (not d.best or t < d.best) then d.best, d.bestLap = t, c.lapCount end
@@ -34,7 +34,7 @@ function M.update(dt, sim, sc)
       if n > d.count then
         -- l'arrivee peut etre signalee juste avant le compteur de tours
         if not d.fin or S.clock - d.fin.t < 2 and n == d.fin.laps + 1 and #d.laps < n and not d.fin.lap then
-          lap(d, c)
+          lap(d, c, i)
           if d.fin then d.fin.laps, d.fin.lap = n, true end
         end
         d.count = n

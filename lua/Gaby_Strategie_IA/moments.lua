@@ -84,11 +84,12 @@ end
 local function follow(i, c)
   local s = (c.splinePosition or 0) % 1
   local st = S.cars[i]
-  if not st then st = { p = (c.lapCount or 0) + ((c.lapCount or 0) == 0 and s > 0.5 and s - 1 or s), s = s }; S.cars[i] = st; return st end
+  local n = Retour and Retour.laps(i, c) or c.lapCount or 0
+  if not st then st = { p = n + (n <= 0 and s > 0.5 and s - 1 or s), s = s }; S.cars[i] = st; return st end
   local d = s - st.s
   if d > 0.5 then d = d - 1 elseif d < -0.5 then d = d + 1 end
   st.jump = math.abs(d) > 0.03 -- remise en piste ou retour aux stands
-  st.p = st.jump and (c.lapCount or 0) + s or st.p + d
+  st.p = st.jump and n + s or st.p + d
   st.s = s
   return st
 end
@@ -161,8 +162,10 @@ local function watchWall(sim, me)
 end
 
 -- contact signale par le jeu, pour n'importe quelle voiture (meme convention que onContact : collidedWith = numero + 1)
+-- retour en arriere : on oublie les ecarts d'avant, sinon les places reprises compteraient comme des depassements
+function M.jump() if S and not S.read then S.cars, S.pairs, S.v, S.wallT = {}, {}, {}, nil end end
 function M.contact(ci)
-  if not S or S.read or not S.green or S.done then return end
+  if Retour and Retour.on or not S or S.read or not S.green or S.done then return end
   local sim = ac.getSim()
   if sim.isReplayActive then return end
   local me, a = ac.getCar(0), ac.getCar(ci)

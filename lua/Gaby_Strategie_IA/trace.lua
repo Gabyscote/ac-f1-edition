@@ -153,6 +153,9 @@ local function follow(i, car, sim, neutral)
   end
 end
 
+-- retour en arriere : les tours en cours ne sont plus d'un seul tenant
+function T.jump() if S then for _, st in pairs(S.cars) do st.bad = true end end end
+
 function T.update(dt, sim, neutral)
   if not T.cfg or sim.isPaused or sim.isReplayActive then return end
   if S and S.idx ~= sim.currentSessionIndex then pcall(save); S = nil end
