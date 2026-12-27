@@ -1,5 +1,5 @@
 'use strict';
-// Presentation d'avant-course : lecture du trace des IA, calendrier par region, pneus, et la route qui ne change pas la partie
+// Presentation d'avant-course : lecture du trace des IA, pneus et fabricants, commentateur, musiques, et la route qui ne change pas la partie
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -28,10 +28,6 @@ test('trace : points reguliers, longueur et virages lus dans fast_lane.ai', () =
   assert.ok(P.virages(l).every(v => v.n === ''), 'aucun numero invente');
   fs.writeFileSync(f, 'x'); assert.strictEqual(P.lireLigne(f), null, 'fichier illisible : pas de circuit, pas d\'erreur');
 });
-test('calendrier : la region vient de la position', () => {
-  const g = (lat, lon) => P.region({ lat, lon });
-  assert.deepStrictEqual([g(26, 50.5), g(40.4, 49.9), g(-37.8, 145), g(-23.7, -46.7), g(52, -1), g(25.5, 51.5)], ['Moyen-Orient', 'Europe', 'Asie et Océanie', 'Amériques', 'Europe', 'Moyen-Orient']);
-});
 test('pneus : gommes du Grand Prix, rien avant 2007', () => {
   const a = P.pneus(2025, 'silverstone');
   assert.deepStrictEqual(a.pneus.map(p => p.nom + p.gomme), ['Pluie', 'Inter', 'TendreC4', 'MédiumC3', 'DurC2']);
@@ -39,10 +35,31 @@ test('pneus : gommes du Grand Prix, rien avant 2007', () => {
   assert.deepStrictEqual(P.pneus(2016, 'monaco').pneus.slice(2).map(p => p.nom), ['Ultra tendre', 'Super tendre', 'Tendre']);
   assert.deepStrictEqual(P.pneus(2004, 'monza').pneus, []);
 });
+test('fabricant et nom de chaque championnat, selon l\'annee', () => {
+  const M = require('../app/lib/data/marques');
+  assert.deepStrictEqual([['F1', 2025], ['F1', 2009], ['F1', 2005], ['HYPERCAR', 2025], ['GT3', 2025], ['FE', 2023], ['SF', 2025]].map(x => M.fabricant(...x)), ['Pirelli', 'Bridgestone', '', 'Michelin', 'Goodyear', 'Hankook', 'Yokohama']);
+  assert.strictEqual(M.nom('F1').a + ' ' + M.nom('F1').b, 'F1 Grand Prix'); assert.strictEqual(M.nom('endurance').a, 'Endurance');
+});
+test('commentateur : ne dit que ce qui est connu', () => {
+  const { textes } = require('../app/lib/commentaire'), g = [1, 2, 3, 4, 5].map(pos => ({ pos, name: 'Pilote ' + pos, team: 'Ecurie ' + pos, me: pos === 4 }));
+  const d = { gp: 'Grand Prix de Monaco', manche: 8, circuit: { name: 'Monaco' }, pneus: [], grille: g, vedettes: P.vedettes(g) }, t = textes(d);
+  assert.deepStrictEqual(d.vedettes, [2, 1, 0, 3]);
+  assert.strictEqual(t.circuit, undefined); assert.strictEqual(t.pneus, undefined);
+  assert.match(t.titre, /pour le Grand Prix de Monaco ! Huitième manche/);
+  assert.match(t.vedettes[2], /pole position, Pilote 1/); assert.match(t.vedettes[3], /Pilote 4.*quatrième place/); assert.match(t.grille, /Pilote 5/);
+  assert.match(textes(Object.assign({}, d, { engages: true })).carton, /engagés/);
+});
+test('musiques du joueur : celles de son dossier, sinon celle du launcher', () => {
+  const M = require('../app/lib/musiques'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-mus-'));
+  assert.strictEqual(M.avant(d).url, 'presentation/musique.mp3'); assert.strictEqual(M.fin(d), null); assert.strictEqual(M.fichier(d, '../x'), null);
+  fs.mkdirSync(path.join(d, 'musique')); fs.writeFileSync(path.join(d, 'musique', 'avant-course.mp3'), 'x'); fs.writeFileSync(path.join(d, 'musique', 'fin-de-course.mp3'), 'x'); fs.writeFileSync(path.join(d, 'musique', 'musique.json'), '{"grille":105.6}');
+  assert.deepStrictEqual(M.avant(d), { url: '/musique-perso/avant-course', grille: 105.6 });
+  assert.strictEqual(M.jeu(d, { musicVol: 0 }).musiqueVol, 0); assert.ok(M.jeu(d, {}).musiqueFin.endsWith('fin-de-course.mp3'));
+});
 module.exports = { ovale };
 
 // ---- la route, avec le vrai serveur
-test('route : grille complete, circuit installe, partie inchangee ; reservee a la F1', async () => {
+test('route : grille complete, circuit installe, partie inchangee ; endurance aussi', async () => {
   const cp = require('child_process'), PORT = +process.env.F1E_ESSAI_PORT || 19500 + Math.floor(Math.random() * 90), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-pres-')), base = 'http://127.0.0.1:' + PORT;
   require('./aide/faux-ac').build(path.join(tmp, 'ac'));
   fs.mkdirSync(path.join(tmp, 'docs', 'cfg'), { recursive: true });
@@ -70,7 +87,8 @@ test('route : grille complete, circuit installe, partie inchangee ; reservee a l
     assert.deepStrictEqual(p.circuit.virages.map(v => v.n), ['Abbey', 'Copse', 'Stowe', 'Club'], 'les noms du circuit, sans les lignes droites');
     assert.deepStrictEqual(p.circuit.drs, [[0.05, 0.2]]);
     assert.strictEqual(p.circuit.secteurs, undefined, 'secteurs inconnus : pas inventes');
-    assert.strictEqual(p.calendrier.filter(c => c.moi).length, 1);
+    assert.strictEqual(p.fabricant, 'Pirelli'); assert.strictEqual(p.marque.b, 'Grand Prix'); assert.ok(p.pneus.every(x => x.marque === 'Pirelli')); assert.strictEqual(p.voix.vedettes.length, p.vedettes.length);
+    assert.strictEqual((await fetch(base + '/musique-perso/avant-course')).status, 404); assert.strictEqual((await fetch(base + '/commentaire/x.wav')).status, 404);
     assert.strictEqual(p.pneus.length, 5);
     assert.ok(p.circuit.infos[0].lignes.every(l => l[0] !== 'Ton record'));
     // F1E_ESSAI_PORT et F1E_GARDE (ms) : pour regarder l'ecran soi-meme

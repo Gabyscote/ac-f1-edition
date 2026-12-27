@@ -18,6 +18,7 @@ const { ttView, ttData } = require('./lib/serveur/chrono');
 require('./lib/serveur/photos');
 const { eventStatus } = require('./lib/serveur/suivi');
 const { MP } = require('./lib/serveur/duo');
+const MUSIQUES = require('./lib/musiques');
 const { serveImg, FONDS, MOMENTS } = require('./lib/serveur/services');
 const { openWindow, ensureSteam } = require('./lib/serveur/fenetre');
 const api = require('./lib/serveur/routes');
@@ -33,6 +34,12 @@ function start() {
     if (url.pathname.startsWith('/fonds-perso/')) {
       const m = url.pathname.split('/'); let name = ''; try { name = decodeURIComponent(m[3] || ''); } catch (e) { /* */ }
       const f = m.length === 4 && FONDS.ownFile(m[2], name);
+      if (!f) { res.writeHead(404); return res.end(); }
+      return serveFile(res, f, req);
+    }
+    // musiques du joueur (lib/musiques.js) et phrases du commentateur (lib/engineer.js) : gardees dans les donnees, jamais dans le launcher
+    if (url.pathname.startsWith('/musique-perso/') || url.pathname.startsWith('/commentaire/')) {
+      const [, quoi, nom] = url.pathname.split('/'), f = quoi === 'commentaire' ? ENG.phrase(nom) : MUSIQUES.fichier(DATA, nom);
       if (!f) { res.writeHead(404); return res.end(); }
       return serveFile(res, f, req);
     }

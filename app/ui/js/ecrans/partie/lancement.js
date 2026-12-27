@@ -51,18 +51,9 @@ async function wheelGate() {
   });
 }
 
-// Presentation facon television avant une course de F1 (composants/presentation.js) : true pour lancer, false pour revenir, null si elle n'a pas lieu
-async function presentation(id) {
-  if (!window.Presentation || STATE.settings.presentation === false) return null;
-  let r; try { r = await API.get('/save/' + id + '/presentation'); } catch (e) { return null; } // jamais un obstacle au lancement
-  if (!r.p) return null;
-  const vol = FX.musicWanted ? (STATE.settings.musicVol == null ? 35 : STATE.settings.musicVol) / 100 : 0;
-  FX.setRace(true); // la musique des menus se tait
-  return window.Presentation.jouer(r.p, { son: vol ? 'presentation/musique.mp3' : null, volume: Math.min(1, vol * 1.6), fin: () => FX.setRace(false) });
-}
 async function launch(id) {
   if (!(await wheelGate())) return;
-  if ((await presentation(id)) === false) return;
+  if ((await presentation('/save/' + id)) === false) return;
   document.querySelectorAll('.overlay').forEach(o => o.remove());
   const wait = h('div', { class: 'overlay' }, h('div', { class: 'modal' }, h('div', { class: 'lights on' }, h('i'), h('i'), h('i'), h('i'), h('i')),
     h('h2', null, 'Préparation de la course…'), h('div', { class: 'muted mt' }, 'Livrées (ton numéro, ton casque, transferts), règles DRS / voiture de sécurité, réglages des IA. La première fois, repeindre un numéro peut prendre quelques secondes par voiture.')));

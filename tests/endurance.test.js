@@ -108,6 +108,11 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   assert.strictEqual(created.code, 200, created.body);
   const id = created.json.id;
   assert.strictEqual(created.json.calendar.length, 1); // seul Spa est installe
+  // presentation d'avant-course : ordre par categorie, un fabricant par categorie, partie inchangee
+  const pr = (await req('GET', '/api/v2/endurance/save/' + id + '/presentation')).json.p;
+  assert.strictEqual(pr.marque.a, 'Endurance'); assert.strictEqual(pr.grille.length, created.json.roster.length); assert.strictEqual(pr.grille[0].cls, 'Hypercar'); assert.ok(pr.grille[pr.vedettes[pr.vedettes.length - 1]].me);
+  assert.strictEqual(pr.pneus.find(x => x.nom === 'Hypercar').marque, 'Michelin'); assert.strictEqual(pr.voix.vedettes.length, pr.vedettes.length);
+  assert.deepStrictEqual((await req('GET', '/api/v2/endurance/save/' + id)).json.roster, created.json.roster);
   const launched = await req('POST', '/api/v2/endurance/save/' + id + '/launch', {});
   assert.strictEqual(launched.code, 200, launched.body);
   const ini = fs.readFileSync(launched.json.event.iniFile, 'utf8');

@@ -6,6 +6,7 @@ local okS, Style = pcall(require, 'cmrtstyle')
 local okH, Hud = pcall(require, 'hud')
 local Passer = require('passer')
 local Arrivee, Podium, Tableau, Bilan, Fin = require('arrivee'), require('podium'), require('tableau'), require('bilan'), require('fin')
+local Musique = require('musique')
 local C = { dark = 0.5, show = 22, out = 0.8, hold = 0.6, row = 0.09 } -- s : fondu, duree, fondu de sortie, appui pour passer, entre deux lignes
 M.config = C
 local cfg, V, done = nil, nil, false
@@ -22,7 +23,7 @@ local function stop()
   pcall(ac.store, 'gabyStrat.scene', 0)
 end
 M.stop = stop
-function M.configure(c) stop(); done = false; cfg = okS and c and tonumber(c.FINAL or 0) == 1 and c or nil end
+function M.configure(c) stop(); done = false; cfg = okS and c and tonumber(c.FINAL or 0) == 1 and c or nil; Musique.configure(cfg) end
 
 local function start(sim)
   local list = Bilan.ranking()
@@ -58,6 +59,7 @@ local function play(dt)
 end
 function M.update(dt, sim)
   if not cfg then return end
+  Musique.update(dt, Podium.on or V ~= nil and not V.quit)
   local ses = ac.getSession(sim.currentSessionIndex)
   if not ses or ses.type ~= ac.SessionType.Race or not Fin.last(sim) then stop() done = false return end
   if not sim.isSessionStarted and not Fin.own then stop() done = false return end
@@ -143,5 +145,5 @@ pcall(function()
     return 'apps'
   end, true)
 end)
-pcall(ac.onRelease, stop)
+pcall(ac.onRelease, function() stop() Musique.stop() end)
 return M

@@ -13,6 +13,19 @@ function finEcarts(before, after) {
   return after.map((d, i) => Object.assign({}, d, { gain: d.points - (was[d.id] ? was[d.id].points : 0), move: was[d.id] ? was[d.id].i - i : null }));
 }
 
+// musique de fin de course du joueur (lib/musiques.js), s'il en a pose une ; rend la fonction qui l'arrete en fondu
+function finMusique() {
+  const vol = FX.musicWanted ? Math.min(1, (STATE.settings.musicVol == null ? 35 : STATE.settings.musicVol) / 100 * 1.6) : 0;
+  if (!vol) return () => {};
+  const a = new Audio('/musique-perso/fin-de-course'); a.loop = true; a.volume = vol; let joue = false, fini = false;
+  a.play().then(() => { if (fini) a.pause(); else { joue = true; FX.setRace(true); } }).catch(() => { /* pas de musique posee */ });
+  return () => {
+    if (fini) return; fini = true; if (!joue) return;
+    FX.setRace(false);
+    const k = setInterval(() => { a.volume = Math.max(0, a.volume - 0.03); if (!a.volume) { clearInterval(k); a.pause(); } }, 40);
+  };
+}
+
 // o : { title, podium: [{ name, team, color, me }], me: { pos, dnf, of, grid, cls }, before, after, stdTitle, since, next: { gp, name, flag, date, track, layout, label }, over, go }
 async function finDeCourse(o) {
   document.querySelectorAll('.fin').forEach(x => x.remove());
@@ -26,10 +39,11 @@ async function finDeCourse(o) {
   if (!steps.length) return;
   let i = 0;
   const box = h('div', { class: 'fin-box' }), ov = h('div', { class: 'overlay fin' }, box);
-  const quit = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); sceneForRoute(); };
+  const son = finMusique();
+  const quit = () => { son(); ov.remove(); document.removeEventListener('keydown', onKey, true); sceneForRoute(); };
   const next = () => { if (i >= steps.length - 1) { quit(); return; } i++; FX.play('select'); draw(); };
   const onKey = e => {
-    if (!ov.isConnected) { document.removeEventListener('keydown', onKey, true); return; }
+    if (!ov.isConnected) { son(); document.removeEventListener('keydown', onKey, true); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); quit(); } else if (e.key === 'Enter' && document.activeElement && !document.activeElement.closest('.fin')) { e.preventDefault(); e.stopPropagation(); next(); }
   };
   const ord = n => n === 1 ? '1er' : n + 'e';

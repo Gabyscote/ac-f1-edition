@@ -3,6 +3,7 @@
 
 // ------------------------------------------------------------------ Endurance : lancement et suivi de la course
 async function enduLaunch(id) {
+  if ((await presentation('/v2/endurance/save/' + encodeURIComponent(id))) === false) return;
   document.querySelectorAll('.overlay').forEach(o => o.remove());
   const wait = h('div', { class: 'overlay' }, h('div', { class: 'modal' }, h('div', { class: 'lights on' }, h('i'), h('i'), h('i'), h('i'), h('i')),
     h('h2', null, 'Préparation de la course…'), h('div', { class: 'muted mt' }, 'Plateau multi-classes, livrées, heure et météo, temps accéléré. ' + quiLance() + ' va s\'ouvrir.')));
