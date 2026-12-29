@@ -28,6 +28,11 @@ function M.fin()
     local nom, pit, on = ac.getDriverName(0), me.isInPitlane, Depart and Depart.on
     if nom ~= M.nom then M.nom = nom say('pilote au volant : %s', tostring(nom)) end
     if pit ~= M.pit then M.pit = pit say('voie des stands %s, essence %.1f', tostring(pit), me.fuel) end
+    if pit then
+      local cle = string.format('box=%s vite=%s', tostring(me.isInPit), me.speedKmh < 1 and 'arret' or 'roule')
+      if cle ~= M.cle then M.cle = cle say('stand : %s, relais mate=%s', cle, tostring(R and R.mate)) end
+    end
+    if (M.c or 0) > 330 and not M.arret2 then M.arret2 = true; say('arret 2 demande'); pcall(physics.setAIPitStopRequest, 0, true) end
     if on ~= M.on then M.on = on say('depart lance %s, P%d, %.0f km/h, tour %d', tostring(on), me.racePosition, me.speedKmh, me.lapCount) end
     if me.isRaceFinished and not fini then fini = t; say('ARRIVEE P%d', me.racePosition) end
     if fini and t > fini + 240 or t > 1500 then say('fermeture forcee'); t = -1e9; ac.shutdownAssettoCorsa() end
