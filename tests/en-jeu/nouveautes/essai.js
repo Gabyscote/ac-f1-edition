@@ -1,8 +1,8 @@
 'use strict';
-// node essai.js <dossier du jeu> <Documents\Assetto Corsa> <circuit> <depasse|gare|grille> [angle du soleil] [place de depart] [1 = bouchon provoque] : tour de formation, problemes a gerer et arret au stand avec 12 voitures,
+// node essai.js <dossier du jeu> <Documents\Assetto Corsa> <circuit> <depasse|gare|grille> [angle du soleil] [place de depart] [1 = bouchon provoque] [m devant sa case] : tour de formation, problemes a gerer et arret au stand avec 12 voitures,
 // puis tout est remis comme avant. La version a essayer doit deja etre installee.
 const fs = require('fs'), path = require('path'), cp = require('child_process');
-const [ac, docs, circuit, genre = 'depasse', soleil = '0', place = '5', bouchon = '0'] = process.argv.slice(2);
+const [ac, docs, circuit, genre = 'depasse', soleil = '0', place = '5', bouchon = '0', avance = '0'] = process.argv.slice(2);
 const here = __dirname, strat = path.join(ac, 'apps', 'lua', 'Gaby_Strategie_IA'), data = path.join(strat, 'data'), main = path.join(strat, 'Gaby_Strategie_IA.lua');
 const ini = path.join(docs, 'cfg', 'race.ini'), res = path.join(docs, 'out', 'race_out.json');
 const running = () => /acs\.exe/i.test(cp.execSync('tasklist /FI "IMAGENAME eq acs.exe" /NH').toString());
@@ -29,7 +29,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     fs.writeFileSync(main, "Essai = require('essai_nouveautes')\r\n" + garde[2][1].toString('utf8') + '\r\nEssai.fin()\r\n');
     for (const f of ['f1e_partie.ini', 'f1e_grid.ini', 'f1e_meteo.ini', 'f1e_race.json']) fs.rmSync(path.join(strat, f), { force: true });
     fs.writeFileSync(ini, L.join('\r\n') + '\r\n');
-    fs.writeFileSync(ia, ['[LAUNCHER]', 'DC_ONLY=0', 'PENALTIES=1', 'RETOURS=0', 'FORMATION=1', 'PEPIN=chauffe', 'PEPIN_AT=0.12', 'PEPIN_FATAL=0', 'STANDS=50', 'ESSAI=' + genre, 'LAPS=12', 'MATE=-1', 'TMATE=-1', 'VSC=0', 'RADIO=1', 'VOICE=0', 'TYRERULE=0', 'SETUP=0', 'PARCFERME=0', 'BASEMULT=1', 'RACEMULT=1', 'ASSIST=1', 'CLS=', 'MODE=quick', 'CAT=f1', 'TRACK=' + circuit, 'CAR=' + car, 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', 'BOUCHON=' + bouchon, ''].join('\r\n'));
+    fs.writeFileSync(ia, ['[LAUNCHER]', 'DC_ONLY=0', 'PENALTIES=1', 'RETOURS=0', 'FORMATION=1', 'PEPIN=chauffe', 'PEPIN_AT=0.12', 'PEPIN_FATAL=0', 'STANDS=50', 'ESSAI=' + genre, 'LAPS=12', 'MATE=-1', 'TMATE=-1', 'VSC=0', 'RADIO=1', 'VOICE=0', 'TYRERULE=0', 'SETUP=0', 'PARCFERME=0', 'BASEMULT=1', 'RACEMULT=1', 'ASSIST=1', 'CLS=', 'MODE=quick', 'CAT=f1', 'TRACK=' + circuit, 'CAR=' + car, 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', 'BOUCHON=' + bouchon, 'AVANCE=' + avance, ''].join('\r\n'));
     const t0 = Date.now();
     proc = cp.spawn(path.join(ac, 'acs.exe'), [], { cwd: ac, detached: true, stdio: 'ignore' }); proc.unref();
     let vu = false, n = 0;

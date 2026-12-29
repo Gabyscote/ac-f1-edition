@@ -1,31 +1,41 @@
--- Mise en grille, a la fin du tour de formation (formation.lua) : adversaires transparents et sans contact pres de la ligne, cadre de la case
+-- Mise en grille, a la fin du tour de formation (formation.lua) : adversaires sans contact pres de la ligne (visibles, avec leurs couleurs : choix de gaby), cadre de la case
 -- au sol, radar de placement avec une note et des bips de plus en plus serres. Rien ici ne decide de la course.
 local M = {}
 local okS, Style = pcall(require, 'cmrtstyle')
-local C = { show = 160, beep = 45, apart = 7, alpha = 0.55, wide = 0.35, long = 0.4, wall = 0.7, post = 2.4, mark = 3.4 }
+local C = { show = 160, beep = 45, apart = 6, beside = 2.4, ahead = 0.6, wide = 0.35, long = 0.4, wall = 0.7, post = 2.4, mark = 3.4 }
 M.config = C
 local UP, DOWN = vec3(0, 1, 0), vec3(0, -1, 0)
 local ghosts, box, player = {}, nil, nil
 local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
 
--- ---------- adversaires transparents ----------
--- la vraie voiture est cachee et sa silhouette dessinee a la place : rien n'est change dans ses materiaux
-local function show(g, v) pcall(function() g.node = g.node or ac.findNodes('carRoot:' .. g.i); g.node:setVisible(v, false) end) end
+-- ---------- adversaires sans contact ----------
 function M.ghost(i)
   if ghosts[i] then return end
   local ok = pcall(physics.disableCarCollisions, i, true)
   if not ok then return end
-  local g = { i = i }
-  ghosts[i] = g
-  if M.drawn then show(g, false) end
+  ghosts[i] = true
 end
--- force : tout de suite ; sinon une voiture ne redevient solide qu'une fois degagee du joueur
+-- deux voitures l'une dans l'autre (ou presque) : les rendre solides les ferait exploser
+local function inside(a, b)
+  local d = b.position - a.position
+  local k = a.look
+  if not k then return d:length() < C.apart end
+  local z, x = d.x * k.x + d.z * k.z, d.x * k.z - d.z * k.x
+  return math.abs(z) < C.apart and math.abs(x) < C.beside and math.abs(d.y) < 3
+end
+-- force : tout de suite ; sinon une voiture ne redevient solide qu'une fois degagee de toutes les autres
 function M.solid(force)
-  for i, g in pairs(ghosts) do
-    local c, me = ac.getCar(i), ac.getCar(0)
-    if force or not c or not me or (c.position - me.position):length() > C.apart then
+  local n = ac.getSim().carsCount
+  for i in pairs(ghosts) do
+    local c, clear = ac.getCar(i), true
+    if c and not force then
+      for j = 0, n - 1 do
+        local o = j ~= i and ac.getCar(j)
+        if o and inside(c, o) then clear = false break end
+      end
+    end
+    if clear then
       pcall(physics.disableCarCollisions, i, false)
-      show(g, true)
       ghosts[i] = nil
     end
   end
@@ -67,7 +77,7 @@ end
 local function word(n) return n >= 90 and 'PARFAIT' or n >= 70 and 'BIEN PLACÉ' or n >= 40 and 'PAS MAL' or 'À CÔTÉ' end
 M.word = word
 local function advice(r)
-  if r.along < -0.6 then return string.format('Trop loin de %.1f m', -r.along) end
+  if r.along < -C.ahead then return string.format('Trop avancé de %.1f m, recule', -r.along) end
   if math.abs(r.side) > 0.35 and r.along < 40 then return r.side > 0 and 'Un peu plus à droite' or 'Un peu plus à gauche' end
   if r.along > 0.6 then return string.format(r.along > 10 and 'Encore %.0f m' or 'Encore %.1f m', r.along) end
   return 'Arrête-toi là'
@@ -89,7 +99,8 @@ function M.update(dt, placed)
   if not box then return end
   local r = M.measure()
   M.now = r
-  if placed then M.done = M.done or r return end
+  M.done = placed and r or nil   -- on peut encore bouger avant les feux : la note suit
+  if placed then return end
   if r.along > C.beep or r.along < -3 then box.wait = 0 return end
   box.wait = box.wait - dt
   if box.wait <= 0 then box.wait = clamp(math.abs(r.along) / 25, 0.12, 1.2); beep() end
@@ -103,13 +114,6 @@ local GLOW = [[
     return gWhiteRefPoint * clamp(sun / max(gWhiteRefPoint, 0.0001), low, high);
   }
 ]]
-local shape = { async = true, cacheKey = 11, values = { gAlpha = C.alpha }, shader = GLOW .. [[
-  float4 main(PS_IN pin) {
-    float edge = 1 - abs(dot(normalize(pin.NormalW), normalize(pin.PosC)));
-    float3 col = lerp(float3(0.35, 0.45, 0.6), float3(0.8, 0.95, 1), edge * edge) * (0.55 + 0.25 * normalize(pin.NormalW).y);
-    return float4(col * glow(4, 10), gAlpha * (0.45 + 0.9 * edge) * pin.FogAlphaMultiplier());
-  }
-]] }
 local quad = { async = true, cacheKey = 12, p1 = vec3(), p2 = vec3(), p3 = vec3(), p4 = vec3(), values = { gColor = rgbm(1, 1, 1, 1), gSize = vec2(1, 1), gWall = 0 }, shader = GLOW .. [[
   float4 main(PS_IN pin) {
     float2 m = min(pin.Tex, 1 - pin.Tex) * gSize;
@@ -128,7 +132,7 @@ local function panel(a, b, c, d, w, h, wall)
   render.shaderedQuad(quad)
 end
 function M.draw3D()
-  if not box and not next(ghosts) then return end
+  if not box then return end
   render.setBlendMode(render.BlendMode.AlphaBlend); render.setCullMode(render.CullMode.None); render.setDepthMode(render.DepthMode.ReadOnly)
   if box and M.now and M.now.along < C.show then
     quad.values.gColor = color(M.now.note)
@@ -149,26 +153,12 @@ function M.draw3D()
       render.shaderedQuad(mark)
     end
   end
-  render.setCullMode(render.CullMode.Back)
-  for i, g in pairs(ghosts) do
-    local c = ac.getCar(i)
-    if c and c.bodyTransform then
-      shape.mesh, shape.transform = ac.SimpleMesh.carShape(i, true), c.bodyTransform
-      -- la vraie voiture n'est cachee qu'une fois sa silhouette prete
-      if render.mesh(shape) then
-        M.drawn = true
-        if not g.hidden then g.hidden = true; show(g, false) end
-      end
-    end
-  end
 end
 pcall(function() render.on('main.track.transparent', function()
   if M.broken then return end
   local ok, err = pcall(M.draw3D)
   if not ok then
-    -- pas de dessin possible : les adversaires restent visibles, sans contact quand meme
-    M.broken, M.drawn = true, nil; ac.log('[F1E grille] dessin : ' .. tostring(err))
-    for _, g in pairs(ghosts) do show(g, true) end
+    M.broken = true; ac.log('[F1E grille] dessin : ' .. tostring(err))
   end
 end) end)
 
@@ -200,7 +190,7 @@ function M.hud(u)
   Style.text(M.done and word(r.note) or 'TA CASE', 20 * u, vec2(tx, y + 14 * u), rgbm(1, 1, 1, 1), 'bold')
   Style.text(tostring(r.note), 62 * u, vec2(tx, y + 40 * u), col, 'bold')
   Style.text('/ 100', 20 * u, vec2(tx + Style.measure(tostring(r.note), 62 * u, 'bold') + 8 * u, y + 78 * u), rgbm(0.8, 0.82, 0.86, 1), 'med')
-  Style.text(M.done and 'Le départ arrive' or advice(r), 20 * u, vec2(tx, y + 118 * u), rgbm(1, 1, 1, 1), 'med')
+  Style.text(M.done and (r.along < -C.ahead and 'Devant ta case : pénalité' or 'Le départ arrive') or advice(r), 20 * u, vec2(tx, y + 118 * u), rgbm(1, 1, 1, 1), 'med')
   -- jauge : pleine quand la voiture est parfaitement placee
   ui.drawRectFilled(vec2(tx, y + 156 * u), vec2(x + w / 2 - 20 * u, y + 166 * u), rgbm(1, 1, 1, 0.15), 3 * u)
   ui.drawRectFilled(vec2(tx, y + 156 * u), vec2(tx + (x + w / 2 - 20 * u - tx) * r.note / 100, y + 166 * u), col, 3 * u)

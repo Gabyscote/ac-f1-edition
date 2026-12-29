@@ -199,7 +199,7 @@ end
 local function nearEnd(sim, ses)
   if not ses then return false end
   if ses.isTimedRace or (ses.laps or 0) <= 0 then return (sim.sessionTimeLeft or 1e9) < 120000 end
-  return (sim.leaderLapCount or 0) >= ses.laps - 1
+  return (sim.leaderLapCount or 0) - (Tour and Tour.on and 1 or 0) >= ses.laps - 1
 end
 -- l'incident merite-t-il une VSC ?
 function D.blocked(e)

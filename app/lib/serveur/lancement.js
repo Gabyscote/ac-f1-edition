@@ -91,7 +91,7 @@ function launchNext(save, opts) {
   }
   const made = prepareSkins(ev);
   const st = save.settings;
-  // tour de formation : la course repart de zero apres lui, sa distance ne change pas (pas avec un depart lance)
+  // tour de formation : le jeu en compte un de plus, l'appli le retire partout ou il se lit : la distance ne change pas (pas avec un depart lance)
   const course = ev.sessions.find(x => x.type === 'R');
   const formation = !!st.formation && !!course && course.laps > 0 && !(st.depart === 'lance' && save.season.level === 'INDY');
   const year = save.season.year;
@@ -101,7 +101,7 @@ function launchNext(save, opts) {
   rules.scCar = ev.safetyCar ? ev.safetyCar.label : null;
   try {
     // la voiture de securite doit toujours suivre la grille (sinon Nuzzi prend le dernier pilote F1 comme safety car)
-    Apps.applyF1Rules(CFG.acRoot, st.applyNuzzi !== false ? rules : { sc: rules.sc });
+    Apps.applyF1Rules(CFG.acRoot, st.applyNuzzi !== false ? { ...rules, drsLap: rules.drsLap != null && formation ? rules.drsLap + 1 : rules.drsLap } : { sc: rules.sc });
   } catch (e) { console.error('Nuzzi', e.message); }
   // apps Lua autorisees sur ce circuit (arrets et pneus des IA) : sans ca, Nuzzi Pit demande un clic manuel
   let physics = null;
@@ -114,7 +114,7 @@ function launchNext(save, opts) {
   let fuelL = null;
   try {
     const as = assistsOf();
-    const fp = require('../fuel').plan(CFG.acRoot, ev.entries.map(e => e.model), ev.sessions.find(x => x.type === 'R'), trackLay0 && trackLay0.length, as.FUEL_RATE);
+    const fp = require('../fuel').plan(CFG.acRoot, ev.entries.map(e => e.model), (formation ? { ...course, laps: course.laps + 1 } : course), trackLay0 && trackLay0.length, as.FUEL_RATE);
     if (fp) fuelL = fp.litres;
   } catch (e) { console.error('Essence', e.message); }
   ev.f1ePenalties = st.penalties !== false;
@@ -164,7 +164,7 @@ function launchNext(save, opts) {
   const trackLay = S.content.tracks[ev.track] && S.content.tracks[ev.track].layouts[ev.layout || ''];
   const built = RI.build({
     track: ev.track, layout: ev.layout, circuitId: round.circuit !== 'custom' ? round.event : null, date: ev.date, hour: ev.hour,
-    timeMult: st.timeMult || 1, weather: ev.weather, weatherSeed: ev.weatherSeed, sessions: ev.sessions,
+    timeMult: st.timeMult || 1, weather: ev.weather, weatherSeed: ev.weatherSeed, sessions: formation ? ev.sessions.map(x => (x === course ? { ...x, laps: x.laps + 1 } : x)) : ev.sessions,
     entries: ev.entries.map(e => ({ model: e.model, skin: e.isPlayer ? skinCasque(e.model, e.skin) : e.skin, name: e.name, nat: e.nat, natName: e.natName, level: e.level, aggression: e.aggression, ballast: e.ballast, restrictor: e.restrictor }))
       .concat(ev.safetyCar ? [Object.assign({}, ev.safetyCar, { isSafetyCar: true })] : []),
     fuel: fuelL, startingPosition: ev.startingPosition, penalties: false, // penalites de coupe d'AC remplacees par celles du launcher

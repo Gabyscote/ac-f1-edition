@@ -10,7 +10,7 @@ const FIA = ['local virtualSafetyCarEnabled = true', 'local VscSpeedLimit = 150'
   'local additionalTime = 0', 'local vscDuration = nil', 'function SetGreenFlagConditions()', 'end', 'function PollMechanicalFailureAppForAnyRetirement(dt)', 'end',
   'function ManageTriggeringVscAndSafetyCars(dt)', '  vscActive = true', 'end', 'function Etat() return safetyCarEnabled end', '-- fin sans retour a la ligne'].join('\r\n');
 const FLAGS = ['local module = {}', 'function module.main(race_flag)', '    if race_flag == 1 then', '        return 1', '    elseif race_flag == ac.FlagType.Caution then', '        return 2', '    end', 'end', 'return module', ''].join('\n');
-const HUD = ['APPS = {', '    penalty     = "CMRT Penalty",', '}', "local penalty = require('penalty.first')", 'function penaltyHide(dt) end', ''].join('\n');
+const HUD = ['Dt = 0', 'Time = 0', 'APPS = {', '    penalty     = "CMRT Penalty",', '}', "local penalty = require('penalty.first')", 'function penaltyHide(dt) end', ''].join('\n');
 const WIN = n => '[WINDOW_...]\nNAME = ' + n + '\nFUNCTION_MAIN = ' + n.split(' ').pop().toLowerCase() + 'Main\nSIZE = 10, 10\n';
 const MANIF = '[ABOUT]\nNAME = CMRT\n\n' + WIN('CMRT Penalty') + '\n' + WIN('CMRT Dragy') + '\n';
 const MENU = '[ABOUT]\r\nNAME = FIA\r\n\r\n[WINDOW_...]\r\nID = main\r\nNAME = FIA\r\n\r\n[WINDOW_...]\r\nID = settings\r\nNAME = Setup\r\n';
@@ -22,6 +22,7 @@ function jeu() {
   put('Nuzzis_FIA_App/Nuzzis_FIA_App.lua', FIA); put('Nuzzis_FIA_App/manifest.ini', MENU);
   put('CMRT-Complete-HUD/flags/first.lua', FLAGS); put('CMRT-Complete-HUD/CMRT-Complete-HUD.lua', HUD); put('CMRT-Complete-HUD/manifest.ini', MANIF);
   fs.mkdirSync(f('Gaby_Strategie_IA'), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, '../lua/Gaby_Strategie_IA/tour.lua'), f('Gaby_Strategie_IA/tour.lua'));
   return { root, f, put, read: rel => fs.readFileSync(f(rel), 'utf8') };
 }
 const lancer = j => { Apps.applyF1Rules(j.root, { drsLap: 3, sc: false, vsc: true }); Apps.writeAiConfig(j.root, { track: 'montreal', car: 'f1_2018' }); };
@@ -101,4 +102,33 @@ test('feux de depart : ceux du jeu sont caches quand ceux du HUD sont allumes, d
   const p = P.parts(j.read('CMRT-Complete-HUD/fullscreen/first.lua'));
   assert.strictEqual(p.origine, orig);
   assert.match(p.corrige, /^local f1eFeux = nil[^\n]*\nlocal function race_startup_animation\(\)\n    local f1eVoulu = SemaphoresEnabled ~= false\n[^\n]*disableExtraHUDElements, 'startingLights', f1eVoulu[^\n]*\n    if SemaphoresEnabled == false/);
+});
+
+test('HUD CMRT : le tour de formation retire de ses tours et de ses chronos, rien d\'autre ne change', t => {
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
+  const j = jeu(); lancer(j);
+  const r = cp.spawnSync(py, ['-c', `
+import sys, lupa.luajit21 as l
+root = sys.argv[1]
+L = l.LuaRuntime()
+L.execute('''STORE = {}
+CARS = { [0] = { index = 0, lapCount = 0, previousLapTimeMs = 0, lapTimeMs = 5000, speedKmh = 88 } }
+SES = { type = 3, laps = 6 }
+ac = { FolderID = { ACAppsLua = 1 }, SessionType = { Race = 3 }, FlagType = { Caution = 9 }, load = function(k) return STORE[k] end, store = function(k, v) STORE[k] = v end, getSession = function() return SES end,
+  getCar = setmetatable({ leaderboard = function() return 'classement' end }, { __call = function(_, i) return CARS[i or 0] end }) }
+function require() return {} end
+function tours() Time = Time + 1 local c = ac.getCar(0) return c.lapCount, c.previousLapTimeMs, ac.getSession(0).laps, c.speedKmh end''')
+g = L.globals()
+g.ac.getFolder = lambda x: root + '/apps/lua'
+g.ac.getSim = L.eval('function() return { isOnlineRace = false } end')
+g.ac.getTrackID = lambda: 'montreal'
+g.ac.getCarID = lambda i: 'f1_2018'
+L.execute(open(root + '/apps/lua/CMRT-Complete-HUD/CMRT-Complete-HUD.lua', encoding='utf8', newline='').read())
+def vu(code=''): L.execute(code); return list(g.tours())
+print(vu(), vu("STORE['gabyStrat.tour'] = '1'"), vu('CARS[0].lapCount = 1 CARS[0].previousLapTimeMs = 200000'), vu("STORE['gabyStrat.tour'] = '1|0:4000' CARS[0].lapCount = 2 CARS[0].previousLapTimeMs = 80000"),
+  vu('CARS[0].lapCount = 3 CARS[0].previousLapTimeMs = 79000'), vu("STORE['gabyStrat.tour'] = '0'"), g.ac.getCar.leaderboard(), L.eval('ac.getCar(7)'))
+`, j.root], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.strictEqual(r.stdout.trim(), '[0, 0, 6, 88] [0, 0, 5, 88] [0, 0, 5, 88] [1, 84000, 5, 88] [2, 79000, 5, 88] [3, 79000, 6, 88] classement None');
 });
