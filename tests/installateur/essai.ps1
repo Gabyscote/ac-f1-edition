@@ -63,8 +63,7 @@ Verifier (Demarre "$vieux\app" 8741) 'mise a jour depuis la 2.0.0 : le launcher 
 Remove-Item -Recurse -Force "$vieux\app"; Expand-Archive "$vieux.zip" $vieux -Force
 & "$dest\node\node.exe" "$racine\tests\installateur\maj.js" "$racine" "$vieux"
 for ($i = 0; $i -lt 90 -and -not (Test-Path "$vieux\relance.txt"); $i++) { Start-Sleep 1 }
-Get-ChildItem "$vieux\data\_maj" | ForEach-Object { Write-Host $_.Name $_.Length }
-if (Test-Path "$vieux\data\_maj\maj.log") { Get-Content "$vieux\data\_maj\maj.log" | Write-Host } else { & powershell -NoProfile -ExecutionPolicy Bypass -File "$vieux\data\_maj\installer.ps1" 2>&1 | Out-String | Write-Host }
+Get-Content "$vieux\data\_maj\maj.log" | Write-Host
 Verifier ((Get-Content "$vieux\data\_maj\maj.log" -Raw) -match 'maj terminee') 'bouton Mettre a jour : installation complete'
 Verifier (Demarre "$vieux\app" 8742) 'bouton Mettre a jour : le launcher demarre'
 
@@ -75,4 +74,9 @@ $seul = "$env:RUNNER_TEMP\seul"; New-Item -ItemType Directory -Force $seul | Out
 Remove-Item "$dest\app\version.json"
 & cmd /c "`"$seul\Installer-AC-Paddock.cmd`" /silencieux `"/jeu:$jeu`""
 Verifier ($LASTEXITCODE -eq 0 -and (Test-Path "$dest\app\version.json")) 'installateur seul : telecharge depuis GitHub'
+# TEMPORAIRE
+Set-Content "$env:RUNNER_TEMP\sonde.ps1" "Set-Content '$env:RUNNER_TEMP\sonde.txt' ok"
+& "$dest\node\node.exe" -e "require('child_process').spawn('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',process.argv[1]],{detached:true,stdio:'ignore',windowsHide:true}).unref();setTimeout(()=>process.exit(0),1500)" "$env:RUNNER_TEMP\sonde.ps1"
+Start-Sleep 12; Write-Host "SONDE ancienne methode : $(Test-Path "$env:RUNNER_TEMP\sonde.txt")"
+Get-ChildItem $photos -Filter *.png | ForEach-Object { $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)); for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ("PNG|" + $_.Name + "|" + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) } }
 exit 0

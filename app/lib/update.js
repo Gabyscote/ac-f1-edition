@@ -110,7 +110,8 @@ async function apply(o) {
   const psFile = path.join(work, 'installer.ps1');
   fs.writeFileSync(psFile, '﻿' + ps, 'utf8');
   if (process.platform === 'win32') {
-    cp.spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', psFile], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    // par « start » : lance detache par Node, PowerShell n'a pas de console et se ferme sans rien faire
+    cp.spawn('cmd.exe', ['/d', '/s', '/c', '"start "" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + psFile + '""'], { windowsVerbatimArguments: true, stdio: 'ignore', windowsHide: true }).unref();
   }
   return { ok: true, version: info.latest };
 }
