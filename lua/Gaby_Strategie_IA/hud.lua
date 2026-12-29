@@ -42,6 +42,12 @@ end
 
 local TYRE_COL = { S = rgbm(0.95, 0.15, 0.15, 1), M = rgbm(1, 0.82, 0.1, 1), H = rgbm(0.95, 0.95, 0.95, 1), I = rgbm(0.2, 0.8, 0.3, 1), W = rgbm(0.15, 0.5, 1, 1) }
 local function tyreOf(i, car)
+  local g = Gommes and Gommes.of(i)
+  if g and #g.names == 3 and g.ok[car.compoundIndex] then -- les trois gommes du Grand Prix
+    local softer = 0
+    for k in pairs(g.ok) do if g.soft[k] > g.soft[car.compoundIndex] then softer = softer + 1 end end
+    return ({ [0] = 'S', 'M', 'H' })[softer]
+  end
   local ok, n = pcall(ac.getTyresLongName, i, car.compoundIndex)
   n = (ok and n or ''):lower()
   if n:find('inter') then return 'I' elseif n:find('wet') or n:find('pluie') or n:find('rain') then return 'W'

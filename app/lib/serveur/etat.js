@@ -73,7 +73,7 @@ require('../volant').init({ data: DATA, docsAc: () => CFG.docsAc, S });
 require('../touches').init({ data: DATA, acRoot: () => CFG.acRoot, S });
 require('../graphismes').init({ data: DATA, docsAc: () => CFG.docsAc });
 require('../carrosserie').init({ data: DATA, docsAc: () => CFG.docsAc, acRoot: () => CFG.acRoot });
-require('../ia').init({ data: DATA, docsAc: () => CFG.docsAc, acRoot: () => CFG.acRoot });
+require('../ia').init({ data: DATA, docsAc: () => CFG.docsAc, acRoot: () => CFG.acRoot, rentree: () => store.settings().finLauncher !== false });
 require('../affichage').init({ data: DATA, docsAc: () => CFG.docsAc, acRoot: () => CFG.acRoot, S });
 require('../replays').init({ data: DATA, docsAc: () => CFG.docsAc });
 require('../cameras').init({ data: DATA, docsAc: () => CFG.docsAc, acRoot: () => CFG.acRoot });

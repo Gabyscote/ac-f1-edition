@@ -46,7 +46,8 @@ local function classement(G, list)
     if g then G.right(g > 0 and '+' .. g or tostring(g):gsub('^0$', '='), size, cG, ty, g > 0 and UP_ or g < 0 and DOWN or me and INK or DIM, s, 'bold') end
     G.right(tostring(r.d.stops), size, cA, ty, col, s, 'med')
     if r.d.vmax > 50 then G.right(math.floor(r.d.vmax + 0.5) .. ' km/h', size, cV, ty, col, s, 'med') end
-    if r.d.best then G.right(chrono(r.d.best), size, cT, ty, r == top and PURPLE or col, s, r == top and 'bold' or 'med') end
+    if r.d.best then G.right(chrono(r.d.best), size, cT, ty, r == top and PURPLE or col, s, r == top and 'bold' or 'med')
+    elseif r.d.any then G.right('annulé  ' .. chrono(r.d.any), size * 0.85, cT, ty + size * 0.1, me and INK or DIM, s, 'med') end
     G.right(Style.gap(r), size, cE, ty, col, s, 'bold')
   end
 end
@@ -61,7 +62,8 @@ local function course(G, list)
   local function add(l, v) card[#card + 1] = { l, v } end
   if me.start then add('Départ', th(me.start)) end
   if me.fin and me.n > 1 and Style.gap(me) ~= '' then add('Écart avec le premier', Style.gap(me)) end
-  if d.best then add('Meilleur tour', chrono(d.best) .. (d.bestLap and '  (T' .. d.bestLap .. ')' or '')) end
+  if d.best then add('Meilleur tour', chrono(d.best) .. (d.bestLap and '  (T' .. d.bestLap .. ')' or ''))
+  elseif d.any then add('Meilleur tour', chrono(d.any) .. '  (annulé)') end
   local top = best(list)
   if d.best and top ~= me then add('Écart au record du jour', string.format('+%.3f', (d.best - top.d.best) / 1000)) end
   -- rythme : sans le premier tour ni ceux passes par les stands

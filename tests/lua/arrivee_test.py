@@ -203,6 +203,26 @@ def echap_rend_le_menu():
         L.execute('CARS[0].speedKmh = 0 appui() avance(20)'); assert L.eval("hud('results')") is None, 'le menu reste'
 
 @test
+def corrections_vues_en_jeu():
+    # le jeu change de camera avec ses resultats : ta vue revient, puis tu la changes comme tu veux
+    L = monde('SIM.cameraMode = 0'); L.execute(FINI + RES + 'SIM.cameraMode = 5 avance(0.1)'); assert L.eval('SIM.cameraMode') == 0, 'vue rendue'
+    L.execute('avance(3) SIM.cameraMode = 2 avance(1)'); assert L.eval('SIM.cameraMode') == 2, 'vue choisie ensuite'
+    # a ton stand, le menu d'arret du jeu prend la place du panneau
+    L = monde(); L.execute('fini(0) avance(2)'); assert L.eval("STORE['gabyStrat.tableau']") == 1
+    L.execute('garer(0) avance(0.1)'); assert L.eval("STORE['gabyStrat.tableau']") == 0
+    L.execute('fini(3, 5, 1, 2, 4) ' + RES + 'avance(2)'); assert L.eval("STORE['gabyStrat.tableau']") == 1
+    # tours annules : le temps reste lisible ; gomme nommee C4 : jamais une lettre seule
+    L = monde("CARS[0].isLastLapValid = false ac.getTyresLongName = function() return 'Slick C4' end ac.getTyresName = function() return 'C4' end Gommes = require('gommes')")
+    assert L.eval('BILAN.data().cars[1].tyres[1].n') == 'C4', L.eval('BILAN.data().cars[1].tyres[1].n')
+    L.execute(FINI + RES + 'appui() avance(16) hud()'); assert dit(L, 'annulé'), log(L)
+
+@test
+def pilote_automatique_tranquille():
+    L = monde('VITE = {} physics.setAITopSpeed = function(i, v) VITE[#VITE + 1] = v end physics.setAIThrottleLimit = function() end physics.setAICaution = function() end')
+    L.execute(FINI + 'appui() avance(3)'); assert L.eval('AUTO') and L.eval('VITE[#VITE]') <= 150
+    L.execute('avance(20)'); assert not L.eval('AUTO') and L.eval('VITE[#VITE]') > 1000, 'limites rendues'
+
+@test
 def jamais_bloque():
     L = monde('ac.shutdownAssettoCorsa = function() end'); L.execute(FINI + RES + 'appui() avance(16) appui() avance(12)')
     assert L.eval("hud('results')") is None and 'ne se ferme pas' in log(L), log(L)
