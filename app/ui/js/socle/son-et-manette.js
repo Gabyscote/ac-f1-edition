@@ -203,7 +203,8 @@ const PAD = (() => {
     running = true;
     const now = performance.now();
     const list = pads();
-    if (learning) learnStep(list);
+    if (capt) captStep(list);
+    else if (learning) learnStep(list);
     else if (document.hasFocus() && !document.hidden) {
       for (const gp of list) {
         const m = mapFor(gp);
@@ -223,8 +224,8 @@ const PAD = (() => {
       }
     }
     // fenetre en arriere-plan (pendant la course) : on arrete de lire le volant, il reprend au retour dans le launcher
-    if (!learning && (document.hidden || !document.hasFocus())) { running = false; return; }
-    if (list.length || learning) requestAnimationFrame(loop); else running = false;
+    if (!learning && !capt && (document.hidden || !document.hasFocus())) { running = false; return; }
+    if (list.length || learning || capt) requestAnimationFrame(loop); else running = false;
   }
   window.addEventListener('focus', () => { if (!running && pads().length) requestAnimationFrame(loop); });
   window.addEventListener('gamepadconnected', () => { if (!running) requestAnimationFrame(loop); });
@@ -272,7 +273,28 @@ const PAD = (() => {
   // axe de direction du volant (et pedales) : bouge en continu, jamais pris pour une touche
   function isSteer(i, gp) { return gp.mapping !== 'standard' && i === 0; }
   function skip() { if (!learning) return; const L = learning; L.idx++; if (L.idx >= ACTIONS.length) { learning = null; L.cb({ done: true, pad: L.pad, map: L.map }); } else L.cb({ step: L.idx, label: ACTIONS[L.idx][1] }); }
-  function cancel() { learning = null; }
+  function cancel() { learning = null; if (capt && !capt.fin) capt = null; }
 
-  return { ACTIONS, setMaps, learn, skip, cancel, pads, set onAction(f) { onAction = f; } };
+  // ---- un seul appui (page Touches) : cb({ vendeur, produit, b | pov }) pour un volant, cb({ x }) pour une manette. pov : 0 gauche, 1 haut, 2 droite, 3 bas
+  let capt = null; // { cb, base, fin } ; fin : on attend que le bouton soit relache avant de rendre la navigation
+  const ids = gp => { const m = /Vendor: (\w+) Product: (\w+)/i.exec(gp.id) || /^(\w{4})-(\w{4})-/.exec(gp.id) || []; return { vendeur: (m[1] || '').toLowerCase(), produit: (m[2] || '').toLowerCase() }; };
+  const appareil = gp => { const i = ids(gp); return i.produit + i.vendeur; }; // comme dans controls.ini
+  const croix = gp => { const v = gp.axes[9], i = v == null || v > 1.01 ? -1 : Math.round((v + 1) * 3.5); return [1, -1, 2, -1, 3, -1, 0][i] ?? -1; }; // huit positions sur l'axe 9
+  function capture(cb) { learning = null; capt = { cb, base: {} }; if (!running) requestAnimationFrame(loop); }
+  function captStep(list) {
+    const C = capt;
+    if (C.fin) { if (!list.some(gp => gp.buttons.some((b, i) => b.pressed && !(C.base[gp.index] || {})[i]) || gp.mapping !== 'standard' && croix(gp) >= 0)) capt = null; return; }
+    for (const gp of list) {
+      const base = C.base[gp.index] || (C.base[gp.index] = gp.buttons.map(b => b.pressed)), std = gp.mapping === 'standard';
+      gp.buttons.forEach((b, i) => { if (!b.pressed) base[i] = false; }); // deja enfonce au debut (levier en H) : ignore tant qu'il n'est pas relache
+      const i = gp.buttons.findIndex((b, k) => b.pressed && !base[k]), pov = std ? -1 : croix(gp);
+      if (i < 0 && pov < 0) { C.pret = C.pret || {}; C.pret[gp.index] = true; continue; }
+      if (i < 0 && !(C.pret || {})[gp.index]) continue;
+      C.fin = true;
+      C.cb(std ? { x: i } : Object.assign(ids(gp), i >= 0 ? { b: i } : { pov }));
+      return;
+    }
+  }
+
+  return { ACTIONS, setMaps, learn, skip, cancel, capture, appareil, pads, carte: gp => maps[gp.id] || null, set onAction(f) { onAction = f; } };
 })();

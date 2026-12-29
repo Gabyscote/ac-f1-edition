@@ -7,6 +7,7 @@ const cp = require('child_process');
 const Game = require('../../game');
 const Apps = require('../../apps');
 const Volant = require('../../volant');
+const Touches = require('../../touches');
 const Cameras = require('../../cameras');
 const Graphismes = require('../../graphismes');
 const Ia = require('../../ia');
@@ -29,7 +30,7 @@ module.exports = async function (req, res, url) {
       version: VERSION, config: CFG, profile: store.profile(), settings: store.settings(), saves: savesWithCards(), scanning: S.scanning, error: S.error,
       stats: S.content ? { cars: Object.keys(S.content.cars).length, tracks: TR.siteCount(S.content), scanMs: S.scanMs } : null,
       packs: S.packs.filter(p => !p.custom).map(packSummary), juniors: seriesState(),
-      playerSkins: S.playerSkins, safetyCars: S.safetyCars || [], cm: Game.findContentManager(CFG), diagnostic: diagCached(), platform: process.platform,
+      playerSkins: S.playerSkins, safetyCars: S.safetyCars || [], cm: Game.findContentManager(CFG), diagnostic: diagCached(), platform: process.platform, boutons: Touches.formes(),
     });
   }
   if (p === '/api/rescan' && req.method === 'POST') { rescan(true); return send(res, 200, { ok: true, packs: S.packs.length }); }
@@ -37,6 +38,10 @@ module.exports = async function (req, res, url) {
   if (p === '/api/volant' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, Volant.enregistrer(String(b.cat || ''), b.ffb, b.materiel || null)); }
   if (p === '/api/volant/materiel' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, Volant.choisir(b.id || null)); }
   if (p === '/api/volant') return send(res, 200, Object.assign(Volant.vue(), { cameras: Cameras.vue() }));
+  if (p === '/api/touches' && req.method === 'POST') return send(res, 200, await Touches.enregistrer(await readBody(req)));
+  if (p === '/api/touches/forme' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, Touches.dessiner(b.appareil, b.bouton, b.forme)); }
+  if (p === '/api/touches/voitures') return send(res, 200, await Touches.voitures());
+  if (p === '/api/touches') { const q = url.searchParams; return send(res, 200, await Touches.vue({ cat: q.get('cat'), car: q.get('car') })); }
   if (p === '/api/cameras' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, Cameras.enregistrer(b.cats, b.camera)); }
   if (p === '/api/cameras/retirer' && req.method === 'POST') return send(res, 200, Cameras.retirer());
   if (p === '/api/graphismes' && req.method === 'POST') return send(res, 200, Graphismes.enregistrer(await readBody(req)));
