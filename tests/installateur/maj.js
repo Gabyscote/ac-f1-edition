@@ -12,4 +12,4 @@ https.get = (url, o, cb) => {
 const relance = path.join(ancien, 'relance.cmd');
 fs.writeFileSync(relance, '@echo ok> "%~dp0relance.txt"\r\n');
 require(path.join(depot, 'app/lib/update.js')).apply({ appDir: path.join(ancien, 'app'), dataDir: path.join(ancien, 'data'), acRoot: '', relaunch: relance })
-  .then(() => process.exit(0), e => { console.error(e); process.exit(1); });
+  .then(() => setTimeout(() => process.exit(0), 1500), e => { console.error(e); process.exit(1); });

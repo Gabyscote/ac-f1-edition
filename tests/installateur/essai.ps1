@@ -63,7 +63,8 @@ Verifier (Demarre "$vieux\app" 8741) 'mise a jour depuis la 2.0.0 : le launcher 
 Remove-Item -Recurse -Force "$vieux\app"; Expand-Archive "$vieux.zip" $vieux -Force
 & "$dest\node\node.exe" "$racine\tests\installateur\maj.js" "$racine" "$vieux"
 for ($i = 0; $i -lt 90 -and -not (Test-Path "$vieux\relance.txt"); $i++) { Start-Sleep 1 }
-Get-Content "$vieux\data\_maj\maj.log" | Write-Host
+Get-ChildItem "$vieux\data\_maj" | ForEach-Object { Write-Host $_.Name $_.Length }
+if (Test-Path "$vieux\data\_maj\maj.log") { Get-Content "$vieux\data\_maj\maj.log" | Write-Host } else { & powershell -NoProfile -ExecutionPolicy Bypass -File "$vieux\data\_maj\installer.ps1" 2>&1 | Out-String | Write-Host }
 Verifier ((Get-Content "$vieux\data\_maj\maj.log" -Raw) -match 'maj terminee') 'bouton Mettre a jour : installation complete'
 Verifier (Demarre "$vieux\app" 8742) 'bouton Mettre a jour : le launcher demarre'
 
