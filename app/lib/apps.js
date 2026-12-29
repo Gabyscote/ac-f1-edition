@@ -149,6 +149,7 @@ function patchCmrt(acRoot) {
   r.arrivee = patchCmrtArrivee(acRoot);
   r.limites = patchCmrtLimites(acRoot);
   r.tableau = patchCmrtTableau(acRoot);
+  r.noms = patchCmrtNoms(acRoot);
   // 5) DRS : memes regles que l'appli DRS (tour d'activation de la saison, pas de DRS sous safety car Nuzzi, ni avant 2011)
   r.drs = cmrtFile(acRoot, 'drs/first.lua', (t, nl) => {
     let x = rep(t, /local is_first_lap = is_race_session and player_lapcount < 1/,
@@ -273,6 +274,47 @@ function patchCmrtTableau(acRoot) {
       '        if tonumber(ac.load(\'gabyStrat.tableau\') or 0) == 1 then return end',
       '    end', ''].join('\n')) : null;
   }, 'F1E_TABLEAU');
+}
+
+// Noms trop longs dans le classement et les secteurs (equipages d'endurance surtout : trois noms a la suite) : premier pilote, prenom
+// reduit a l'initiale, puis coupe. Les noms courts ne changent pas.
+const CMRT_NOMS = [
+  '-- F1E_NOMS : nom raccourci (AC F1 Edition)',
+  'local f1eNoms = {}',
+  'local function f1eNom(nom)',
+  '    nom = nom or \'\'',
+  '    local court = f1eNoms[nom]',
+  '    if court then return court end',
+  '    local function lettres(s) return select(2, s:gsub(\'[^\\128-\\191]\', \'\')) end',
+  '    local MAX = 16',
+  '    court = nom:match(\'^%s*([^,;/]-)%s*[,;/]\') or nom',
+  '    if court == \'\' then court = nom end',
+  '    if lettres(court) > MAX then',
+  '        local ini, reste = court:match(\'^([%z\\1-\\127\\194-\\244][\\128-\\191]*)%S*%s+(.+)$\')',
+  '        if ini then court = ini .. \'. \' .. reste end',
+  '    end',
+  '    if lettres(court) > MAX then',
+  '        local n, t = 0, {}',
+  '        for c in court:gmatch(\'[%z\\1-\\127\\194-\\244][\\128-\\191]*\') do',
+  '            n = n + 1',
+  '            if n >= MAX then break end',
+  '            t[n] = c',
+  '        end',
+  '        court = table.concat(t):gsub(\'%s+$\', \'\') .. \'…\'',
+  '    end',
+  '    f1eNoms[nom] = court',
+  '    return court',
+  'end', ''].join('\n');
+function patchCmrtNoms(acRoot) {
+  const poser = (tete, lignes) => t => {
+    if (!t.includes(tete) || lignes.some(l => !l.test(t))) return null;
+    return lignes.reduce((x, l) => x.replace(new RegExp(l.source, 'g'), '$1f1eNom($2)'), t).replace(tete, () => CMRT_NOMS + tete);
+  };
+  return {
+    classement: cmrtEnPlace(acRoot, 'leaderboard/first.lua', poser('local module = {}\n', [
+      /(playername = )(ac\.get(?:Driver|Car)Name\(leaderboard\[i\]\.car\.index\))/, /(line_text = )(ac\.get(?:Driver|Car)Name\(data_to_draw\.car_index\))/]), 'F1E_NOMS'),
+    secteurs: cmrtEnPlace(acRoot, 'sectors/first.lua', poser('local sectors = {}\n', [/(name_of_person_with_best_lap = )(ac\.getDriverName\(car_index\))/]), 'F1E_NOMS'),
+  };
 }
 
 // Classement CMRT facon F1 TV (pneus + arrets, couleur d'ecurie, coequipier surligne, tag +10 s)
