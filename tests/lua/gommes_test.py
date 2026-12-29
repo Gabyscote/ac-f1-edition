@@ -84,11 +84,12 @@ def ia_choix_du_launcher_respecte_et_essais_limites():
     eq(L.eval('#AI'), 4); eq(L.eval('AI[1][2]'), 4)
 @test
 def ia_arret_d_urgence():
-    # vu en jeu : arret pour degats, Nuzzis Pit App remet la gomme la plus tendre a chaque image tant que la voiture est arretee
+    # vu en jeu : arret pour degats, Nuzzis Pit App remet la gomme la plus tendre a chaque image jusqu'a la sortie des stands
     L = monde(); L.execute("G.configure({ GOMMES = 'C2,C3,C4' }); voiture(0, '%s', 2); voiture(1, '%s', 0)" % (F1_C, F1_C))
-    L.execute('for _ = 1, 15 * 20 do CARS[1].compoundIndex = 0; run(0.05) end; CARS[1].speedKmh = 60; run(1.5)')
-    eq(L.eval('CARS[1].compoundIndex'), 1)
-    L.execute('SLOW = true; AI = {}; CARS[1].compoundIndex = 0; run(30)'); eq(L.eval('#AI') <= 4, True)
+    L.execute('for k = 1, 20 * 20 do CARS[1].speedKmh = k > 300 and 60 or 0; CARS[1].compoundIndex = 0; run(0.05) end; CARS[1].compoundIndex = 0')
+    L.execute('CARS[1].isInPitlane = false; run(1.5)'); eq(L.eval('CARS[1].compoundIndex'), 1)
+    # si l'ordre n'est pas suivi, on n'insiste pas en piste
+    L.execute('CARS[1].isInPitlane = true; SLOW = true; CARS[1].compoundIndex = 0; run(3); AI = {}; CARS[1].isInPitlane = false; run(30)'); eq(L.eval('#AI') <= 3, True)
 @test
 def joueur_reglages():
     L = monde(); L.execute("G.configure({ GOMMES = 'C1,C3,C4' }); voiture(0, '%s', 1); EDIT = true; SETUP = { name = 'COMPOUND', value = 1, min = 0, max = 6 }; run(0.5)" % F1_C)
