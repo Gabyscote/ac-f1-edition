@@ -16,7 +16,7 @@ local FROM_C_2018 = { C0 = 'H', C1 = 'H', C2 = 'M', C3 = 'S', C4 = 'US', C5 = 'H
 
 local cache, AI_EVERY, MENU_EVERY = {}, 0.5, 0.1
 local st = {}
-local function reset() st = { ai = 0, menu = 0, last = {}, tries = 0, aiAt = {}, aiTry = {}, clock = 0, saidAt = -99 } end
+local function reset() st = { ai = 0, menu = 0, last = {}, tries = 0, aiAt = {}, aiTry = {}, aiStop = {}, clock = 0, saidAt = -99 } end
 reset()
 
 function G.configure(cfg)
@@ -232,9 +232,13 @@ function G.update(dt, sim, radio, scCar)
     local c = ac.getCar(i)
     if c and i ~= scCar then
       local atRest = c.isInPitlane or c.isInPit or not sim.isSessionStarted
-      if not atRest then st.aiTry[i], st.aiAt[i] = nil, nil; if i == 0 then st.tries = 0 end
+      if not atRest then st.aiTry[i], st.aiAt[i], st.aiStop[i] = nil, nil, nil; if i == 0 then st.tries = 0 end
       elseif i > 0 then
         local to = aiFix(i, c.compoundIndex, dryTrack)
+        -- arret d'urgence : Nuzzis Pit App remet la gomme la plus tendre a chaque image tant que la voiture est arretee.
+        -- Quand elle repart, on lui rend ses essais pour corriger avant la sortie des stands.
+        if (c.speedKmh or 0) < 1 then st.aiStop[i] = true
+        elseif st.aiStop[i] and c.speedKmh > 5 then st.aiStop[i], st.aiTry[i], st.aiAt[i] = nil, nil, to and st.clock - 1.5 or nil end
         if not to then G.want[i], st.aiAt[i] = nil, nil
         else
           -- Nuzzis Pit App (ou la gomme montee d'office au depart) a mis un pneu qui ne va pas : on pose le plus proche.

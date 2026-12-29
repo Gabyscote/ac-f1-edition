@@ -27,7 +27,7 @@ function noms(txt, gp)
   G.configure({ GOMMES = gp }); TYRES[9] = liste(txt)
   local r = G.of(9); return r and table.concat(r.names, ' ') or 'libre'
 end
-function run(s) for _ = 1, s * 20 do G.update(0.05, SIM, RADIO, -1) end end
+function run(s) for _ = 1, math.floor(s * 20 + 0.5) do G.update(0.05, SIM, RADIO, -1) end end
 '''
 F1_C = 'C5/Soft C5,C4/C4,C3/C3,C2/C2,C1/C1,I/Intermediate,W/Wet'
 F1_2014 = 'C5/UltraSoft,C4/SuperSoft,C3/Soft,C2/Medium,C1/Hard,I/Inter,W/Wet'
@@ -82,6 +82,13 @@ def pluie_on_garde_les_pneus_pluie():
 def ia_choix_du_launcher_respecte_et_essais_limites():
     L = monde(); L.execute("G.configure({ GOMMES = 'C1,C2,C3' }); voiture(0, '%s', 2); voiture(1, '%s', 0); G.want[1] = 4; SLOW = true; run(60)" % (F1_C, F1_C))
     eq(L.eval('#AI'), 4); eq(L.eval('AI[1][2]'), 4)
+@test
+def ia_arret_d_urgence():
+    # vu en jeu : arret pour degats, Nuzzis Pit App remet la gomme la plus tendre a chaque image tant que la voiture est arretee
+    L = monde(); L.execute("G.configure({ GOMMES = 'C2,C3,C4' }); voiture(0, '%s', 2); voiture(1, '%s', 0)" % (F1_C, F1_C))
+    L.execute('for _ = 1, 15 * 20 do CARS[1].compoundIndex = 0; run(0.05) end; CARS[1].speedKmh = 60; run(1.5)')
+    eq(L.eval('CARS[1].compoundIndex'), 1)
+    L.execute('SLOW = true; AI = {}; CARS[1].compoundIndex = 0; run(30)'); eq(L.eval('#AI') <= 4, True)
 @test
 def joueur_reglages():
     L = monde(); L.execute("G.configure({ GOMMES = 'C1,C3,C4' }); voiture(0, '%s', 1); EDIT = true; SETUP = { name = 'COMPOUND', value = 1, min = 0, max = 6 }; run(0.5)" % F1_C)
