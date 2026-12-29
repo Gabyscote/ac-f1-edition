@@ -61,7 +61,7 @@ function patchBatteryApp(acRoot) {
 // ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
 // Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
 // du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
-const CMRT_VER = 'F1E_CMRT_V16';
+const CMRT_VER = 'F1E_CMRT_V17';
 const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
 function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
@@ -84,7 +84,10 @@ function patchCmrt(acRoot) {
   r.feux = cmrtFile(acRoot, 'fullscreen/first.lua', (t, nl) => rep(t, /(local function race_startup_animation\(\)\r?\n)/, [
     'local f1eFeux = nil -- ' + CMRT_VER + ' : etat des feux du jeu',
     '$1    local f1eVoulu = SemaphoresEnabled ~= false',
-    '    if f1eFeux ~= f1eVoulu then f1eFeux = f1eVoulu; pcall(ac.disableExtraHUDElements, \'startingLights\', f1eVoulu) end', ''].join(nl)));
+    '    if f1eFeux ~= f1eVoulu then f1eFeux = f1eVoulu; pcall(ac.disableExtraHUDElements, \'startingLights\', f1eVoulu) end', ''].join(nl))
+    // depart apres le tour de formation : la seance n'est pas relancee, le compte a rebours vient de notre appli (formation.lua)
+    ?.replace(/(local function race_startup_animation\(\)[^]*?\n)([ \t]*)local sim_info = ac\.getSim\(\)/, (m, a, sp) => a + sp + 'local sim_info = { raceSessionType = ac.getSim().raceSessionType, timeToSessionStart = (F1E_FEUX or function(s) return s.timeToSessionStart end)(ac.getSim()) } -- ' + CMRT_VER + ' : depart du tour de formation' + nl
+      + sp + 'if F1E_FEUX_NOUS then ac.store(\'gabyStrat.feuxVus\', 1) end'));
   // 1) fausse penalite d'entree des stands
   r.pit = cmrtFile(acRoot, 'pit/first.lua', (t, nl) => rep(t, /local fake_penalty_active = are_tyres_worn_for_pit_widget\(\)[^\r\n]*/,
     'local fake_penalty_active = false -- ' + CMRT_VER + ' : fausse penalite d\'entree des stands coupee par AC F1 Edition'));
@@ -110,7 +113,9 @@ function patchCmrt(acRoot) {
     '    end', ''].join(nl) + '$2'), nl));
   // 4) drapeaux : la safety car / VSC de Nuzzi s'affiche en drapeau jaune
   r.flags = cmrtFile(acRoot, 'flags/first.lua', (t, nl) => rep(t, /elseif race_flag == ac\.FlagType\.Caution then/,
-    'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0) > 0 then -- ' + CMRT_VER));
+    'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0) > 0 then -- ' + CMRT_VER)
+    // le gong du depart suit le meme compte a rebours, et resonne aussi pour ce depart-la
+    ?.replace(/local time_to_start = sim\.timeToSessionStart/, 'local time_to_start = (F1E_FEUX or function(s) return s.timeToSessionStart end)(sim)').replace(/if not race_start_sound_played then/, 'if not race_start_sound_played or F1E_FEUX_NOUS then'));
   // drapeau rouge decide par l'appli Strategie IA : ajoute au fichier en place (les retouches faites a la main sont gardees)
   try {
     const ff = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'flags', 'first.lua');
@@ -342,7 +347,8 @@ function cmrtRadio(acRoot) {
     const tour = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'tour.lua');
     if (U.exists(tour)) {
       const code = fs.readFileSync(tour, 'utf8').replace(/\r?\n/g, nl);
-      t = rep2(t, /(\nTime *= *0[^\r\n]*\r?\n)/, (m, a) => a + 'pcall(function() -- ' + CMRT_VER + ' : tour de formation' + nl + code + 'end)' + nl);
+      t = rep2(t, /(\nTime *= *0[^\r\n]*\r?\n)/, (m, a) => a + 'pcall(function() -- ' + CMRT_VER + ' : tour de formation' + nl + code + 'end)' + nl
+        + 'function F1E_FEUX(sim) local v = tonumber(ac.load(\'gabyStrat.feux\') or \'\'); F1E_FEUX_NOUS = v ~= nil; return v or sim.timeToSessionStart end' + nl);
       if (!t) return null;
     }
     for (const W of F1E_WINDOWS) {

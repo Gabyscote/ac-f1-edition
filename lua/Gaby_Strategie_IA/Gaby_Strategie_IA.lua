@@ -780,6 +780,7 @@ local function recReset(idx)
   rec = { laps = {}, last = {}, dirty = true, timer = 0, sess = idx, inf = 0, exits = 0, contacts = {}, tyres = {}, tyreList = {}, clock = 0, outNow = false, lastExit = -99, wasPit = false, pitFix = false, msgId = 0, cSec = 0, yel = 0, served = 0, aiServed = {}, pens = {}, aiExits = {}, aiOut = {}, done = {}, nDone = 0, finT = 0 }
   contactSeen = {}
   pcall(ac.store, 'gabyStrat.pen', '0|0')
+  pcall(ac.store, 'gabyStrat.msg', '0|') -- point de depart du HUD : sans lui, il ignorait le premier message de la course
   pcall(ac.store, 'gabyStrat.penAll', '')
   pcall(ac.store, 'gabyStrat.fin', '')
 end

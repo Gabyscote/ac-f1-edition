@@ -190,7 +190,10 @@ function M.hud(u)
   Style.text(M.done and word(r.note) or 'TA CASE', 20 * u, vec2(tx, y + 14 * u), rgbm(1, 1, 1, 1), 'bold')
   Style.text(tostring(r.note), 62 * u, vec2(tx, y + 40 * u), col, 'bold')
   Style.text('/ 100', 20 * u, vec2(tx + Style.measure(tostring(r.note), 62 * u, 'bold') + 8 * u, y + 78 * u), rgbm(0.8, 0.82, 0.86, 1), 'med')
-  Style.text(M.done and (r.along < -C.ahead and 'Recule, sinon pénalité' or 'Passe au point mort') or advice(r), 20 * u, vec2(tx, y + 118 * u), rgbm(1, 1, 1, 1), 'med')
+  local t = M.done and (r.along < -C.ahead and 'Recule, sinon pénalité' or 'Passe au point mort') or advice(r)
+  local place, size = x + w / 2 - 14 * u - tx, 20 * u
+  size = size * math.min(1, place / math.max(1, Style.measure(t, size, 'med')))
+  Style.text(t, size, vec2(tx, y + 118 * u), rgbm(1, 1, 1, 1), 'med')
   -- jauge : pleine quand la voiture est parfaitement placee
   ui.drawRectFilled(vec2(tx, y + 156 * u), vec2(x + w / 2 - 20 * u, y + 166 * u), rgbm(1, 1, 1, 0.15), 3 * u)
   ui.drawRectFilled(vec2(tx, y + 156 * u), vec2(tx + (x + w / 2 - 20 * u - tx) * r.note / 100, y + 166 * u), col, 3 * u)

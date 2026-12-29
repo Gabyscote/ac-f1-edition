@@ -104,6 +104,38 @@ test('feux de depart : ceux du jeu sont caches quand ceux du HUD sont allumes, d
   assert.match(p.corrige, /^local f1eFeux = nil[^\n]*\nlocal function race_startup_animation\(\)\n    local f1eVoulu = SemaphoresEnabled ~= false\n[^\n]*disableExtraHUDElements, 'startingLights', f1eVoulu[^\n]*\n    if SemaphoresEnabled == false/);
 });
 
+test('feux et gong de CMRT : ils suivent le compte a rebours du depart apres le tour de formation', t => {
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
+  const j = jeu();
+  j.put('CMRT-Complete-HUD/fullscreen/first.lua', ['local mod = {}', 'local function race_startup_animation()', '    if SemaphoresEnabled == false then return end', '    local sim_info = ac.getSim()', '    VU = sim_info.timeToSessionStart', 'end', 'function mod.main() race_startup_animation() end', 'return mod', ''].join('\n'));
+  j.put('CMRT-Complete-HUD/flags/first.lua', ['local module = {}', 'local prev_time_to_start, race_start_sound_played = 0, true', 'function module.main(race_flag)', '    local sim = ac.getSim()', '    if race_flag == 1 then', '        return 1', '    elseif race_flag == ac.FlagType.Caution then', '        return 2', '    end',
+    '    local time_to_start = sim.timeToSessionStart', '    if time_to_start ~= nil and time_to_start > 0 and time_to_start <= 100 and prev_time_to_start > 100 then', '        if not race_start_sound_played then', '            race_start_sound_played = true', '            GONG = (GONG or 0) + 1', '        end', '    end', '    prev_time_to_start = time_to_start', 'end', 'return module', ''].join('\n'));
+  lancer(j);
+  const r = cp.spawnSync(py, ['-c', `
+import sys, lupa.luajit21 as l
+root = sys.argv[1]
+L = l.LuaRuntime()
+L.execute('''STORE = {}
+SIM = { isOnlineRace = false, raceSessionType = 3, timeToSessionStart = -90000 }
+ac = { FolderID = { ACAppsLua = 1 }, SessionType = { Race = 3 }, FlagType = { Caution = 9 }, load = function(k) return STORE[k] end, store = function(k, v) STORE[k] = v end, getSession = function() end, getCar = function() end,
+  getSim = function() return SIM end, disableExtraHUDElements = function() end }
+function require() return {} end''')
+g = L.globals()
+g.ac.getFolder = lambda x: root + '/apps/lua'
+g.ac.getTrackID = lambda: 'montreal'
+g.ac.getCarID = lambda i: 'f1_2018'
+f = lambda n: L.execute(open(root + '/apps/lua/CMRT-Complete-HUD/' + n, encoding='utf8', newline='').read())
+f('CMRT-Complete-HUD.lua'); full, flags = f('fullscreen/first.lua'), f('flags/first.lua')
+def vu(v):
+  if v is not None: L.execute("STORE['gabyStrat.feux'] = " + v)
+  full.main(); flags.main(0); return [g.VU, g.GONG, L.eval("STORE['gabyStrat.feuxVus']")]
+print(vu(None), vu('8000'), vu('80'), vu('-300'), vu("''"))
+`, j.root], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.strictEqual(r.stdout.trim(), '[-90000, None, None] [8000, None, 1] [80, 1, 1] [-300, 1, 1] [-90000, 1, 1]');
+});
+
 test('HUD CMRT : le tour de formation retire de ses tours et de ses chronos, rien d\'autre ne change', t => {
   const py = process.platform === 'win32' ? 'python' : 'python3';
   if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
