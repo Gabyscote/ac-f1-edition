@@ -17,7 +17,7 @@ L = 5000
 SIM = { currentSessionIndex = 0, isSessionStarted = false, trackLengthM = L, carsCount = N, isPaused = false }
 SES = { type = 3 }
 ac = { FolderID = {}, getFolder = function() return '/nulle/part' end, SessionType = { Race = 3 }, log = function(t) LOG[#LOG + 1] = t end, getCar = function(i) return CARS[i] end, getSim = function() return SIM end,
-  getSession = function() return SES end, onRelease = function(f) end }
+  getSession = function() return SES end, load = function() end, store = function() end, onRelease = function(f) end }
 V = { restrictor = {}, drs = 0, lock = 0, gear = 0, brake = 0, coupe = 0, pose = {}, tenu = {}, top = {}, aggr = 0 }
 physics = { allowed = function() return PHYS end,
   setCarRestrictor = function(_, v) CARS[0].restrictor = v V.restrictor[#V.restrictor + 1] = v end, setCarDRS = function(_, v) V.drs = V.drs + 1 CARS[0].drsActive = v end,
@@ -130,47 +130,38 @@ def grille(conf='FORMATION = 1', avant='', joueur='nil'):
         V.lock = math.max(0, V.lock - 0.05) V.gear = math.max(0, V.gear - 0.05)
         T = (T or 0) + 0.05 M.update(0.05, SIM, Radio) end end
       M.configure({ %s }) run(3) SIM.isSessionStarted = true T = 0''' % (joueur, conf)); return L
+RELANCE = """RELANCES = 0 ac.tryToStart = function() DEMANDES = (DEMANDES or 0) + 1 end
+ac.tryToRestartSession = function() RELANCES = RELANCES + 1 TR = T PLACE = {} for i = 0, N - 1 do PLACE[i] = CARS[i].dist - GRILLE[i] - L CARS[i].dist = GRILLE[i] CARS[i].tours = 0 CARS[i].lapCount = 0 end
+  SIM.isSessionStarted = false SIM.isInMainMenu = true M.configure(nil) M.configure({ FORMATION = 1 }) return true end """
+JUSQUE = 'while RELANCES == 0 and T < 600 do run(0.1) end'
 @test
 def formation_complete():
-    L = grille(); L.execute('run(1)'); assert L.eval('M.on') and L.eval('Depart.on') and L.eval("dits('form_go')") == 1 and 'TOUR DE FORMATION' in L.eval('hud()')
+    L = grille(avant=RELANCE); L.execute('run(1)'); assert L.eval('M.on') and L.eval('Depart.on') and L.eval("dits('form_go')") == 1 and 'TOUR DE FORMATION' in L.eval('hud()')
     assert L.eval('V.top[1]') < 200
-    L.execute('run(30)'); assert L.eval('M.on') and L.eval('V.pose[1]') is None and L.eval('V.pose[0]') is None, 'personne n\'est pose en plein tour'
-    L.execute('while M.on and T < 500 do run(0.5) end'); assert L.eval('T') < 260, L.eval('T')
-    assert L.eval("dits('form_vert')") == 1 and L.eval('Depart.on') is False
+    L.execute('run(30)'); assert L.eval('M.on') and L.eval('RELANCES') == 0
+    L.execute(JUSQUE); assert L.eval('RELANCES') == 1 and L.eval('TR') < 260, L.eval('TR')
+    assert L.eval('M.restart') and not L.eval('M.on') and L.eval('Depart.on') is False
     for i in range(6):
-        assert L.eval('V.pose[%d]' % i) and abs(L.eval('(CARS[%d].dist - GRILLE[%d]) / L' % (i, i)) - 1) < 0.02, i   # un seul tour, sur sa case
-        assert i == 0 or (L.eval('V.tenu[%d]' % i) is None and L.eval('V.top[%d]' % i) >= 1000)
-    assert L.eval('V.lock') <= 0.3
-    L.execute('run(200)'); assert L.eval("dits('form_go')") == 1 and not L.eval('M.on'), 'jamais relance'
+        assert abs(L.eval('PLACE[%d]' % i)) < 60, (i, L.eval('PLACE[%d]' % i))   # chacun revenu a sa case
+        assert i == 0 or L.eval('V.top[%d]' % i) >= 1000
+    # grille du jeu : on demande le depart sans repasser par le menu, puis plus rien, meme en roulant longtemps
+    L.execute('run(3)'); assert 2 <= L.eval('DEMANDES') <= 4 and L.eval('M.restart')
+    L.execute('SIM.isInMainMenu = false SIM.isSessionStarted = true run(200)'); assert not L.eval('M.restart') and L.eval('RELANCES') == 1 and L.eval("dits('form_go')") == 1 and not L.eval('M.on')
+    # course recommencee par le joueur : nouveau tour de formation
+    L.execute('SIM.isSessionStarted = false run(2) SIM.isSessionStarted = true run(2)'); assert L.eval('M.on')
 
 @test
-def formation_feux():
-    L = grille(); L.execute("while T < 500 and not (V.pose[5] and V.pose[0] and V.pose[1] and V.pose[2] and V.pose[3] and V.pose[4]) do run(0.1) end n0 = V.pose[0] run(1)")
-    assert L.eval('M.on') and L.eval('V.lock') > 0, 'volant tenu avant les feux'
-    L.execute('run(2.5)'); assert L.eval('V.lock') == 0 or L.eval('V.gear') > 0
-    L.execute('while M.on do run(0.05) end'); assert L.eval('V.lock') == 0 and L.eval('V.gear') == 0, 'tout est rendu au vert'
+def formation_menu_bloque():
+    # le jeu reste au menu apres la relance : on rend le menu, puis la course part sans second tour de formation
+    L = grille(avant=RELANCE); L.execute(JUSQUE + ' run(20)'); assert not L.eval('M.restart') and 'retour au menu' in L.eval('log()')
+    L.execute('SIM.isInMainMenu = false SIM.isSessionStarted = true run(5)'); assert not L.eval('M.on') and L.eval("dits('form_go')") == 1
 
-ETATS = '''ETAT, REFUS = {}, false
-ac.saveCarStateAsync = function(cb, i) cb(nil, { i = i, dist = CARS[i].dist }) end
-ac.loadCarState = function(a, b, _, _, i) assert(a.i == i and b == nil) if REFUS then return false end
-  ETAT[i] = (ETAT[i] or 0) + 1 CARS[i].dist = a.dist + CARS[i].tours * L CARS[i].position = vec3(0, 0, a.dist % L) return true end'''
 @test
-def formation_etats():
-    # etat note avant les feux recharge : setCarPosition (moteur cale, tour perdu) ne sert plus
-    L = grille(avant=ETATS); L.execute('while T < 5 or M.on do run(0.5) if T > 600 then break end end')
-    assert L.eval('T') < 260 and L.eval('next(V.pose)') is None and all(L.eval('ETAT[%d]' % i) for i in range(6))
-    assert all(abs(L.eval('(CARS[%d].dist - GRILLE[%d]) / L' % (i, i)) - 1) < 0.02 for i in range(6))
-    L = grille(avant=ETATS + ' REFUS = true'); L.execute('while T < 5 or M.on do run(0.5) if T > 600 then break end end')
-    assert L.eval('V.pose[0]') and L.eval('V.pose[3]') and 'etat indisponible' in L.eval('log()'), 'refus du jeu : ancienne methode'
-    # l'etat du vrai depart (en mouvement) relance chaque IA, une seule fois si elle roule
-    L = grille(avant=ETATS + ''' GO = {} local s = ac.saveCarStateAsync ac.saveCarStateAsync = function(cb, i) if CARS[i].speedKmh > 5 then cb(nil, { i = i, dist = CARS[i].dist, go = true }) else s(cb, i) end end
-      local l = ac.loadCarState ac.loadCarState = function(a, b, c, d, i) if a.go then GO[i] = (GO[i] or 0) + 1 end return l(a, b, c, d, i) end''', joueur='function() return 100 end')
-    L.execute('while T < 5 or M.on do for i = 1, 5 do if T < 0.2 then V.top[i] = 15 end end run(0.05) if T > 600 then break end end run(10)')
-    assert all(L.eval('GO[%d]' % i) == 1 for i in range(1, 6)) and L.eval('GO[0]') is None, dict(L.eval('GO'))
-    # joueur bien gare a 2 m de sa case : on ne touche pas a sa voiture, mais elle ne peut pas avancer aux feux
-    L = grille(avant=ETATS, joueur='function(c) return POUSSE or c.dist < GRILLE[0] + L - 2 and 100 or 0 end')
-    L.execute('while T < 500 and not (M.on and V.gear > 0) do run(0.05) end'); assert L.eval('M.on') and L.eval('ETAT[0]') is None
-    L.execute('POUSSE = 3 run(3) POUSSE = nil'); assert L.eval('ETAT[0]') >= 1, 'depart vole : remis sur sa case'
+def formation_refusee():
+    # le jeu refuse de relancer la seance : tout le monde est relache et la course continue
+    for non in ('ac.tryToRestartSession = function() RELANCES = 1 return false end', 'ac.tryToRestartSession = function() RELANCES = 1 return true end'):
+        L = grille(avant=RELANCE + non); L.execute(JUSQUE + ' run(15)'); assert not L.eval('M.restart') and not L.eval('M.on') and 'continue' in L.eval('log()')
+        assert all(L.eval('V.top[%d]' % i) >= 1000 for i in range(1, 6)) and L.eval('V.lock') == 0
 
 @test
 def pepin_et_retour():
@@ -182,9 +173,12 @@ def pepin_et_retour():
 
 @test
 def formation_retardataires():
-    L = grille(avant='CARS[3].panne = true'); L.execute('while M.on ~= false or T < 5 do run(0.5) if T > 600 then break end end'); assert L.eval('M.on') is False and L.eval('T') < 450, L.eval('T')
-    # joueur qui s'arrete dans le dernier virage : pose sur sa case apres l'attente
-    L = grille(joueur='function(c) return c.dist < 2 * L - 600 and 150 or 0 end'); L.execute('while T < 5 or M.on do run(0.5) if T > 600 then break end end'); assert L.eval('T') < 450 and L.eval('V.pose[0]') >= 1
+    # joueur lent, voiture en panne, joueur arrete dans le dernier virage : la relance vient quand meme, vite apres les premiers
+    for joueur, plus in (('function() return 90 end', ''), ('nil', 'CARS[3].panne = true'), ('function(c) return c.dist < 2 * L - 600 and 150 or 0 end', '')):
+        L = grille(avant=RELANCE + plus, joueur=joueur); L.execute(JUSQUE); assert L.eval('RELANCES') == 1 and L.eval('TR') < 430, (joueur, plus, L.eval('TR'))
+    # ligne d'arrivee avant la grille (Monza) : personne n'est arrete 300 m avant sa case
+    L = grille(avant=RELANCE + ' for i = 0, N - 1 do GRILLE[i] = GRILLE[i] - L + 340 CARS[i].dist = GRILLE[i] CARS[i].splinePosition = GRILLE[i] / L CARS[i].position = vec3(0, 0, GRILLE[i]) end')
+    L.execute(JUSQUE); assert all(abs(L.eval('PLACE[%d]' % i)) < 60 for i in range(1, 6)), [L.eval('PLACE[%d]' % i) for i in range(6)]
     # joueur trop rapide : gaz coupes
     L = grille(joueur='function() return 300 end'); L.execute('run(10)'); assert L.eval('V.coupe') > 10
 

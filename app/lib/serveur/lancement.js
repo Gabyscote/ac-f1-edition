@@ -91,10 +91,9 @@ function launchNext(save, opts) {
   }
   const made = prepareSkins(ev);
   const st = save.settings;
-  // tour de formation : un tour de plus, la distance de la course ne change pas (pas avec un depart lance)
+  // tour de formation : la course repart de zero apres lui, sa distance ne change pas (pas avec un depart lance)
   const course = ev.sessions.find(x => x.type === 'R');
   const formation = !!st.formation && !!course && course.laps > 0 && !(st.depart === 'lance' && save.season.level === 'INDY');
-  if (formation) course.laps++;
   const year = save.season.year;
   const isF1 = save.season.level === 'F1';
   const rules = f1Rules(st, year, isF1, ev.step === 'sprint', save.season.level);

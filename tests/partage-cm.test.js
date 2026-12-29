@@ -94,3 +94,11 @@ print(g.Etat(), flags.main(0), g.f1eMenuMain is not None, g.APPS.f1menu)
   Apps.clearLauncherState(j.root, { online: true }); assert.strictEqual(run('monza', 'autre', 'true'), paddock); assert.strictEqual(run('monza', 'autre'), origine);
   Apps.demarrage(j.root); assert.strictEqual(run('montreal', 'f1_2018'), origine); // jeu ferme puis course lancee depuis Content Manager
 });
+
+test('feux de depart : ceux du jeu sont caches quand ceux du HUD sont allumes, dans une partie AC Paddock seulement', () => {
+  const j = jeu(), orig = ['local function race_startup_animation()', '    if SemaphoresEnabled == false then return end', 'end', ''].join('\n');
+  j.put('CMRT-Complete-HUD/fullscreen/first.lua', orig); lancer(j);
+  const p = P.parts(j.read('CMRT-Complete-HUD/fullscreen/first.lua'));
+  assert.strictEqual(p.origine, orig);
+  assert.match(p.corrige, /^local f1eFeux = nil[^\n]*\nlocal function race_startup_animation\(\)\n    local f1eVoulu = SemaphoresEnabled ~= false\n[^\n]*disableExtraHUDElements, 'startingLights', f1eVoulu[^\n]*\n    if SemaphoresEnabled == false/);
+});

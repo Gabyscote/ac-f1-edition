@@ -292,7 +292,8 @@ end
 
 function M.update(dt, sim)
   if sim.isReplayActive then return replay(sim) end
-  M.opened = false
+  -- ouverte pour le replay, la fenetre restait ouverte a la course suivante, par-dessus le classement
+  if M.opened ~= false then M.opened = false; pcall(function() ac.setWindowOpen('moments', false) end) end
   if sim.isReplayOnlyMode then return end
   live(dt, sim)
 end

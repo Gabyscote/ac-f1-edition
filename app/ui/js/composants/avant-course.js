@@ -23,7 +23,7 @@ async function avantCourse(id) {
             h('div', { class: 'avc-e' }, a.enjeux.map(x => h('div', null, h('span', null, x.k), h('b', null, x.t))))),
           h('div', { class: 'avc-g' }, h('h3', null, g ? 'Grille de départ' : 'Les favoris'),
             h('div', { class: g ? 'avc-gr' : 'avc-fa' }, liste.map(x => h('div', { class: 'avc-p' + (x.me ? ' me' : ''), style: { '--c': x.color || '#888' } }, h('b', null, x.pos), h('div', null, h('span', null, x.name), h('small', null, x.mood === 'rancune' ? 'T\'en veut encore' : x.mood === 'respect' ? 'Te respecte' : x.team || ''))))))),
-        h('div', { class: 'avc-f' }, h('button', { class: 'btn ghost', onclick: () => fin(false) }, '◂ Retour'), h('span', null, [a.sessions.map(seance).join(', '), a.formation ? 'dont un tour de formation' : '', a.voitures + ' voitures', wx && a.meteo !== 'auto' ? wx[1] : ''].filter(Boolean).join(' · ')), go)));
+        h('div', { class: 'avc-f' }, h('button', { class: 'btn ghost', onclick: () => fin(false) }, '◂ Retour'), h('span', null, [a.sessions.map(seance).join(', '), a.formation ? 'après un tour de formation' : '', a.voitures + ' voitures', wx && a.meteo !== 'auto' ? wx[1] : ''].filter(Boolean).join(' · ')), go)));
     document.addEventListener('keydown', touche, true);
     document.body.append(ov); go.focus(); FX.play('select');
   });

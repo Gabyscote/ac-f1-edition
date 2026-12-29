@@ -80,6 +80,11 @@ function cmrtFile(acRoot, rel, transform) {
 function patchCmrt(acRoot) {
   const r = {};
   const rep = (txt, re, by) => (re.test(txt) ? txt.replace(re, by) : null);
+  // feux de depart : ceux du jeu s'affichaient derriere ceux du HUD ; on garde ceux du HUD (s'ils sont coupes dans ses reglages, ceux du jeu reviennent)
+  r.feux = cmrtFile(acRoot, 'fullscreen/first.lua', (t, nl) => rep(t, /(local function race_startup_animation\(\)\r?\n)/, [
+    'local f1eFeux = nil -- ' + CMRT_VER + ' : etat des feux du jeu',
+    '$1    local f1eVoulu = SemaphoresEnabled ~= false',
+    '    if f1eFeux ~= f1eVoulu then f1eFeux = f1eVoulu; pcall(ac.disableExtraHUDElements, \'startingLights\', f1eVoulu) end', ''].join(nl)));
   // 1) fausse penalite d'entree des stands
   r.pit = cmrtFile(acRoot, 'pit/first.lua', (t, nl) => rep(t, /local fake_penalty_active = are_tyres_worn_for_pit_widget\(\)[^\r\n]*/,
     'local fake_penalty_active = false -- ' + CMRT_VER + ' : fausse penalite d\'entree des stands coupee par AC F1 Edition'));
@@ -370,7 +375,7 @@ const essai = (quoi, f) => { try { return f(); } catch (e) { console.error(quoi,
 
 // Fichiers Lua corriges par le launcher : version corrigee dans une partie AC Paddock, version d'origine partout ailleurs
 const PARTAGES = ['Nuzzis_FIA_App/Nuzzis_FIA_App.lua', 'Nuzzis_FIA_DRS_App/Nuzzis_FIA_DRS_App.lua', 'Nuzzis_AI_Battery_Control_App/Nuzzis_AI_Battery_Control_App.lua']
-  .concat(['CMRT-Complete-HUD.lua', 'pit/first.lua', 'common/audio_queue.lua', 'common/settings.lua', 'leaderboard/first.lua', 'flags/first.lua', 'drs/first.lua', 'penalty/first.lua', 'settings/first.lua', 'common/players.lua', 'limits/first.lua'].map(f => 'CMRT-Complete-HUD/' + f));
+  .concat(['CMRT-Complete-HUD.lua', 'pit/first.lua', 'common/audio_queue.lua', 'common/settings.lua', 'leaderboard/first.lua', 'flags/first.lua', 'drs/first.lua', 'penalty/first.lua', 'settings/first.lua', 'common/players.lua', 'limits/first.lua', 'fullscreen/first.lua'].map(f => 'CMRT-Complete-HUD/' + f));
 function separerApps(acRoot) {
   const res = {};
   for (const rel of PARTAGES) {

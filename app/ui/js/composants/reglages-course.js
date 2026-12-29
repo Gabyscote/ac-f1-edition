@@ -137,7 +137,7 @@ function raceSections(st, opts) {
         box('avantCourse', 'Écran d\'avant-course : ta voiture, le circuit, la grille et l\'enjeu'),
         box('pepins', 'Problèmes à gérer en course : DRS bloqué, moteur chaud, boîte fragile'),
         box('standsVivants', 'Arrêts aux stands vivants : écrou coincé ou arrêt parfait, selon tes mécaniciens'),
-        box('formation', 'Tour de formation avant le départ (un tour de plus)', true)))],
+        box('formation', 'Tour de formation avant le départ', true)))],
   ];
 }
 

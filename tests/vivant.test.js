@@ -129,7 +129,7 @@ test('saison : avant-course, course jouee, interview, permis suspendu, reservist
   let puni = null, joue = 0;
   while (!puni) {
     const ev = (await post(url + '/launch')).event, n = ev.entries.length, me = ev.entries.findIndex(e => e.isPlayer);
-    if (!joue) assert.strictEqual(ev.sessions.find(x => x.type === 'R').laps, laps + 1, 'un tour de plus');
+    if (!joue) assert.strictEqual(ev.sessions.find(x => x.type === 'R').laps, laps, 'la course repart de zero apres le tour de formation');
     assert.match(ini(), /^FORMATION=1\r?$/m); assert.match(ini(), /^STANDS=35\r?$/m); assert.match(ini(), /^PEPIN=/m);
     if (joue) assert.match(ini(), /IA_RANCUNE=\d/); // celui qu'on a touche la course d'avant
     const L = ev.sessions.find(x => x.type === 'R').laps, tours = [];
