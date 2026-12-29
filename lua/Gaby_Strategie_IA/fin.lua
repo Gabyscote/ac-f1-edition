@@ -2,9 +2,10 @@
 -- M.own : la fin est a nous. Le menu du jeu revient si une scene se bloque, ou avec Echap.
 -- Gabyscote & Claude, 2026
 local M = { own = false, t = 0, still = 0 }
-local C = { frozen = 1.5, max = 150 } -- s immobile avant de considerer que tu ne roules plus ; s immobile au plus avant de rendre le menu
+local C = { frozen = 1.5, max = 150, view = 2 } -- s immobile avant de considerer que tu ne roules plus ; s immobile au plus avant de rendre le menu
 M.config = C
 local cfg, seen, last = nil, 0, nil
+local cam, camT = nil, { t = 0 } -- ta vue, et depuis combien de temps elle n'a pas change
 
 function M.configure(c)
   cfg = c and tonumber(c.FINAL or 0) == 1 and c or nil
@@ -24,9 +25,20 @@ function M.release(why)
   M.own, cfg = false, nil
 end
 
+-- le jeu passe a une camera qui tourne quand il ouvre ses resultats : tu roules encore, on remet ta vue (un changement plus tard est le tien)
+local function view(dt, sim)
+  if tonumber(ac.load('gabyStrat.scene')) == 1 then return end
+  local now = sim.cameraMode
+  if not M.own then
+    if now == camT.mode then camT.t = camT.t + dt else camT.mode, camT.t = now, 0 end
+    if camT.t > 0.5 then cam = now end
+  elseif M.t < C.view and cam and now ~= cam then ac.setCurrentCamera(cam) end
+end
+
 function M.update(dt, sim)
   local ses = ac.getSession(sim.currentSessionIndex)
   if not cfg or sim.isVRMode or not ses or ses.type ~= ac.SessionType.Race or not M.last(sim) then M.own = false return end
+  pcall(view, dt, sim)
   if not M.results(sim) then
     if M.own and M.t > 0 then M.own, M.t, M.still, seen = false, 0, 0, 0 end -- course recommencee
     if sim.isSessionStarted and not sim.isPaused then seen = seen + dt end

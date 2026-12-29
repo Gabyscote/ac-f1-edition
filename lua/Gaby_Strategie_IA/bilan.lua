@@ -18,6 +18,7 @@ local function stint(d, c, i)
   local last, k = d.tyres[#d.tyres], km(c)
   if last and last.c == c.compoundIndex and k and d.km and k >= d.km then return end
   local n = okH and Hud and Hud.tyreOf and Hud.tyreOf(i, c) or '?'
+  if n == 'C' and Gommes then n = Gommes.official(ac.getTyresName(i, c.compoundIndex), ac.getTyresLongName(i, c.compoundIndex)) or n end -- C4 : ni dur ni tendre sans la selection du Grand Prix
   if last and last.at == #d.laps then d.tyres[#d.tyres] = nil end
   d.tyres[#d.tyres + 1] = { at = #d.laps, n = n, c = c.compoundIndex }
 end
@@ -29,6 +30,7 @@ local function lap(d, c, i)
   local key = cls(i) .. n
   S.cross[key] = (S.cross[key] or 0) + 1
   d.pos[n] = S.cross[key]
+  if not d.any or t < d.any then d.any = t end -- tours annules compris
   if c.isLastLapValid ~= false and (not d.best or t < d.best) then d.best, d.bestLap = t, c.lapCount end
 end
 function M.update(dt, sim, sc)
@@ -61,9 +63,10 @@ function M.update(dt, sim, sc)
           if (c.speedKmh or 0) < 450 then d.vmax = math.max(d.vmax, c.speedKmh or 0) end
           local pit = c.isInPitlane == true
           if pit then
-            if d.inPit == false and n > 0 then d.stops = d.stops + 1; d.counted = true; d.ins[#d.laps + 1] = true; d.km = km(c) end
-            if d.counted then d.pit = d.pit + dt end
+            if d.inPit == false and n > 0 then d.counted, d.stop = true, 0; d.ins[#d.laps + 1] = true; d.km = km(c) end
+            if d.counted then d.stop = d.stop + dt end
           else
+            if d.counted then d.stops, d.pit = d.stops + 1, d.pit + d.stop end -- compte en ressortant : rentrer abandonner n'est pas un arret
             if d.counted or #d.tyres == 0 and S.clock > 1 then stint(d, c, i) end
             d.counted = false
           end

@@ -13,6 +13,7 @@ local Bilan = require('bilan')
 
 local C = {
   shots = { 3.5, 4.5, 4.5 },       -- s : bord de piste, tour de la voiture, helicoptere
+  cruise = 130,                    -- km/h au plus en pilote automatique
   hold = 0.6,                      -- s d'appui pour passer (une palette de vitesse ne suffit pas)
 }
 M.config = C
@@ -22,13 +23,19 @@ local V = nil       -- scene en cours
 
 local UP = vec3(0, 1, 0)
 local function smooth(x) x = math.max(0, math.min(1, x)); return x * x * (3 - 2 * x) end
+-- le pilote automatique rentre tranquillement : lance a fond juste apres la ligne, il perdait la voiture au premier virage (vu en jeu)
+local function calm(on)
+  physics.setAITopSpeed(0, on and C.cruise or 1e9)
+  physics.setAIThrottleLimit(0, on and 0.5 or 1)
+  physics.setAICaution(0, on and 3 or 1)
+end
 local function say(t) ac.log('[F1E arrivee] ' .. t) end
 
 -- fin de la scene, dans tous les cas : camera et volant rendus
 function M.stop(why)
   if not V then return end
   if V.cam then pcall(function() V.cam:dispose() end) end
-  if V.auto then pcall(physics.setCarAutopilot, false) end
+  if V.auto then pcall(calm, false); pcall(physics.setCarAutopilot, false) end
   if why then say(why) end
   V, M.on = nil, false
 end
@@ -129,7 +136,7 @@ function M.start(sim)
   local moving = (me.speedKmh or 0) > 30 and not me.isInPitlane and not me.isInPit
   if moving and not physics.allowed() then say('pilote automatique indisponible sur ce circuit, pas de scene') return false end
   V = { phase = moving and 'auto' or 'pret', t = 0, skip = Passer(C.hold), res = sum(Bilan.ranking()), auto = moving, shots = moving and SHOTS or PARKED }
-  if moving then physics.setCarAutopilot(true) end
+  if moving then physics.setCarAutopilot(true); pcall(calm, true) end
   return true
 end
 function M.driving() return V ~= nil and V.auto end

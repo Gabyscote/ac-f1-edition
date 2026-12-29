@@ -1,6 +1,7 @@
 -- Pneus autorises au Grand Prix : le launcher envoie les gommes seches choisies par le manufacturier pour ce circuit et
 -- cette annee (GOMMES=C3,C4,C5 ou GOMMES=S,SS,US dans f1e_ia.ini). Ici : quelles gommes de chaque voiture y correspondent,
--- les IA n'ont que celles-la, et les menus du joueur sautent les autres. La pluie reste toujours autorisee.
+-- les IA n'ont que celles-la, et les menus du joueur sautent les autres. Le joueur peut toujours
+-- monter les pneus pluie ; une IA ne les garde pas sur une piste seche.
 -- Gabyscote & Claude, 2026
 local Brain = require('brain')
 local G = { list = nil, want = {} }   -- want[i] : pneu que le launcher vient de demander pour l'IA i
@@ -120,6 +121,27 @@ function G.nearest(car, index)
   end
   return best
 end
+local function isWetTyre(car, k) return Brain.isWet(ac.getTyresName(car, k), ac.getTyresLongName(car, k)) end
+-- la gomme seche du milieu de la gamme (voiture sans liste de gommes) ; nil si la voiture n'a que des pneus pluie
+local function middleDry(car)
+  local dry, count = {}, 0
+  while count <= 10 do local n = ac.getTyresName(car, count); if not n or n == '' then break end; count = count + 1 end
+  for k = 0, count - 1 do
+    if not isWetTyre(car, k) then dry[#dry + 1] = { k, Brain.softRank(ac.getTyresName(car, k), ac.getTyresLongName(car, k), k, count) } end
+  end
+  table.sort(dry, function(a, b) if a[2] ~= b[2] then return a[2] < b[2] end return a[1] < b[1] end)
+  local d = dry[math.ceil(#dry / 2)]
+  return d and d[1]
+end
+-- pneu a remettre a l'IA, nil si le sien convient. L'ordre de monter les slicks se perd parfois : la voiture gardait alors
+-- ses intermediaires toute la course sur le sec, puisque les pneus pluie sont « autorises ».
+local function aiFix(i, idx, dryTrack)
+  local function bad(k) return not G.allows(i, k) or (dryTrack and isWetTyre(i, k)) end
+  if not bad(idx) then return nil end
+  if G.want[i] and not bad(G.want[i]) then return G.want[i] end
+  if G.of(i) then return G.nearest(i, idx) end
+  return middleDry(i)
+end
 -- le joueur fait defiler un menu : on saute les gommes interdites dans le sens ou il va
 function G.step(car, from, to)
   if G.allows(car, to) then return to end
@@ -193,7 +215,6 @@ local function menus(radio)
 end
 
 function G.update(dt, sim, radio, scCar)
-  if not G.list then return end
   st.clock = st.clock + dt
   st.menu = st.menu + dt
   st.ai = st.ai + dt
@@ -206,24 +227,28 @@ function G.update(dt, sim, radio, scCar)
   if st.ai < AI_EVERY then return end
   st.ai = 0
   if not physics.allowed() then return end
+  local dryTrack = Brain.wetClass(sim) == 0
   for i = 0, sim.carsCount - 1 do
     local c = ac.getCar(i)
     if c and i ~= scCar then
       local atRest = c.isInPitlane or c.isInPit or not sim.isSessionStarted
       if not atRest then st.aiTry[i], st.aiAt[i] = nil, nil; if i == 0 then st.tries = 0 end
-      elseif G.allows(i, c.compoundIndex) then G.want[i], st.aiAt[i] = nil, nil
-      else
-        local to = G.nearest(i, c.compoundIndex)
-        if i > 0 then
-          -- Nuzzis Pit App (ou la gomme montee d'office au depart) a mis un pneu interdit : on pose le plus proche.
+      elseif i > 0 then
+        local to = aiFix(i, c.compoundIndex, dryTrack)
+        if not to then G.want[i], st.aiAt[i] = nil, nil
+        else
+          -- Nuzzis Pit App (ou la gomme montee d'office au depart) a mis un pneu qui ne va pas : on pose le plus proche.
           -- On attend 2 s avant d'agir (le bon pneu est peut-etre deja demande), et 4 essais au plus par passage au stand.
-          if G.want[i] and G.allows(i, G.want[i]) then to = G.want[i] end
           st.aiAt[i] = st.aiAt[i] or st.clock
           if c.isAIControlled and st.clock - st.aiAt[i] >= 2 and (st.aiTry[i] or 0) < 4 then
             st.aiAt[i] = st.clock; st.aiTry[i] = (st.aiTry[i] or 0) + 1
             pcall(physics.setAITyres, i, to)
+            ac.log(string.format('[F1E] pneus : IA %d etait en %s, on monte %s (piste seche : %s)', i, tostring(ac.getTyresName(i, c.compoundIndex)), tostring(ac.getTyresName(i, to)), tostring(dryTrack)))
           end
-        elseif (c.speedKmh or 0) < 5 and st.tries < 3 then
+        end
+      elseif not G.allows(0, c.compoundIndex) then
+        local to = G.nearest(0, c.compoundIndex)
+        if (c.speedKmh or 0) < 5 and st.tries < 3 then
           st.tries = st.tries + 1
           if physics.setTyresCompound and ac.Wheel then pcall(physics.setTyresCompound, 0, ac.Wheel.All, to) else pcall(physics.setAITyres, 0, to) end
         elseif st.tries >= 3 and not st.warned then

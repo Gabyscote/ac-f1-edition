@@ -1,7 +1,8 @@
 'use strict';
 // Pilotage des IA : quatre styles, ou des reglages un par un. Ecrits dans f1e_ia.ini a chaque course (apps.js), lus en jeu par combat.lua.
 // CSP peut aussi rendre les IA « plus vives mais plus lentes et plus sujettes au tete-a-queue » (REDUCE_STABILIZATION) : coupe le temps de la course,
-// puis remis (va-et-vient.js). data/ia.json : { style, choix }
+// puis remis (va-et-vient.js). Avec notre fin de course, le tour de rentree de CSP (AI_RACE_COOLDOWN) est mis de la meme facon : sans lui, Assetto Corsa
+// coupe tes commandes, noircit l'ecran et te ramene au stand 7,5 s apres la ligne (mesure en jeu). data/ia.json : { style, choix }
 const fs = require('fs');
 const path = require('path');
 const U = require('./util');
@@ -37,7 +38,7 @@ function nettoyer(d) {
 }
 
 // ---- etat du moteur
-let O = null; // { data, docsAc: () => dossier, acRoot: () => dossier }
+let O = null; // { data, docsAc: () => dossier, acRoot: () => dossier, rentree: () => notre fin de course est active }
 const fichier = () => path.join(O.data, 'ia.json');
 const lire = () => nettoyer(O ? U.readJson(fichier(), null) : null);
 const csp = () => path.join(O.docsAc() || '', 'cfg', 'extension', 'new_behaviour.ini');
@@ -57,9 +58,12 @@ function debut(o) {
   VV.essai(() => {
     if (Game.isAcRunning()) return;
     VV.nettoyer();
-    const d = lire(), f = csp();
-    if ((o && o.enLigne) || d.style === 'origine' || !d.choix.stable || !U.exists(f) || !vives(VV.habituel(f))) return;
-    VV.poser(f, [{ sect: 'AI_TWEAKS', key: 'REDUCE_STABILIZATION', base: '1', partie: '0' }]);
+    if (o && o.enLigne) return;
+    const d = lire(), f = csp(), txt = U.exists(f) ? VV.habituel(f) : '', ch = [];
+    if (d.style !== 'origine' && d.choix.stable && vives(txt)) ch.push({ sect: 'AI_TWEAKS', key: 'REDUCE_STABILIZATION', base: '1', partie: '0' });
+    const base = valeur(txt, 'AI_RACE_COOLDOWN', 'ENABLED');
+    if (O.rentree && O.rentree() && base !== '1') ch.push({ sect: 'AI_RACE_COOLDOWN', key: 'ENABLED', base, partie: '1' });
+    VV.poser(f, ch);
   });
 }
 

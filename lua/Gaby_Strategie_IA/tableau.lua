@@ -120,7 +120,8 @@ M.stop = hide
 function M.update(dt, sim)
   local d = cfg and Bilan.data()
   local me = d and d.cars[0]
-  if not me or not me.fin or Terminer.on or Terminer.ready() or Fin.menu(sim) then return hide() end
+  if not me or not me.fin or Terminer.on or Terminer.ready() or Fin.menu(sim)
+    or ac.getCar(0).isInPit and not Fin.own then return hide() end -- a ton stand : le menu d'arret du jeu prend cette place
   if sim.isPaused and not Fin.own then return end
   if not V then
     if d.clock - me.fin.t < 1 then return end
