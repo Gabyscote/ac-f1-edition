@@ -192,7 +192,7 @@ ac.findNodes = function(n) local i = tonumber(n:match('%d+')) return { setVisibl
 ac.SimpleMesh = { carShape = function(i) return i end }
 render = { BlendMode = {}, CullMode = {}, DepthMode = {}, on = function(_, f) DESSINE = f end, setBlendMode = function() end, setCullMode = function() end, setDepthMode = function() end,
   shaderedQuad = function() QUADS = QUADS + 1 end, mesh = function() if PANNE then error('shader') end FORMES = FORMES + 1 return true end }
-ui.drawRect = function() end ui.drawTriangleFilled = function() end ui.pushClipRect = function() end ui.popClipRect = function() end
+ui.drawRect = function() end ui.drawQuadFilled = function() end ui.pushClipRect = function() end ui.popClipRect = function() end
 ui.MediaPlayer = function() local m = {} for _, k in ipairs({ 'setSource', 'setAutoPlay', 'setLooping', 'setVolume', 'setCurrentTime' }) do m[k] = function() return m end end m.play = function() BIPS = BIPS + 1 end return m end
 function compte(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end """
 # le joueur ralentit et s'arrete a PILE metres de sa case
@@ -203,7 +203,7 @@ def grille_fantomes_et_note():
     L = grille(avant=DESSIN, joueur=gare(0)); L.execute('G = require("grille") run(20) DESSINE()')
     assert L.eval('compte(SANS)') == 0 and L.eval('QUADS') == 0, 'rien pendant le tour'
     L.execute('while CARS[0].dist < GRILLE[0] + L - 100 do run(0.05) end DESSINE() run(0.05)')
-    assert L.eval('compte(SANS)') == 5 and L.eval('compte(CACHE)') == 5 and L.eval('SANS[0]') is None and L.eval('FORMES') == 5 and L.eval('QUADS') == 4
+    assert L.eval('compte(SANS)') == 5 and L.eval('compte(CACHE)') == 5 and L.eval('SANS[0]') is None and L.eval('FORMES') == 5 and L.eval('QUADS') == 13
     assert 'TA CASE' in L.eval('hud()') and 'Encore' in L.eval('hud()')
     L.execute('while V.lock == 0 do run(0.05) end run(0.1)'); assert 'PARFAIT' in L.eval('hud()') and L.eval('G.done.note') == 100 and L.eval('BIPS') > 5
     L.execute(JUSQUE.replace('0.1', '0.05')); assert L.eval('compte(SANS)') == 5, 'encore sans contact tant que la course n\'est pas remise en place'

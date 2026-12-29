@@ -196,7 +196,10 @@ function H.radio(cur, now, speaking, mic)
       ui.drawRectFilled(vec2(x0 + w - 56 + b * 8, 22 - hb), vec2(x0 + w - 51 + b * 8, 22), rgbm(1, 1, 1, 0.8 * a), 1)
     end
   end
-  ui.dwriteDrawTextClipped(cur.text or '', 14, vec2(x0 + 80, 30), vec2(x0 + w - 14, hgt - 8), ui.Alignment.Start, ui.Alignment.Start, true, rgbm(1, 1, 1, a))
+  -- message long : un peu plus petit plutot que coupe en bas
+  local size = 14
+  pcall(function() while size > 10 and ui.measureDWriteText(cur.text or '', size, w - 94).y > hgt - 38 do size = size - 0.5 end end)
+  ui.dwriteDrawTextClipped(cur.text or '', size, vec2(x0 + 80, 30), vec2(x0 + w - 14, hgt - 8), ui.Alignment.Start, ui.Alignment.Start, true, rgbm(1, 1, 1, a))
 end
 function H.now() return clock end
 

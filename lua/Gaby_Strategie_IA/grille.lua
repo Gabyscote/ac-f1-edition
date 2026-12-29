@@ -2,7 +2,7 @@
 -- au sol, radar de placement avec une note et des bips de plus en plus serres. Rien ici ne decide de la course.
 local M = {}
 local okS, Style = pcall(require, 'cmrtstyle')
-local C = { show = 160, beep = 45, apart = 7, alpha = 0.34, wide = 0.35, long = 0.4, wall = 0.7 }
+local C = { show = 160, beep = 45, apart = 7, alpha = 0.45, wide = 0.35, long = 0.4, wall = 0.7, post = 2.4, mark = 3.4 }
 M.config = C
 local UP, DOWN = vec3(0, 1, 0), vec3(0, -1, 0)
 local ghosts, box, player = {}, nil, nil
@@ -78,10 +78,11 @@ local function color(n) return n >= 90 and rgbm(0.1, 0.9, 0.3, 1) or n >= 50 and
 -- ---------- bips : plus la case est proche, plus ils se resserrent ----------
 local function beep()
   if player == false then return end
-  local ok = pcall(function()
+  local ok, err = pcall(function()
     if not player then player = ui.MediaPlayer(); player:setSource(ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA/bip.wav'):setAutoPlay(false):setLooping(false):setVolume(0.5) end
     player:setCurrentTime(0):play()
   end)
+  if ok ~= M.heard then M.heard = ok; ac.log('[F1E grille] bip : ' .. (ok and 'joue' or tostring(err))) end
   if not ok then player = false end
 end
 function M.update(dt, placed)
@@ -95,20 +96,32 @@ function M.update(dt, placed)
 end
 
 -- ---------- dessin dans le monde ----------
-local shape = { async = true, cacheKey = 1, values = { gAlpha = C.alpha }, shader = [[
+-- le blanc de reference seul est presque noir au soleil (vu en jeu, midi : x10 est net) : on suit la lumiere du moment, entre x4 (nuit) et x14
+local GLOW = [[
+  float glow(float low, float high) {
+    float sun = dot(gAmbientColor + gLightColor, float3(0.3, 0.6, 0.1));
+    return gWhiteRefPoint * clamp(sun / max(gWhiteRefPoint, 0.0001), low, high);
+  }
+]]
+local shape = { async = true, cacheKey = 11, values = { gAlpha = C.alpha }, shader = GLOW .. [[
   float4 main(PS_IN pin) {
     float edge = 1 - abs(dot(normalize(pin.NormalW), normalize(pin.PosC)));
     float3 col = lerp(float3(0.35, 0.45, 0.6), float3(0.8, 0.95, 1), edge * edge) * (0.55 + 0.25 * normalize(pin.NormalW).y);
-    return float4(col * gWhiteRefPoint, gAlpha * (0.45 + 0.9 * edge) * pin.FogAlphaMultiplier());
+    return float4(col * glow(4, 10), gAlpha * (0.45 + 0.9 * edge) * pin.FogAlphaMultiplier());
   }
 ]] }
-local quad = { async = true, cacheKey = 2, p1 = vec3(), p2 = vec3(), p3 = vec3(), p4 = vec3(), values = { gColor = rgbm(1, 1, 1, 1), gSize = vec2(1, 1), gWall = 0 }, shader = [[
+local quad = { async = true, cacheKey = 12, p1 = vec3(), p2 = vec3(), p3 = vec3(), p4 = vec3(), values = { gColor = rgbm(1, 1, 1, 1), gSize = vec2(1, 1), gWall = 0 }, shader = GLOW .. [[
   float4 main(PS_IN pin) {
     float2 m = min(pin.Tex, 1 - pin.Tex) * gSize;
-    float a = gWall > 0.5 ? 0.55 * pin.Tex.y * pin.Tex.y : (min(m.x, m.y) < 0.14 ? 0.95 : 0.16);
-    return float4(gColor.rgb * gWhiteRefPoint, a * gColor.a * pin.FogAlphaMultiplier());
+    float2 c = abs(pin.Tex - 0.5) * 2;
+    float a = min(m.x, m.y) < 0.14 ? 0.95 : 0.16;            // sol
+    if (gWall > 0.5) a = 0.55 * pin.Tex.y * pin.Tex.y;        // bords
+    if (gWall > 1.5) a = 0.85;                                // poteaux
+    if (gWall > 2.5) a = saturate((1 - c.x - c.y) * 12) * (c.x + c.y > 0.6 ? 1 : 0.35);   // losange au-dessus de la case
+    return float4(gColor.rgb * glow(4, 14), a * gColor.a * pin.FogAlphaMultiplier());
   }
 ]] }
+local mark = { async = true, cacheKey = 12, pos = vec3(), width = 1.4, height = 1.4, up = vec3(0, 1, 0), values = { gColor = rgbm(1, 1, 1, 1), gSize = vec2(1, 1), gWall = 3 }, shader = quad.shader }
 local function panel(a, b, c, d, w, h, wall)
   quad.p1, quad.p2, quad.p3, quad.p4 = a, b, c, d
   quad.values.gSize = vec2(w, h); quad.values.gWall = wall
@@ -125,6 +138,16 @@ function M.draw3D()
     panel(p[1] + h, p[4] + h, p[4], p[1], 1, 1, 1)
     panel(p[2] + h, p[3] + h, p[3], p[2], 1, 1, 1)
     panel(p[1] + h, p[2] + h, p[2], p[1], 1, 1, 1)
+    -- depuis le cockpit, le nez et le halo cachent le sol : un poteau a chaque coin, un losange au-dessus tant qu'on est loin
+    local t, l, f = UP * C.post, box.left * 0.06, box.f * 0.06
+    for _, q in ipairs(p) do
+      panel(q + t + l, q + t - l, q - l, q + l, 1, 1, 2)
+      panel(q + t + f, q + t - f, q - f, q + f, 1, 1, 2)
+    end
+    if M.now.along > 8 then
+      mark.values.gColor, mark.pos = quad.values.gColor, box.pos + UP * C.mark
+      render.shaderedQuad(mark)
+    end
   end
   render.setCullMode(render.CullMode.Back)
   for i, g in pairs(ghosts) do
@@ -169,7 +192,7 @@ function M.hud(x, y, u)
     return vec2(px + (dx * ca - dz * sa) * k, py - (dz * ca + dx * sa) * k)
   end
   local c1, c2, c3, c4 = corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1)
-  ui.drawTriangleFilled(c1, c2, c3, rgbm(1, 1, 1, 0.9)); ui.drawTriangleFilled(c1, c3, c4, rgbm(1, 1, 1, 0.9))
+  ui.drawQuadFilled(c1, c2, c3, c4, rgbm(1, 1, 1, 0.9))
   ui.popClipRect()
   local tx = x - w / 2 + 170 * u
   Style.text(M.done and word(r.note) or 'TA CASE', 20 * u, vec2(tx, y + 14 * u), rgbm(1, 1, 1, 1), 'bold')
