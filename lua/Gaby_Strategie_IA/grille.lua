@@ -2,7 +2,7 @@
 -- au sol, radar de placement avec une note et des bips de plus en plus serres. Rien ici ne decide de la course.
 local M = {}
 local okS, Style = pcall(require, 'cmrtstyle')
-local C = { show = 160, beep = 45, apart = 7, alpha = 0.45, wide = 0.35, long = 0.4, wall = 0.7, post = 2.4, mark = 3.4 }
+local C = { show = 160, beep = 45, apart = 7, alpha = 0.55, wide = 0.35, long = 0.4, wall = 0.7, post = 2.4, mark = 3.4 }
 M.config = C
 local UP, DOWN = vec3(0, 1, 0), vec3(0, -1, 0)
 local ghosts, box, player = {}, nil, nil

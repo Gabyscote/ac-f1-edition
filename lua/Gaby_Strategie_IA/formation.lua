@@ -7,9 +7,10 @@ local F = { on = false, restart = false }
 local okS, Style = pcall(require, 'cmrtstyle')
 local Grille = require('grille')   -- fin du tour : adversaires transparents, cadre de la case, radar de placement
 local FREE = 1000
+-- jam : s a l'arret en plein tour avant qu'une voiture devienne traversable (carambolage vu en jeu : le peloton restait bloque, 9 abandons) ;
 -- ghost : m avant sa case ou les adversaires ne genent plus ; still : s a l'arret pour etre gare (stillFar si l'on est encore a plus de far metres : on peut se rapprocher) ; late, lateMe : attente apres la premiere IA garee,
 -- plus longue si le joueur est en train de se garer ; own : m au-dela de la case
-local C = { near = 300, park = 12, wait = 30, late = 9, lateMe = 25, max = 420, own = 8, hold = 2.5, start = 12, ghost = 400, still = 0.8, far = 3, stillFar = 4 }
+local C = { near = 300, park = 12, wait = 30, late = 9, lateMe = 25, max = 420, own = 8, hold = 2.5, start = 12, ghost = 400, still = 0.8, jam = 3, far = 3, stillFar = 4 }
 F.config = C
 local enabled, S = false, nil
 
@@ -68,6 +69,7 @@ local function lap(dt, sim, sc)
     if c and g and i ~= sc then
       local left = (1 - g.run) * L
       S.stuck[i] = c.speedKmh < 5 and S.t > 10 and (S.stuck[i] or 0) + dt or 0
+      if i > 0 and S.stuck[i] > C.jam then Grille.ghost(i) end
       if S.placed[i] then hold(i)
       elseif i == 0 then
         -- le joueur se gare lui-meme : on attend qu'il s'arrete, ou qu'il depasse sa case

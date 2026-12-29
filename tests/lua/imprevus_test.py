@@ -218,6 +218,13 @@ def grille_fantomes_et_note():
     L.execute('CARS[0].position = vec3(0, 0, GRILLE[0] + 2) r = G.measure()'); assert 'Trop loin de 2.0' in L.eval('G.advice(r)')
 
 @test
+def carambolage_traversable():
+    # voiture arretee en plein tour : traversable au bout de 3 s, les autres restent solides, puis tout est rendu a la relance
+    L = grille(avant=DESSIN, joueur=gare(0)); L.execute('run(20) CARS[3].panne = true run(2)'); assert L.eval('compte(SANS)') == 0
+    L.execute('run(2)'); assert L.eval('SANS[3]') and L.eval('compte(SANS)') == 1
+    L.execute(JUSQUE + ' run(0.1)'); assert L.eval('compte(SANS)') == 0 and L.eval('compte(CACHE)') == 0
+
+@test
 def grille_toujours_rendue():
     pres = 'G = require("grille") while CARS[0].dist < GRILLE[0] + L - 100 do run(0.05) end DESSINE() run(0.05)'
     # relance refusee : les voitures collees au joueur attendent qu'il s'eloigne, les autres redeviennent solides
