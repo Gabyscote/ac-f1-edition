@@ -8,11 +8,12 @@ local F = { on = false }
 local okS, Style = pcall(require, 'cmrtstyle')
 local Grille = require('grille')   -- fin du tour : adversaires sans contact, cadre de la case, radar de placement
 local FREE = 1000
+-- moved : m parcourus qui font un depart
 -- jam : s a l'arret en plein tour avant qu'une voiture devienne traversable ; ghost : m avant sa case ou les adversaires ne genent plus ;
--- line : m avant sa case ou l'IA se decale vers sa file ; still, stillFar : s a l'arret pour etre gare (a moins, a plus de far m) ; park : m ou l'arret compte ;
+-- line : m avant sa case ou l'IA se decale vers sa file ; still : s a l'arret avant de lire le point mort ; neutral : s a l'arret qui en tiennent lieu ; park : m ou l'arret compte ;
 -- gone : m au-dela de la case, le joueur est reparti ; late, lateMe : attente apres la premiere IA garee, plus longue si c'est le joueur qui manque ;
 -- settle : s avant les feux ; ahead, far2 : m devant sa case pour +5 s, +10 s ; ramp : s pour quitter sa file ; wake : s ou l'on surveille les departs
-local C = { near = 300, line = 220, park = 60, late = 45, lateMe = 60, max = 480, hold = 1.5, ghost = 400, still = 0.8, jam = 3, far = 3, stillFar = 3, gone = 25,
+local C = { near = 300, line = 220, park = 60, late = 45, lateMe = 60, max = 480, hold = 1.5, ghost = 400, still = 0.8, neutral = 10, moved = 0.5, jam = 3, gone = 25,
   settle = 2, ahead = 0.6, far2 = 8, ramp = 4, wake = 8 }
 F.config = C
 local enabled, S = false, nil
@@ -56,7 +57,6 @@ local function stop(sim, why)
     sim = sim or ac.getSim()
     for i = 1, sim.carsCount - 1 do free(i); side(i, 0) end
     setOn(false)
-    pcall(physics.lockUserGearboxFor, 0, false)
     if S then pcall(chronoStart, sim) end
   end
   Grille.leave()   -- en piste : une voiture ne redevient solide qu'une fois degagee (F.update continue de regarder)
@@ -94,14 +94,33 @@ local function track(sim, sc)
   return lead, tail
 end
 
--- le joueur se gare lui-meme, ou il veut : on regarde seulement s'il est arrete. Il peut encore se rapprocher ou reculer avant les feux.
+-- le joueur se gare lui-meme, ou il veut. Arrete puis au point mort (demande de gaby) : sa place est prise, la case et le radar disparaissent,
+-- et le depart peut venir. Rien ne le retient : s'il bouge avant le premier feu, la case revient ; apres, c'est un depart anticipe. Une boite automatique ne donne pas toujours le point mort : apres C.neutral s d'arret, c'est pareil.
 local function mine(dt, c, g, left, L)
+  g.left = left
+  if S.set then
+    local d = c.position - S.spot
+    local front = c.look and d.x * c.look.x + d.z * c.look.z or d:length()
+    if S.phase == 'feux' and S.p >= C.settle then
+      if front > C.moved and not S.jump then
+        S.jump = true
+        ac.log('[F1E formation] depart anticipe')
+        if F.penalty then F.penalty(5, 'DÉPART ANTICIPÉ') end
+      end
+      return
+    elseif d:length() <= C.moved then return end
+    S.set, S.seat, S.still, S.phase = false, nil, 0, 'tour'
+  end
   if left < math.min(C.ghost, L * 0.15) and g.run > 0.5 then S.close = true; Grille.open(g) end
   S.still = S.close and left < C.park and c.speedKmh < 1.5 and (S.still or 0) + dt or 0
   S.gone = S.close and left < -C.gone
-  S.placed[0] = S.gone or S.still > (math.abs(left) < C.far and C.still or C.stillFar) or nil
-  g.left = left
-  if not S.placed[0] and c.speedKmh > S.cap * 1.2 + 3 then pcall(physics.forceUserThrottleFor, 0.25, 0) end
+  S.set = not S.gone and S.still > C.still and (c.gear == 0 or S.still > C.neutral)
+  S.placed[0] = S.gone or S.set or nil
+  if S.set then
+    S.seat, S.spot = Grille.measure(), c.position:clone()
+    ac.log(string.format('[F1E formation] joueur en place (%s)', c.gear == 0 and 'point mort' or 'arret prolonge'))
+    Grille.close()
+  elseif not S.placed[0] and c.speedKmh > S.cap * 1.2 + 3 then pcall(physics.forceUserThrottleFor, 0.25, 0) end
 end
 
 local function lap(dt, sim, sc)
@@ -136,7 +155,7 @@ local function lap(dt, sim, sc)
     end
   end
   if S.close then for i in pairs(S.slot) do if i > 0 and i ~= sc then Grille.ghost(i) end end end
-  Grille.update(dt, S.placed[0])
+  Grille.update(dt, S.still > C.still)
   if S.late then S.late = S.late + dt end
   S.all = all and (S.all or 0) + dt or nil
   -- tout le monde est la, ou les derniers tardent trop
@@ -145,13 +164,13 @@ end
 
 -- feu vert : le joueur part d'ou il est. Devant sa case, il est puni ; derriere, il a seulement perdu des metres.
 local function judge()
-  local g, r = S.slot[0], Grille.measure()
+  local g, r = S.slot[0], S.seat or Grille.measure()
   if not g or not r or not g.left or g.left > C.park then return end
   local ahead = S.gone and C.gone or -r.along
   if ahead <= C.ahead then return end
   local sec = ahead > C.far2 and 10 or 5
   ac.log(string.format('[F1E formation] joueur %.1f m devant sa case : +%d s', ahead, sec))
-  if F.penalty then F.penalty(sec, S.gone and 'DÉPART ANTICIPÉ' or 'DEVANT TA CASE') end
+  if F.penalty then F.penalty(sec, S.gone and 'CASE DÉPASSÉE' or 'DEVANT TA CASE') end
 end
 
 local function green(sim, radio)
@@ -240,8 +259,6 @@ function F.update(dt, sim, radio, sc)
       return
     end
     S.p = S.p + dt
-    -- pedales libres, boite tenue comme sur la grille du jeu
-    if S.placed[0] and not S.gone then pcall(physics.lockUserGearboxFor, 0.2, false) end
     if S.p >= S.go then green(sim, radio) end
   end)
   if not ok then stop(sim, 'erreur : ' .. tostring(err)) end
@@ -264,7 +281,8 @@ local function draw()
   end
   if S.close and Grille.hud(u) then return end
   local t = S.placed[0] and 'EN PLACE' or 'TOUR DE FORMATION'
-  local h = S.placed[0] and 'Le départ arrive' or 'Garde ta position et reviens sur ta case'
+  local r = S.seat
+  local h = r and r.along < -C.ahead and string.format('%.1f m devant ta case : pénalité au départ', -r.along) or r and 'Place notée ' .. r.note .. ' / 100, le départ arrive' or S.placed[0] and 'Le départ arrive' or 'Garde ta position et reviens sur ta case'
   local x, y = Place.at('course', 460 * u, 64 * u)
   x = x + 230 * u
   ui.drawRectFilled(vec2(x - 230 * u, y), vec2(x + 230 * u, y + 64 * u), rgbm(0, 0, 0, 0.72), 4 * u)

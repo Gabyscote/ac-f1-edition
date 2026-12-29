@@ -1085,7 +1085,7 @@ end
 -- depart donne devant sa case, apres le tour de formation
 Formation.penalty = function(sec, why)
   if not raceCfg or raceCfg.PENALTIES ~= 1 then return end
-  rec.grid, rec.cSec, rec.dirty = sec, (rec.cSec or 0) + sec, true
+  rec.grid, rec.cSec, rec.dirty = (rec.grid or 0) + sec, (rec.cSec or 0) + sec, true
   f1ePenStore(); f1eMsg(why .. ' · +' .. sec .. ' s')
 end
 -- drapeau jaune pas respecte (direction.lua) : toi ou une IA
