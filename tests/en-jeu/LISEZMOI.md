@@ -6,3 +6,4 @@ Ils ouvrent Assetto Corsa, roulent seuls, enregistrent un journal et des images,
   `node essai.js <launcher> <jeu> <Documents\Assetto Corsa> <copie de data> [endurance.json | indy.json]`
   Dans la copie, retirer `telegram` et mettre `engineerVoice` a `false`.
 - `serveur` : entree sur le serveur avec IA local, puis mesure des IA. `node essai.js <launcher> <jeu> <Documents\Assetto Corsa>`
+- `nouveautes` : `node essai.js <jeu> <Documents\Assetto Corsa> <circuit> grille` pour la mise en grille (contacts coupes, silhouettes, note, relance). Les essais `depasse` et `gare` datent de l'ancien tour de formation.

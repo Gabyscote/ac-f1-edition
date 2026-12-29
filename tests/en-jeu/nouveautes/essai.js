@@ -1,5 +1,5 @@
 'use strict';
-// node essai.js <dossier du jeu> <Documents\Assetto Corsa> <circuit> <depasse|gare> : tour de formation, problemes a gerer et arret au stand avec 12 voitures,
+// node essai.js <dossier du jeu> <Documents\Assetto Corsa> <circuit> <depasse|gare|grille> : tour de formation, problemes a gerer et arret au stand avec 12 voitures,
 // puis tout est remis comme avant. La version a essayer doit deja etre installee.
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 const [ac, docs, circuit, genre = 'depasse'] = process.argv.slice(2);
@@ -25,20 +25,23 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (fs.existsSync(data)) fs.cpSync(data, path.join(sauve, 'data'), { recursive: true, preserveTimestamps: true });
   let proc = null;
   try {
-    fs.copyFileSync(path.join(here, 'essai_nouveautes.lua'), path.join(strat, 'essai_nouveautes.lua'));
+    fs.copyFileSync(path.join(here, genre === 'grille' ? 'essai_grille.lua' : 'essai_nouveautes.lua'), path.join(strat, 'essai_nouveautes.lua'));
     fs.writeFileSync(main, "Essai = require('essai_nouveautes')\r\n" + garde[2][1].toString('utf8') + '\r\nEssai.fin()\r\n');
     for (const f of ['f1e_partie.ini', 'f1e_grid.ini', 'f1e_meteo.ini', 'f1e_race.json']) fs.rmSync(path.join(strat, f), { force: true });
     fs.writeFileSync(ini, L.join('\r\n') + '\r\n');
     fs.writeFileSync(ia, ['[LAUNCHER]', 'DC_ONLY=0', 'PENALTIES=1', 'RETOURS=0', 'FORMATION=1', 'PEPIN=chauffe', 'PEPIN_AT=0.12', 'PEPIN_FATAL=0', 'STANDS=50', 'ESSAI=' + genre, 'LAPS=12', 'MATE=-1', 'TMATE=-1', 'VSC=0', 'RADIO=1', 'VOICE=0', 'TYRERULE=0', 'SETUP=0', 'PARCFERME=0', 'BASEMULT=1', 'RACEMULT=1', 'ASSIST=1', 'CLS=', 'MODE=quick', 'CAT=f1', 'TRACK=' + circuit, 'CAR=' + car, 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n'));
     const t0 = Date.now();
     proc = cp.spawn(path.join(ac, 'acs.exe'), [], { cwd: ac, detached: true, stdio: 'ignore' }); proc.unref();
-    let vu = false;
-    while (Date.now() - t0 < 14 * 60e3) { await sleep(3000); const r = running(); if (r) vu = true; else if (vu || Date.now() - t0 > 60e3) break; }
+    let vu = false, n = 0;
+    // l'ecran entier, HUD compris
+    const ecran = () => cp.execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, '..', 'complet', 'ecran.ps1'), path.join(sauve, 'e' + String(++n).padStart(3, '0') + '.jpg')], { windowsHide: true }, () => {});
+    while (Date.now() - t0 < 14 * 60e3) { await sleep(3000); const r = running(); if (r) { vu = true; ecran(); } else if (vu || Date.now() - t0 > 60e3) break; }
     console.log(vu ? 'jeu ferme' : 'le jeu ne s\'est pas ouvert', Math.round((Date.now() - t0) / 1000) + ' s');
     if (running()) { console.log('encore ouvert, je ferme celui que j\'ai lance'); try { process.kill(proc.pid); } catch (e) { console.log(e.message); } await sleep(4000); }
   } finally {
     const sortie = path.join(here, 'resultat_' + genre); fs.rmSync(sortie, { recursive: true, force: true }); fs.mkdirSync(sortie, { recursive: true });
     for (const f of fs.readdirSync(strat)) if (/^essai_nouveautes_.*\.(log|jpg)$/.test(f)) { fs.copyFileSync(path.join(strat, f), path.join(sortie, f)); fs.rmSync(path.join(strat, f)); }
+    for (const f of fs.readdirSync(sauve)) if (/^e\d+\.jpg$/.test(f)) fs.renameSync(path.join(sauve, f), path.join(sortie, f));
     if (fs.existsSync(path.join(strat, 'f1e_race.json'))) fs.copyFileSync(path.join(strat, 'f1e_race.json'), path.join(sortie, 'f1e_race.json'));
     for (const [f, b] of garde) { if (b) fs.writeFileSync(f, b); else fs.rmSync(f, { force: true }); }
     const av = path.join(sauve, 'data');
