@@ -63,6 +63,21 @@ test('Mon Ecurie en F1, puis les championnats a cote : Samuel court toujours', a
   }
 });
 
+test('course rapide avec ta livree : Samuel, simple adversaire, garde aussi sa place', async () => {
+  const st = await get('/api/state');
+  let vus = 0;
+  for (const v of st.juniors.flatMap(j => j.variants).filter(x => fs.existsSync(path.join(tmp, 'ac', 'content', 'cars', x.car, 'skins', '88_Gabriel_Roger_Porsche')))) {
+    const s = await post('/api/new/quick', { packId: v.id, livery: '88_Gabriel_Roger_Porsche', color: '#d5001c', event: 'suzuka', settings: { format: 'race' } });
+    const r = await post('/api/save/' + s.id + '/launch');
+    if (!r.event.dropped.length) continue;
+    vus++;
+    assert.strictEqual(r.event.entries.length, PITS, v.id);
+    assert.ok(!r.event.dropped.includes('Samuel Vérel'), v.id + ' retires : ' + r.event.dropped);
+    assert.ok(iniCars().includes('Samuel Vérel'), v.id);
+  }
+  assert.ok(vus, 'au moins un championnat avec trop de voitures');
+});
+
 test('plusieurs classes : la plus fournie laisse sa place, l\'ordre ne change pas', () => {
   const e = 'HHGGGGG'.split('').map((cls, i) => ({ cls, i, isPlayer: i === 0, mate: i === 6 }));
   const out = GRID.fitBoxes(e, 4, x => x.isPlayer || x.mate, x => x.cls);
