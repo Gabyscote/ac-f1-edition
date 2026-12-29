@@ -11,13 +11,13 @@ const MP = require('../app/lib/v2/mode-photo');
 
 function monde(csp) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-photo-')), acRoot = path.join(dir, 'ac'), docsAc = path.join(dir, 'docs'), data = path.join(dir, 'data');
-  for (const d of [csp === false ? acRoot : path.join(acRoot, 'extension'), path.join(docsAc, 'cfg'), data]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [csp === false ? acRoot : path.join(acRoot, 'extension'), path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA'), path.join(docsAc, 'cfg'), data]) fs.mkdirSync(d, { recursive: true });
   const car = (id, ...s) => ({ id, name: id, skins: Object.fromEntries(s.map(x => [x, { id: x, driver: 'P ' + x }])) });
   const S = { content: { cars: { a: car('a', 'a1', 'a2'), b: car('b', 'b1') }, tracks: { spa: { id: 'spa', layouts: { '': { layout: '', name: 'Spa', pitboxes: 3 } } } } } };
   const M = MP({ S, data, cfg: () => ({ acRoot, docsAc }), profile: () => ({ name: 'Test' }), settings: () => ({}), weatherName: () => n => n });
   const ini = () => { const d = path.join(data, 'courses'); return U.readIni(path.join(d, fs.readdirSync(d).sort().pop())); };
   const mode = path.join(acRoot, 'extension', 'lua', 'new-modes', 'ac-paddock-photo');
-  return { M, data, mode, ini, scene: () => U.readJson(path.join(mode, 'scene.json'), null), fin: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  return { M, data, acRoot, mode, ini, scene: () => U.readJson(path.join(mode, 'scene.json'), null), fin: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 const CFG = { cars: [{ car: 'a', skin: 'a1' }, { car: 'b', skin: 'b1' }], track: 'spa', layout: '', hour: 18.5, weather: 'clear', fige: true };
 
@@ -32,6 +32,8 @@ test('lancement : le mode est installe, designe dans race.ini, avec toutes les v
   assert.ok(fs.existsSync(path.join(w.mode, 'mode.lua')) && fs.existsSync(path.join(w.mode, 'manifest.ini')));
   assert.deepStrictEqual(w.scene().cars, CFG.cars);
   assert.strictEqual(w.M.status().status, 'waiting');
+  // l'appli en jeu doit savoir qu'elle a a prendre la piste : dans le menu du jeu, CSP n'appelle pas le mode
+  assert.match(fs.readFileSync(path.join(w.acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'f1e_partie.ini'), 'utf8'), /^MODE=photo\r?$/m);
   w.M.launch(Object.assign({}, CFG, { fige: false }));
   assert.notStrictEqual(Number(w.ini().LIGHTING.TIME_MULT), 0);
   w.fin();

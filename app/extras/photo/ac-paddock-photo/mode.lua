@@ -393,11 +393,11 @@ local function pill(t, e, y, u)
   ui.drawRectFilled(vec2(e.x / 2 - w / 2 - 20 * u, y), vec2(e.x / 2 + w / 2 + 20 * u, y + 44 * u), rgbm(0, 0, 0, 0.72), 4 * u)
   text(t, 22 * u, e.x / 2 - w / 2, y + 7 * u, MED)
 end
-function script.drawUI()
+local function hud()
   if shot or sim.isPaused or sim.isInMainMenu then return end
   local e = ui.windowSize()
   local u = e.y / 1080
-  if note then pill(note.t, e, e.y - 130 * u, u) end
+  if note then pill(note.t, e, driving and 250 * u or e.y - 130 * u, u) end -- au volant, le compteur est en bas
   if P.mode ~= 'pied' and P.mode ~= 'vol' then return end
   ui.drawCircleFilled(e / 2, 3 * u, held and rgbm(1, 0.12, 0.12, 1) or rgbm(1, 1, 1, 0.8), 16)
   if held then pill('Vise l\'endroit, molette pour tourner, clic pour poser', e, e.y - 190 * u, u)
@@ -410,6 +410,18 @@ function script.drawUI()
     text(l[1], 18 * u, x + 20 * u, y + (n - 1) * h, BOLD)
     text(l[2], 18 * u, x + 140 * u, y + (n - 1) * h, MED, rgbm(0.85, 0.86, 0.9, 1))
   end
+end
+
+-- a pied, dans le ciel et pendant la photo, le HUD de course disparait : setAppsHidden ne suffit pas a cacher les applis (vu en jeu)
+local seul = pcall(function()
+  ui.onExclusiveHUD(function(mode)
+    if mode ~= 'game' or (P.mode ~= 'pied' and P.mode ~= 'vol') then return end
+    pcall(hud)
+    return true
+  end, true)
+end)
+function script.drawUI()
+  if not seul or (P.mode ~= 'pied' and P.mode ~= 'vol') then hud() end
 end
 
 ac.onRelease(function() giveBack() pcall(ac.setAppsHidden, false) end)

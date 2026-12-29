@@ -91,6 +91,27 @@ local function cfgMatchesSession(cfg)
   if stamp and okN and type(now) == 'number' and math.abs(now - stamp) > 12 * 3600 then return false end
   return true
 end
+-- Mode photo : dans le menu du jeu, CSP n'appelle pas encore le script du mode (IMMEDIATE_START n'a pas suffi en vrai).
+-- L'appli prend donc la piste a sa place, une seule fois.
+local photo = nil
+local function modePhoto(dt, sim)
+  if photo == nil then
+    photo = false
+    local f = io.open(APP_DIR .. '/f1e_partie.ini', 'r')
+    if not f then return end
+    local c = {}
+    for line in f:lines() do
+      local k, v = line:match('^%s*([%w_]+)%s*=%s*(.-)%s*$')
+      if k then c[k] = v end
+    end
+    f:close()
+    if c.MODE == 'photo' and cfgMatchesSession(c) then photo = 0 end
+  end
+  if not photo then return end
+  if not sim.isInMainMenu then photo = false; return end
+  photo = photo + dt
+  if photo >= 1 then photo = 0; pcall(ac.tryToStart, true) end
+end
 local function noLauncherSession()
   Team.setMate(-1); Team.status = 0
   if ParcOn then ParcF.enabled = false end
@@ -1555,6 +1576,7 @@ function script.update(dt)
   safeRun('resume', Resume.update, dt, sim)
   if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); Retour.stop(); Degats.replay(); Final.stop(); Garage.stop(); safeRun('moments', Moments.update, dt, sim); return end
   if sim.isOnlineRace then return end
+  safeRun('mode photo', modePhoto, dt, sim)
   if not data then loadData() end
 
   if sim.currentSessionIndex ~= sessionIdx then

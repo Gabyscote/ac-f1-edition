@@ -68,7 +68,7 @@ module.exports = function modePhoto(o) {
     if (L.pitboxes && cfg.cars.length > L.pitboxes) throw new Error('Ce tracé a ' + L.pitboxes + ' stands : pas plus de ' + L.pitboxes + ' voitures.');
     const scene = d.scenes.find(s => s.id === (b || {}).scene), id = scene ? scene.id : 'derniere';
     installer(CFG.acRoot, { track: cfg.track, layout: cfg.layout, sortie: places(id), cars: cfg.cars, places: placesDe(id, cfg) || [] });
-    Apps.clearLauncherState(CFG.acRoot, { track: cfg.track, car: cfg.cars[0].car }); // pas de regles ni d'ingenieur
+    Apps.clearLauncherState(CFG.acRoot, { track: cfg.track, car: cfg.cars[0].car, mode: 'photo' }); // pas de regles ni d'ingenieur
     fs.mkdirSync(path.join(o.data, 'photo'), { recursive: true });
     const prof = o.profile() || {}, base = U.readIni(path.join(CFG.docsAc, 'cfg', 'race.ini')) || {};
     const built = RI.build({ track: cfg.track, layout: cfg.layout, circuitId: TR.circuitOfTrack(cfg.track), date: new Date().getFullYear() + '-06-15', hour: cfg.hour, timeMult: 1,

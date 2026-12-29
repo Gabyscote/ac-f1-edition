@@ -100,7 +100,7 @@ const fichierPartie = acRoot => path.join(dossier(acRoot), 'f1e_partie.ini');
 function ouvrir(acRoot, o) {
   if (!U.exists(dossier(acRoot))) return false;
   const cl = x => String(x || '').replace(/[;=\r\n]/g, ' ').trim();
-  fs.writeFileSync(fichierPartie(acRoot), ['TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'ONLINE=' + (o.online ? 1 : 0), 'STAMP=' + Math.floor(Date.now() / 1000), ''].join('\r\n'), 'utf8');
+  fs.writeFileSync(fichierPartie(acRoot), ['TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'ONLINE=' + (o.online ? 1 : 0), 'STAMP=' + Math.floor(Date.now() / 1000)].concat(o.mode ? ['MODE=' + cl(o.mode)] : [], '').join('\r\n'), 'utf8');
   return true;
 }
 
