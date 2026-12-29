@@ -8,7 +8,7 @@ const path = require('path');
 const http = require('http');
 const cp = require('child_process');
 const L = p => require(path.join(__dirname, '..', 'app', 'lib', p));
-const E = L('ecurie'), G = L('grid'), CI = L('data/circuits'), SEA = L('seasons');
+const E = L('ecurie'), G = L('grid'), CI = L('donnees/circuits'), SEA = L('seasons');
 
 const car = (...ids) => ({ id: 'c', skins: Object.fromEntries(ids.map(([id, driver, number]) => [id, { id, name: id, driver, number, team: 'Porsche' }])) });
 const C = car(['88_Alex_Martin_Porsche', 'Alex Martin', '88'], ['88_Alex_Martin_Porsche_Galaxie', 'Alex Martin', '88'], ['88_Alex_Martin_Porsche_Las_Vegas', 'Alex Martin', '88'], ['88_Alex_Martin_Porsche_Castellet', 'Alex Martin', '88'],

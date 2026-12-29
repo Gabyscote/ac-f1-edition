@@ -2,7 +2,7 @@
 // Profil de volant par categorie. Le retour de force est lu par le jeu dans Documents\Assetto Corsa\cfg\controls.ini, fichier commun avec
 // Content Manager : on n'y change que quelques valeurs au lancement d'une partie AC Paddock, et on les remet a la fermeture du jeu.
 // Valeur par valeur (jamais le fichier entier) : ce que le joueur ou Content Manager change pendant ce temps est garde.
-// Le joueur peut partir de reglages conseilles pour son volant (data/volants.js) au lieu des siens : memes regles, controls.ini redevient le sien apres.
+// Le joueur peut partir de reglages conseilles pour son volant (donnees/volants.js) au lieu des siens : memes regles, controls.ini redevient le sien apres.
 // data/volant.json : { materiel, profils: { <categorie>: { ffb: {...}, parVolant: { <volant>: {...} } } }, dernier } ; ffb : ecarts avec son propre
 // reglage, parVolant : ecarts avec les reglages conseilles. Separes : revenir a son reglage retrouve aussi ses ecarts. un profil peut porter d'autres reglages a cote de « ffb » (cameras).
 const fs = require('fs');

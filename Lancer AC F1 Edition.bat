@@ -7,7 +7,7 @@ if defined NODE set "PATH=%~dp0node;%PATH%"
 if not defined NODE for /f "delims=" %%i in ('where node 2^>nul') do if not defined NODE set "NODE=%%i"
 if not defined NODE if exist "%ProgramFiles%\nodejs\node.exe" set "NODE=%ProgramFiles%\nodejs\node.exe"
 if not defined NODE (
-  echo Il manque un composant (Node.js). Relance l'installateur d'AC Paddock, il le remettra tout seul.
+  echo Il manque un composant, Node.js. Relance l'installateur d'AC Paddock, il le remettra tout seul.
   pause
   exit /b 1
 )

@@ -4,7 +4,7 @@
 // Sources : communiques Pirelli (press.pirelli.com) et Bridgestone, formula1.com, racefans.net, motor.es, pitpass.com, crash.net.
 // Deduits, faute d'avoir trouve la paire exacte (Bridgestone annoncait seulement « un cran d'ecart », donc S+H ou SS+M) :
 // 2009 istanbul, silverstone, germany_nurb, suzuka, interlagos ; 2010 hungaroring, spa, monza, singapore.
-// Cle : gommes de la plus dure a la plus tendre ; valeur : identifiants d'evenement de data/circuits.js.
+// Cle : gommes de la plus dure a la plus tendre ; valeur : identifiants d'evenement de donnees/circuits.js.
 const CIR = require('./circuits');
 
 const T = {
