@@ -98,6 +98,7 @@ local function put(sim, iter)
     if ok == false then return false end
   end
   V.cur = a
+  if M.hooks and M.hooks.show then M.hooks.show(a.x) end -- roue arrachee : sur la voiture avant le choc
   return true
 end
 
@@ -219,6 +220,9 @@ local function watch(dt, me)
   while h[1][1] < S.clock - 0.3 do table.remove(h, 1) end
   local life = (me.engineLifeLeft or 1000)
   if life > 0 then S.broken = false end
+  local wheel = Degats ~= nil and Degats.out(0)
+  if wheel and not S.torn then S.crash, S.why = S.crash or C.wait, 'ROUE ARRACHÉE' end
+  S.torn = wheel -- continuer sans la roue : l'ecran ne revient pas en boucle
   if S.crash then S.crash = S.crash - dt return S.crash <= 0 and S.why end
   if life <= 0 and not S.broken then S.broken, S.crash, S.why = true, C.wait, S.hit and S.clock - S.hit < 1.5 and 'GROS CRASH' or 'MOTEUR CASSÉ'
   elseif S.hit and S.clock - S.hit < 0.3 and h[1][2] - v >= C.crash then S.crash, S.why = C.wait, 'GROS CRASH' end

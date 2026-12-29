@@ -42,6 +42,7 @@ Bilan = require('bilan')     -- temps, vitesses, arrets et ordre d'arrivee (glob
 Podium = require('podium')   -- retour au stand et podium (globale : meme raison)
 Tableau = require('tableau') -- panneau du tour de cooldown (globale : meme raison)
 Retour = require('retour')   -- retour en arriere en course (globale : meme raison)
+Degats = require('degats')   -- crevaisons et roues arrachees (globale : meme raison)
 Fin = require('fin')         -- nos scenes a la place du menu de fin du jeu (globale : meme raison)
 Final = require('final')     -- classement final puis retour au launcher (globale : meme raison)
 Garage = require('garage')   -- menu d'avant la piste, assis dans la voiture (globale : meme raison)
@@ -109,7 +110,7 @@ local function readLauncherConfig()
   Pepins.configure(nil)
   Stands.configure(nil)
   Formation.configure(nil)
-  Podium.configure(nil); Bilan.configure(nil); Tableau.configure(nil); Retour.configure(nil); Fin.configure(nil); Final.configure(nil); Garage.configure(nil)
+  Podium.configure(nil); Bilan.configure(nil); Tableau.configure(nil); Retour.configure(nil); Degats.configure(nil); Fin.configure(nil); Final.configure(nil); Garage.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -133,7 +134,7 @@ local function readLauncherConfig()
   Pepins.configure(cfg)
   Stands.configure(cfg)
   Formation.configure(cfg)
-  Podium.configure(cfg); Bilan.configure(cfg); Tableau.configure(cfg); Retour.configure(cfg); Fin.configure(cfg); Final.configure(cfg)
+  Podium.configure(cfg); Bilan.configure(cfg); Tableau.configure(cfg); Retour.configure(cfg); Degats.configure(cfg); Fin.configure(cfg); Final.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -1061,12 +1062,14 @@ end
 -- Retour en arriere : les penalites, sorties de piste et contacts d'apres l'instant choisi n'ont pas eu lieu
 Retour.hooks = {
   save = function()
-    local s = { exits = rec.exits, cSec = rec.cSec, lastExit = rec.lastExit, contacts = #(rec.contacts or {}), pens = {}, aiExits = {} }
+    local s = { exits = rec.exits, cSec = rec.cSec, lastExit = rec.lastExit, contacts = #(rec.contacts or {}), pens = {}, aiExits = {}, degats = Degats.save() }
     for i, v in pairs(rec.pens or {}) do s.pens[i] = v end
     for i, v in pairs(rec.aiExits or {}) do s.aiExits[i] = v end
     return s
   end,
+  show = function(s) Degats.show(s.degats) end,
   load = function(s)
+    Degats.load(s.degats)
     if s.exits and rec.sess ~= -1 then
       rec.exits, rec.cSec, rec.lastExit, rec.pens, rec.aiExits = s.exits, s.cSec, s.lastExit, {}, {}
       for i, v in pairs(s.pens) do rec.pens[i] = v end
@@ -1147,7 +1150,7 @@ local function aiSuspensionUpdate(dt, sim)
   local scIdx = safetyCarIndex and safetyCarIndex() or -1
   for i = 1, sim.carsCount - 1 do
     local c = ac.getCar(i)
-    if c and c.isAIControlled and i ~= scIdx and c.suspensionDamage then
+    if c and c.isAIControlled and i ~= scIdx and c.suspensionDamage and not Degats.out(i) then
       local d = 0
       for w = 0, 3 do local v = c.suspensionDamage[w] or 0; if v > d then d = v end end
       if d > 0.01 then pcall(physics.setSuspensionDamage, i, ac.Wheel.All, 0) end
@@ -1194,7 +1197,7 @@ function slowCarsUpdate(dt, sim)
           slow.t[i] = 0
           local dmg = 0
           for z = 0, 3 do local d = c.damage and c.damage[z] or 0; if d > dmg then dmg = d end end
-          local broken = dmg > 90 or (c.engineLifeLeft or 1000) < 30 or (c.gearboxDamage or 0) > 0.9
+          local broken = Degats.out(i) or dmg > 90 or (c.engineLifeLeft or 1000) < 30 or (c.gearboxDamage or 0) > 0.9
           pcall(physics.teleportCarTo, i, ac.SpawnSet.Pits)
           if broken then
             slow.retired[i] = true
@@ -1550,7 +1553,7 @@ function script.update(dt)
   end
   errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
   safeRun('resume', Resume.update, dt, sim)
-  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); Retour.stop(); Final.stop(); Garage.stop(); safeRun('moments', Moments.update, dt, sim); return end
+  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); Retour.stop(); Degats.replay(); Final.stop(); Garage.stop(); safeRun('moments', Moments.update, dt, sim); return end
   if sim.isOnlineRace then return end
   if not data then loadData() end
 
@@ -1583,6 +1586,7 @@ function script.update(dt)
   safeRun('garage', Garage.update, dt, sim)
   safeRun('retour', Retour.update, dt, sim)
   if Retour.on then return end -- la course est figee : aucun autre module ne doit y toucher
+  safeRun('degats', Degats.update, dt, sim, Radio)
   safeRun('trace', Trace.update, dt, sim, Direction.track.mode ~= 'green')
   safeRun('moments', Moments.update, dt, sim)
   safeRun('qualifs', Qualifs.update, dt, sim, Radio, scCarCached)
