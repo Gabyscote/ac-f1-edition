@@ -99,33 +99,13 @@ function patchCmrt(acRoot) {
     '        ac.store(\'gabyStrat.cmrt\', table.concat(audio_queue._f1eLog, \';\'))',
     '        return',
     '    end', ''].join(nl)));
-  // 3) classement : bandeau SAFETY CAR / VSC (Nuzzi) et bandeau bleu de depassement
+  // 3) classement : bandeau SAFETY CAR / VSC (Nuzzi) ; le bandeau « TOUR PRIS » a ete retire
   r.leaderboard = cmrtFile(acRoot, 'leaderboard/first.lua', (t, nl) => lbF1Tv(rep(t, /(\r?\n)(    if flag_text == '' then\r?\n        show_banner = false)/, '$1' + [
-    '    -- ' + CMRT_VER + ' : safety car / VSC de Nuzzi (ce ne sont pas des drapeaux d\'AC) et bandeau bleu quand tu prends un tour a quelqu\'un',
+    '    -- ' + CMRT_VER + ' : safety car / VSC de Nuzzi (ce ne sont pas des drapeaux d\'AC)',
     '    do',
     '        local f1eSc = ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0',
-    '        local me = ac.getCar(0)',
-    '        if me and sim_info.isSessionStarted and sim_info.raceSessionType == ac.SessionType.Race then',
-    '            F1E_lapRel = F1E_lapRel or {}',
-    '            local md = me.lapCount + me.splinePosition',
-    '            for i = 1, sim_info.carsCount - 1 do',
-    '                local c = ac.getCar(i)',
-    '                if c then',
-    '                    local rel = md - (c.lapCount + c.splinePosition)',
-    '                    local prev = F1E_lapRel[i]',
-    '                    if prev and prev < 1 and rel >= 1 and rel < 1.2 and not c.isInPitlane and not c.isInPit and c.speedKmh > 30 and not me.isInPitlane then',
-    '                        local n = ac.getDriverName(i) or \'\'',
-    '                        F1E_ovText = \'TOUR PRIS · \' .. string.upper((n:gsub(\'^.* \', \'\')))',
-    '                        F1E_ovUntil = Time + 3',
-    '                    end',
-    '                    F1E_lapRel[i] = rel',
-    '                end',
-    '            end',
-    '        end',
     '        if f1eSc > 0 and flagtype ~= ac.FlagType.Finished then',
     '            flag_text = f1eSc == 2 and \'VIRTUAL SAFETY CAR\' or \'SAFETY CAR\'; flag_background = colors.YELLOW; flagtext_color = colors.BLACK',
-    '        elseif F1E_ovUntil and Time < F1E_ovUntil and (flagtype == ac.FlagType.None or flagtype == ac.FlagType.Start) then',
-    '            flag_text = F1E_ovText; flag_background = colors.BLUE; flagtext_color = colors.WHITE',
     '        end',
     '    end', ''].join(nl) + '$2'), nl));
   // 4) drapeaux : la safety car / VSC de Nuzzi s'affiche en drapeau jaune
@@ -330,7 +310,7 @@ function lbF1Tv(t, nl) {
     [/(\r?\n)(            local mouse_in_line = settings\.is_inside\()/, () => '$1' + fix(CMRT_SNIP('lb_team.lua')) + '$2'],
     // une case pour le nom (il glisse s'il est trop long), puis une colonne pour les penalites
     [/(\r?\n *)(local textsize_L = ui\.measureDWriteText\('L', normal_fontsize\)\r?\n)/, () => '$1$2    f1ePenalites(normal_fontsize)' + nl],
-    [/(\r?\n *)(local max_leftside_width = rect_size\.x [^\r\n]*)max_space_for_drivernames \+/, () => '$1max_space_for_drivernames = math.min(longest_playername_width, 118 * LeaderboardScale) -- ' + CMRT_VER + '$1$2max_space_for_drivernames + F1E.penW +'],
+    [/(\r?\n *)(local max_leftside_width = rect_size\.x [^\r\n]*)max_space_for_drivernames \+/, () => '$1max_space_for_drivernames = longest_playername_width > 0 and math.min(longest_playername_width, 118 * LeaderboardScale) or 118 * LeaderboardScale -- ' + CMRT_VER + '$1$2max_space_for_drivernames + F1E.penW +'],
     [/(\r?\n *if scroll_timer == nil) or Leaderboard_ScrollLongNames == false then/, () => '$1 then'],
     [/(ui\.endGradientShade\([^\r\n]*\r?\n                end\r?\n)(            end\r?\n            ui\.popDWriteFont\(\))/, () => '$1' + fix(CMRT_SNIP('lb_pen.lua')) + '$2'],
   ];
