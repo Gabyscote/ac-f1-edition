@@ -17,7 +17,7 @@ ac = {
   onCarCollision = function(_, f) onHit = f end, StructItem = { key = function() end, int32 = function() end, float = function() end }, ReplayStream = function() return stream end,
   setReplayPosition = function(f) assert(f >= 0 and f < sim.replayFrames and f == math.floor(f), 'image ' .. f); jumps = jumps + 1; sim.replayCurrentFrame = f; shown() end,
   tryToToggleReplay = function() toggled = toggled + 1; sim.isReplayActive = true; sim.replayCurrentFrame = #rec - 1; sim.replayFrames = #rec; shown() end,
-  setWindowOpen = function() opened = opened + 1 end, focusCar = function(i) focus = i end,
+  setWindowOpen = function(_, v) if v then opened = opened + 1 end end, focusCar = function(i) focus = i end,
 }
 rgbm = function() return {} end
 os.time = function() return now end
