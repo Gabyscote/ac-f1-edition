@@ -30,3 +30,28 @@ test('aucun dossier « data » dans app : le bouton Mettre a jour de la 2.0.0 ne
   const vus = fs.readdirSync(path.join(ROOT, 'app'), { recursive: true, withFileTypes: true }).filter(d => d.isDirectory() && d.name === 'data' && d.parentPath !== path.join(ROOT, 'app'));
   assert.deepStrictEqual(vus.map(d => d.parentPath), []);
 });
+
+test('nouveau joueur : la bienvenue passe avant la question des categories', async () => {
+  const src = fs.readFileSync(path.join(ROOT, 'app', 'ui', 'js', 'ecrans', 'accueil.js'), 'utf8');
+  const demandes = async accueil => {
+    const vus = [], cat = { id: 'f1', name: 'Formule 1', ask: true, modes: [] };
+    const c = require('vm').createContext({ window: { addEventListener() {} }, STATE: { profile: { accueil } }, ASKED_CATS: false, location: { hash: '#/' }, drawCats() {}, catList: async () => [cat], tabCats: () => [cat], catById: () => cat,
+      catTheme() { throw new Error('fin'); }, safe: f => f(), askCatsModal: () => vus.push('categories'), setTimeout: f => f() });
+    require('vm').runInContext(src, c);
+    await assert.rejects(c.renderCatHome('f1'), /fin/);
+    return vus;
+  };
+  assert.deepStrictEqual(await demandes(false), []);
+  assert.deepStrictEqual(await demandes(true), ['categories']);
+});
+
+test('nouveau joueur : la verification de l\'installation ne s\'ouvre qu\'une fois', () => {
+  const ouverts = [], el = () => ({ append() {}, remove() {} });
+  const c = require('vm').createContext({ STATE: { cm: true, profile: { accueil: true }, diagnostic: { items: [] } }, localStorage: { getItem: () => null, setItem() {} }, h: el, window: { addEventListener() {} },
+    document: { querySelector: s => (s === '.overlay' && ouverts[0]) || null, body: { append: o => ouverts.push(o) } } });
+  const src = fs.readFileSync(path.join(ROOT, 'app', 'ui', 'js', 'ecrans', 'diagnostic.js'), 'utf8');
+  require('vm').runInContext(src, c);
+  // apres la bienvenue, puis par la page d'accueil redessinee
+  c.firstRunCheck(); c.firstRunCheck();
+  assert.strictEqual(ouverts.length, 1);
+});
