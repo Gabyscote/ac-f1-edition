@@ -27,6 +27,12 @@ $env:F1E_NO_BROWSER = '1'; $env:F1E_NO_STEAM = '1'; $env:F1E_NO_LAUNCH = '1'; $e
 Start-Process "$dest\Lancer AC F1 Edition.bat" -WorkingDirectory $dest
 $etat = $null
 for ($i = 0; $i -lt 60 -and -not $etat; $i++) { Start-Sleep 1; try { $etat = Invoke-RestMethod 'http://127.0.0.1:8726/api/state' } catch { } }
+if (-not $etat) { # dire pourquoi
+  Get-Process node, cmd -ErrorAction SilentlyContinue | Format-Table Id, Name, Path | Out-String | Write-Host
+  foreach ($u in 'ping', 'state') { try { Write-Host $u (Invoke-WebRequest "http://127.0.0.1:8726/api/$u" -UseBasicParsing -TimeoutSec 10).Content.Substring(0, 60) } catch { Write-Host $u $_.Exception.Message } }
+  $p = Start-Process "$dest\node\node.exe" "`"$dest\app\server.js`"" -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\s.txt" -RedirectStandardError "$env:RUNNER_TEMP\e.txt"; Start-Sleep 15
+  Get-Content "$env:RUNNER_TEMP\s.txt", "$env:RUNNER_TEMP\e.txt" | Write-Host
+}
 Verifier ($etat) 'le launcher repond'
 Verifier ($etat.config.acRoot -eq $jeu) 'bon dossier du jeu'
 Verifier ($etat.profile.name -eq 'Pilote' -and -not $etat.profile.accueil -and @($etat.profile.tokens).Count -eq 0 -and @($etat.saves).Count -eq 0) 'profil neutre, aucune partie'
