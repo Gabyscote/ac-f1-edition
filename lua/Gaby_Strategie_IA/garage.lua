@@ -169,6 +169,7 @@ local function shown(x, v)
   if (s.showClicksMode or 0) ~= 0 then return 'Cran ' .. math.floor((v - s.min) / s.step + 0.5) .. ' sur ' .. math.floor((s.max - s.min) / s.step + 0.5) end
   local unit, mult = s.units and s.units ~= '' and s.units or x.fam[5], s.displayMultiplier or 1
   if x.fam[1] == 'CAMBER' and mult == 1 and math.max(math.abs(s.min), math.abs(s.max)) > 15 then mult = 0.1 end -- carrossage garde en dixiemes de degre
+  if unit == 'deg' then unit = '°' end
   return num(v * mult) .. (unit and ' ' .. unit or '')
 end
 local function put(x, v)
@@ -598,6 +599,8 @@ function M.update(dt, sim)
       M.on = true
     end
     V.t, V.idle = V.t + dt, 0
+    -- la fenetre « Assists » du jeu, posee sur l'onglet Info, passait par-dessus nos premieres lignes : on change d'onglet derriere
+    if not V.setup and (V.tab or 0) < 2 and V.t > 0.1 + 0.5 * (V.tab or 0) then V.tab = (V.tab or 0) + 1; try(ac.tryToOpenRaceMenu, 'time') end
     cockpit(sim, dt)
     if V.note then V.noteT = V.noteT - dt; if V.noteT <= 0 then V.note = nil end end
     if V.start then
@@ -609,7 +612,7 @@ function M.update(dt, sim)
     build(sim)
     local i = inputs(dt)
     if i.esc or i.back then
-      if V.page then back() elseif i.esc then return M.release('Echap') end
+      if V.page then back() elseif i.esc then try(ac.tryToOpenRaceMenu, 'info'); return M.release('Echap') end
     elseif i.up or i.down then V.sel = (V.sel - 1 + (i.down and 1 or -1)) % #V.rows + 1
     elseif i.start then go()
     elseif i.left or i.right then
