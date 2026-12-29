@@ -10,7 +10,8 @@
    ],
    "settings": {
     "format": "race",
-    "distancePct": 25
+    "distancePct": 10,
+    "weather": "clear"
    }
   }
  ],

@@ -11,7 +11,7 @@
     "cls": "GT3",
     "car": "rss_gtm_protech_p92_f6"
    },
-   "realMinutes": 15,
+   "realMinutes": 11,
    "raceHours": 6,
    "practice": false,
    "quali": false,
@@ -19,7 +19,10 @@
    "weather": "clear",
    "track": "ks_red_bull_ring",
    "layout": "layout_gp",
-   "copilot": "Samuel Verel"
+   "copilot": "Samuel Verel",
+   "rules": {
+    "relais": "reel"
+   }
   }
  ],
  "partie": "/api/v2/endurance/save/",

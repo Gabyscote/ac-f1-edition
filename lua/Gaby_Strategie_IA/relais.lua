@@ -2,6 +2,7 @@
 -- RELAY=2 : le coequipier conduit vraiment son relais (pilote automatique du jeu), tu reprends a l'arret suivant.
 -- Globale dans l'appli principale (limite de 60 variables externes de LuaJIT).
 local R = { mate = false }
+local STOP = 0.4   -- s a l'arret dans son emplacement : un arret pour l'essence seule dure moins d'une seconde
 local LAST_STINT = 240   -- s : trop pres de l'arrivee, tu gardes le volant
 local mode, mateName, mateNat, me = 0, '', '', nil
 local still, swapped, asked = 0, false, false
@@ -58,8 +59,8 @@ function R.update(dt, sim, radio)
     end
     return
   end
-  if c.isInPit and c.speedKmh < 1 then still = still + dt else still = 0 end
-  if still > 3 and not swapped then
+  if c.isInPit and c.speedKmh < 1 then still = still + dt end   -- cumule : la voiture tremble un peu a l'arret
+  if still > STOP and not swapped then
     swapped = true
     if R.mate then give(false, radio)
     elseif not (mode == 2 and (sim.sessionTimeLeft or 1e9) / 1000 < LAST_STINT) then give(true, radio) end
