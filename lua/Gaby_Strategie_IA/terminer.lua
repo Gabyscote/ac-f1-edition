@@ -157,7 +157,9 @@ local function draw()
   local parts = { 'Garde', s, 'enfoncé pour terminer la course' }
   local w = Sym.rowWidth(parts, size) + 56 * u
   local tip = S.still >= 1 and Sym.method() == 'WHEEL' and 'ou n\'importe quel bouton du volant' or nil
-  local x, y, h = e.x / 2, 200 * u, (tip and 88 or 58) * u
+  local h = (tip and 88 or 58) * u
+  local x, y = Place.at('centre', w, h)
+  x = x + w / 2
   ui.drawRectFilled(vec2(x - w / 2, y), vec2(x + w / 2, y + h), rgbm(0, 0, 0, 0.78), 6 * u)
   if (S.k or 0) > 0 then ui.drawRectFilled(vec2(x - w / 2, y + h - 5 * u), vec2(x - w / 2 + w * S.k, y + h), Style.TV.RED) end
   Sym.row(parts, size, x, y + 12 * u, Style.C.WHITE, Style.C.WHITE)

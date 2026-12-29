@@ -159,13 +159,15 @@ end
 -- ---------- a l'ecran ----------
 local function draw()
   local e = ui.windowSize()
-  local u, x = e.y / 1080, e.x / 2 + 390 * e.y / 1080   -- a droite du radar du HUD, qui occupe le centre
-  if S.close and Grille.hud(x, 128 * u, u) then return end
+  local u = e.y / 1080
+  if S.close and Grille.hud(u) then return end
   local t = S.placed[0] and 'EN PLACE' or 'TOUR DE FORMATION'
   local h = S.placed[0] and 'Le départ arrive' or 'Garde ta position et reviens sur ta case'
-  ui.drawRectFilled(vec2(x - 230 * u, 128 * u), vec2(x + 230 * u, 192 * u), rgbm(0, 0, 0, 0.72), 4 * u)
-  Style.text(t, 22 * u, vec2(x - Style.measure(t, 22 * u, 'bold') / 2, 134 * u), rgbm(1, 1, 1, 1), 'bold')
-  Style.text(h, 15 * u, vec2(x - Style.measure(h, 15 * u, 'med') / 2, 164 * u), rgbm(0.8, 0.82, 0.86, 1), 'med')
+  local x, y = Place.at('course', 460 * u, 64 * u)
+  x = x + 230 * u
+  ui.drawRectFilled(vec2(x - 230 * u, y), vec2(x + 230 * u, y + 64 * u), rgbm(0, 0, 0, 0.72), 4 * u)
+  Style.text(t, 22 * u, vec2(x - Style.measure(t, 22 * u, 'bold') / 2, y + 6 * u), rgbm(1, 1, 1, 1), 'bold')
+  Style.text(h, 15 * u, vec2(x - Style.measure(h, 15 * u, 'med') / 2, y + 36 * u), rgbm(0.8, 0.82, 0.86, 1), 'med')
 end
 pcall(function()
   ui.onExclusiveHUD(function(mode)

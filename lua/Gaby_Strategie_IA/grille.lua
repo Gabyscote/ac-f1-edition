@@ -173,10 +173,12 @@ pcall(function() render.on('main.track.transparent', function()
 end) end)
 
 -- ---------- radar de placement ----------
-function M.hud(x, y, u)
+function M.hud(u)
   local r = M.done or M.now
   if not box or not r or not okS or r.along > C.show then return end
   local w, h = 460 * u, 190 * u
+  local x, y = Place.at('course', w, h)
+  x = x + w / 2
   local col = color(r.note)
   ui.drawRectFilled(vec2(x - w / 2, y), vec2(x + w / 2, y + h), rgbm(0, 0, 0, 0.72), 4 * u)
   -- vue de dessus : la case ne bouge pas, la voiture arrive par le bas
