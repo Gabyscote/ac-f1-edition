@@ -1,0 +1,27 @@
+{
+ "creer": [
+  "/api/v2/endurance/new",
+  {
+   "type": "quick",
+   "counts": {
+    "HYPERCAR": 4,
+    "GT3": 5
+   },
+   "player": {
+    "cls": "GT3",
+    "car": "rss_gtm_protech_p92_f6"
+   },
+   "realMinutes": 15,
+   "raceHours": 6,
+   "practice": false,
+   "quali": false,
+   "startHour": 18,
+   "weather": "clear",
+   "track": "ks_red_bull_ring",
+   "layout": "layout_gp",
+   "copilot": "Samuel Verel"
+  }
+ ],
+ "partie": "/api/v2/endurance/save/",
+ "fin": "/apply"
+}

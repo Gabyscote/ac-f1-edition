@@ -1,0 +1,18 @@
+{
+ "creer": [
+  "/api/new/championship",
+  {
+   "packId": "series:INDY:vrc_formula_na_2021_road",
+   "team": "team_penske",
+   "seat": 0,
+   "rounds": [
+    "southstar"
+   ],
+   "settings": {
+    "format": "race",
+    "distancePct": 25
+   }
+  }
+ ],
+ "partie": "/api/save/"
+}
