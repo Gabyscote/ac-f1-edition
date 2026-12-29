@@ -22,7 +22,11 @@ local enabled, S = false, nil
 local function say(radio, prio, fam) if radio then pcall(radio.push, prio, { { f = fam } }, fam, 30) end end
 local function setOn(v) F.on = v; if Depart then Depart.on = v end end -- comme le depart lance : ni drapeaux, ni combats, ni voitures lentes
 local function car(i) return Tour and Tour.car(i) or ac.getCar(i) end
-local function shift(v) if Tour then pcall(ac.store, 'gabyStrat.tour', v); Tour.poll() end end
+local function shift(v)
+  if not Tour then return end
+  pcall(ac.store, 'gabyStrat.tour', v); Tour.poll()
+  pcall(ac.disableExtraHUDElements, 'sessionTime', Tour.on)   -- le compteur de tours du jeu compte aussi le tour de formation
+end
 -- le vrai depart n'est pas encore donne (appele avant F.update dans la meme image)
 function F.pending() return F.on or enabled and S ~= nil and S.phase == 'grille' end
 
@@ -111,7 +115,7 @@ local function mine(dt, c, g, left, L)
       if front > C.moved and not S.jump then
         S.jump = true
         ac.log('[F1E formation] depart anticipe')
-        if F.penalty then F.penalty(5, 'DÉPART ANTICIPÉ') end
+        if F.jump then F.jump() end
       end
       return
     elseif d:length() <= C.moved then return end

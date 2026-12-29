@@ -128,6 +128,16 @@ verifie('retour avant ton arret : la penalite est de nouveau due', L.globals().S
 L = partie(); L.execute(ARRET + 'run(15); cut(); cut(); cut(); cut(); CARS[0].lapCount = 5; CARS[0].isRaceFinished = true; run(1); arret(0, 12)')
 verifie('apres l\'arrivee : rien au stand, elle s\'ajoute au temps', L.globals().STORE['gabyStrat.pen'] == '4|10' and L.eval('VERROU') == 0, L.globals().STORE['gabyStrat.pen'])
 
+# --- drive-through (passage.lua) et penalite de temps ensemble
+L, app = monde('CAT=f1\nPENALTIES=1\n'); L.execute(ESPION + ARRET); S = L.globals().STORE
+L.execute('run(15); cut(); cut(); cut(); cut(); E = Retour.hooks.save(); Formation.jump(); arret(0, 12); sort(0)')
+verifie('arret avec un drive-through du : penalite de temps faite, drive-through toujours du', S['gabyStrat.pen'] == '0|0' and L.eval('Passage.owed()') is not None and 'dt' in lit(app), (S['gabyStrat.pen'], S['gabyStrat.dt']))
+L.execute('N = VERROU; CARS[0].isInPitlane = true; CARS[0].speedKmh = 80; run(10); sort(0)')
+verifie('... puis fait en passant, sans etre retenu', L.eval('Passage.owed()') is None and L.eval('VERROU == N'), S['gabyStrat.dt'])
+L.execute('Formation.jump(); CARS[0].lapCount = 3; run(1)'); verifie('pas fait a temps : +30 s, que l\'arret suivant fait payer', S['gabyStrat.pen'].endswith('|30'), S['gabyStrat.pen'])
+L.execute('arret(0, 32); sort(0)'); r = lit(app); verifie('... 30 s au stand', S['gabyStrat.pen'] == '0|0' and r['grid'] == 30 and r['served'] == 40, (S['gabyStrat.pen'], r))
+L.execute('Retour.hooks.load(E)'); verifie('retour en arriere : tout revient', S['gabyStrat.pen'] == '4|10' and L.eval('Passage.owed()') is None, S['gabyStrat.pen'])
+
 # --- plans envoyes a l'appli des stands : une gomme pour chaque arret imprevu
 L = partie(); L.execute('SIM.isSessionStarted = false; SIM.rainIntensity = 0.2; SIM.rainWetness = 0.2; run(3)'); p = str(L.globals().STORE['gabyStrat.car.1'])
 verifie('plan sous la pluie : gomme de secours', 'laps=999,999,999,999|tyres=' in p and p.split('tyres=')[1].count(',') == 3, p)
