@@ -15,8 +15,8 @@ physics = {
   -- comme le vrai jeu : « aucun » rend la main mais laisse le dernier drapeau affiche
   overrideRacingFlag = function(f) calls.flag = f; if f ~= 0 then calls.vu = f end end,
   setAITopSpeed = function(i, v) calls.top[i] = v end, setAIThrottleLimit = function(i, v) calls.gas[i] = v end, setAICaution = noop,
-  forceUserThrottleFor = function() calls.cut = true end,
-  teleportCarTo = function(i) calls.tp[#calls.tp + 1] = i; cars[i].isInPit = true; cars[i].speedKmh = 0 end,
+  forceUserThrottleFor = function() calls.cut = true end, setGentleStop = function(i, v) calls.stop = calls.stop or {}; calls.stop[i] = v end,
+  teleportCarTo = function(i, _, garde) calls.garde = garde; calls.tp[#calls.tp + 1] = i; cars[i].isInPit = true; cars[i].speedKmh = 0 end,
 }
 store, calls = {}, { top = {}, tp = {}, gas = {} }
 local D = require('direction')
@@ -86,6 +86,13 @@ test('depart arrete et premiere minute : pas de jaune sur la grille', function()
 end)
 test('le joueur arrete ne sort pas de VSC et n\'est pas renvoye aux stands', function()
   world(10); start(F1); run(60, true); crash(0, 0.7, 0); run(60, true, nil, true); assert(log.vsc == 0 and #calls.tp == 0 and #D.track.yellows == 1)
+end)
+test('IA coincee en course : abandon, degats gardes, elle ne repart pas ; en essais elle peut repartir', function()
+  world(10); start(F1); run(60, true); crash(3, 0.7, 4); run(30, true, nil, true)
+  assert(#calls.tp == 1 and calls.garde == true and calls.stop[3] == true and calls.gas[3] == 0)
+  D.reset(); assert(calls.stop[3] == false and calls.gas[3] == 1, 'seance recommencee : elle repart avec les autres')
+  world(10); start(F1); run(60, false); crash(3, 0.7, 4); run(30, false)
+  assert(#calls.tp == 1 and calls.garde == false and not calls.stop)
 end)
 test('regle VSC sur non : seulement des jaunes', function()
   world(10); start({ VSC = 0, CAT = 'f3' }); run(60, true); crash(3, 0.7, 0); run(30, true); assert(log.vsc == 0 and log.yellow > 20)

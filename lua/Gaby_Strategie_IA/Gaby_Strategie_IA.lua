@@ -625,8 +625,9 @@ local function manageSessionTyres(dt)
   for i = 1, sim.carsCount - 1 do
     local car = ac.getCar(i)
     if car and car.isAIControlled and i ~= scCar and not sessTyres.applied[i] then
-      -- au stand (ou avant le depart) : la gomme est montee a la prochaine sortie
-      if car.isInPitlane or not sim.isSessionStarted or car.lapCount == 0 then
+      -- au stand ou avant le depart seulement : setAITyres change les pneus sur-le-champ, meme en roulant. Pluie au premier tour : les IA
+      -- rentrent comme toi (weatherStops)
+      if car.isInPitlane or car.isInPit or not sim.isSessionStarted then
         local idx = sessionTyre(i, mode, wc)
         if idx then physics.setAITyres(i, idx); Gommes.want[i] = idx; sessTyres.applied[i] = true end
       end
@@ -1174,24 +1175,38 @@ local function aiSuspensionUpdate(dt, sim)
   end
 end
 
--- ---------- Voitures tres lentes (degats) : renvoyees aux stands ; safety car coincee aux stands : remise en piste ----------
+-- ---------- Voitures bloquees en piste : abandon ; safety car coincee aux stands : remise en piste ----------
 local slow = { t = {}, retired = {}, sess = -1, raceT = 0, scStuck = 0 }
+-- seance recommencee : les voitures qui avaient abandonne repartent avec les autres
+local function slowReset()
+  for i in pairs(slow.retired) do pcall(physics.setGentleStop, i, false); pcall(physics.setAIThrottleLimit, i, 1) end
+  slow = { t = {}, retired = {}, sess = -1, raceT = 0, scStuck = 0 }
+end
+-- au ralenti les pneus refroidissent pour tout le monde : on aide ceux des IA (elles ne savent pas les chauffer), jamais au-dela des tiens.
+-- degres sous la temperature ideale laisses aux IA
+local function coldGap()
+  local me = ac.getCar(0)
+  local w = me and me.wheels and me.wheels[0]
+  if not w or me.isInPitlane or me.isInPit or (w.tyreOptimumTemperature or 0) <= 0 then return 12 end
+  return math.max(4, math.min(30, w.tyreOptimumTemperature - (w.tyreCoreTemperature or 0)))
+end
 function slowCarsUpdate(dt, sim)
   if not isRaceSession() or not sim.isSessionStarted or sim.isPaused or sim.isReplayActive then return end
   if slow.sess ~= sim.currentSessionIndex then slow = { t = {}, retired = {}, sess = sim.currentSessionIndex, raceT = 0, scStuck = 0 } end
   slow.raceT = slow.raceT + dt
   if slow.raceT < 25 then return end -- pas pendant le depart
-  -- safety car : les IA ne chauffent pas leurs pneus a basse vitesse, on les maintient a la temperature optimale
+  -- safety car et VSC : les IA ne chauffent pas leurs pneus a basse vitesse, on les tient au meme niveau que les tiens
   if scActive then
     slow.tyreT = (slow.tyreT or 0) + dt
     if slow.tyreT >= 2 then
       slow.tyreT = 0
+      local gap = coldGap()
       for i = 1, sim.carsCount - 1 do
         if i ~= scCarCached then
           local c = ac.getCar(i)
           local w = c and c.wheels and c.wheels[0]
-          if c and w and not c.isInPit and w.tyreOptimumTemperature and w.tyreOptimumTemperature > 0 and w.tyreCoreTemperature < w.tyreOptimumTemperature - 4 then
-            pcall(physics.setTyresTemperature, i, ac.Wheel.All, w.tyreOptimumTemperature - 2, 15)
+          if c and w and not c.isInPit and w.tyreOptimumTemperature and w.tyreOptimumTemperature > 0 and w.tyreCoreTemperature < w.tyreOptimumTemperature - gap - 2 then
+            pcall(physics.setTyresTemperature, i, ac.Wheel.All, w.tyreOptimumTemperature - gap, 15)
           end
         end
       end
@@ -1207,20 +1222,16 @@ function slowCarsUpdate(dt, sim)
         pcall(physics.setAIThrottleLimit, i, 0)
         pcall(physics.setGentleStop, i, true)
       elseif (not scActive or scKind == 2) and not c.isInPitlane and not c.isInPit and not c.isRaceFinished and c.speedKmh < 8 then -- (sous VSC aussi : c'est ce qui libere la piste)
-        -- vraiment bloquee (tete-a-queue, contre un mur...) : l'IA d'AC repart seule en general, on lui laisse 20 s
+        -- vraiment bloquee (tete-a-queue, contre un mur...) : l'IA d'AC repart seule en general, on lui laisse 20 s. Ensuite c'est l'abandon,
+        -- comme en vrai : avant, elle etait posee au stand, reparee, et repartait
         slow.t[i] = (slow.t[i] or 0) + dt
         if slow.t[i] > 20 then
           slow.t[i] = 0
           local dmg = 0
           for z = 0, 3 do local d = c.damage and c.damage[z] or 0; if d > dmg then dmg = d end end
-          local broken = Degats.out(i) or dmg > 90 or (c.engineLifeLeft or 1000) < 30 or (c.gearboxDamage or 0) > 0.9
-          pcall(physics.teleportCarTo, i, ac.SpawnSet.Pits)
-          if broken then
-            slow.retired[i] = true
-            ac.log('[F1E] ' .. tostring(ac.getDriverName(i)) .. ' bloquee et tres endommagee (' .. math.floor(dmg) .. ') : abandon')
-          else
-            ac.log('[F1E] ' .. tostring(ac.getDriverName(i)) .. ' bloquee en piste : renvoyee aux stands, elle repart')
-          end
+          slow.retired[i] = true
+          pcall(physics.teleportCarTo, i, ac.SpawnSet.Pits, true)   -- true : elle garde ses degats
+          ac.log('[F1E] ' .. tostring(ac.getDriverName(i)) .. ' bloquee en piste (degats ' .. math.floor(dmg) .. ') : abandon')
         end
       else
         slow.t[i] = 0
@@ -1492,7 +1503,14 @@ end
 -- Course suspendue : drapeau rouge dans le HUD, voiture de securite (ou VSC) de Nuzzi, reparations et pneus neufs pour
 -- chaque voiture encore en course, puis relance derriere la voiture de securite.
 local red = { t = 0, stopT = {}, counted = {}, events = {}, done = false, active = false, rolled = false, repaired = {} }
-local function redReset() red = { t = 0, stopT = {}, counted = {}, events = {}, done = false, active = false, rolled = false, repaired = {} }; pcall(ac.store, 'gabyStrat.red', 0) end
+local function redReset()
+  red = { t = 0, stopT = {}, counted = {}, events = {}, done = false, active = false, rolled = false, repaired = {} }
+  pcall(ac.store, 'gabyStrat.red', 0)
+  -- appelee a chaque debut de seance, meme recommencee : ni abandon ni panne de la course d'avant
+  slowReset()
+  if puFailDone then pcall(physics.setEngineStallEnabled, 0, false) end
+  puFailDone, puWarned = false, false
+end
 local function redUpdate(dt, sim)
   if not launcherCfg or tonumber(launcherCfg.REDFLAG or 0) ~= 1 or not isRaceSession() or not sim.isSessionStarted or sim.isSessionFinished then return end
   red.t = red.t + dt
@@ -1654,7 +1672,7 @@ function script.update(dt)
     pcall(ac.store, 'gabyStrat.sc', scKind)
     scCarCached = safetyCarIndex()
     if settings.auto and planInfo.active and sim.isSessionStarted and isRaceSession() then
-      liveAdjust()
+      safeRun('ajustement', liveAdjust)
     end
   end
 

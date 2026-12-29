@@ -250,6 +250,7 @@ end
 -- Faut-il avancer le prochain arret ? Renvoie le nouveau tour d'arret, ou nil
 -- ctx : { lapCount, N, scActive, spline, wearNow }
 function Brain.adjust(plan, ctx, settings)
+  if not plan.seq then return nil end   -- arret meteo (weatherStops) : deja au plus tot, rien a avancer
   local j = Brain.nextStopIndex(plan, ctx.lapCount)
   if not j then return nil end
   local planned = plan.laps[j]

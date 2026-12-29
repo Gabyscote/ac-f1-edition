@@ -29,8 +29,8 @@ local C = {
   vscThree = 6,         -- s : trois voitures ou plus au meme endroit
   vscGap = 180,         -- s minimum entre deux VSC
   vscMin = 20, vscMax = 75, -- duree (s) avant l'annonce de la fin
-  clearRace = 20,       -- s a l'arret avant de degager une IA vers les stands (course)
-  clearFree = 25,       -- ... en essais et en qualifs
+  clearRace = 20,       -- s a l'arret avant l'abandon d'une IA (course)
+  clearFree = 25,       -- ... avant son retour au stand, d'ou elle repart (essais et qualifs)
   blueOn = 1.2,         -- s : drapeau bleu quand la voiture qui double est plus pres que ca (45 m au moins)
   blueOff = 2,          -- s : fin du drapeau si elle retombe plus loin
   blueLap = 0.75,       -- gaz max d'une IA qui se fait prendre un tour (valeur de Nuzzi)
@@ -72,10 +72,11 @@ function D.reset()
   if S then
     for i in pairs(S.capped) do release(i) end
     for i in pairs(S.blue) do if i > 0 then pcall(physics.setAIThrottleLimit, i, 1) end end
+    for i in pairs(S.out) do pcall(physics.setGentleStop, i, false); pcall(physics.setAIThrottleLimit, i, 1) end
     rendre = S.rendre or false
     if S.flag then rendre = clearFlag(S.nuzziSeen) end
   end
-  S = { t = 0, acc = 0, cars = {}, inc = {}, nextId = 1, pub = {}, capped = {}, blue = {}, blueT = {}, rendre = rendre, pace = {}, vsc = nil, vscCount = 0, vscEnd = -999, vmax = 0, flag = false, ack = nil, ackT = -99, nuzziSeen = false }
+  S = { t = 0, acc = 0, cars = {}, out = {}, inc = {}, nextId = 1, pub = {}, capped = {}, blue = {}, blueT = {}, rendre = rendre, pace = {}, vsc = nil, vscCount = 0, vscEnd = -999, vmax = 0, flag = false, ack = nil, ackT = -99, nuzziSeen = false }
   D.track = newTrack()
   store('dcVsc', 0); store('dcText', '')
 end
@@ -144,6 +145,7 @@ local function watchCars(dt, sim, race, scCar, clear)
     if c and i ~= scCar and i ~= ghost and c.isActive ~= false then
       local st = S.cars[i]
       if not st then st = { t = 0, moved = false }; S.cars[i] = st end
+      if S.out[i] then pcall(physics.setAIThrottleLimit, i, 0); pcall(physics.setGentleStop, i, true) end -- abandon : elle reste au stand
       if c.isInPitlane or c.isInPit or c.isRaceFinished then st.t = 0; st.moved = false
       else
         local v = c.speedKmh
@@ -152,11 +154,12 @@ local function watchCars(dt, sim, race, scCar, clear)
         elseif v < C.stopSpeed and st.moved then st.t = st.t + dt end
         st.s = c.splinePosition % 1
         st.on = (c.wheelsOutside or 0) <= 2
-        -- IA coincee : retour aux stands, elle repart ensuite. Les voitures ne s'empilent plus au meme endroit.
+        -- IA coincee. En course : abandon, degats gardes. En essais et en qualifs : retour au stand, d'ou elle peut repartir.
         if clear and i > 0 and c.isAIControlled ~= false and st.t > (race and C.clearRace or C.clearFree) then
           st.t = 0; st.moved = false
-          pcall(physics.teleportCarTo, i, ac.SpawnSet.Pits)
-          ac.log('[F1E direction] ' .. tostring(ac.getDriverName(i)) .. ' coincee : renvoyee aux stands')
+          if race then S.out[i] = true end
+          pcall(physics.teleportCarTo, i, ac.SpawnSet.Pits, race == true)
+          ac.log('[F1E direction] ' .. tostring(ac.getDriverName(i)) .. ' coincee : ' .. (race and 'abandon' or 'renvoyee aux stands'))
         end
       end
     end
