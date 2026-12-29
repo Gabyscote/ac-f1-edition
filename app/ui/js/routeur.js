@@ -56,6 +56,7 @@ const ROUTES = [
   [/^#\/contenu$/, () => renderMissing()],
   [/^#\/reglages$/, () => renderSettings()],
   [/^#\/volant$/, () => renderVolant()],
+  [/^#\/touches$/, () => renderTouches()],
   [/^#\/ia$/, () => renderIa()],
   [/^#\/graphismes$/, () => renderGraphismes()],
   [/^#\/affichage$/, () => renderAffichage()],

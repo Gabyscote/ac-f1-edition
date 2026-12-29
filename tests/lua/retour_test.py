@@ -7,7 +7,7 @@ SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'lua'
 MOCK = r'''
 package.path = APP .. '/?.lua;' .. package.path
 STORE, CARS, ONHIT, HUDS, LOGS, KEYS, PADDLE, BTN, DRAW, LIFESET, STALL = {}, {}, {}, {}, '', {}, nil, {}, {}, nil, nil
-local any = {}; setmetatable(any, { __index = function() return any end, __call = function() return nil end })
+local any = {}; setmetatable(any, { __mul = function() return any end, __index = function() return any end, __call = function() return nil end })
 local function soft(t) return setmetatable(t, { __index = function() return any end }) end
 LEN, T = 3000, 0
 SIM = { carsCount = 3, currentSessionIndex = 0, isSessionStarted = true, isSessionFinished = false, trackLengthM = LEN, rainWetness = 0, rainIntensity = 0, sessionTimeLeft = 1e6, isOnlineRace = false, isReplayActive = false, isReplayOnlyMode = false, isPaused = false, sessionsCount = 1 }
@@ -186,7 +186,7 @@ def ecran_dans_son_cadre():
     L, _ = monde(-1, avant='BORDS = {} ui.dwriteDrawText = function(t, s, p) DRAW[#DRAW + 1] = t BORDS[#BORDS + 1] = { t, p.x, p.x + #t * s / 2, p.y, p.y + s } end')
     L.execute('run(30) CARS[0].engineLifeLeft = 0 run(1.5) BORDS = {} hud()')
     b = [list(x.values()) for x in L.eval('BORDS').values()]
-    assert len(b) == 5 and all(469 <= x[1] and x[2] <= 1451 and x[4] < 390 for x in b), b
+    assert len(b) == 8 and all(469 <= x[1] and x[2] <= 1451 and x[4] < 390 for x in b), b
     assert not [1 for x in b for y in b if x is not y and x[1] < y[2] and y[1] < x[2] and x[3] < y[4] and y[3] < x[4]], ('textes superposes', b)
 
 @test

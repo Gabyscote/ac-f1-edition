@@ -6,6 +6,7 @@
 -- cale, plein refait, tour perdu). Le chrono et le compteur de tours du jeu, eux, ne reculent pas : lire M.lapTime et M.laps.
 local M = { on = false }
 local okS, Style = pcall(require, 'cmrtstyle')
+local Sym = require('symboles')
 
 local C = {
   step = 0.2,         -- s entre deux etats
@@ -33,6 +34,7 @@ local function flash(t) note = { text = t, t = 3 } end
 
 function M.configure(cfg)
   max = cfg and tonumber(cfg.RETOURS or 0) or 0
+  Sym.configure(cfg)
   S, V, M.on, note = nil, nil, false, nil
   if max ~= 0 and not btn and ac.ControlButton then
     local ok, b = pcall(ac.ControlButton, 'gaby.f1e/Retour en arriere', { keyboard = { key = ui.KeyIndex.J } })
@@ -261,6 +263,14 @@ end
 -- ---------- affichage ----------
 local function centered(t, size, x, y, kind, col) Style.text(t, size, vec2(x - Style.measure(t, size, kind) / 2, y), col or Style.C.WHITE, kind) end
 local function fit(t, size, w, kind) return size * math.min(1, w / math.max(1, Style.measure(t, size, kind))) end
+-- reculer, avancer, repartir : les symboles de tes vraies touches
+local function controls()
+  local m = Sym.method()
+  local back, fwd, go = Sym.key(37), Sym.key(39), Sym.of('gaby.f1e/Retour en arriere', 74) or Sym.key(13)
+  if m == 'WHEEL' then back, fwd = Sym.of('GEARDN') or back, Sym.of('GEARUP') or fwd
+  elseif m == 'X360' then back, fwd, go = Sym.pad('LT'), Sym.pad('RT'), Sym.pad('A') end
+  return { back, 'Reculer', 1.1, fwd, 'Avancer', 1.1, go, 'Repartir' }, m == 'WHEEL' and 'Garde n\'importe quel autre bouton du volant enfoncé pour repartir aussi' or nil
+end
 local function draw()
   local e = ui.windowSize()
   local u, x = e.y / 1080, e.x / 2
@@ -287,9 +297,11 @@ local function draw()
   if go then return centered('Prépare-toi : départ dans ' .. math.max(1, math.ceil(V.t)), 48 * u, x, by + 50 * u, 'bold') end
   local back = V.now - V.at
   centered(back < C.min and 'Maintenant : continuer sans retour' or string.format('%.1f s en arrière', back):gsub('%.', ','), 32 * u, x, by + 28 * u, 'bold')
-  for k, t in ipairs({ 'Palette ou gâchette gauche : reculer   ·   droite : avancer', 'Repartir : ' .. (btn and btn:boundTo() or 'Entrée') .. ', ou garde un autre bouton du volant enfoncé' }) do
-    centered(t, fit(t, 20 * u, w, 'med'), x, by + (52 + k * 28) * u, 'med', Style.C.GRAY)
-  end
+  local parts, tip = controls()
+  local size = 40 * u
+  size = size * math.min(1, w / Sym.rowWidth(parts, size))
+  Sym.row(parts, size, x, by + 74 * u, Style.C.WHITE, Style.C.GRAY)
+  if tip then centered(tip, 17 * u, x, by + 124 * u, 'med', Style.fade(Style.C.GRAY, 0.8)) end
 end
 pcall(function()
   ui.onExclusiveHUD(function(mode)

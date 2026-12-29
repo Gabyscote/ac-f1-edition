@@ -32,8 +32,9 @@ function ecrireIni(f, txt) {
   fs.writeFileSync(tmp, txt, 'latin1');
   fs.renameSync(tmp, f);
 }
+const echap = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // « gaby.f1e/Retour en arriere » est aussi un nom de section
 function bornes(txt, sect) { // [debut, fin] du contenu de la section
-  const m = new RegExp('^[ \\t]*\\[' + sect + '\\][^\\n]*(?:\\n|$)', 'm').exec(txt);
+  const m = new RegExp('^[ \\t]*\\[' + echap(sect) + '\\][^\\n]*(?:\\n|$)', 'm').exec(txt);
   if (!m) return null;
   const a = m.index + m[0].length, n = txt.slice(a).search(/^[ \t]*\[/m);
   return [a, n < 0 ? txt.length : a + n];
@@ -85,7 +86,7 @@ const poserTout = (txt, ch) => ch.reduce((t, c) => poser(t, c.sect, c.key, c.par
 const remettre = (txt, ch) => ch.reduce((t, c) => {
   if (!pareil(valeur(t, c.sect, c.key), c.partie)) return t;
   const r = poser(t, c.sect, c.key, c.base), b = c.neuve && bornes(r, c.sect);
-  return b && !r.slice(b[0], b[1]).trim() ? r.replace(new RegExp('(?:^|\\r?\\n)[ \\t]*\\[' + c.sect + '\\][^\\n]*(?:\\n|$)'), '') : r;
+  return b && !r.slice(b[0], b[1]).trim() ? r.replace(new RegExp('(?:^|\\r?\\n)[ \\t]*\\[' + echap(c.sect) + '\\][^\\n]*(?:\\n|$)'), '') : r;
 }, txt);
 
 // ---- etat du moteur
@@ -97,6 +98,7 @@ const lire = () => Object.assign({ materiel: null, profils: {}, dernier: null },
 const ecarts = (p, mat) => (p && (mat ? (p.parVolant || {})[mat] : p.ffb)) || null;
 const controls = () => path.join(O.docsAc() || '', 'cfg', 'controls.ini');
 const CP = () => require('./v2/course-perso'); // au moment de l'appel : course-perso charge ce fichier
+const TOUCHES = () => require('./touches'); // touches de la categorie et de la voiture : meme fichier, meme moment
 const CAM = () => require('./cameras'); // meme profil, meme moment ; cameras.js charge ce fichier
 
 function groupes() { // categorie de chaque voiture installee
@@ -126,19 +128,18 @@ function debut(o) {
     ranger(true);
     const cat = o.cat || groupes()(o.car);
     CAM().debut(cat);
+    const file = controls(), la = U.exists(file), txt = la ? lireIni(file) : '';
+    const touches = (la && essai(() => TOUCHES().changements(txt, o.car, cat))) || [];
     const d = lire(), mat = VOLANTS.get(d.materiel), ffb = nettoyer(ecarts(d.profils[cat], mat && mat.id));
-    if (!ffb && !mat) return noter({ cat, etat: 'habituel' });
-    const file = controls();
-    if (!U.exists(file)) return noter({ cat, etat: 'absent' });
-    const txt = lireIni(file);
-    if ((valeur(txt, 'HEADER', 'INPUT_METHOD') || 'WHEEL') !== 'WHEEL') return noter({ cat, etat: 'manette' });
-    const ch = changements(txt, ffb, mat);
+    const manette = la && (valeur(txt, 'HEADER', 'INPUT_METHOD') || 'WHEEL') !== 'WHEEL';
+    const etat = !ffb && !mat ? 'habituel' : !la ? 'absent' : manette ? 'manette' : 'applique';
+    const ch = (etat === 'applique' ? changements(txt, ffb, mat) : []).concat(touches);
     if (ch.length) {
-      U.writeJson(trace(), { file, cat, at: Date.now(), ch }); // avant le fichier du jeu : une coupure ici se repare au prochain demarrage
+      U.writeJson(trace(), { file, cat, etat, at: Date.now(), ch }); // avant le fichier du jeu : une coupure ici se repare au prochain demarrage
       ecrireIni(file, poserTout(txt, ch));
       suivre();
     }
-    noter({ cat, etat: 'applique' });
+    noter({ cat, etat, touches: touches.length ? 'applique' : null });
   });
 }
 // En ligne : la categorie est celle des voitures proposees par le serveur, si elles sont toutes de la meme
@@ -156,7 +157,7 @@ async function debutEnLigne(ip, port) {
   });
   const g = groupes(), cats = new Set((Array.isArray(cars) ? cars : []).map(g));
   const cat = cats.size === 1 ? [...cats][0] : null;
-  debut({ cat: cat || 'inconnue' });
+  debut({ cat: cat || 'inconnue', car: Array.isArray(cars) && new Set(cars).size === 1 ? cars[0] : null });
 }
 
 function suivre() {
@@ -166,7 +167,8 @@ function suivre() {
   suivi = setInterval(() => essai(() => {
     if (Game.isAcRunning()) {
       // un preregle de Content Manager propre a cette voiture passe devant le profil : on le dit dans la page Volant
-      if (++vu === 2) { const t = U.readJson(trace(), null); if (t && U.exists(t.file)) { const x = lireIni(t.file); if (t.ch.some(c => !pareil(valeur(x, c.sect, c.key), c.partie))) noter({ cat: t.cat, etat: 'remplace' }); } }
+      if (++vu === 2) { const t = U.readJson(trace(), null); if (t && U.exists(t.file)) { const x = lireIni(t.file); const autre = q => t.ch.some(c => !!c.touche === q && !pareil(valeur(x, c.sect, c.key), c.partie)), T = t.ch.some(c => c.touche);
+        if (autre(false) || autre(true)) noter({ cat: t.cat, etat: autre(false) ? 'remplace' : t.etat, touches: autre(true) ? 'remplace' : T ? 'applique' : null }); } }
       return;
     }
     if (vu >= 2 || Date.now() - t0 > ATTENTE) finir();
@@ -179,6 +181,29 @@ function finir() {
   essai(() => ranger(false));
   repasses = REPASSES.map((ms, i) => { const t = setTimeout(() => essai(() => { if (!Game.isAcRunning()) ranger(i === REPASSES.length - 1); }), ms); t.unref(); return t; });
 }
+// Changement durable demande par le joueur (page Touches) : fn(texte) rend [{ sect, key, v }]. Jamais pendant une course ni son lancement.
+function modifier(fn) {
+  if (Game.isAcRunning()) throw new Error('Ferme d\'abord Assetto Corsa, puis change tes touches.');
+  if (suivi) throw new Error('Une course est en train de se lancer. Change tes touches après.');
+  const file = controls();
+  if (!U.exists(file)) throw new Error('Les commandes du jeu sont introuvables. Règle une fois ton volant dans Content Manager.');
+  ranger(false);
+  const txt = lireIni(file), ch = fn(txt), out = ch.reduce((t, c) => poser(t, c.sect, c.key, c.v), txt);
+  if (out === txt) return;
+  const copie = path.join(O.data, 'controls_avant_touches.ini'); // le fichier du joueur, avant notre tout premier changement
+  if (!U.exists(copie)) fs.copyFileSync(file, copie);
+  const t = U.readJson(trace(), null), pris = new Set(ch.map(c => c.sect));
+  if (t) U.writeJson(trace(), Object.assign(t, { ch: t.ch.filter(c => !pris.has(c.sect)) })); // la course d'avant ne remet plus ces touches
+  ecrireIni(file, out);
+}
+// commandes du joueur, sans ce qu'une course en cours y a pose ; '' si le fichier manque
+function duJoueur() {
+  if (!O) return '';
+  const file = controls();
+  if (!U.exists(file)) return '';
+  const t = U.readJson(trace(), null);
+  return t && t.file === file ? remettre(lireIni(file), t.ch) : lireIni(file);
+}
 // lancement abandonne dans le launcher
 function annuler() { CAM().annuler(); if (O && U.exists(trace()) && !Game.isAcRunning()) finir(); }
 // au demarrage du launcher : range une partie finie sans lui
@@ -187,10 +212,8 @@ function init(o) { O = o; }
 
 // ---- page « Volant »
 function habituel() { // reglage du joueur, meme pendant une partie
-  const file = controls();
-  if (!U.exists(file)) return { ok: false, raison: 'absent' };
-  const t = U.readJson(trace(), null);
-  const txt = t && t.file === file ? remettre(lireIni(file), t.ch) : lireIni(file);
+  if (!U.exists(controls())) return { ok: false, raison: 'absent' };
+  const txt = duJoueur();
   const pct = (sect, key, def) => { const v = valeur(txt, sect, key); return Math.round(Math.abs(v != null && v !== '' && isFinite(+v) ? +v : def) * 100); };
   const joy = valeur(txt, 'STEER', 'JOY');
   const lock = Math.round(+valeur(txt, 'STEER', 'LOCK'));
@@ -228,4 +251,4 @@ function enregistrer(cat, ffb, mat) {
   return vue();
 }
 
-module.exports = { section: bornes, init, debut, debutEnLigne, annuler, demarrage, vue, choisir, enregistrer, valeur, pareil, poser, changements, poserTout, remettre, nettoyer };
+module.exports = { groupes, modifier, duJoueur, dernier: () => lire().dernier, section: bornes, init, debut, debutEnLigne, annuler, demarrage, vue, choisir, enregistrer, valeur, pareil, poser, changements, poserTout, remettre, nettoyer };
