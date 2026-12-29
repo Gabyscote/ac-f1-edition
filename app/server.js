@@ -80,6 +80,7 @@ function start() {
     try { Volant.demarrage(); } catch (e) { console.error('Volant', e.message); }
     Graphismes.demarrage();
     require('./lib/ia').demarrage();
+    require('./lib/carrosserie').demarrage();
     require('./lib/affichage').demarrage();
     Replays.demarrage();
     MOMENTS.watch();

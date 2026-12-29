@@ -31,6 +31,7 @@ function renderSettings() {
       h('label', { class: 'f' }, 'Podium après la course', seg([[true, 'Oui'], [false, 'Non']], st.podium !== false, v => { st.podium = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Retours en arrière par course (touche J)', seg([[0, 'Aucun'], [1, '1'], [3, '3'], [5, '5'], [-1, 'Infini']], +st.retours || 0, v => { st.retours = +v; })),
       h('label', { class: 'f' }, 'Crevaisons et roues arrachées sur un choc', seg([[0, 'Non'], [1, 'Léger'], [2, 'Réaliste'], [3, 'Sévère']], st.degats != null ? +st.degats : 2, v => { st.degats = +v; })),
+      h('label', { class: 'f' }, 'Carrosserie qui se déforme (expérimental)', seg([[true, 'Oui'], [false, 'Non']], st.carrosserie !== false, v => { st.carrosserie = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Classement final puis retour au launcher', seg([[true, 'Oui'], [false, 'Non']], st.finLauncher !== false, v => { st.finLauncher = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Distance des courses de formation (%)', h('input', { type: 'number', min: 10, max: 100, value: st.juniorDistancePct || 50, onchange: e => { st.juniorDistancePct = +e.target.value; } })))],
     ['Son & volant',

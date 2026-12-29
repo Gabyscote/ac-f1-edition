@@ -18,6 +18,7 @@ const Apps = require('../apps');
 const Musiques = require('../musiques');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
+const Carrosserie = require('../carrosserie');
 const Ia = require('../ia');
 const Affichage = require('../affichage');
 const Replays = require('../replays');
@@ -255,6 +256,7 @@ module.exports = function enduranceMode(o) {
     Replays.debut({ voitures: roster.length, sessions, longueur: L.length });
     Affichage.debut({ car: s.roster[0].car, voitures: roster.length });
     Ia.debut();
+    Carrosserie.debut(st.carrosserie !== false);
     Graphismes.debut({ voitures: roster.length, pluie: RI.isWet(built.weather) });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
@@ -342,7 +344,7 @@ module.exports = function enduranceMode(o) {
     return save(s);
   }
 
-  function cancel(s) { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Ia.annuler(); Affichage.annuler(); Replays.annuler(); s.pending = null; return save(s); }
+  function cancel(s) { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Carrosserie.annuler(); Ia.annuler(); Affichage.annuler(); Replays.annuler(); s.pending = null; return save(s); }
 
   return { list, load, save, create, view, launch, status, apply, simulate, cancel, remove, careerInfo, nextSeason, presentation };
 };
