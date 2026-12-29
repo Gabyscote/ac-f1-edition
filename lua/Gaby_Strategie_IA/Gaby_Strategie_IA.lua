@@ -34,12 +34,12 @@ Gommes = require('gommes')   -- pneus autorises au Grand Prix (globale : meme ra
 Moments = require('moments') -- depassements et accrochages a revoir dans le replay (globale : meme raison)
 Moments.place = Direction.placeOf
 Resume = require('resume')   -- resume TV dans le replay (globale : meme raison)
-Arrivee = require('arrivee') -- scene de fin de course (globale : meme raison)
+Arrivee = require('arrivee') -- cinematique de fin de course (globale : meme raison)
 Pepins = require('pepins')   -- probleme a gerer pendant la course (globale : meme raison)
 Stands = require('stands')   -- ecrou coince ou arret parfait (globale : meme raison)
 Formation = require('formation') -- tour de formation (globale : meme raison)
 Bilan = require('bilan')     -- temps, vitesses, arrets et ordre d'arrivee (globale : meme raison)
-Podium = require('podium')   -- retour au stand et podium (globale : meme raison)
+Terminer = require('terminer') -- bouton pour finir la course, cinematique, voiture garee (globale : meme raison)
 Tableau = require('tableau') -- panneau du tour de cooldown (globale : meme raison)
 Retour = require('retour')   -- retour en arriere en course (globale : meme raison)
 Degats = require('degats')   -- crevaisons et roues arrachees (globale : meme raison)
@@ -131,7 +131,7 @@ local function readLauncherConfig()
   Pepins.configure(nil)
   Stands.configure(nil)
   Formation.configure(nil)
-  Podium.configure(nil); Bilan.configure(nil); Tableau.configure(nil); Retour.configure(nil); Degats.configure(nil); Fin.configure(nil); Final.configure(nil); Garage.configure(nil)
+  Terminer.configure(nil); Bilan.configure(nil); Tableau.configure(nil); Retour.configure(nil); Degats.configure(nil); Fin.configure(nil); Final.configure(nil); Garage.configure(nil)
   local f = io.open(APP_DIR .. '/f1e_ia.ini', 'r')
   if not f then noLauncherSession(); Direction.configure(nil); return end
   local cfg = {}
@@ -155,7 +155,7 @@ local function readLauncherConfig()
   Pepins.configure(cfg)
   Stands.configure(cfg)
   Formation.configure(cfg)
-  Podium.configure(cfg); Bilan.configure(cfg); Tableau.configure(cfg); Retour.configure(cfg); Degats.configure(cfg); Fin.configure(cfg); Final.configure(cfg)
+  Terminer.configure(cfg); Bilan.configure(cfg); Tableau.configure(cfg); Retour.configure(cfg); Degats.configure(cfg); Fin.configure(cfg); Final.configure(cfg)
   -- course perso : seulement la direction de course (drapeaux, VSC), les penalites et la radio de l'ingenieur, le reste de l'appli reste en veille
   Radio.cfg = cfg   -- categorie, classes, ravitaillement, regles : l'ingenieur adapte ses phrases
   if cfg.RADIO then Radio.level = math.max(0, math.min(2, math.floor(cfg.RADIO))) end
@@ -1574,7 +1574,7 @@ function script.update(dt)
   end
   errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
   safeRun('resume', Resume.update, dt, sim)
-  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Podium.stop(); Tableau.stop(); Retour.stop(); Degats.replay(); Final.stop(); Garage.stop(); safeRun('moments', Moments.update, dt, sim); return end
+  if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Terminer.stop(); Tableau.stop(); Retour.stop(); Degats.replay(); Final.stop(); Garage.stop(); safeRun('moments', Moments.update, dt, sim); return end
   if sim.isOnlineRace then return end
   safeRun('mode photo', modePhoto, dt, sim)
   if not data then loadData() end
@@ -1613,9 +1613,8 @@ function script.update(dt)
   safeRun('moments', Moments.update, dt, sim)
   safeRun('qualifs', Qualifs.update, dt, sim, Radio, scCarCached)
   safeRun('fin', Fin.update, dt, sim)
-  safeRun('arrivee', Arrivee.update, dt, sim, scCarCached)
   safeRun('bilan', Bilan.update, dt, sim, scCarCached)
-  safeRun('podium', Podium.update, dt, sim, scCarCached)
+  safeRun('terminer', Terminer.update, dt, sim)
   safeRun('tableau', Tableau.update, dt, sim)
   safeRun('final', Final.update, dt, sim)
 

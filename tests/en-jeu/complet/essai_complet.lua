@@ -30,6 +30,13 @@ function M.fin()
     if pit ~= M.pit then M.pit = pit say('voie des stands %s, essence %.1f', tostring(pit), me.fuel) end
     if on ~= M.on then M.on = on say('depart lance %s, P%d, %.0f km/h, tour %d', tostring(on), me.racePosition, me.speedKmh, me.lapCount) end
     if me.isRaceFinished and not fini then fini = t; say('ARRIVEE P%d', me.racePosition) end
+    -- fin de course : le bouton, la cinematique, les pages du classement, puis quitter
+    if fini and Terminer and Terminer.wanted() and t > fini + 25 and not M.bouton then M.bouton = true; say('bouton pour terminer') Terminer.go() end
+    if Final and Final.on then
+      if not M.pages then M.pages = t; say('classement final') end
+      local k = math.floor((t - M.pages) / 4)
+      if k ~= (M.page or 0) then M.page = k; if k < 5 then Final.turn(1) say('page %d', k + 1) elseif k == 5 then say('finir la course') Final.go() end end
+    end
     if fini and t > fini + 240 or t > 1500 then say('fermeture forcee'); t = -1e9; ac.shutdownAssettoCorsa() end
   end
 end

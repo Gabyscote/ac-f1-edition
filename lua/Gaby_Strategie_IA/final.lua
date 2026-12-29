@@ -1,18 +1,16 @@
--- Classement final, devant le ciel du circuit, apres le podium : places, ecarts, meilleurs tours, arrets, places gagnees. Puis le jeu se ferme
--- et le launcher reprend la main ; le resultat et le replay sont enregistres par le jeu en quittant, comme depuis son menu.
--- Gabriel Roger & Claude, 2026
+-- Classement final, devant le ciel du circuit, quand tu as choisi de finir la course (terminer.lua) : plusieurs pages (pages.lua), et un bouton
+-- pour quitter. Rien ne se ferme tout seul. Puis le jeu se ferme et le launcher reprend la main ; le resultat et le replay sont enregistres
+-- par le jeu en quittant, comme depuis son menu. Gabriel Roger & Claude, 2026
 local M = { on = false }
 local okS, Style = pcall(require, 'cmrtstyle')
-local okH, Hud = pcall(require, 'hud')
-local Passer = require('passer')
-local Arrivee, Podium, Tableau, Bilan, Fin = require('arrivee'), require('podium'), require('tableau'), require('bilan'), require('fin')
+local Passer, Sym, Pages = require('passer'), require('symboles'), require('pages')
+local Terminer, Tableau, Bilan, Fin = require('terminer'), require('tableau'), require('bilan'), require('fin')
 local Musique = require('musique')
-local C = { dark = 0.5, show = 22, out = 0.8, hold = 0.6, row = 0.09 } -- s : fondu, duree, fondu de sortie, appui pour passer, entre deux lignes
+local C = { dark = 0.5, out = 0.8, hold = 0.8 } -- s : fondu, fondu de sortie, appui pour finir
 M.config = C
 local cfg, V, done = nil, nil, false
-local PURPLE, UP_, DOWN = rgbm(0.72, 0.35, 1, 1), rgbm(0.04, 0.81, 0.25, 1), rgbm(1, 0.3, 0.26, 1)
 local TV = okS and Style.TV or {}
-local RED, INK, DIM = TV.RED, TV.INK, TV.DIM
+local RED, DIM = TV.RED, TV.DIM
 local function say(t) ac.log('[F1E final] ' .. t) end
 local function smooth(x) x = math.max(0, math.min(1, x)); return x * x * (3 - 2 * x) end
 
@@ -28,17 +26,49 @@ function M.configure(c) stop(); done = false; cfg = okS and c and tonumber(c.FIN
 local function start(sim)
   local list = Bilan.ranking()
   if #list == 0 then done = true; return Fin.release('aucun classement') end
-  local best
-  for _, r in ipairs(list) do if r.d.best and (not best or r.d.best < best.d.best) then best = r end end
-  V = { t = 0, list = list, best = best, skip = Passer(C.hold), cam = ac.grabCamera('AC Paddock : classement') or nil }
+  V = { t = Terminer.ready() and C.dark or 0, list = list, page = 1, pt = 0, fresh = 0, prev = {}, skip = Passer(C.hold), cam = ac.grabCamera('AC Paddock : classement') or nil }
   local ok, p = pcall(function() return ac.trackCoordinateToWorld(vec3(0, 0, 0)) end)
   V.at = ok and p or ac.getCar(0).position
   if V.cam then V.cam.ownShare = 0 end
   done, M.on = true, true
   ac.store('gabyStrat.scene', 1)
 end
+-- page suivante ou precedente : palettes, croix, fleches
+local function try(f, ...) local ok, v = pcall(f, ...) return ok and v end
+local function turn(n) if n ~= 0 then V.page, V.pt = (V.page + n - 1) % #Pages + 1, 0 end end
+M.turn = function(n) if V then turn(n) end end -- comme les palettes et le bouton (essais en jeu)
+M.go = function() if V then V.click = 'fin' end end
+local function sides()
+  local K, l, r = ui.KeyIndex, false, false
+  local up, down = try(ac.isControllerGearUpPressed) == true, try(ac.isControllerGearDownPressed) == true
+  l, r = down or ac.isKeyDown(K.Left), up or ac.isKeyDown(K.Right)
+  for g = 0, 3 do l, r = l or ac.isGamepadButtonPressed(g, ac.GamepadButton.DPadLeft), r or ac.isGamepadButtonPressed(g, ac.GamepadButton.DPadRight) end
+  for j = 0, ac.getJoystickCount() - 1 do
+    for d = 0, (try(ac.getJoystickDpadsCount, j) or 0) - 1 do
+      local v = try(ac.getJoystickDpadValue, j, d) or -1
+      if v > 4500 and v < 13500 then r = true elseif v > 22500 and v < 31500 then l = true end
+    end
+  end
+  return l == true, r == true, up or down
+end
+local function inputs(dt)
+  local ok, l, r, paddle = pcall(sides)
+  if not ok then l, r, paddle = false, false, false end
+  if V.prev.on then turn((r and not V.prev.r and 1 or 0) - (l and not V.prev.l and 1 or 0)) end
+  if l or r then V.nav = V.t end
+  V.prev = { on = true, l = l, r = r }
+  local quit
+  quit, V.k = V.skip(dt, paddle)
+  return quit or V.click == 'fin'
+end
 local function play(dt)
-  V.t = V.t + dt
+  V.t, V.pt, V.fresh = V.t + dt, V.pt + dt, V.fresh + dt
+  Fin.hold() -- on lit aussi longtemps qu'on veut
+  if V.fresh > 1 and not V.quit then -- les derniers finissent encore
+    V.fresh = 0
+    local list = Bilan.ranking()
+    if #list > 0 then V.list = list end
+  end
   pcall(physics.lockUserControlsFor, 0.5)
   pcall(physics.forceUserBrakesFor, 0.5, 1)
   if V.cam and V.t >= C.dark then -- au-dessus du circuit, le regard monte vers le ciel
@@ -48,7 +78,7 @@ local function play(dt)
     V.cam.transform.look = vec3(math.sin(a), -0.3 + 0.62 * k, math.cos(a))
     V.cam.transform.up, V.cam.fov, V.cam.ownShare = vec3(0, 1, 0), 45, 1
   end
-  if not V.quit and V.t > 1.5 and (V.skip(dt) or V.t >= C.show) then V.quit = 0 end
+  if not V.quit and V.t > C.dark + 0.3 and inputs(dt) then V.quit = 0 end
   if not V.quit then return end
   V.quit = V.quit + dt
   if V.quit >= C.out and not V.asked then
@@ -59,7 +89,7 @@ local function play(dt)
 end
 function M.update(dt, sim)
   if not cfg then return end
-  Musique.update(dt, Podium.on or V ~= nil and not V.quit)
+  Musique.update(dt, Terminer.on or V ~= nil and not V.quit)
   local ses = ac.getSession(sim.currentSessionIndex)
   if not ses or ses.type ~= ac.SessionType.Race or not Fin.last(sim) then stop() done = false return end
   if not sim.isSessionStarted and not Fin.own then stop() done = false return end
@@ -71,62 +101,72 @@ function M.update(dt, sim)
     return
   end
   if done or sim.isVRMode or sim.isPaused and not Fin.own then return end
-  if Arrivee.busy() or Podium.on or Fin.menu(sim) then return end
-  -- apres le podium ; sinon quand le jeu a fini la course et que le podium n'a plus rien a montrer
-  if Podium.seen() or Fin.over() and not Podium.wanted() then
+  if Terminer.on or Fin.menu(sim) then return end
+  -- quand tu l'as choisi ; sinon (abandon) quand le jeu a fini la course et que ta voiture ne roule plus
+  if Terminer.ready() or Fin.over() and not Terminer.wanted() then
     local ok, err = pcall(start, sim)
     if not ok then done = true; stop(); say('erreur : ' .. tostring(err)); Fin.release('erreur') end
   end
 end
 
 -- ---------- affichage ----------
-local a, chrono = okS and Style.fade, okS and Style.chrono
+local a = okS and Style.fade
 local function draw()
   local e = ui.windowSize()
   local u = e.y / 1080
   local dark = V.t < C.dark and V.t / C.dark or math.max(0, 1 - (V.t - C.dark) / 0.5)
   if V.cam and V.t < C.dark then ui.drawRectFilled(vec2(0, 0), e, rgbm(0, 0, 0, dark)) return end
-  ui.drawRectFilled(vec2(0, 0), e, a(TV.NIGHT, V.cam and 0.5 or 1))
-  local W = math.min(e.x - 160 * u, 1560 * u)
-  local x, t0 = (e.x - W) / 2, V.t - C.dark
-  local text = function(t, s, tx, ty, col, k, kind) Style.text(t, s, vec2(tx, ty), a(col, k), kind) end
-  local right = function(t, s, tx, ty, col, k, kind) text(t, s, tx - Style.measure(t, s, kind), ty, col, k, kind) end
-  local k0 = smooth(t0 / 0.6)
-  ui.drawRectFilled(vec2(x, 60 * u), vec2(x + 10 * u, 60 * u + 66 * u * k0), RED)
-  text('CLASSEMENT FINAL', 50 * u, x + 30 * u, 58 * u, Style.C.WHITE, k0, 'bold')
+  ui.drawRectFilled(vec2(0, 0), e, a(TV.NIGHT, V.cam and 0.6 or 1))
+  local W = math.min(e.x - 160 * u, 1640 * u)
+  local x, k0 = (e.x - W) / 2, smooth((V.t - C.dark) / 0.6)
+  local G = { x = x, y = 206 * u, w = W, h = e.y - 330 * u, u = u, t = math.min(V.pt, V.t - C.dark) }
+  G.text = function(t, s, tx, ty, col, k, kind) Style.text(t, s, vec2(tx, ty), a(col, k), kind) end
+  G.right = function(t, s, tx, ty, col, k, kind) G.text(t, s, tx - Style.measure(t, s, kind), ty, col, k, kind) end
+  local zones = {}
+  ui.drawRectFilled(vec2(x, 40 * u), vec2(x + 10 * u, 40 * u + 58 * u * k0), RED)
+  G.text('CLASSEMENT FINAL', 44 * u, x + 30 * u, 40 * u, Style.C.WHITE, k0, 'bold')
   local ok, track = pcall(ac.getTrackName)
-  if ok and track then right(tostring(track), 24 * u, x + W, 82 * u, DIM, k0, 'med') end
-  local n = #V.list
-  local h = math.min(46 * u, (e.y - 300 * u) / n)
-  local size, y = math.min(23 * u, h * 0.6), 180 * u
-  -- colonnes, du bord droit vers la gauche
-  local cE, cT, cA, cG = x + W - 24 * u, x + W * 0.80, x + W * 0.64, x + W * 0.53
-  for _, c in ipairs({ { 'ÉCART', cE }, { 'MEILLEUR TOUR', cT }, { 'ARRÊTS', cA }, { 'PLACES', cG } }) do right(c[1], 16 * u, c[2], y - 28 * u, DIM, k0, 'med') end
-  for k, r in ipairs(V.list) do
-    local s, me = smooth((t0 - 0.5 - k * C.row) / 0.35), r.i == 0
-    if s > 0 then
-      local ry = y + (k - 1) * h
-      local rx, ty, col = x - 50 * u * (1 - s), ry + (h - 4 * u - size * 1.25) / 2, me and INK or Style.C.WHITE
-      ui.drawRectFilled(vec2(rx, ry), vec2(rx + W, ry + h - 4 * u), a(me and TV.ME or TV.CARD, s))
-      ui.drawRectFilled(vec2(rx, ry), vec2(rx + 8 * u, ry + h - 4 * u), a(okH and Hud and Hud.colorOf and Hud.colorOf(r.i) or DIM, s))
-      right(tostring(k), size * 1.1, rx + 62 * u, ty - size * 0.06, col, s, 'bold')
-      text(r.name, size, rx + 90 * u, ty, col, s, 'bold')
-      if r.pen > 0 then
-        local t = '+' .. r.pen .. ' s'
-        local px = rx + 106 * u + Style.measure(r.name, size, 'bold')
-        ui.drawRectFilled(vec2(px, ty), vec2(px + Style.measure(t, size * 0.8, 'bold') + 12 * u, ty + size * 1.2), a(RED, s), 3 * u)
-        text(t, size * 0.8, px + 6 * u, ty + size * 0.1, Style.C.WHITE, s, 'bold')
+  if ok and track then G.right(Style.fit(tostring(track), 24 * u, W * 0.45), 24 * u, x + W, 60 * u, DIM, k0, 'med') end
+  -- onglets, entre les deux symboles qui font tourner les pages
+  local m = Sym.method()
+  local back, fwd = Sym.key(37), Sym.key(39)
+  if m == 'WHEEL' then back, fwd = Sym.of('GEARDN') or back, Sym.of('GEARUP') or fwd elseif m == 'X360' then back, fwd = Sym.pad('DPAD_LEFT'), Sym.pad('DPAD_RIGHT') end
+  local ty, sz = 128 * u, 21 * u
+  local tx = x + Sym.draw(back, x, ty - 3 * u, 34 * u, a(Style.C.WHITE, k0)) + 22 * u
+  zones[1] = { x, ty - 10 * u, tx, ty + 40 * u, -1 }
+  for k, p in ipairs(Pages) do
+    local w, on = Style.measure(p[1], sz, 'bold') + 36 * u, k == V.page
+    ui.drawRectFilled(vec2(tx, ty - 6 * u), vec2(tx + w, ty + 38 * u), a(on and TV.ME or TV.CARD, k0))
+    if on then ui.drawRectFilled(vec2(tx, ty + 34 * u), vec2(tx + w, ty + 38 * u), a(RED, k0)) end
+    G.text(p[1], sz, tx + 18 * u, ty + 1 * u, on and TV.INK or DIM, k0, 'bold')
+    zones[#zones + 1] = { tx, ty - 6 * u, tx + w, ty + 38 * u, 'page', k }
+    tx = tx + w + 8 * u
+  end
+  tx = tx + 14 * u
+  zones[#zones + 1] = { tx, ty - 10 * u, tx + Sym.draw(fwd, tx, ty - 3 * u, 34 * u, a(Style.C.WHITE, k0)), ty + 40 * u, 1 }
+  Pages[V.page][2](G, V.list)
+  -- finir la course
+  local label, by, bs = 'FINIR LA COURSE', e.y - 92 * u, 26 * u
+  local s = m == 'X360' and Sym.pad('A') or Sym.key(13)
+  local bw = Style.measure(label, bs, 'bold') + Sym.width(s, 36 * u) + 74 * u
+  local bx = x + W - bw
+  ui.drawRectFilled(vec2(bx, by), vec2(x + W, by + 60 * u), a(RED, k0), 5 * u)
+  if (V.k or 0) > 0 then ui.drawRectFilled(vec2(bx, by), vec2(bx + bw * V.k, by + 60 * u), rgbm(1, 1, 1, 0.3), 5 * u) end
+  Sym.draw(s, bx + 22 * u, by + 12 * u, 36 * u, a(Style.C.WHITE, k0))
+  G.text(label, bs, x + W - 26 * u - Style.measure(label, bs, 'bold'), by + 13 * u, Style.C.WHITE, k0, 'bold')
+  zones[#zones + 1] = { bx, by, x + W, by + 60 * u, 'fin' }
+  local tip = m == 'WHEEL' and 'Garde un bouton du volant enfoncé (pas une palette), ou clique' or 'Garde le bouton enfoncé, ou clique'
+  G.right(tip, 18 * u, bx - 20 * u, by + 19 * u, DIM, k0, 'med')
+  -- souris ; CSP deplace aussi le curseur avec la croix du volant : on l'ignore juste apres une page tournee
+  if V.t > C.dark + 0.5 and V.t - (V.nav or -1) > 0.35 and try(ui.mouseClicked) == true then
+    local q = ui.mouseLocalPos()
+    for _, z in ipairs(zones) do
+      if q.x >= z[1] and q.x < z[3] and q.y >= z[2] and q.y < z[4] then
+        if z[5] == 'page' then turn(z[6] - V.page) elseif z[5] == 'fin' then V.click = 'fin' else turn(z[5]) end
+        break
       end
-      local g = r.start and r.fin and r.start - r.n
-      if g then right(g > 0 and '+' .. g or g < 0 and tostring(g) or '=', size, cG, ty, g > 0 and UP_ or g < 0 and DOWN or me and INK or DIM, s, 'bold') end
-      right(tostring(r.d.stops), size, cA, ty, col, s, 'med')
-      if r.d.best then right(chrono(r.d.best), size, cT, ty, r == V.best and PURPLE or col, s, r == V.best and 'bold' or 'med') end
-      right(Style.gap(r), size, cE, ty, col, s, 'bold')
     end
   end
-  local t = 'Retour au launcher : maintiens un bouton du volant ou Espace'
-  text(t, 18 * u, e.x - x - Style.measure(t, 18 * u, 'med'), e.y - 62 * u, Style.C.WHITE, 0.75 * k0, 'med')
-  ui.drawRectFilled(vec2(x, e.y - 30 * u), vec2(x + W * math.min(1, V.t / C.show), e.y - 26 * u), a(RED, k0))
   local out = V.quit and math.min(1, V.quit / C.out) or 0
   if dark > 0 or out > 0 then ui.drawRectFilled(vec2(0, 0), e, rgbm(0, 0, 0, math.max(V.cam and dark or 0, out))) end
 end
@@ -140,8 +180,8 @@ pcall(function()
     if V then shield(draw) return V and true or nil end
     if mode ~= 'results' or not Fin.own then return end
     -- le menu de resultats du jeu est cache : une scene, le tour de cooldown avec les applis, ou l'attente de la suite
-    if Podium.on then return Podium.hud() end
-    Podium.hud(); Tableau.hud()
+    if Terminer.hud() then return true end
+    Tableau.hud()
     return 'apps'
   end, true)
 end)

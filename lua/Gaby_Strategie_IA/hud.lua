@@ -238,4 +238,5 @@ function H.strategy(sim, totalLaps)
   end
 end
 
+H.tyreOf, H.TYRES = tyreOf, TYRE_COL
 return H

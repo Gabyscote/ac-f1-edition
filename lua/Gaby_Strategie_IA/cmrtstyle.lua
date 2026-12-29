@@ -8,7 +8,7 @@ S.C = {
   LIGHT = rgbm(1, 1, 1, 0.4), YELLOW = rgbm(1, 228 / 255, 0, 1), GREEN = rgbm(9 / 255, 207 / 255, 46 / 255, 1),
   RED = rgbm(1, 31 / 255, 31 / 255, 1), CYAN = rgbm(0, 225 / 255, 1, 1),
 }
--- habillage tele (arrivee, cooldown, podium, classement final) : memes couleurs que la presentation d'avant-course du launcher
+-- habillage tele (arrivee, cooldown, classement final) : memes couleurs que la presentation d'avant-course du launcher
 S.TV = { CARD = rgbm(0.04, 0.055, 0.115, 0.88), NIGHT = rgbm(0.024, 0.04, 0.095, 1), RED = rgbm(0.88, 0.02, 0.02, 1), ME = rgbm(0.95, 0.95, 0.97, 0.95), INK = rgbm(0.05, 0.05, 0.07, 1), DIM = rgbm(0.72, 0.72, 0.76, 1) }
 function S.fade(c, k) return rgbm(c.r, c.g, c.b, c.mult * k) end
 -- ecart affiche : temps du premier, puis ecarts, tours de retard, abandon (r : une ligne de Bilan.ranking)
@@ -30,6 +30,15 @@ function S.push(kind) if S.fonts then pcall(ui.pushDWriteFont, S.fonts[kind or '
 function S.pop() if S.fonts then pcall(ui.popDWriteFont) end end
 function S.measure(text, size, kind) S.push(kind); local ok, v = pcall(ui.measureDWriteText, text, size); S.pop(); return ok and v.x or (#text * size * 0.55) end
 function S.text(text, size, pos, col, kind) S.push(kind); ui.dwriteDrawText(text, size, pos, col or S.C.WHITE); S.pop() end
+
+-- nom trop long pour la place : prenom reduit a son initiale, puis fin coupee
+function S.fit(name, size, w, kind)
+  if S.measure(name, size, kind or 'med') <= w then return name end
+  local first, rest = name:match('^(%S+)%s+(.+)$')
+  if first then name = (first:match('^[%z\1-\127\194-\244][\128-\191]*') or '') .. '. ' .. rest end
+  while S.measure(name, size, kind or 'med') > w and #name > 3 do name = name:gsub('[%z\1-\127\194-\244][\128-\191]*$', '') end
+  return name
+end
 
 -- panneau : fond arrondi + barre d'accent a gauche
 function S.panel(x, y, w, h, accent)

@@ -8,6 +8,7 @@ const ordre = l => u('gaby.f1e/Ordre coequipier - ' + l, 'Ordre au coéquipier :
 const GLOBALES = [
   { titre: 'Fonctions du launcher', actions: [
     u('gaby.f1e/Retour en arriere', 'Retour en arrière', 'Fige la course et remonte le temps, puis fait repartir', 0x4A),
+    u('gaby.f1e/Terminer la course', 'Terminer la course', 'Après l\'arrivée, à garder enfoncée : cinématique, voiture garée, classement final. Sans bouton, celui du retour en arrière marche aussi', 0x0D),
     u('gaby.f1e/Parler a Bono', 'Parler à ton ingénieur', 'À garder enfoncée pendant que tu parles'),
     u('AC F1 Edition/Menu : ouvrir - fermer', 'Menu en course : ouvrir, fermer'),
     u('AC F1 Edition/Menu : valider', 'Menu en course : valider'),

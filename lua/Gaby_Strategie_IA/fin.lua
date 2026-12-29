@@ -1,4 +1,4 @@
--- Fin de course : quand Assetto Corsa ouvre son menu de resultats, nos scenes le remplacent (podium.lua, final.lua, tableau.lua).
+-- Fin de course : quand Assetto Corsa ouvre son menu de resultats, nos scenes le remplacent (terminer.lua, final.lua, tableau.lua).
 -- M.own : la fin est a nous. Le menu du jeu revient si une scene se bloque, ou avec Echap.
 -- Gabriel Roger & Claude, 2026
 local M = { own = false, t = 0, still = 0 }
@@ -17,6 +17,8 @@ function M.results(sim) return sim.isLookingAtSessionResults == true end
 function M.menu(sim) return not M.own and (sim.isInMainMenu or sim.isLookingAtSessionResults) or false end
 -- le jeu a fini la course et ta voiture ne roule plus : on enchaine
 function M.over() return M.own and M.still >= C.frozen end
+-- une scene attend ton choix ou se deroule : le delai avant de rendre le menu ne court pas
+function M.hold() M.still = math.min(M.still, C.frozen) end
 function M.release(why)
   if M.own then ac.log('[F1E fin] menu du jeu rendu : ' .. why) end
   M.own, cfg = false, nil

@@ -1,11 +1,11 @@
 -- Panneau du tour de cooldown : a la place du classement, il fait defiler l'arrivee, les meilleurs tours, les places gagnees, les vitesses
--- de pointe, les stands et ta course, jusqu'au podium. Pendant ce temps, gabyStrat.tableau = 1 : le classement du HUD CMRT s'efface
+-- de pointe, les stands et ta course, jusqu'a ce que tu termines la course. Pendant ce temps, gabyStrat.tableau = 1 : le classement du HUD CMRT s'efface
 -- (correctif F1E_TABLEAU de app/lib/apps.js) ; gabyStrat.lb = « x|y », la place qu'il occupait.
 -- Gabriel Roger & Claude, 2026
 local M = {}
 local okS, Style = pcall(require, 'cmrtstyle')
 local okH, Hud = pcall(require, 'hud')
-local Arrivee, Podium, Bilan, Fin = require('arrivee'), require('podium'), require('bilan'), require('fin')
+local Terminer, Bilan, Fin = require('terminer'), require('bilan'), require('fin')
 local C = { page = 9, all = 12, rows = 10, slide = 0.35 } -- s par page ; s pour le classement complet ; lignes des autres pages ; s d'apparition
 M.config = C
 local cfg, V = nil, nil
@@ -92,6 +92,14 @@ local PAGES = {
     return { 'TA COURSE', nil, nil, l }
   end,
 }
+-- pour le classement final (pages.lua) : { titre, lignes }, n premiers et toi
+function M.records(list, n)
+  local out, rows = {}, C.rows
+  C.rows = n
+  for k = 2, 5 do local ok, p = pcall(PAGES[k], list); if ok and p then out[#out + 1] = p end end
+  C.rows = rows
+  return out
+end
 local function turn(k)
   local list = Bilan.ranking()
   for s = 0, #PAGES - 1 do
@@ -112,10 +120,10 @@ M.stop = hide
 function M.update(dt, sim)
   local d = cfg and Bilan.data()
   local me = d and d.cars[0]
-  if not me or not me.fin or Arrivee.busy() or Podium.on or Podium.seen() or Fin.menu(sim) or Fin.over() then return hide() end
+  if not me or not me.fin or Terminer.on or Terminer.ready() or Fin.menu(sim) then return hide() end
   if sim.isPaused and not Fin.own then return end
   if not V then
-    if d.clock - me.fin.t < 1 then return end -- la scene d'arrivee part dans la seconde
+    if d.clock - me.fin.t < 1 then return end
     V = { t = -0.25, refresh = 0, all = -0.25 } -- le temps que le classement du HUD s'efface
     V.n, V.page = turn(1)
     ac.store('gabyStrat.tableau', 1)
@@ -132,13 +140,6 @@ end
 -- ---------- affichage ----------
 local function a(col, k) return rgbm(col.r, col.g, col.b, col.mult * k) end
 local function smooth(x) x = math.max(0, math.min(1, x)); return x * x * (3 - 2 * x) end
-local function fit(name, size, w)
-  if Style.measure(name, size, 'med') <= w then return name end
-  local first, rest = name:match('^(%S+)%s+(.+)$')
-  if first then name = (first:match('^[%z\1-\127\194-\244][\128-\191]*') or '') .. '. ' .. rest end
-  while Style.measure(name, size, 'med') > w and #name > 3 do name = name:gsub('[%z\1-\127\194-\244][\128-\191]*$', '') end
-  return name
-end
 local function draw()
   local e = ui.windowSize()
   local u = e.y / 1080
@@ -187,7 +188,7 @@ local function draw()
         right(l.note2, size * 0.8, vx, ty + size * 0.14, me and INK or DIM, s, 'med')
         vx = vx - Style.measure(l.note2, size * 0.8, 'med') - 8 * u
       end
-      text(fit(r.name, size, vx - x - 72 * u), size, x + 70 * u + dx, ty, col, s, 'med')
+      text(Style.fit(r.name, size, vx - x - 72 * u), size, x + 70 * u + dx, ty, col, s, 'med')
     end
   end
   -- temps restant avant la page suivante
@@ -196,7 +197,7 @@ local function draw()
   ui.drawRectFilled(vec2(x, by_), vec2(x + w * math.min(1, V.t / (page[3] or C.page)), by_ + 4 * u), a(RED, k0))
 end
 function M.hud()
-  if not V or not V.page or V.all < 0 or Podium.on then return end
+  if not V or not V.page or V.all < 0 or Terminer.on then return end
   local ok, err = pcall(draw)
   if not ok and not M.err then M.err = true; ac.log('[F1E tableau] affichage : ' .. tostring(err)) end
 end

@@ -691,7 +691,7 @@ function writeAiConfig(acRoot, o) {
     'STANDS=' + (o.stands != null ? Math.round(o.stands) : -1), 'FORMATION=' + (o.formation ? 1 : 0),
     // pilotage des IA (ia.js, combat.lua) ; rancune : voitures qui en veulent au joueur
     ...(o.traceOnly ? [] : require('./ia').ini(o.rancune)),
-    'CUTSCENE=' + (o.cutscene ? 1 : 0), 'PODIUM=' + (o.podium ? 1 : 0), 'FINAL=' + (o.final ? 1 : 0), 'MUSIQUE=' + (o.final && o.musiqueFin && o.musiqueVol ? o.musiqueFin : ''), 'MUSIQUE_VOL=' + (o.musiqueVol || 0), // scene de fin de course (arrivee.lua), podium (podium.lua), classement final puis retour au launcher (final.lua)
+    'CUTSCENE=' + (o.cutscene ? 1 : 0), 'FINAL=' + (o.final ? 1 : 0), 'MUSIQUE=' + (o.final && o.musiqueFin && o.musiqueVol ? o.musiqueFin : ''), 'MUSIQUE_VOL=' + (o.musiqueVol || 0), // cinematique de fin (arrivee.lua), bouton pour finir, classement final puis retour au launcher (terminer.lua, final.lua)
     'GARAGE=' + (o.garage === false ? 0 : 1), // menu d'avant la piste, assis dans la voiture (garage.lua) ; 0 = menu d'Assetto Corsa
     'RETOURS=' + ([-1, 1, 3, 5].includes(+o.retours) ? +o.retours : 0), // retours en arriere par course (retour.lua) : -1 = sans limite, 0 = aucun
     'DEGATS=' + ([1, 2, 3].includes(+o.degats) ? +o.degats : 0), // crevaisons et roues arrachees (degats.lua) : 1 leger, 2 realiste, 3 severe, 0 = coupe

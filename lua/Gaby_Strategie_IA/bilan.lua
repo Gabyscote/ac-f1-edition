@@ -1,19 +1,34 @@
 -- Bilan de la course, tenu pendant qu'elle se court : tours, vitesse de pointe, arrets, place de depart, puis l'ordre d'arrivee penalites
--- comprises. Lu par le panneau du tour de cooldown (tableau.lua) et le podium (podium.lua). La course d'une voiture s'arrete a la ligne.
+-- comprises. Lu par le panneau du tour de cooldown (tableau.lua) et le classement final (pages.lua). La course d'une voiture s'arrete a la ligne.
 -- Gabriel Roger & Claude, 2026
 local Fin = require('fin')
+local okH, Hud = pcall(require, 'hud')
 local M = {}
 local cfg, S = nil, nil
 
 local function cls(i) local s = tostring(cfg.CLS or ''); return s:sub(i + 1, i + 1) end
 function M.configure(c) cfg, S = c, nil end
--- { clock, cars = { [voiture] = { start, laps, best, bestLap, vmax, stops, pit, fin = { laps, t } } } } ; nil hors course
+-- { clock, cars = { [voiture] = { start, laps, best, bestLap, vmax, stops, pit, fin = { laps, t },
+--   pos = { [tour] = place }, ins = { [tour] = true } tour fini par un arret, tyres = { { at = tours faits, n = 'S' } } } } } ; nil hors course
 function M.data() return S end
 
+local function km(c) local ok, v = pcall(function() return c.wheels[0].tyreVirtualKM end) return ok and tonumber(v) or nil end
+-- un relais commence : au depart, ou en sortant des stands avec d'autres pneus
+local function stint(d, c, i)
+  local last, k = d.tyres[#d.tyres], km(c)
+  if last and last.c == c.compoundIndex and k and d.km and k >= d.km then return end
+  local n = okH and Hud and Hud.tyreOf and Hud.tyreOf(i, c) or '?'
+  if last and last.at == #d.laps then d.tyres[#d.tyres] = nil end
+  d.tyres[#d.tyres + 1] = { at = #d.laps, n = n, c = c.compoundIndex }
+end
 local function lap(d, c, i)
   local t = Retour and Retour.lapTime(i, c) or c.previousLapTimeMs
   if not t or t <= 0 then return end
   d.laps[#d.laps + 1] = t
+  local n = #d.laps
+  local key = cls(i) .. n
+  S.cross[key] = (S.cross[key] or 0) + 1
+  d.pos[n] = S.cross[key]
   if c.isLastLapValid ~= false and (not d.best or t < d.best) then d.best, d.bestLap = t, c.lapCount end
 end
 function M.update(dt, sim, sc)
@@ -21,14 +36,14 @@ function M.update(dt, sim, sc)
   if not cfg or not ses or ses.type ~= ac.SessionType.Race then S = nil return end
   if sim.isPaused then return end
   if Fin.own and S and not sim.isSessionStarted then return end -- resultats du jeu ouverts : la course reste en memoire
-  if not S or S.ses ~= sim.currentSessionIndex or not sim.isSessionStarted and S.clock > 0 then S = { clock = 0, cars = {}, ses = sim.currentSessionIndex } end
+  if not S or S.ses ~= sim.currentSessionIndex or not sim.isSessionStarted and S.clock > 0 then S = { clock = 0, cars = {}, cross = {}, ses = sim.currentSessionIndex } end
   if not sim.isSessionStarted then return end
   S.clock = S.clock + dt
   for i = 0, sim.carsCount - 1 do
     local c = ac.getCar(i)
     if c and i ~= sc then
       local d = S.cars[i]
-      if not d then d = { laps = {}, vmax = 0, stops = 0, pit = 0, count = c.lapCount or 0 }; S.cars[i] = d end
+      if not d then d = { laps = {}, pos = {}, ins = {}, tyres = {}, vmax = 0, stops = 0, pit = 0, count = c.lapCount or 0 }; S.cars[i] = d end
       if not d.start and S.clock > 0.5 and S.clock < 5 and (c.racePosition or 0) > 0 then d.start = c.racePosition end
       local n = c.lapCount or 0
       if n > d.count then
@@ -46,9 +61,12 @@ function M.update(dt, sim, sc)
           if (c.speedKmh or 0) < 450 then d.vmax = math.max(d.vmax, c.speedKmh or 0) end
           local pit = c.isInPitlane == true
           if pit then
-            if d.inPit == false and n > 0 then d.stops = d.stops + 1; d.counted = true end
+            if d.inPit == false and n > 0 then d.stops = d.stops + 1; d.counted = true; d.ins[#d.laps + 1] = true; d.km = km(c) end
             if d.counted then d.pit = d.pit + dt end
-          else d.counted = false end
+          else
+            if d.counted or #d.tyres == 0 and S.clock > 1 then stint(d, c, i) end
+            d.counted = false
+          end
           d.inPit = pit
         end
       end
