@@ -17,7 +17,7 @@ function module.main()
     for i = 1, #leaderboard do
         local playername = ac.getDriverName(leaderboard[i].car.index)
         playername = ac.getDriverName(leaderboard[i].car.index)
-        longest_playername_width = math.max(longest_playername_width, ui.measureDWriteText(playername, normal_fontsize).x)
+        if Leaderboard_ScrollLongNames == false then longest_playername_width = math.max(longest_playername_width, ui.measureDWriteText(playername, normal_fontsize).x) end
     end
     local textsize_L = ui.measureDWriteText('L', normal_fontsize)
     ui.popDWriteFont()
@@ -81,7 +81,7 @@ test('numeros de fenetres : Dragy en dernier, les autres ne bougent plus entre u
   const L = ['Drs', 'Pit Strategy', 'Penalty', 'Menu F1'];
   assert.deepStrictEqual(noms(), L.concat('Dragy'));
   const avant = fs.readFileSync(h.f('manifest.ini'), 'utf8');
-  Apps.patchCmrt(h.root); assert.strictEqual(fs.readFileSync(h.f('manifest.ini'), 'utf8'), avant, 'une seule fois');
+  assert.strictEqual(Apps.patchCmrt(h.root).penalty, 'ok'); assert.strictEqual(fs.readFileSync(h.f('manifest.ini'), 'utf8'), avant, 'une seule fois');
 });
 
 test('CMRT Settings ouvert : le signal de placement part vers nos panneaux', () => {
@@ -120,9 +120,9 @@ L.globals().mod = L.execute(open(sys.argv[1], encoding='utf8').read())
 def image(pen, tous):
     L.execute("STORE['gabyStrat.pen'], STORE['gabyStrat.penAll'] = %s, %s TAGS, RECTS, GLISSE, PNEUS = {}, {}, {}, {} mod.main()" % (json.dumps(pen), json.dumps(tous)))
     return dict(tags=[dict(t) for t in L.eval('TAGS').values()], glisse=list(L.eval('GLISSE').values()), pneus=list(L.eval('PNEUS').values()))
-print(json.dumps([image('0|0', ''), image('4|10', '1:5;2:15'), image('0|0', '1:5')]))
+print(json.dumps([image('0|0', ''), image('4|10', '1:5;2:15'), image('0|0', '1:5'), L.execute('Leaderboard_ScrollLongNames = true') or image('0|0', '')]))
 `;
-  const [sans, avec, un] = JSON.parse(lancer(['-c', code, h.corrige('leaderboard/first.lua')]));
+  const [sans, avec, un, option] = JSON.parse(lancer(['-c', code, h.corrige('leaderboard/first.lua')]));
   assert.strictEqual(sans.tags.length, 0);
   assert.deepStrictEqual(sans.glisse, ['Jean-Baptiste Simmenauer'], 'seul le nom plus long que la case ; un equipage donne son premier pilote');
   assert.deepStrictEqual(avec.tags.map(t => t.t), ['+10s', '+5s', '+15s']);
@@ -131,5 +131,6 @@ print(json.dumps([image('0|0', ''), image('4|10', '1:5;2:15'), image('0|0', '1:5
     assert.ok(t.x2 - t.x1 >= t.w, 'le texte tient dans sa case');
     assert.ok(d.pneus.every(x => x >= t.x2 + 6), 'jamais sur le pneu : ' + JSON.stringify(d));
   }
+  assert.deepStrictEqual(option.glisse, sans.glisse, 'option « Make Long Names Scroll » cochee : meme case, jamais vide');
   assert.strictEqual(un.tags.length, 1); assert.ok(avec.pneus[0] > sans.pneus[0]);
 });
