@@ -53,7 +53,7 @@ def tout_se_dessine_dans_sa_largeur():
 
 def retour(ini, formes=FORMES):
     L = monde(ini, formes)
-    L.execute('''Retour = require('retour') Retour.configure({ RETOURS = 3, FORMES = FORMES })
+    L.execute('''Place = require('place') Retour = require('retour') Retour.configure({ RETOURS = 3, FORMES = FORMES })
       ac.getSession = function() return { type = 3 } end
       local car = setmetatable({ speedKmh = 200, engineLifeLeft = 1000, compoundIndex = 0, lapCount = 1, splinePosition = 0.3, gear = 5 }, { __index = function() return false end })
       ac.getCar = function() return car end ac.saveCarStateAsync = function(f) f(nil, {}) end ac.loadCarState = function() return true end

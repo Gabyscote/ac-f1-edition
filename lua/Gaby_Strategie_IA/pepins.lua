@@ -112,7 +112,8 @@ local TITLE = { drs = 'DRS BLOQUÉ', chauffe = 'MOTEUR CHAUD', boite = 'BOÎTE F
 local HELP = { drs = 'Défends sans lui, l\'équipe cherche', chauffe = 'Lève le pied avant les freinages', boite = 'Un rapport à la fois' }
 local function draw()
   local u = ui.windowSize().y / 1080
-  local w, x, y = 380 * u, ui.windowSize().x / 2 + 160 * u, 128 * u   -- a droite du radar du HUD
+  local w = 380 * u
+  local x, y = Place.at('course', w, 64 * u)
   local col = S.j > 0.8 and rgbm(1, 0.2, 0.15, 1) or rgbm(1, 0.65, 0.1, 1)
   ui.drawRectFilled(vec2(x, y), vec2(x + w, y + 64 * u), rgbm(0, 0, 0, 0.72), 4 * u)
   ui.drawRectFilled(vec2(x, y), vec2(x + 5 * u, y + 64 * u), col)

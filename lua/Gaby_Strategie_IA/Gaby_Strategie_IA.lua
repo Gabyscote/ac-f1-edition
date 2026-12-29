@@ -45,6 +45,7 @@ Retour = require('retour')   -- retour en arriere en course (globale : meme rais
 Degats = require('degats')   -- crevaisons et roues arrachees (globale : meme raison)
 Fin = require('fin')         -- nos scenes a la place du menu de fin du jeu (globale : meme raison)
 Final = require('final')     -- classement final puis retour au launcher (globale : meme raison)
+Place = require('place')     -- panneaux a deplacer et a verrouiller (globale : meme raison)
 Garage = require('garage')   -- menu d'avant la piste, assis dans la voiture (globale : meme raison)
 
 local VERSION = '1.7'
@@ -1599,6 +1600,7 @@ function script.update(dt)
     redReset()
   end
 
+  safeRun('place', Place.update, dt)
   safeRun('garage', Garage.update, dt, sim)
   safeRun('retour', Retour.update, dt, sim)
   if Retour.on then return end -- la course est figee : aucun autre module ne doit y toucher
@@ -1865,6 +1867,7 @@ function script.windowRadio(dt)
   if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   Radio.seen()
   Hud.radio(Radio.current, Radio.clock(), Radio.speaking(), MicOn and Mic.state or nil)
+  pcall(Place.window, 'radiotv', 'RADIO')
 end
 function script.windowStrat(dt)
   if not launcherCfg then return end -- rien hors d'une partie AC Paddock
@@ -1878,6 +1881,7 @@ function script.windowObjectifs(dt)
     if SetupOn then Objs.setup = Setup end
     local ok, e = pcall(Objs.draw)
     if not ok then ui.text('Erreur : ' .. tostring(e)) end
+    pcall(Place.window, 'objectifs', 'OBJECTIFS')
   end
 end
 
@@ -1890,6 +1894,7 @@ end
 function script.windowPit(dt)
   if not launcherCfg then return end -- rien hors d'une partie AC Paddock
   if PitOn then pcall(PitClock.draw) end
+  pcall(Place.window, 'pit', 'CHRONO STANDS')
 end
 
 function script.windowMic(dt)
@@ -1909,6 +1914,7 @@ function script.windowTeam(dt)
   -- pas de coequipier (partie sans carriere, endurance...) : la fenetre ne s'affiche pas du tout
   if not launcherCfg or Team.mate == nil or Team.mate < 0 then return end
   Team.window(Stab)
+  pcall(Place.window, 'team', 'COÉQUIPIER')
 end
 
 Team.initButtons()

@@ -190,9 +190,11 @@ function mod.main()
     end
   end
 
-  pcall(settings.auto_scale_window, app_size + vec2(0, 136 * scale), APPNAME)
+  -- menu ferme : la fenetre, invisible, se fait toute petite ; elle ne prend plus la souris a ce qui est dessous
+  local shown = open or placing
+  pcall(settings.auto_scale_window, shown and app_size + vec2(0, 136 * scale) or vec2(32, 10), APPNAME)
   pcall(settings.auto_place_once, app_size, APPNAME)
-  pcall(settings.lock_app, app_size / 2, app_size, APPNAME, scale)
+  if shown then pcall(settings.lock_app, app_size / 2, app_size, APPNAME, scale) end
 end
 
 return mod

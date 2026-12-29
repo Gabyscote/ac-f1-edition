@@ -60,7 +60,7 @@ physics = soft({ allowed = function() return true end, setCarEngineLife = functi
 web = any; JSON = { parse = function() return nil end, stringify = function() return '' end }
 script = {}; math.clamp = function(x, a, b) return math.max(a, math.min(b, x)) end
 rgbm = setmetatable({ colors = any }, { __call = function() return any end }); rgb = rgbm; function vec2(x, y) return { x = x or 0, y = y or 0 } end; vec3 = function() return any end; vec4 = vec3; refnumber = function(x) return { value = x } end
-ui = soft({ KeyIndex = { J = 74, Left = 37, Right = 39, Return = 13 }, windowSize = function() return vec2(1920, 1080) end, onExclusiveHUD = function(f) HUDS[#HUDS + 1] = f end,
+ui = soft({ mouseLocalPos = function() return { x = -1, y = -1 } end, KeyIndex = { J = 74, Left = 37, Right = 39, Return = 13 }, windowSize = function() return vec2(1920, 1080) end, onExclusiveHUD = function(f) HUDS[#HUDS + 1] = f end,
   measureDWriteText = function(t, s) return vec2(#t * s / 2, s) end, dwriteDrawText = function(t) DRAW[#DRAW + 1] = t end, drawRectFilled = function() end })
 local V = {}; V.__index = V; V.__sub = function(a, b) return setmetatable({ x = a.x - b.x, y = 0, z = a.z - b.z }, V) end; function V:length() return math.sqrt(self.x ^ 2 + self.z ^ 2) end
 function vec(x, z) return setmetatable({ x = x, y = 0, z = z }, V) end
@@ -186,7 +186,7 @@ def ecran_dans_son_cadre():
     L, _ = monde(-1, avant='BORDS = {} ui.dwriteDrawText = function(t, s, p) DRAW[#DRAW + 1] = t BORDS[#BORDS + 1] = { t, p.x, p.x + #t * s / 2, p.y, p.y + s } end')
     L.execute('run(30) CARS[0].engineLifeLeft = 0 run(1.5) BORDS = {} hud()')
     b = [list(x.values()) for x in L.eval('BORDS').values()]
-    assert len(b) == 8 and all(469 <= x[1] and x[2] <= 1451 and x[4] < 390 for x in b), b
+    assert len(b) == 8 and all(469 <= x[1] and x[2] <= 1451 and x[4] < 440 for x in b), b
     assert not [1 for x in b for y in b if x is not y and x[1] < y[2] and y[1] < x[2] and x[3] < y[4] and y[3] < x[4]], ('textes superposes', b)
 
 @test

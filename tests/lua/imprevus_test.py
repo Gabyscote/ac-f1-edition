@@ -39,7 +39,7 @@ function log() return table.concat(LOG, '|') end
 '''
 def monde(mod, avant=''):
     L = lj.LuaRuntime(unpack_returned_tuples=True)
-    L.execute('APP = [[' + APP + ']]'); L.execute(MOCK); L.execute(avant); L.execute("M = require('%s')" % mod); return L
+    L.execute('APP = [[' + APP + ']]'); L.execute(MOCK); L.execute("Place = require('place')"); L.execute(avant); L.execute("M = require('%s')" % mod); return L
 TESTS = []
 def test(f): TESTS.append(f); return f
 
