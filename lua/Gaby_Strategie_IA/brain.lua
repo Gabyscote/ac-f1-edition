@@ -43,6 +43,14 @@ function Brain.isWet(shortName, longName)
   return string.find(w, ' w ', 1, true) ~= nil or string.find(w, ' i ', 1, true) ~= nil
 end
 
+-- Etat de la piste : 0 = sec, 1 = intermediaires, 2 = pluie
+function Brain.wetClass(sim)
+  local w = math.max(sim.rainWetness or 0, (sim.rainIntensity or 0) * 2, (sim.rainWater or 0) * 0.6)
+  if w > 0.55 then return 2 end
+  if w > 0.12 then return 1 end
+  return 0
+end
+
 -- Modele par gomme : ecart de rythme (s/tour), degradation (s/tour par tour d'age), duree de vie (tours)
 -- compounds : { {index, short, long, rank, dry}, ... }
 -- stats     : table apprise { ["0"] = {n, sx, sy, sxx, sxy, wn, wsum}, ... } (peut etre nil)

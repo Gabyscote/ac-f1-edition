@@ -62,9 +62,22 @@ def pluie_et_pneus_speciaux():
 def ia_remise_sur_un_pneu_autorise():
     L = monde(); L.execute("G.configure({ GOMMES = 'C1,C2,C3' }); voiture(0, '%s', 2); voiture(1, '%s', 0); voiture(2, '%s', 5); voiture(3, '%s', 0); CARS[3].isInPitlane = false; run(1)" % ((F1_C,) * 4))
     eq(L.eval('#AI'), 0)                                  # on laisse d'abord le temps au pneu deja demande
-    L.execute('run(3)'); eq(L.eval('CARS[1].compoundIndex'), 2); eq(L.eval('CARS[2].compoundIndex'), 5)
+    L.execute('run(3)'); eq(L.eval('CARS[1].compoundIndex'), 2); eq(L.eval('CARS[2].compoundIndex'), 2)   # intermediaires sur le sec : remplaces
     eq(L.eval('CARS[3].compoundIndex'), 0)                # en piste, on ne change rien
-    L.execute('CARS[3].isInPitlane = true; run(4)'); eq(L.eval('CARS[3].compoundIndex'), 2); eq(L.eval('#AI'), 2)
+    L.execute('CARS[3].isInPitlane = true; run(4)'); eq(L.eval('CARS[3].compoundIndex'), 2); eq(L.eval('#AI'), 3)
+@test
+def ia_en_intermediaires_par_temps_sec():
+    # vu en jeu : l'ordre de monter les slicks s'est perdu, la voiture a fait qualifs et course en intermediaires sur le sec
+    L = monde(); L.execute("G.configure({ GOMMES = 'C2,C3,C4' }); voiture(0, '%s', 2); voiture(1, '%s', 5); voiture(2, '%s', 6); G.want[1] = 1; run(4)" % ((F1_2014,) * 3))
+    eq(L.eval('CARS[1].compoundIndex'), 1); eq(L.eval('CARS[2].compoundIndex') in (1, 2, 3), True)
+    # meme sans liste de gommes pour ce Grand Prix
+    L = monde(); L.execute("G.configure(nil); voiture(0, '%s', 5); voiture(1, '%s', 5); voiture(2, 'I/Inter,W/Wet', 0); run(4)" % (F1_C, F1_C))
+    eq(L.eval('CARS[1].compoundIndex') < 5, True); eq(L.eval('CARS[2].compoundIndex'), 0); eq(L.eval('CARS[0].compoundIndex'), 5)
+@test
+def pluie_on_garde_les_pneus_pluie():
+    for pluie in ('rainWetness = 0.3', 'rainIntensity = 0.1', 'rainWater = 0.5'):
+        L = monde(); L.execute("SIM.%s; G.configure({ GOMMES = 'C1,C2,C3' }); voiture(0, '%s', 2); voiture(1, '%s', 5); voiture(2, '%s', 6); run(6)" % ((pluie,) + (F1_C,) * 3))
+        eq(L.eval('#AI'), 0)
 @test
 def ia_choix_du_launcher_respecte_et_essais_limites():
     L = monde(); L.execute("G.configure({ GOMMES = 'C1,C2,C3' }); voiture(0, '%s', 2); voiture(1, '%s', 0); G.want[1] = 4; SLOW = true; run(60)" % (F1_C, F1_C))

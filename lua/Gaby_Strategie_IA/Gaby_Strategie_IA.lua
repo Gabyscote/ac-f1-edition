@@ -520,13 +520,7 @@ end
 
 -- ---------- Pneus selon la seance et la meteo (essais, qualifs, course mouillee) ----------
 -- 0 = sec, 1 = intermediaires, 2 = pluie
-local function wetClass()
-  local sim = ac.getSim()
-  local w = math.max(sim.rainWetness or 0, (sim.rainIntensity or 0) * 2, (sim.rainWater or 0) * 0.6)
-  if w > 0.55 then return 2 end
-  if w > 0.12 then return 1 end
-  return 0
-end
+local function wetClass() return Brain.wetClass(ac.getSim()) end
 
 -- mode : 'quali' (gomme la plus tendre), 'practice' (variete), 'race' (seulement sous la pluie)
 local function sessionTyre(carIndex, mode, wc)
