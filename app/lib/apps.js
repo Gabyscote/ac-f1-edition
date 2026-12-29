@@ -412,6 +412,7 @@ function finPartie(acRoot) {
   if (suivi) { clearInterval(suivi); suivi = null; }
   clearLauncherState(acRoot);
   for (const f of nuzziInis(acRoot).concat(cmrtInis(acRoot))) essai('Manifeste', () => P.iniRestaurer(f));
+  essai('Circuits', () => rendreCircuits(acRoot));
 }
 // Au demarrage du launcher : range une partie finie sans lui, et separe les fichiers corriges par une ancienne version.
 // Jeu encore ouvert : on ne touche a rien, on attend seulement qu'il se ferme.
@@ -770,7 +771,10 @@ function surfacesFile(acRoot, track, layout) {
 function trackPhysicsState(acRoot, track, layout) {
   const f = surfacesFile(acRoot, track, layout);
   if (!f) return { ok: false, reason: U.exists(path.join(acRoot, 'content', 'tracks', track, layout || '', 'data.acd')) || U.exists(path.join(acRoot, 'content', 'tracks', track, 'data.acd')) ? 'données du circuit chiffrées (data.acd)' : 'surfaces.ini introuvable' };
-  const txt = fs.readFileSync(f, 'utf8');
+  return etatPhysique(f, fs.readFileSync(f, 'utf8'));
+}
+const BAK = '.bak_f1e';
+function etatPhysique(f, txt) {
   const allow = /^\s*\[_SCRIPTING_PHYSICS\][^\[]*^\s*ALLOW_APPS\s*=\s*1/im.test(txt);
   const ext = /^\s*\[SURFACE_0\][^\[]*^\s*WAV_PITCH\s*=\s*extended-0/im.test(txt);
   return { ok: true, file: f, txt, enabled: allow && ext, allow, ext };
@@ -779,6 +783,13 @@ function ensureTrackPhysics(acRoot, track, layout) {
   const st = trackPhysicsState(acRoot, track, layout);
   if (!st.ok) return st;
   if (st.enabled) return { ok: true, changed: false };
+  const bak = st.file + BAK;
+  // l'original de ce jour, octet pour octet : un circuit mis a jour depuis la derniere fois a un nouvel original
+  fs.copyFileSync(st.file, bak);
+  fs.writeFileSync(st.file, avecPhysique(st), 'utf8');
+  return { ok: true, changed: true, file: st.file };
+}
+function avecPhysique(st) {
   const nl = /\r\n/.test(st.txt) ? '\r\n' : '\n';
   let txt = st.txt;
   if (!st.ext) {
@@ -793,10 +804,23 @@ function ensureTrackPhysics(acRoot, track, layout) {
     if (/^\s*\[_SCRIPTING_PHYSICS\]/im.test(txt)) txt = txt.replace(/^(\s*\[_SCRIPTING_PHYSICS\][^\r\n]*\r?\n)/im, '$1ALLOW_APPS=1' + nl);
     else txt = txt.replace(/\s*$/, '') + nl + nl + '[_SCRIPTING_PHYSICS]' + nl + 'ALLOW_APPS=1' + nl;
   }
-  const bak = st.file + '.bak_f1e';
-  if (!U.exists(bak)) fs.writeFileSync(bak, st.txt, 'utf8');
-  fs.writeFileSync(st.file, txt, 'utf8');
-  return { ok: true, changed: true, file: st.file };
+  return txt;
+}
+// Partie finie : le circuit d'origine revient. Un serveur en ligne compare ce fichier et refuse une version modifiee.
+// Un fichier change depuis par autre chose que le launcher n'est jamais touche.
+function rendreCircuits(acRoot) {
+  const base = path.join(acRoot, 'content', 'tracks'), dossiers = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(x => !x.isFile()).map(x => path.join(d, x.name)); } catch (e) { return []; } };
+  let n = 0;
+  for (const t of dossiers(base)) for (const d of [t].concat(dossiers(t))) {
+    const f = path.join(d, 'data', 'surfaces.ini'), bak = f + BAK;
+    if (!U.exists(bak) || !U.exists(f)) continue;
+    essai('Circuit ' + path.basename(t), () => {
+      const o = etatPhysique(f, fs.readFileSync(bak, 'utf8'));
+      if (o.enabled || avecPhysique(o) !== fs.readFileSync(f, 'utf8')) return;
+      fs.copyFileSync(bak, f); fs.rmSync(bak); n++;
+    });
+  }
+  return n;
 }
 
 // Aides et realisme (degats, usure, essence…) : fichier cfg\assists.ini lu par le jeu au lancement
@@ -849,4 +873,4 @@ function enforceAssists(docsAc, values, ms) {
   ENFORCE = { t };
 }
 
-module.exports = { clearLauncherState, ensureWeatherController, writeWeatherPlan, writeObjectives, downforceOf, debutPartie, finPartie, demarrage, writeGrid, patchCmrt, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };
+module.exports = { rendreCircuits, clearLauncherState, ensureWeatherController, writeWeatherPlan, writeObjectives, downforceOf, debutPartie, finPartie, demarrage, writeGrid, patchCmrt, enforceAssists, readAssists, writeAssists, ASSIST_KEYS, applyF1Rules, writeAiConfig, diagnose, patchVar, ensureTrackPhysics, trackPhysicsState };

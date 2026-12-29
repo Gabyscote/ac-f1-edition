@@ -69,6 +69,7 @@ async function entrer(o) {
   if (!g.installed || !p.trackInstalled) throw new Error((g.installed ? 'Il te manque le circuit' : 'Il te manque cette voiture') + ' : passe par « Content Manager » pour le télécharger.');
   if (!g.free) throw new Error('Plus de place libre avec cette voiture');
   await o.avant(o.car);
+  require('./apps').rendreCircuits(o.acRoot); // le serveur refuse un circuit modifie
   const f = path.join(o.docsAc, 'cfg', 'race.ini');
   const txt = raceIni({ base: U.readIni(f), ip: o.code.ip, port: d.tport || d.port || 9600, httpPort: d.cport || 8081, serverName: d.name, features: d.features, password: o.code.pw, car: o.car, skin: g.skins[0],
     track: p.track, layout: p.layout, name: (o.profile || {}).name, nat: (o.profile || {}).nat, guid: await Steam.guid() });
