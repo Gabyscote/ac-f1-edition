@@ -186,3 +186,24 @@ test('ancienne partie Mon Ecurie : convertie sans rien perdre', () => {
   assert.ok(save.season.cfg.extraTeams[0].perf && !save.season.cfg.extraTeams[0].handicap);
   assert.strictEqual(E.ensure(save), false);
 });
+// la saison suivante effacait l'ecurie et le baquet du joueur : la partie ne s'ouvrait plus
+test('championnat : saison suivante avec la meme ecurie et le meme calendrier', async () => {
+  const st = (await req('GET', '/api/state')).json, faits = [];
+  for (const id of [st.packs[0].id].concat((st.juniors || []).flatMap(x => x.variants.map(v => v.id)))) {
+    const eq = (await req('GET', '/api/pack/' + encodeURIComponent(id))).json.teams[0].id;
+    let s = await post('/api/new/championship', { packId: id, team: eq, seat: 0 });
+    const u = '/api/save/' + s.id, joueur = JSON.stringify(s.season.cfg.player), annee = s.season.year, manches = s.season.calendar.map(x => x.event + x.track).join();
+    if (!manches) continue; // categorie sans circuit dans le faux jeu
+    s = await post(u + '/simulate-all');
+    assert.ok(s.seasonOver, 'saison finie');
+    s = await post(u + '/next-season');
+    s = (await req('GET', u)).json;
+    assert.strictEqual(JSON.stringify(s.season.cfg.player), joueur);
+    assert.strictEqual(s.season.year, annee);
+    assert.strictEqual(s.season.calendar.map(x => x.event + x.track).join(), manches);
+    assert.ok(!s.seasonOver && s.season.calendar.every(x => x.status !== 'done') && s.history.length === 1);
+    faits.push(s.season.level);
+  }
+  assert.ok(faits.includes('F1'), faits.join());
+  if (process.env.F1E_VOIR) console.log('verifie', faits.join(' '));
+});

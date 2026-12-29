@@ -25,6 +25,16 @@ const { launchNext } = require('../lancement');
 const { archiveDir, eventStatus, afterApply, careerStats, raceSnapshot, archiveSeason } = require('../suivi');
 const { MP } = require('../duo');
 
+// la meme saison, a courir : memes voitures, ecurie, baquet, circuits et traces choisis, sans aucun resultat (recommencer, ou saison suivante d'un championnat)
+const TRACE = ['track', 'layout', 'trackName', 'pitboxes', 'lenKm', 'len', 'weather', 'hour', 'sprint', 'circuit'];
+function memeSaison(old) {
+  const cfg = JSON.parse(JSON.stringify(old.cfg || {})), player = cfg.player; delete cfg.player;
+  const ns = Modes.newSeason(ctx(), { level: old.level, packId: old.packId, year: old.year, car: old.car, team: player && player.team, seat: player && player.seat, cfg, rounds: old.calendar.map(r => r.event) });
+  ns.cfg.player = player;
+  ns.calendar.forEach(r => { const o = old.calendar.find(x => x.event === r.event); if (o) for (const k of TRACE) if (o[k] !== undefined) r[k] = o[k]; });
+  return ns;
+}
+
 module.exports = async function (req, res, url) {
   const p = url.pathname;
   const m = re => p.match(re);
@@ -302,11 +312,7 @@ module.exports = async function (req, res, url) {
       const old = save.season;
       if (!old) return fail(res, 'Pas de saison');
       if (save.pending && Game.isAcRunning()) return fail(res, 'Assetto Corsa est encore ouvert : ferme-le avant de recommencer.');
-      const cfg = JSON.parse(JSON.stringify(old.cfg || {})); const player = cfg.player; delete cfg.player;
-      const ns = Modes.newSeason(ctx(), { level: old.level, packId: old.packId, year: old.year, car: old.car, team: player && player.team, seat: player && player.seat, cfg, rounds: old.calendar.map(r => r.event) });
-      ns.cfg.player = player;
-      const KEEP = ['track', 'layout', 'trackName', 'pitboxes', 'lenKm', 'len', 'weather', 'hour', 'sprint', 'circuit'];
-      ns.calendar.forEach(r => { const o = old.calendar.find(x => x.event === r.event); if (o) for (const k of KEEP) if (o[k] !== undefined) r[k] = o[k]; });
+      const ns = memeSaison(old);
       ns.label = old.label; ns.trust = 60;
       save.pending = null; save.season = ns; save.seasonOver = false; delete ns.dev;
       try { Modes.ensureCareerDev(save); } catch (e) { /* hors carriere */ }
@@ -350,12 +356,11 @@ module.exports = async function (req, res, url) {
         store.save(save);
         return send(res, 200, Object.assign(saveView(save), { lost }));
       }
-      const prev = save.season;
-      const keep = JSON.parse(JSON.stringify(prev.cfg));
-      const ns = Modes.newSeason(ctx(), { packId: prev.packId, team: keep.player.team, seat: keep.player.seat, cfg: Object.assign(keep, { player: undefined }) });
-      ns.cfg.player = keep.player;
+      const ns = memeSaison(save.season);
+      ns.label = save.season.label;
       save.season = ns;
       save.seasonOver = false;
+      save.summary = summaryOf(save);
       store.save(save);
       return send(res, 200, saveView(save));
     }

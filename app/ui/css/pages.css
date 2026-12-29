@@ -117,7 +117,7 @@
 /* categories */
 .pkt { flex-wrap: nowrap; } .pkt .nm { font-size: 18px; }
 .pst { white-space: nowrap; }
-.pkb { flex-wrap: nowrap; } .pkb .btn { flex: 1; padding-left: 6px; padding-right: 6px; letter-spacing: .06em; white-space: nowrap; }
+.pkb { flex-wrap: nowrap; } .pkb .btn { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; font-size: 10.5px; letter-spacing: .03em; white-space: nowrap; }
 
 /* cartes de voitures : l'image d'abord, a la meme hauteur sur toute la rangee */
 #view .cards > .card:has(> img.pv) { justify-content: flex-start; }
