@@ -64,6 +64,14 @@ def reprendre_le_volant():
     assert L.eval('AUTO') is False and L.eval('NAME') == 'Gabriel Roger'
 
 @test
+def arret_tres_court():
+    """Releve en jeu : essence seule, la voiture ne reste que 0,6 s a l'arret, en tremblant autour de 1 km/h."""
+    L = monde("RELAY = 1, COPILOT = 'Samuel Vérel'"); L.execute("""SIM.isSessionStarted = true; run(5); local c = CARS[0]
+      local function pas(box, v, n) c.isInPitlane, c.isInPit, c.speedKmh = true, box, v; for _ = 1, n do R.update(0.05, SIM, RADIO) end end
+      pas(false, 60, 100); pas(true, 0.5, 2); pas(true, 1.2, 1); pas(true, 0, 11); pas(true, 5, 10); pas(false, 60, 60); c.isInPitlane = false; run(1)""")
+    assert L.eval('NAME') == 'Samuel Vérel', L.eval('NAME')
+
+@test
 def passage_sans_arret():
     L = monde("RELAY = 1, COPILOT = 'S V'"); L.execute('SIM.isSessionStarted = true; run(5); CARS[0].isInPitlane = true; CARS[0].speedKmh = 60; run(10); CARS[0].isInPitlane = false; run(1)')
     assert L.eval('NAME') is None, 'drive-through : pas de changement'
