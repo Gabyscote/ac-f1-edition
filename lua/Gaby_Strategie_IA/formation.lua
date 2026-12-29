@@ -1,5 +1,5 @@
 -- Tour de formation (reglage FORMATION=1) : apres les feux du jeu, un tour lent derriere la premiere voiture, chaque IA vient se ranger sur sa case,
--- puis nos cinq feux et un depart arrete. AUCUNE relance de seance (choix de gaby) : pneus, freins et essence restent ceux du tour, et le joueur part
+-- puis les feux du HUD CMRT (les notres s'il ne les montre pas) et un depart arrete. AUCUNE relance de seance (choix de gaby) : pneus, freins et essence restent ceux du tour, et le joueur part
 -- d'ou il s'est arrete. Trop loin : tant pis pour lui ; trop avance : penalite.
 -- Le jeu met en abandon toute IA immobile 10 a 25 s : physics.preventAIFromRetiring, rappele a chaque image, l'en empeche.
 -- Le launcher ajoute un tour a la course ; tour.lua (global Tour) le retire partout ou un tour est lu.
@@ -12,9 +12,10 @@ local FREE = 1000
 -- jam : s a l'arret en plein tour avant qu'une voiture devienne traversable ; ghost : m avant sa case ou les adversaires ne genent plus ;
 -- line : m avant sa case ou l'IA se decale vers sa file ; still : s a l'arret avant de lire le point mort ; neutral : s a l'arret qui en tiennent lieu ; park : m ou l'arret compte ;
 -- gone : m au-dela de la case, le joueur est reparti ; late, lateMe : attente apres la premiere IA garee, plus longue si c'est le joueur qui manque ;
--- settle : s avant les feux ; ahead, far2 : m devant sa case pour +5 s, +10 s ; ramp : s pour quitter sa file ; wake : s ou l'on surveille les departs
+-- settle : s avant les feux ; lights : s du compte a rebours du HUD CMRT, tous rouges a la fin ; red : s ou s'allume le premier rouge ; still4 : s avant la fin
+-- ou le compte s'arrete un temps tire au sort, feux tous rouges ; ahead, far2 : m devant sa case pour +5 s, +10 s ; ramp : s pour quitter sa file ; wake : s ou l'on surveille les departs
 local C = { near = 300, line = 220, park = 60, late = 45, lateMe = 60, max = 480, hold = 1.5, ghost = 400, still = 0.8, neutral = 10, moved = 0.5, jam = 3, gone = 25,
-  settle = 2, ahead = 0.6, far2 = 8, ramp = 4, wake = 8 }
+  settle = 1, lights = 8.75, red = 2.2, still4 = 1.5, ahead = 0.6, far2 = 8, ramp = 4, wake = 8 }
 F.config = C
 local enabled, S = false, nil
 
@@ -24,6 +25,11 @@ local function car(i) return Tour and Tour.car(i) or ac.getCar(i) end
 local function shift(v) if Tour then pcall(ac.store, 'gabyStrat.tour', v); Tour.poll() end end
 -- le vrai depart n'est pas encore donne (appele avant F.update dans la meme image)
 function F.pending() return F.on or enabled and S ~= nil and S.phase == 'grille' end
+
+-- compte a rebours donne au HUD CMRT a la place de celui du jeu (ms, negatif apres le vert ; '' = rien) : app/lib/apps.js
+local function lights(ms) pcall(ac.store, 'gabyStrat.feux', ms and math.floor(ms) or '') end
+-- arret sur la grille : le jeu croit a des voitures en panne et sort le jaune ; meme methode que direction.lua pour le cacher puis le rendre
+local function flag(hide) pcall(function() physics.overrideRacingFlag(hide and ac.FlagType.Start or ac.FlagType.None) end) end
 
 local function free(i) pcall(physics.setAITopSpeed, i, FREE); pcall(physics.setAIThrottleLimit, i, 1); pcall(physics.setAICaution, i, 1); pcall(physics.setAIStopCounter, i, 0) end
 local function side(i, k) local g = S.slot[i]; if g and g.side then pcall(physics.setAISplineAbsoluteOffset, i, g.side * k, k > 0) end end
@@ -56,7 +62,7 @@ local function stop(sim, why)
   if F.on then
     sim = sim or ac.getSim()
     for i = 1, sim.carsCount - 1 do free(i); side(i, 0) end
-    setOn(false)
+    setOn(false); lights(); flag(false)
     if S then pcall(chronoStart, sim) end
   end
   Grille.leave()   -- en piste : une voiture ne redevient solide qu'une fois degagee (F.update continue de regarder)
@@ -101,7 +107,7 @@ local function mine(dt, c, g, left, L)
   if S.set then
     local d = c.position - S.spot
     local front = c.look and d.x * c.look.x + d.z * c.look.z or d:length()
-    if S.phase == 'feux' and S.p >= C.settle then
+    if S.phase == 'feux' and S.p >= C.settle + C.red then
       if front > C.moved and not S.jump then
         S.jump = true
         ac.log('[F1E formation] depart anticipe')
@@ -110,8 +116,12 @@ local function mine(dt, c, g, left, L)
       return
     elseif d:length() <= C.moved then return end
     S.set, S.seat, S.still, S.phase = false, nil, 0, 'tour'
+    lights()
   end
-  if left < math.min(C.ghost, L * 0.15) and g.run > 0.5 then S.close = true; Grille.open(g) end
+  if left < math.min(C.ghost, L * 0.15) and g.run > 0.5 then
+    if not S.close then S.close = true; flag(true) end
+    Grille.open(g)
+  end
   S.still = S.close and left < C.park and c.speedKmh < 1.5 and (S.still or 0) + dt or 0
   S.gone = S.close and left < -C.gone
   S.set = not S.gone and S.still > C.still and (c.gear == 0 or S.still > C.neutral)
@@ -180,7 +190,7 @@ local function green(sim, radio)
   for i in pairs(S.slot) do
     if i > 0 then S.react[i] = S.placed[i] and 0.15 + 0.35 * math.random() or 0 end
   end
-  setOn(false)
+  setOn(false); lights(0); flag(false)
   Grille.leave()
   say(radio, 4, 'form_vert')
   ac.log('[F1E formation] feu vert')
@@ -189,6 +199,7 @@ end
 -- juste apres le vert : chaque IA part a son temps de reaction, puis quitte sa file en douceur ; une voiture restee sur place est relancee
 local function away(dt, sc)
   S.p = S.p + dt
+  if S.p < 1.2 then lights(-1000 * S.p) elseif not S.dark then S.dark = true; lights() end
   for i, at in pairs(S.react) do
     if i ~= sc then
       if at and S.p < at then hold(i)
@@ -255,11 +266,12 @@ function F.update(dt, sim, radio, sc)
     S.t = S.t + dt
     local ready = lap(dt, sim, sc)
     if S.phase == 'tour' then
-      if ready then S.phase, S.p, S.go = 'feux', 0, C.settle + 5 + 0.3 + 2.2 * math.random() end
+      if ready then S.phase, S.p, S.go = 'feux', 0, C.settle + C.lights + 0.2 + 2 * math.random(); pcall(ac.store, 'gabyStrat.feuxVus', 0) end
       return
     end
     S.p = S.p + dt
-    if S.p >= S.go then green(sim, radio) end
+    if S.p >= S.go then return green(sim, radio) end
+    if S.p >= C.settle then lights(1000 * math.max(S.p < C.settle + C.lights - C.still4 and C.lights + C.settle - S.p or math.min(C.still4, S.go - S.p), 0.001)) end
   end)
   if not ok then stop(sim, 'erreur : ' .. tostring(err)) end
 end
@@ -268,17 +280,18 @@ end
 local function draw()
   local e = ui.windowSize()
   local u = e.y / 1080
-  if S.phase == 'feux' or S.phase == 'vert' then
-    -- nos cinq feux : ceux du jeu ne peuvent pas repasser sans relancer la seance
-    local n = S.phase == 'feux' and math.max(0, math.min(5, math.floor(S.p - C.settle) + 1)) or 0
+  local vus = tonumber(ac.load('gabyStrat.feuxVus') or 0) == 1
+  if not vus and (S.phase == 'feux' and S.p > C.settle + 0.5 or S.phase == 'vert') then
+    -- HUD CMRT absent, ou ses feux coupes : les notres, au meme rythme
+    local n = S.phase == 'feux' and math.max(0, math.min(5, math.floor(S.p - C.settle - C.red) + 1)) or 0
     local x, y = Place.at('feux', 500 * u, 100 * u)
     ui.drawRectFilled(vec2(x, y), vec2(x + 500 * u, y + 100 * u), rgbm(0.03, 0.03, 0.04, 0.92), 10 * u)
     for k = 1, 5 do
       local a = x + (250 + (k - 3) * 92) * u
       ui.drawRectFilled(vec2(a - 34 * u, y + 16 * u), vec2(a + 34 * u, y + 84 * u), k <= n and rgbm(1, 0.05, 0.03, 1) or rgbm(0.16, 0.16, 0.18, 1), 34 * u)
     end
-    if S.phase == 'vert' then return end
   end
+  if S.phase == 'vert' then return end
   if S.close and Grille.hud(u) then return end
   local t = S.placed[0] and 'EN PLACE' or 'TOUR DE FORMATION'
   local r = S.seat

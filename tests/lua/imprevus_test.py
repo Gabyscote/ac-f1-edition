@@ -177,6 +177,10 @@ def formation_feux():
     L.execute('ROUGES = 0 hud() while ROUGES == 0 do run(0.05) hud() end'); assert L.eval('T0') is None
     L.execute('run(4.1) ROUGES = 0 hud()'); assert L.eval('ROUGES') == 5 and L.eval('T0') is None
     L.execute(VERT + ' ROUGES = 0 hud()'); assert L.eval('ROUGES') == 0 and L.eval('V.gear') == 0 and L.eval('V.lock') == 0, 'rien ne retient le joueur'
+    # HUD CMRT present : son compte a rebours, et pas nos feux
+    L = grille(joueur=gare(0)); L.execute('F, M0 = {}, nil while not T0 and T < 600 do run(0.05) local v = tonumber(STORE["gabyStrat.feux"]) if v then STORE["gabyStrat.feuxVus"] = 1 F[#F + 1] = v end if #F > 0 then ROUGES = 0 hud() M0 = math.max(M0 or 0, ROUGES) end end')
+    f = list(L.eval('F').values()); assert 8500 < f[0] <= 8750 and min(f[:-1]) < 100 and f[-1] == 0 and all(b <= a for a, b in zip(f, f[1:])) and f.count(1500) > 3 and L.eval('M0') == 0, f
+    L.execute('run(1)'); assert L.eval('STORE["gabyStrat.feux"]') < -800; L.execute('run(1)'); assert L.eval('STORE["gabyStrat.feux"]') == ''
 
 @test
 def point_mort():

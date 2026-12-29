@@ -9,7 +9,7 @@
             local mid, mtxt = m:match('^(%d+)|(.*)$')
             mid = tonumber(mid)
             if mid and mid ~= F1E_PEN_LASTMSG then
-                if F1E_PEN_LASTMSG ~= nil then F1E_PEN_MSGAT = Time; F1E_PEN_MSGTXT = mtxt; on_show_animation_start = Time end
+                if F1E_PEN_LASTMSG ~= nil and mid > 0 then F1E_PEN_MSGAT = Time; F1E_PEN_MSGTXT = mtxt; on_show_animation_start = Time end
                 F1E_PEN_LASTMSG = mid
             end
         end
