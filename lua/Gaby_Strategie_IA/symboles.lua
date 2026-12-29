@@ -1,5 +1,5 @@
 -- Symboles des touches, les memes que dans le launcher (app/ui/js/composants/symboles.js) : palette, molette, bouton rond, croix, touche du clavier, manette.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 --   local Sym = require('symboles')
 --   Sym.configure(cfg)                       cfg : f1e_ia.ini ; FORMES = dessin de chaque bouton, choisi ou devine par le launcher
 --   local s = Sym.of('GEARUP')               symbole de la touche d'une action (section de controls.ini) ; nil si elle n'en a pas

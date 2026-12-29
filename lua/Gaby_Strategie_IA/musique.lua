@@ -1,5 +1,5 @@
 -- Musique de fin de course du joueur (MUSIQUE et MUSIQUE_VOL de f1e_ia.ini, fichier garde sur son PC) : de la cinematique au retour au launcher.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local M = {}
 local C = { fade = 1.5 } -- s : fondu d'entree et de sortie
 local file, vol, player, level, want = nil, 0, nil, 0, false

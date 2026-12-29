@@ -45,8 +45,8 @@ function loadConfig() {
   const cfg = store.get('config.json', {});
   if (!cfg.docsAc) cfg.docsAc = process.env.F1E_DOCS || path.resolve(ROOT, '..');
   if (!cfg.acRoot || !U.exists(path.join(cfg.acRoot, 'content', 'cars'))) {
-    const cands = [process.env.F1E_AC, 'A:\\SteamLibrary\\steamapps\\common\\assettocorsa', 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\assettocorsa',
-      'D:\\SteamLibrary\\steamapps\\common\\assettocorsa', 'E:\\SteamLibrary\\steamapps\\common\\assettocorsa'].concat(steamLibraries()).filter(Boolean);
+    const cands = [process.env.F1E_AC].concat(steamLibraries(), ['C:\\Program Files (x86)\\Steam\\steamapps\\common\\assettocorsa',
+      'D:\\SteamLibrary\\steamapps\\common\\assettocorsa', 'E:\\SteamLibrary\\steamapps\\common\\assettocorsa']).filter(Boolean);
     cfg.acRoot = cands.find(c => U.exists(path.join(c, 'content', 'cars'))) || cfg.acRoot || cands[0];
   }
   store.set('config.json', cfg);

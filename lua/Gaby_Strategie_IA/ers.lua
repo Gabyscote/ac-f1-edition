@@ -3,7 +3,7 @@
 -- et ne touchaient jamais a la recuperation).
 -- Principe : chaque IA vise une reserve de batterie ; sous la reserve elle recharge franchement jusqu'a un seuil haut
 -- (hysteresis : pas de va-et-vient), au-dessus elle deploie davantage ; en bagarre ou dans les derniers tours elle attaque.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 
 local E = { cars = {}, timer = 0, sess = -1 }
 

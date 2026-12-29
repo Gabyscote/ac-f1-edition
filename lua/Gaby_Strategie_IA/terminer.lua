@@ -1,6 +1,6 @@
 -- Fin de course quand tu le decides : apres la ligne tu roules ou tu veux, tu rentres et te gares comme tu veux. Un rappel en haut de l'ecran
 -- montre le bouton a garder enfonce ; il lance la courte cinematique (arrivee.lua), gare la voiture a son stand, puis le classement final (final.lua).
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local M = { on = false } -- on : la cinematique ou l'ecran noir est a l'ecran
 local okS, Style = pcall(require, 'cmrtstyle')
 local Passer, Sym = require('passer'), require('symboles')

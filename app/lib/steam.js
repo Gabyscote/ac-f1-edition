@@ -24,7 +24,7 @@ async function findExe() {
   const m = /SteamExe\s+REG_SZ\s+(.+)/i.exec(await run('reg', ['query', KEY, '/v', 'SteamExe']));
   const exe = m ? m[1].trim().replace(/\//g, '\\') : '';
   if (exe && U.exists(exe)) return exe;
-  return [path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam', 'steam.exe'), path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Steam', 'steam.exe'), 'A:\\Steam\\steam.exe', 'A:\\SteamLibrary\\steam.exe'].find(x => U.exists(x)) || '';
+  return [path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam', 'steam.exe'), path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Steam', 'steam.exe')].find(x => U.exists(x)) || '';
 }
 function open(exe) { cp.spawn(exe, ['-silent'], { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => { /* */ }).unref(); console.log('Steam lancé automatiquement'); }
 

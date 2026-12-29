@@ -1,5 +1,5 @@
 -- Trace des tours : temps, vitesse, frein et accelerateur tous les ~10 m, pour l'ecran « Où je perds du temps » du launcher.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 --
 -- Tous tes tours sont gardes (les 40 derniers et le meilleur), et le meilleur tour de chaque adversaire de ta classe.
 -- Un fichier par seance dans data/tours, ecrit quand tu boucles un tour : rien n'est ecrit pendant que tu roules.

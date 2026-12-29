@@ -1,5 +1,5 @@
 -- Moments forts : tes depassements et tes accrochages notes pendant la course, a revoir dans le replay.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 --
 -- Le replay d'AC compte en images et peut perdre son debut (taille limitee) : un moment ne peut pas etre range par numero d'image.
 -- On enregistre donc dans le replay lui-meme (ac.ReplayStream) le numero de la course et une horloge. Pour revoir un moment, on saute

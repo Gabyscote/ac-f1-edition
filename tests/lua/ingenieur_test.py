@@ -8,6 +8,8 @@ MOCK = r'''
 math.randomseed(7)
 package.path = APP .. '/?.lua;' .. package.path
 STORE, CARS, POSTS, HTTP = {}, {}, {}, {}
+-- les voix sont enregistrees chez chaque joueur : ici, une liste d'essai
+do local ouvrir = io.open; io.open = function(p, m) return ouvrir(p:find('/voice/index.ini', 1, true) and APP .. '/../../tests/lua/voix_index.ini' or p, m) end end
 SIM = { carsCount = 0, currentSessionIndex = 0, isSessionStarted = true, trackLengthM = 5000, rainWetness = 0, sessionTimeLeft = 0 }
 SESSION = { type = 3, laps = 0 }
 TYRES = { [0] = 'S', 'M', 'H', 'I', 'W' }
@@ -49,7 +51,7 @@ function run(s) for _ = 1, math.floor(s * 20 + 0.5) do R.update(0.05, SIM, CTX) 
 function lap(ms) for i = 0, SIM.carsCount - 1 do CARS[i].lapCount = CARS[i].lapCount + 1; CARS[i].previousLapTimeMs = ms or 90000 end end
 function wear(i, w) for k = 0, 3 do CARS[i].wheels[k].tyreWear = w end end
 function said() local t = table.concat(POSTS, '\n'); POSTS = {}; return t end
-function grid() car(0, 'Gaby Test', 3); car(1, 'Lewis Hamilton', 2); car(2, 'Jenson Button', 4); car(3, 'Fernando Alonso', 1); R.level = 2 end
+function grid() car(0, 'Alex Test', 3); car(1, 'Lewis Hamilton', 2); car(2, 'Jenson Button', 4); car(3, 'Fernando Alonso', 1); R.level = 2 end
 '''
 
 def monde(code=''):

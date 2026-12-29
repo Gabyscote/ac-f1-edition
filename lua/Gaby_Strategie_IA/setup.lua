@@ -1,6 +1,6 @@
 -- Programme d'essais libres : l'ingenieur donne des missions, mesure la voiture pendant tes tours
 -- et regle la voiture pour le circuit (ailerons, equilibre, freins, pressions, carrossage).
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local S = {}
 
 S.enabled = true          -- SETUP=1 dans f1e_ia.ini (reglage du launcher)

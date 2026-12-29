@@ -1,5 +1,5 @@
 -- Retour en arriere : un bouton fige la course, on remonte le temps jusqu'a l'endroit voulu, puis tout le monde repart de la.
--- S'ouvre aussi tout seul apres un gros crash ou un moteur casse. Gabriel Roger & Claude, 2026
+-- S'ouvre aussi tout seul apres un gros crash ou un moteur casse. Gabyscote & Claude, 2026
 --
 -- L'etat complet de chaque voiture (CSP : ac.saveCarStateAsync / ac.loadCarState) est garde 5 fois par seconde. Essaye en course contre des IA
 -- le 2026-12-27 : vitesse, rapport, essence, pneus et tour en cours reviennent. Replacer par physics.setCarPosition ne convient pas (moteur

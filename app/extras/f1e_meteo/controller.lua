@@ -3,7 +3,7 @@
 -- Le launcher ecrit le plan (apps/lua/Gaby_Strategie_IA/f1e_meteo.ini) : meteo des essais et qualifs,
 -- puis des phases en fraction de course (0 = depart, 1 = arrivee). La pluie, le film d'eau et les flaques
 -- suivent l'avancement de la course (tours du leader), pas l'horloge : une course raccourcie garde le meme scenario.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 --------
 
 local weatherUtils = require('shared/sim/weather')

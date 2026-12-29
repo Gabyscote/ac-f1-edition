@@ -1,5 +1,5 @@
 -- Strategie IA : le "cerveau" (fonctions pures, testables sans le jeu)
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 
 local Brain = {}
 

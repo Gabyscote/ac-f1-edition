@@ -85,7 +85,15 @@ function start() {
     Replays.demarrage();
     MOMENTS.watch();
     try { MP.resume(); } catch (e) { /* */ }
-    try { setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
+    // premiere installation : les phrases de l'ingenieur ne sont pas fournies, la voix de Windows les enregistre ici, puis la voix naturelle les remplace si elle est disponible
+    const voix = () => {
+      if (process.platform !== 'win32' || process.env.F1E_NO_LAUNCH === '1') return;
+      const V = require('./lib/voice'), dir = V.voiceDir(CFG.acRoot);
+      if (fs.existsSync(path.join(dir, 'index.ini')) || !fs.existsSync(path.dirname(dir))) return VF.maybeRun();
+      if (Game.isAcRunning()) return void setTimeout(voix, 5 * 60 * 1000);
+      V.ensure(CFG.acRoot, [], e => { if (e) console.error('Voix', e.message); else VF.maybeRun(); });
+    };
+    setTimeout(() => { try { voix(); } catch (e) { /* */ } }, 45000);
     // phrases de l'ingenieur pas encore enregistrees : preparees a l'avance, hors course
     setTimeout(() => {
       try {

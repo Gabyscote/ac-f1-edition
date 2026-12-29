@@ -11,18 +11,18 @@ const L = p => require(path.join(__dirname, '..', 'app', 'lib', p));
 const E = L('ecurie'), G = L('grid'), CI = L('data/circuits'), SEA = L('seasons');
 
 const car = (...ids) => ({ id: 'c', skins: Object.fromEntries(ids.map(([id, driver, number]) => [id, { id, name: id, driver, number, team: 'Porsche' }])) });
-const C = car(['88_Gabriel_Roger_Porsche', 'Gabriel Roger', '88'], ['88_Gabriel_Roger_Porsche_Galaxie', 'Gabriel Roger', '88'], ['88_Gabriel_Roger_Porsche_Las_Vegas', 'Gabriel Roger', '88'], ['88_Gabriel_Roger_Porsche_Castellet', 'Gabriel Roger', '88'],
-  ['88_Gabriel_Roger_Porsche_Germany', 'Gabriel Roger', '88'], ['08_Samuel_Verel_Porsche', 'Samuel Vérel', '8'], ['08_Samuel_Verel_Porsche_Las_Vegas', 'Samuel Vérel', '8']);
+const C = car(['88_Alex_Martin_Porsche', 'Alex Martin', '88'], ['88_Alex_Martin_Porsche_Galaxie', 'Alex Martin', '88'], ['88_Alex_Martin_Porsche_Las_Vegas', 'Alex Martin', '88'], ['88_Alex_Martin_Porsche_Castellet', 'Alex Martin', '88'],
+  ['88_Alex_Martin_Porsche_Germany', 'Alex Martin', '88'], ['08_Hugo_Durand_Porsche', 'Hugo Durand', '8'], ['08_Hugo_Durand_Porsche_Las_Vegas', 'Hugo Durand', '8']);
 const OWN = Object.keys(C.skins).filter(k => k.startsWith('88'));
 
 test('livrees : normale, speciales et coequipier reconnus', () => {
   const l = E.liveries(C, 'Porsche', OWN);
-  assert.strictEqual(l.player.base, '88_Gabriel_Roger_Porsche');
+  assert.strictEqual(l.player.base, '88_Alex_Martin_Porsche');
   assert.deepStrictEqual(l.player.specials.map(x => x.circuit).sort(), ['hockenheim', 'lasvegas', 'paulricard']);
   assert.strictEqual(l.mates.length, 1);
-  assert.strictEqual(l.mates[0].name, 'Samuel Vérel');
-  assert.strictEqual(E.special(l.player, { circuit: 'lasvegas' }), '88_Gabriel_Roger_Porsche_Las_Vegas');
-  assert.strictEqual(E.special(l.player, { circuit: 'nurburgring' }), '88_Gabriel_Roger_Porsche_Germany', 'livree de pays : l\'autre circuit du pays');
+  assert.strictEqual(l.mates[0].name, 'Hugo Durand');
+  assert.strictEqual(E.special(l.player, { circuit: 'lasvegas' }), '88_Alex_Martin_Porsche_Las_Vegas');
+  assert.strictEqual(E.special(l.player, { circuit: 'nurburgring' }), '88_Alex_Martin_Porsche_Germany', 'livree de pays : l\'autre circuit du pays');
   assert.strictEqual(E.special(l.player, { circuit: 'cota' }), null, 'Las Vegas ne sort pas a Austin');
 });
 test('livrees : tous les circuits reconnus existent dans le calendrier du launcher', () => {
@@ -62,7 +62,7 @@ test.before(async () => {
   for (let i = 0; i < 60; i++) { try { const r = await req('GET', '/api/v2/home'); if (r.code === 200 && !r.json.scanning) break; } catch (e) { /* */ } await new Promise(r => setTimeout(r, 200)); }
 });
 // releve du PC : la RSS 2026 n'a que 4 vraies ecuries et 12 livrees fictives, la saison vient d'une autre voiture
-test('RSS 2026 : saison completee avec les livrees de l\'auteur, Porsche et Samuel proposes', () => {
+test('RSS 2026 : saison completee avec les livrees de l\'auteur, Porsche et Hugo proposes', () => {
   const E = require('../app/lib/ecurie'), S = require('../app/lib/seasons'), G = require('../app/lib/grid');
   const mk = (id, name, rows) => ({ id, name, brand: 'Race Sim Studio', year: 2026, tags: ['Formula', 'gp'], skins: Object.fromEntries(rows.map(([k, team, driver, number]) => [k, { id: k, team, driver, number }])) });
   const R = 'Race Sim Studio', P = 'Porsche Motorsport';
@@ -72,40 +72,40 @@ test('RSS 2026 : saison completee avec les livrees de l\'auteur, Porsche et Samu
   const other = [['SAI', 'Atlassian Williams F1 Team', 'Carlos Sainz', '55'], ['ALB', 'Atlassian Williams F1 Team', 'Alexander Albon', '23'], ['HUL', 'Audi Revolut F1 Team', 'Nico Hulkenberg', '27'], ['BOR', 'Audi Revolut F1 Team', 'Gabriel Bortoleto', '5'],
     ['RUS', 'Mercedes AMG Petronas Formula 1 Team', 'George Russell', '63'], ['ANT', 'Mercedes AMG Petronas Formula 1 Team', 'Kimi Antonelli', '12'], ['ALO', 'Aston Martin Aramco Formula 1 Team', 'Fernando Alonso', '14'], ['STR', 'Aston Martin Aramco Formula 1 Team', 'Lance Stroll', '18'],
     ['BOT', 'Cadillac F1 Team', 'Valtteri Bottas', '77'], ['PER', 'Cadillac F1 Team', 'Sergio Perez', '11'], ['NOR', 'McLaren', 'Lando Norris', '4'], ['PIA', 'McLaren', 'Oscar Piastri', '81'], ['HAD', 'Red Bull Ford', 'Isack Hadjar', '6'], ['VER', 'Red Bull Ford', 'Max Verstappen', '3']];
-  const cars = { a: mk('a', 'Formula Hybrid 2026', real.concat(fake, [['88_Gabriel_Roger_Porsche_Suzuka', P, 'Gabriel Roger', '88'], ['08_Samuel_Verel_Porsche_Suzuka', P, 'Samuel Vérel', '8']])),
-    x: mk('x', 'Formula 1 2026 Car Concept', real.concat(other, [['Porsche_13', P, 'Antonio Felix da Costa', '13'], ['Porsche_88', P, 'Gabriel Roger', '88']])) };
-  const packs = S.detectSeasons({ cars }, { playerTokens: ['=gabriel roger'] }), p = packs.find(z => z.id === 'car_a');
+  const cars = { a: mk('a', 'Formula Hybrid 2026', real.concat(fake, [['88_Alex_Martin_Porsche_Suzuka', P, 'Alex Martin', '88'], ['08_Hugo_Durand_Porsche_Suzuka', P, 'Hugo Durand', '8']])),
+    x: mk('x', 'Formula 1 2026 Car Concept', real.concat(other, [['Porsche_13', P, 'Antonio Felix da Costa', '13'], ['Porsche_88', P, 'Alex Martin', '88']])) };
+  const packs = S.detectSeasons({ cars }, { playerTokens: ['=alex martin'] }), p = packs.find(z => z.id === 'car_a');
   assert.deepStrictEqual([p.teams.length, packs.find(z => z.id === 'car_x').teams.length], [10, 11]);
   const skins = p.teams.flatMap(t => t.drivers.map(d => d.skin));
   assert.strictEqual(new Set(skins).size, 20);
   assert.ok(!skins.some(k => /Porsche/.test(k)));
   assert.match(p.teams.find(t => t.lineage === 'mclaren').drivers[0].skin, /orange/);
   assert.match(p.teams.find(t => t.lineage === 'aston').drivers[0].skin, /green/);
-  const ctx = { content: { cars }, profile: { name: 'Gabriel Roger', number: 88 }, packs, playerSkins: [{ car: 'a', skin: '88_Gabriel_Roger_Porsche_Suzuka', team: P }, { car: 'x', skin: 'Porsche_88', team: P }] };
+  const ctx = { content: { cars }, profile: { name: 'Alex Martin', number: 88 }, packs, playerSkins: [{ car: 'a', skin: '88_Alex_Martin_Porsche_Suzuka', team: P }, { car: 'x', skin: 'Porsche_88', team: P }] };
   assert.ok(E.proposal(ctx).packs.find(z => z.id === 'car_a').ready);
-  const mt = E.found(ctx, { teamName: 'Porsche', level: 'normal', customMate: { name: 'Samuel Vérel', number: '8' } }, p);
+  const mt = E.found(ctx, { teamName: 'Porsche', level: 'normal', customMate: { name: 'Hugo Durand', number: '8' } }, p);
   const cfg = E.seasonSetup(ctx, mt, p, { car: 'a', fillSeat() {} });
   cfg.player = { team: 'myteam', seat: 0 };
   const save = { myteam: mt, season: { cfg, calendar: [] } };
   const grid = G.build({ pack: p, cfg: E.dress(ctx, save, cfg, { circuit: 'suzuka' }, true), profile: ctx.profile, settings: {} }).entries;
   assert.strictEqual(grid.length, 22);
   assert.ok(grid.every(e => e.model === 'a'), 'tout le monde sur la meme voiture');
-  assert.deepStrictEqual(grid.filter(e => e.teamId === 'myteam').map(e => e.skin), ['88_Gabriel_Roger_Porsche_Suzuka', '08_Samuel_Verel_Porsche_Suzuka']);
+  assert.deepStrictEqual(grid.filter(e => e.teamId === 'myteam').map(e => e.skin), ['88_Alex_Martin_Porsche_Suzuka', '08_Hugo_Durand_Porsche_Suzuka']);
   // la livree normale (Phenix) installee apres coup prend sa place toute seule, la speciale reste a Suzuka
-  cars.a.skins['88_Gabriel_Roger_Porsche'] = { id: '88_Gabriel_Roger_Porsche', team: P, driver: 'Gabriel Roger', number: '88' };
-  ctx.playerSkins.push({ car: 'a', skin: '88_Gabriel_Roger_Porsche', team: P });
+  cars.a.skins['88_Alex_Martin_Porsche'] = { id: '88_Alex_Martin_Porsche', team: P, driver: 'Alex Martin', number: '88' };
+  ctx.playerSkins.push({ car: 'a', skin: '88_Alex_Martin_Porsche', team: P });
   const at = c => E.dress(ctx, save, cfg, { circuit: c }, true).extraTeams[0].livPlayer;
-  assert.deepStrictEqual([at('spa'), at('suzuka')], ['88_Gabriel_Roger_Porsche', '88_Gabriel_Roger_Porsche_Suzuka']);
+  assert.deepStrictEqual([at('spa'), at('suzuka')], ['88_Alex_Martin_Porsche', '88_Alex_Martin_Porsche_Suzuka']);
 });
 
-// saison 2026 du PC : seul un autre pilote (Da Costa) y a une livree Porsche, Samuel reste propose
+// saison 2026 du PC : seul un autre pilote (Da Costa) y a une livree Porsche, Hugo reste propose
 test('coequipier habituel : le plus frequent, pas celui de la premiere voiture', () => {
   const E = require('../app/lib/ecurie');
-  const car = (id, mate, n) => ({ id, skins: { me: { id: '88_Porsche', team: 'Porsche', driver: 'Gabriel Roger', number: '88' }, m: { id: n + '_Porsche', team: 'Porsche', driver: mate, number: n } } });
-  const cars = { x: car('x', 'Antonio Da Costa', '13'), a: car('a', 'Samuel Vérel', '8'), b: car('b', 'Samuel Vérel', '8') };
+  const car = (id, mate, n) => ({ id, skins: { me: { id: '88_Porsche', team: 'Porsche', driver: 'Alex Martin', number: '88' }, m: { id: n + '_Porsche', team: 'Porsche', driver: mate, number: n } } });
+  const cars = { x: car('x', 'Antonio Da Costa', '13'), a: car('a', 'Hugo Durand', '8'), b: car('b', 'Hugo Durand', '8') };
   for (const c of Object.values(cars)) c.skins = Object.fromEntries(Object.values(c.skins).map(s => [s.id, s]));
-  const idea = E.proposal({ content: { cars }, profile: { name: 'Gabriel Roger' }, packs: Object.keys(cars).map((c, i) => ({ id: c, year: 2026 - i, cars: [c], teams: [] })), playerSkins: Object.keys(cars).map(c => ({ car: c, skin: '88_Porsche', team: 'Porsche' })) });
-  assert.deepStrictEqual(idea.mate, { name: 'Samuel Vérel', number: '8' });
+  const idea = E.proposal({ content: { cars }, profile: { name: 'Alex Martin' }, packs: Object.keys(cars).map((c, i) => ({ id: c, year: 2026 - i, cars: [c], teams: [] })), playerSkins: Object.keys(cars).map(c => ({ car: c, skin: '88_Porsche', team: 'Porsche' })) });
+  assert.deepStrictEqual(idea.mate, { name: 'Hugo Durand', number: '8' });
 });
 
 test.after(() => { try { srv.kill(); } catch (e) { /* */ } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* */ } });
@@ -113,18 +113,18 @@ test.after(() => { try { srv.kill(); } catch (e) { /* */ } try { fs.rmSync(tmp, 
 test('Mon Ecurie Porsche : deux saisons d\'affilee', async () => {
   const idea = (await req('GET', '/api/ecurie/proposition')).json;
   assert.strictEqual(idea.name, 'Porsche');
-  assert.deepStrictEqual(idea.mate, { name: 'Samuel Vérel', number: '8' });
+  assert.deepStrictEqual(idea.mate, { name: 'Hugo Durand', number: '8' });
   assert.deepStrictEqual(idea.packs.map(p => [p.year, p.ready]), [[2019, true], [2020, true]]);
   const pk = idea.packs[0];
-  let s = await post('/api/new/myteam', { packId: pk.id, teamName: 'Porsche', color: '#d5001c', chassisCar: pk.livery.car, liverySkin: pk.livery.skin, customMate: { name: 'Samuel Vérel', number: '8' }, level: 'normal', settings: { format: 'race' } });
+  let s = await post('/api/new/myteam', { packId: pk.id, teamName: 'Porsche', color: '#d5001c', chassisCar: pk.livery.car, liverySkin: pk.livery.skin, customMate: { name: 'Hugo Durand', number: '8' }, level: 'normal', settings: { format: 'race' } });
   const id = s.id, url = '/api/save/' + id;
   assert.strictEqual(s.ecurie.teams[s.ecurie.teams.length - 1].mine, true, 'on part dernier');
   assert.ok(s.myteam.snap === undefined, 'la copie de depart reste sur le disque');
   const at = c => s.ecurie.liveries.find(l => l.circuit === c);
-  assert.strictEqual(at('suzuka').skin, '88_Gabriel_Roger_Porsche_Suzuka');
+  assert.strictEqual(at('suzuka').skin, '88_Alex_Martin_Porsche_Suzuka');
   assert.strictEqual(at('spa').special, false);
   // choix a la main, puis retour a l'automatique
-  s = await post(url + '/ecurie/livree', { circuit: 'spa', skin: '88_Gabriel_Roger_Porsche_Suzuka' });
+  s = await post(url + '/ecurie/livree', { circuit: 'spa', skin: '88_Alex_Martin_Porsche_Suzuka' });
   assert.ok(at('spa').manual);
   s = await post(url + '/ecurie/livree', { circuit: 'spa', skin: null });
   assert.strictEqual(at('spa').manual, false);
@@ -149,9 +149,9 @@ test('Mon Ecurie Porsche : deux saisons d\'affilee', async () => {
     assert.ok(me.ballast + me.restrictor > 0);
     s = await post(url + '/event/apply', { mode: 'simulate' });
   }
-  assert.deepStrictEqual(seen.suzuka, ['88_Gabriel_Roger_Porsche_Suzuka', '08_Samuel_Verel_Porsche_Suzuka', 'Samuel Vérel']);
-  assert.deepStrictEqual(seen.spa.slice(0, 2), ['88_Gabriel_Roger_Porsche', '08_Samuel_Verel_Porsche']);
-  assert.strictEqual(seen.hockenheim[0], '88_Gabriel_Roger_Porsche_Germany');
+  assert.deepStrictEqual(seen.suzuka, ['88_Alex_Martin_Porsche_Suzuka', '08_Hugo_Durand_Porsche_Suzuka', 'Hugo Durand']);
+  assert.deepStrictEqual(seen.spa.slice(0, 2), ['88_Alex_Martin_Porsche', '08_Hugo_Durand_Porsche']);
+  assert.strictEqual(seen.hockenheim[0], '88_Alex_Martin_Porsche_Germany');
   assert.ok(s.ecurie.areas[0].level >= 1 && s.ecurie.areas[1].level >= 1, 'pieces montees');
   assert.strictEqual((await req('POST', url + '/ecurie/sponsor', { id: 'safe' })).code >= 400, true, 'sponsor signe pour la saison');
   assert.ok(s.history[0].prize.total > 0 && s.history[0].objective);
@@ -167,9 +167,9 @@ test('Mon Ecurie Porsche : deux saisons d\'affilee', async () => {
   const kept = Math.min(30, before.budget); // plafond budgetaire
   assert.strictEqual(s.ecurie.budget, kept);
   assert.strictEqual(s.ecurie.buildings[0].level, 1);
-  assert.strictEqual(s.ecurie.mate.name, 'Samuel Vérel');
+  assert.strictEqual(s.ecurie.mate.name, 'Hugo Durand');
   assert.ok(s.ecurie.liveries.length && s.archives.length === 1);
-  if (at('nurburgring')) assert.strictEqual(at('nurburgring').skin, '88_Gabriel_Roger_Porsche_Germany');
+  if (at('nurburgring')) assert.strictEqual(at('nurburgring').skin, '88_Alex_Martin_Porsche_Germany');
   // recommencer la saison : argent et niveaux du debut de saison
   await post(url + '/ecurie/piece', { id: 'chassis' });
   s = await post(url + '/restart');

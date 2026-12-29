@@ -1,6 +1,6 @@
 -- Cinematique de fin : quelques plans facon television sur ta voiture, avec ta place et les premiers arrives.
 -- Elle ne part jamais toute seule : terminer.lua la lance quand tu choisis de finir la course.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 --
 -- En piste, le pilote automatique conduit pendant les plans ; a l'arret ou dans les stands, la camera tourne autour de la voiture. Si le pilote
 -- automatique ou la camera ne repond pas, la scene n'a pas lieu : jamais de voiture sans pilote.

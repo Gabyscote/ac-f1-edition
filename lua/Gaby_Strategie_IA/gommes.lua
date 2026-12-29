@@ -1,7 +1,7 @@
 -- Pneus autorises au Grand Prix : le launcher envoie les gommes seches choisies par le manufacturier pour ce circuit et
 -- cette annee (GOMMES=C3,C4,C5 ou GOMMES=S,SS,US dans f1e_ia.ini). Ici : quelles gommes de chaque voiture y correspondent,
 -- les IA n'ont que celles-la, et les menus du joueur sautent les autres. La pluie reste toujours autorisee.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local Brain = require('brain')
 local G = { list = nil, want = {} }   -- want[i] : pneu que le launcher vient de demander pour l'IA i
 

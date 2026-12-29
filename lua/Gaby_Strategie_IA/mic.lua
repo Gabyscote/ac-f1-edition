@@ -1,9 +1,9 @@
 -- Ingenieur a la voix : tu parles (ou tu ecris), il repond avec sa voix et dans le widget radio.
 -- Reconnaissance vocale : moteur Windows (System.Speech) lance en tache de fond ; aucune connexion internet.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local M = {}
 -- prenom du pilote (PLAYER dans f1e_ia.ini, ecrit par le launcher)
-local function pname() local n = M.cfg and M.cfg.PLAYER; return (type(n) == 'string' and n ~= '') and n or 'Gabriel' end
+local function pname() local n = M.cfg and M.cfg.PLAYER; return (type(n) == 'string' and n ~= '') and n or 'pilote' end
 
 local okIng, Ing = pcall(require, 'ingenieur')
 M.radio = nil            -- module radio

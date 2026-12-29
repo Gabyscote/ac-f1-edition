@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const V = require('../app/lib/vivant');
 
-const drivers = { player: { name: 'Gabriel Roger', teamName: 'Porsche' }, mate: { name: 'Samuel Vérel', teamName: 'Porsche' }, a: { name: 'Alex Un', teamName: 'A' }, b: { name: 'Bob Deux', teamName: 'B' }, c: { name: 'Carl Trois', teamName: 'C' } };
+const drivers = { player: { name: 'Alex Martin', teamName: 'Porsche' }, mate: { name: 'Hugo Durand', teamName: 'Porsche' }, a: { name: 'Alex Un', teamName: 'A' }, b: { name: 'Bob Deux', teamName: 'B' }, c: { name: 'Carl Trois', teamName: 'C' } };
 const partie = (settings, type) => ({ id: 's', type: type || 'career', career: { rep: 50, feed: [] }, settings: settings || {},
   season: { label: 'F1 2020', year: 2020, trust: 60, cfg: { player: { team: 't', seat: 0 }, seats: { t: ['x', 'mate'] }, teams: { t: { rank: 3 } } },
     calendar: Array.from({ length: 6 }, (_, i) => ({ round: i + 1, gp: 'GP ' + (i + 1), date: '2020-0' + (3 + i) + '-10', results: {} })) } });
@@ -35,9 +35,9 @@ test('permis : 12 points, course suivante manquee, puis tout repart de zero', ()
   assert.strictEqual(V.banned(s, 2), false); assert.strictEqual(V.banned(s, 3), true); assert.strictEqual(V.view(s).permis.ban, true);
   const ev = { roundIdx: 3, entries: entries() }; V.replace(s, ev, 'Zoé Quatre');
   assert.deepStrictEqual([ev.entries[0].id, ev.entries[0].name, ev.entries.some(e => e.isPlayer)], ['reserve', 'Zoé Quatre', false]);
-  s.vivantName = 'Gabriel Roger'; s.season.calendar[3].results.gp = { simulated: true, order: [{ id: 'a' }, { id: 'reserve' }], drivers }; V.afterRound(s, 3, classement(s));
+  s.vivantName = 'Alex Martin'; s.season.calendar[3].results.gp = { simulated: true, order: [{ id: 'a' }, { id: 'reserve' }], drivers }; V.afterRound(s, 3, classement(s));
   assert.strictEqual(V.banned(s, 4), false); assert.strictEqual(V.view(s).permis.total, 0);
-  assert.match(V.view(s).unes[0].sub, /Roger manque le GP 4/); assert.strictEqual(V.view(s).itw, null);
+  assert.match(V.view(s).unes[0].sub, /Martin manque le GP 4/); assert.strictEqual(V.view(s).itw, null);
   // regle coupee : ni points ni suspension
   const t = partie({ permis: false }); courir(t, 0, O, [choc(2, 2)]); assert.strictEqual(V.view(t).permis, undefined); assert.strictEqual(V.banned(t, 1), false);
 });
@@ -57,7 +57,7 @@ test('rancune : il s\'en souvient, plus agressif, puis ca passe ; une course pro
   const q = partie({}, 'championship'); assert.strictEqual(V.view(q), null, 'carriere et Mon Ecurie seulement');
 });
 test('interviews : chaque question a trois reponses, une seule fois, avec un effet visible', () => {
-  const x = { gp: 'GP', pos: 4, grid: 9, mate: 'Samuel Vérel', rival: 'Alex Un', hit: 'Bob Deux' };
+  const x = { gp: 'GP', pos: 4, grid: 9, mate: 'Hugo Durand', rival: 'Alex Un', hit: 'Bob Deux' };
   for (const [k, q] of Object.entries(V.QUESTIONS)) {
     assert.strictEqual(q.a.length, 3, k);
     for (const t of [q.q(x)].concat(q.a.flatMap(a => [a.t, a.r(x)]))) assert.ok(t && !/undefined|null|NaN/.test(t), k + ' ' + t);
@@ -73,7 +73,7 @@ test('interviews : chaque question a trois reponses, une seule fois, avec un eff
 test('une : un titre juste pour chaque sorte de course', () => {
   const u = (o, l, p) => { const s = partie(); courir(s, 0, o, l, p); const x = V.view(s).unes[0]; assert.ok(!/undefined|null|NaN/.test(JSON.stringify(x).replace(/:null/g, '')), JSON.stringify(x)); return x; };
   assert.match(u(['player', 'a', 'b', 'c', 'mate']).sub, /s'impose au GP 1 pour Porsche/);
-  assert.match(u(['a', 'b', 'c', 'player', 'mate'], [choc(2, 2)]).sub, /Gros contact entre Gabriel Roger et Alex Un/);
+  assert.match(u(['a', 'b', 'c', 'player', 'mate'], [choc(2, 2)]).sub, /Gros contact entre Alex Martin et Alex Un/);
   assert.match(u(['a', 'player', 'b', 'c', 'mate']).sub, /^2e au GP 1/);
   assert.strictEqual(u(['a', 'b', 'c', 'mate', 'player']).tone, '');
   const s = partie(); s.season.calendar[0].results.gp = null; const r = { order: [{ id: 'a' }, { id: 'player', dnf: true }], drivers }; s.season.calendar[0].results.gp = r; V.afterRound(s, 0, classement(s)); assert.match(V.view(s).unes[0].sub, /abandonne/);
@@ -119,7 +119,7 @@ test.after(() => { try { srv.kill(); } catch (e) { /* */ } try { fs.rmSync(tmp, 
 
 test('saison : avant-course, course jouee, interview, permis suspendu, reserviste, retour', async () => {
   const pk = (await get('/api/ecurie/proposition')).packs[0];
-  let s = await post('/api/new/myteam', { packId: pk.id, teamName: 'Porsche', color: '#d5001c', chassisCar: pk.livery.car, liverySkin: pk.livery.skin, customMate: { name: 'Samuel Vérel', number: '8' }, level: 'normal', settings: { format: 'race', formation: true } });
+  let s = await post('/api/new/myteam', { packId: pk.id, teamName: 'Porsche', color: '#d5001c', chassisCar: pk.livery.car, liverySkin: pk.livery.skin, customMate: { name: 'Hugo Durand', number: '8' }, level: 'normal', settings: { format: 'race', formation: true } });
   const url = '/api/save/' + s.id, ini = () => fs.readFileSync(path.join(tmp, 'ac', 'apps', 'lua', 'Gaby_Strategie_IA', 'f1e_ia.ini'), 'utf8');
   assert.deepStrictEqual([s.settings.interviews, s.settings.avantCourse, s.settings.formation, s.vie.permis.total], [true, true, true, 0]);
   const a = await get(url + '/avant'), av = JSON.stringify(await get(url));

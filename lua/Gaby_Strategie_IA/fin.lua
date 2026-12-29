@@ -1,6 +1,6 @@
 -- Fin de course : quand Assetto Corsa ouvre son menu de resultats, nos scenes le remplacent (terminer.lua, final.lua, tableau.lua).
 -- M.own : la fin est a nous. Le menu du jeu revient si une scene se bloque, ou avec Echap.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local M = { own = false, t = 0, still = 0 }
 local C = { frozen = 1.5, max = 150 } -- s immobile avant de considerer que tu ne roules plus ; s immobile au plus avant de rendre le menu
 M.config = C

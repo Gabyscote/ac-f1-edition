@@ -1,6 +1,6 @@
 -- Bilan de la course, tenu pendant qu'elle se court : tours, vitesse de pointe, arrets, place de depart, puis l'ordre d'arrivee penalites
 -- comprises. Lu par le panneau du tour de cooldown (tableau.lua) et le classement final (pages.lua). La course d'une voiture s'arrete a la ligne.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local Fin = require('fin')
 local okH, Hud = pcall(require, 'hud')
 local M = {}

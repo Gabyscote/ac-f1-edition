@@ -1,6 +1,6 @@
 -- Classement final, devant le ciel du circuit, quand tu as choisi de finir la course (terminer.lua) : plusieurs pages (pages.lua), et un bouton
 -- pour quitter. Rien ne se ferme tout seul. Puis le jeu se ferme et le launcher reprend la main ; le resultat et le replay sont enregistres
--- par le jeu en quittant, comme depuis son menu. Gabriel Roger & Claude, 2026
+-- par le jeu en quittant, comme depuis son menu. Gabyscote & Claude, 2026
 local M = { on = false }
 local okS, Style = pcall(require, 'cmrtstyle')
 local Passer, Sym, Pages = require('passer'), require('symboles'), require('pages')

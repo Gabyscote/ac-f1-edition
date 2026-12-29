@@ -16,14 +16,16 @@ jobs:
         run: |
           echo "version=$(python3 -c "import json;print(json.load(open('app/version.json',encoding='utf-8'))['version'])")" >> "$GITHUB_OUTPUT"
       - name: Construire le zip
-        run: git archive --format=zip -o AC-F1-Edition.zip HEAD -- . ':!.github' ':!tests' ':!package.json'
+        run: git archive --format=zip -o AC-F1-Edition.zip HEAD -- . ':!.github' ':!tests' ':!package.json' ':!.gitattributes' ':!.gitignore'
+      - name: Installateur seul (il telecharge le zip lui-meme)
+        run: cp INSTALLER.cmd Installer-AC-Paddock.cmd
       - name: Creer la release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.v.outputs.version }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" AC-F1-Edition.zip --clobber
+            gh release upload "$TAG" AC-F1-Edition.zip Installer-AC-Paddock.cmd --clobber
           else
-            gh release create "$TAG" AC-F1-Edition.zip --title "AC Paddock ${{ steps.v.outputs.version }}" --notes "$(python3 -c "import json;print(json.load(open('app/version.json',encoding='utf-8'))['notes'])")" --latest
+            gh release create "$TAG" AC-F1-Edition.zip Installer-AC-Paddock.cmd --title "AC Paddock ${{ steps.v.outputs.version }}" --notes "$(python3 -c "import json;print(json.load(open('app/version.json',encoding='utf-8'))['notes'])")" --latest
           fi

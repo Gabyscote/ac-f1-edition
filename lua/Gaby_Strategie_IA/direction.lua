@@ -1,5 +1,5 @@
 -- Direction de course : drapeaux jaunes localises (essais, qualifs, course) et voiture de securite virtuelle (course seulement)
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 --
 -- Avant, Nuzzis FIA App sortait une VSC des qu'une voiture roulait sous 16 km/h pendant 7,5 s, ou qu'elle soit, et mettait cette voiture
 -- a la retraite. Elle bloquait aussi les drapeaux jaunes d'AC (drapeau vert force) en essais et en qualifs. Maintenant c'est ici que tout se decide :

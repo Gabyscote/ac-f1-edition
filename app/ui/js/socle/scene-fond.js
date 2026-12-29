@@ -1,4 +1,4 @@
-// Fonds des menus, sobres (choix de gaby, 16/12) : rien de dessine a la main, juste de la lumiere et de la typo.
+// Fonds des menus, sobres : rien de dessine a la main, juste de la lumiere et de la typo.
 //  - studio  : fond tres sombre, halo et fines lignes a la couleur de la categorie, grand sigle en filigrane, un reflet qui passe
 //  - circuit : le trace de la prochaine course (outline.png du circuit dans AC) en neon, une lumiere qui le parcourt
 //  - livery  : grandes bandes diagonales aux couleurs de ton ecurie, ton numero en filigrane (dans une partie)

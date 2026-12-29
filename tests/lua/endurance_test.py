@@ -9,7 +9,7 @@ CARS, SAID, TOP, THR, NAME, AUTO, PITREQ, LIFT, STORE = {}, {}, {}, {}, nil, nil
 SIM = { currentSessionIndex = 0, isSessionStarted = false, trackLengthM = 5800, carsCount = 6, sessionTimeLeft = 1200000 }
 SES = { type = 3 }
 ac = { SessionType = { Practice = 1, Qualify = 2, Race = 3 }, log = function() end, getCar = function(i) return CARS[i] end, getSession = function() return SES end,
-  getDriverName = function() return NAME or 'Gabriel Roger' end, store = function(k, v) STORE[k] = v end }
+  getDriverName = function() return NAME or 'Alex Martin' end, store = function(k, v) STORE[k] = v end }
 physics = { allowed = function() return true end, setAITopSpeed = function(i, v) TOP[i] = v end, setAIThrottleLimit = function(i, v) THR[i] = v end, setAICaution = function() end,
   forceUserThrottleFor = function() LIFT = LIFT + 1 end, setDriverName = function(n) NAME = n end, setCarAutopilot = function(a) AUTO = a end, setAIPitStopRequest = function(i, v) PITREQ = v end }
 RADIO = { push = function(p, segs) SAID[#SAID + 1] = segs[1].f end, tell = function(p, t) SAID[#SAID + 1] = t end }
@@ -45,31 +45,31 @@ def depart_arrete_inchange():
 ARRET = 'CARS[0].isInPitlane = true; CARS[0].isInPit = true; CARS[0].speedKmh = 0; run(%d); CARS[0].isInPit = false; CARS[0].speedKmh = 60; run(1); CARS[0].isInPitlane = false; run(2)'
 @test
 def le_nom_change_a_chaque_arret():
-    L = monde("RELAY = 1, COPILOT = 'Samuel Vérel', COPILOT_NAT = 'FRA'"); L.execute('SIM.isSessionStarted = true; run(5); ' + ARRET % 8)
-    assert L.eval('NAME') == 'Samuel Vérel' and L.eval('AUTO') is None and 'Samuel' in said(L)
-    L.execute(ARRET % 8); assert L.eval('NAME') == 'Gabriel Roger'
-    L.execute(ARRET % 8 + '; CARS[0].isRaceFinished = true; run(1)'); assert L.eval('NAME') == 'Gabriel Roger', 'le resultat garde ton nom'
+    L = monde("RELAY = 1, COPILOT = 'Hugo Durand', COPILOT_NAT = 'FRA'"); L.execute('SIM.isSessionStarted = true; run(5); ' + ARRET % 8)
+    assert L.eval('NAME') == 'Hugo Durand' and L.eval('AUTO') is None and 'Hugo' in said(L)
+    L.execute(ARRET % 8); assert L.eval('NAME') == 'Alex Martin'
+    L.execute(ARRET % 8 + '; CARS[0].isRaceFinished = true; run(1)'); assert L.eval('NAME') == 'Alex Martin', 'le resultat garde ton nom'
 
 @test
 def le_coequipier_roule_son_relais():
-    L = monde("RELAY = 2, COPILOT = 'Samuel Vérel'"); L.execute('SIM.isSessionStarted = true; run(5); CARS[0].lapCount = 6; ' + ARRET % 8)
+    L = monde("RELAY = 2, COPILOT = 'Hugo Durand'"); L.execute('SIM.isSessionStarted = true; run(5); CARS[0].lapCount = 6; ' + ARRET % 8)
     assert L.eval('AUTO') is True
     L.execute('CARS[0].fuel = 5; run(3)'); assert L.eval('PITREQ') is True, 'il rentre quand il est a sec'
-    L.execute(ARRET % 8); assert L.eval('AUTO') is False and L.eval('NAME') == 'Gabriel Roger'
+    L.execute(ARRET % 8); assert L.eval('AUTO') is False and L.eval('NAME') == 'Alex Martin'
     L.execute('SIM.sessionTimeLeft = 120000; ' + ARRET % 8); assert L.eval('AUTO') is False, 'tu finis toujours la course'
 
 @test
 def reprendre_le_volant():
-    L = monde("RELAY = 2, COPILOT = 'Samuel Vérel'"); L.execute('SIM.isSessionStarted = true; run(5); ' + ARRET % 8 + '; R.takeBack(RADIO)')
-    assert L.eval('AUTO') is False and L.eval('NAME') == 'Gabriel Roger'
+    L = monde("RELAY = 2, COPILOT = 'Hugo Durand'"); L.execute('SIM.isSessionStarted = true; run(5); ' + ARRET % 8 + '; R.takeBack(RADIO)')
+    assert L.eval('AUTO') is False and L.eval('NAME') == 'Alex Martin'
 
 @test
 def arret_tres_court():
     """Releve en jeu : essence seule, la voiture ne reste que 0,6 s a l'arret, en tremblant autour de 1 km/h."""
-    L = monde("RELAY = 1, COPILOT = 'Samuel Vérel'"); L.execute("""SIM.isSessionStarted = true; run(5); local c = CARS[0]
+    L = monde("RELAY = 1, COPILOT = 'Hugo Durand'"); L.execute("""SIM.isSessionStarted = true; run(5); local c = CARS[0]
       local function pas(box, v, n) c.isInPitlane, c.isInPit, c.speedKmh = true, box, v; for _ = 1, n do R.update(0.05, SIM, RADIO) end end
       pas(false, 60, 100); pas(true, 0.5, 2); pas(true, 1.2, 1); pas(true, 0, 11); pas(true, 5, 10); pas(false, 60, 60); c.isInPitlane = false; run(1)""")
-    assert L.eval('NAME') == 'Samuel Vérel', L.eval('NAME')
+    assert L.eval('NAME') == 'Hugo Durand', L.eval('NAME')
 
 @test
 def passage_sans_arret():

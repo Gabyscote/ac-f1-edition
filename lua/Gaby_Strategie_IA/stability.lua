@@ -9,7 +9,7 @@
 --     petit peu moins d'attaque.
 --  4) Premier tour et relance apres safety car : agressivite reduite pour eviter les carambolages, puis normale.
 -- Nuzzis FIA App ne touche ni a l'adherence, ni a l'agressivite, ni au niveau : pas de conflit.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 
 local S = {}
 

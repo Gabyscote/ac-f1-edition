@@ -39,7 +39,7 @@ function renderSettings() {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.lite, onchange: e => { st.lite = e.target.checked; applyLite(st.lite); API.post('/settings', { lite: st.lite }); } }), 'Interface légère : sans flou ni animations de fond (plus fluide sur un PC modeste)'),
       h('label', { class: 'f' }, 'Musique du menu', slider(0, 100, st.musicVol != null ? st.musicVol : 35, v => { st.musicVol = v; FX.setVolumes(v / 100, (st.sfxVol != null ? st.sfxVol : 60) / 100); }, v => v ? v + ' %' : 'coupée')),
       h('label', { class: 'f' }, 'Sons de l\'interface', slider(0, 100, st.sfxVol != null ? st.sfxVol : 60, v => { st.sfxVol = v; FX.setVolumes((st.musicVol != null ? st.musicVol : 35) / 100, v / 100); FX.play('move'); }, v => v ? v + ' %' : 'coupés'))),
-    h('div', { class: 'muted small mt' }, 'Bande originale de F1 2021 (un morceau par écran) ; elle se coupe toute seule dès que le jeu passe devant.'),
+    h('div', { class: 'muted small mt' }, 'La musique n\'est pas fournie : mets tes propres MP3 dans app\\ui\\music (main_menu.mp3, career.mp3, grand_prix.mp3…). Elle se coupe toute seule dès que le jeu passe devant.'),
     padPanel(st)],
     ['Dossiers',
     h('div', { class: 'form' },

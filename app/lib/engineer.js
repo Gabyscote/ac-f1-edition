@@ -42,7 +42,7 @@ module.exports = function (getAcRoot, DATA) {
   let seq = 0, py = null, pyChecked = false, pyAt = 0, polAt = 0;
   const dir = () => path.join(getAcRoot(), 'apps', 'lua', 'Gaby_Strategie_IA', 'data');
 
-  let player = { name: 'Gabriel', number: 88 }; // remplace a chaque question par le profil du launcher
+  let player = { name: '', number: '' }; // remplace a chaque question par le profil du launcher
   function messages(q, facts) {
     const sys = SYSTEM.replace('{PILOTE}', player.name || 'ton pilote').replace('{NUMERO}', player.number || '');
     const m = [{ role: 'system', content: sys + '\n\nDONNÉES EN DIRECT :\n' + facts }];

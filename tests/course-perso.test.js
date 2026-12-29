@@ -25,7 +25,7 @@ test('plateau : meme voiture, livrees differentes, a la carte', () => {
     gt_a: car('gt_a', 'GT A', { tags: ['gt3'], skins: skins('s1', 's2', 's3') }),
     gt_b: car('gt_b', 'GT B', { tags: ['gt3'], skins: skins('b1') }),
   }, tracks: {} }, packs: [] };
-  const CP = CPmod({ S, data, cfg: () => ({}), profile: () => ({ name: 'Gaby Test', nat: 'FRA' }), settings: () => ({}), weatherName: () => n => n });
+  const CP = CPmod({ S, data, cfg: () => ({}), profile: () => ({ name: 'Alex Test', nat: 'FRA' }), settings: () => ({}), weatherName: () => n => n });
   const same = CP.buildEntries({ car: 'gt_a', skin: 's1', grid: { mode: 'same', opponents: 4 } });
   assert.strictEqual(same.length, 5);
   assert.ok(same[0].isPlayer && same[0].skin === 's1');
@@ -76,7 +76,7 @@ test('course libre : seul, une seule seance, sans course', () => {
   for (const d of [data, path.join(docsAc, 'cfg'), acRoot]) fs.mkdirSync(d, { recursive: true });
   const S = { content: { cars: { gt_a: car('gt_a', 'GT A', { tags: ['gt3'], skins: skins('s1', 's2') }) },
     tracks: { piste: { id: 'piste', layouts: { '': { layout: '', name: 'Piste', pitboxes: 10, ai: false, length: 4000 } } } } }, packs: [] };
-  const CP = CPmod({ S, data, cfg: () => ({ acRoot, docsAc }), profile: () => ({ name: 'Gaby Test' }), settings: () => ({}), weatherName: () => n => n });
+  const CP = CPmod({ S, data, cfg: () => ({ acRoot, docsAc }), profile: () => ({ name: 'Alex Test' }), settings: () => ({}), weatherName: () => n => n });
   const go = b => { const ev = CP.launch(Object.assign({ car: 'gt_a', skin: 's1', track: 'piste', layout: '' }, b)); return { ev, ini: fs.readFileSync(ev.iniFile, 'latin1') }; };
   try {
     // reglages d'une course laisses par erreur : la course libre les ignore ; un trace sans trajectoire d'IA convient

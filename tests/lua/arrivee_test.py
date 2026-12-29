@@ -22,7 +22,7 @@ SES = { type = 3 }
 script = {}
 ac = { FolderID = {}, getFolder = function() return '/nulle/part' end, SessionType = { Race = 3 }, CameraMode = { Cockpit = 0, Free = 6 }, GamepadButton = { A = 1 },
   log = function(t) LOG[#LOG + 1] = t end, getCar = function(i) return CARS[i] end, getSim = function() return SIM end, getSession = function() return SES end,
-  getDriverName = function(i) return i == 0 and 'Gabriel Roger' or 'Pilote ' .. i end, store = function(k, v) STORE[k] = v end, load = function(k) return STORE[k] end,
+  getDriverName = function(i) return i == 0 and 'Alex Martin' or 'Pilote ' .. i end, store = function(k, v) STORE[k] = v end, load = function(k) return STORE[k] end,
   setCurrentCamera = function(m) SIM.cameraMode = m end, isKeyDown = function() return KEY end, isGamepadButtonPressed = function() return false end,
   getJoystickCount = function() return 1 end, getJoystickButtonsCount = function() return 12 end, isJoystickButtonPressed = function(_, b) return BTN[b] == true end,
   -- piste droite le long de z, 12 m de large
@@ -106,7 +106,7 @@ def bouton_en_roulant():
     L.execute('BTN[3] = true avance(4) BTN[3] = false'); assert L.eval('PRISES') == 0, 'en roulant, un autre bouton ne termine pas'
     L.execute('appui() avance(1)'); assert L.eval('AUTO') is True and etat(L) == 1 and L.eval('PRISES') == 1 and L.eval('hud()') is True
     assert dit(L, 'PODIUM') and dit(L, 'P2') and L.eval('#POSE') == 0 and L.eval('FREIN') == 0
-    L.execute('avance(8.5) hud()'); assert dit(L, 'Gabriel Roger') and dit(L, 'Pilote 3') and dit(L, 'Pilote 5') and not dit(L, 'Pilote 1')
+    L.execute('avance(8.5) hud()'); assert dit(L, 'Alex Martin') and dit(L, 'Pilote 3') and dit(L, 'Pilote 5') and not dit(L, 'Pilote 1')
     L.execute('avance(4.5)'); assert L.eval('AUTO') is False and L.eval('#POSE') == 1 and L.eval('CARS[0].position.x') == 14, log(L)
     L.execute('avance(1) hud()'); assert L.eval('FINAL.on') and dit(L, 'CLASSEMENT FINAL') and not L.eval('M.on')
     assert all(11 < x < 61 for x in L.eval('FOV').values())

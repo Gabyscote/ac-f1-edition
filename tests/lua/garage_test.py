@@ -230,8 +230,8 @@ def infos_course():
     L.execute("clic('Pneus et essence')"); assert dit(L, 'Il manque 7 L')
     L.execute("avance(.5) clic('Mettre l\\'essence de la course')"); assert L.eval("reg('FUEL')") == 42 and not dit(L, 'Il manque')
     L = monde(course, f1.replace('ks x', 'autre')); assert not dit(L, 'Pluie vers'), "meteo d'une autre course"
-    L = monde(course + "SES.laps, SES.durationMinutes, SES.isTimedRace = 0, 60, true ", "GARAGE = 1, CAT = 'endurance', REFUEL = 1, CLS = 'HHLLLH', RELAY = 1, COPILOT = 'Samuel'")
-    for t in ('60 min, environ 40 tours', 'Autorisé', 'Dans ta catégorie', 'P2 sur 3', 'Samuel'): assert dit(L, t), (t, [d[2] for d in L.eval('DRAW').values()])
+    L = monde(course + "SES.laps, SES.durationMinutes, SES.isTimedRace = 0, 60, true ", "GARAGE = 1, CAT = 'endurance', REFUEL = 1, CLS = 'HHLLLH', RELAY = 1, COPILOT = 'Hugo'")
+    for t in ('60 min, environ 40 tours', 'Autorisé', 'Dans ta catégorie', 'P2 sur 3', 'Hugo'): assert dit(L, t), (t, [d[2] for d in L.eval('DRAW').values()])
     L.execute("clic('Pneus et essence')"); assert not dit(L, 'Il manque')
 
 @test
@@ -256,7 +256,7 @@ def tient_a_l_ecran():
             for x in [list(x.values()) for x in L.eval('DRAW').values()]:
                 if x[0] == 'T': assert x[3] >= 0 and x[4] >= 0 and x[4] + x[2] <= h and x[3] + len(x[1].encode()) * x[2] * 0.5 <= w + 1, (w, h, aller, x)
                 else: assert x[1] >= 0 and x[3] <= w + 1 and x[4] <= h + 1, (w, h, aller, x[:5])
-            if aller == "clic('Classement')": assert sum(1 for x in L.eval('DRAW').values() if x[1] == 'T' and ('Pilote' in x[2] or 'Gabriel' in x[2])) == 22
+            if aller == "clic('Classement')": assert sum(1 for x in L.eval('DRAW').values() if x[1] == 'T' and ('Pilote' in x[2] or 'Alex' in x[2])) == 22
 
 if __name__ == '__main__':
     bad = 0

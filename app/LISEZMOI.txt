@@ -50,7 +50,7 @@ CMRT HUD
 * Course rapide > « Plateau personnalisé… » : tu composes la grille avec des écuries (2 pilotes + voiture) de n'importe quelles saisons.
 * Ingénieur vocal : fenêtre « Ingenieur radio (voix) » dans la barre des applis du jeu. Elle ouvre le micro tout de suite
   (« Où est Hamilton ? », « écarts », « pneus », « essence », « mon coéquipier », « qui est devant ? », « météo », « répète »).
-  Question écrite possible. Touche : Options > Commandes > « Gaby MIC ». Utilise la reconnaissance vocale de Windows (français).
+  Question écrite possible. Touche : Options > Commandes > « Parler à ton ingénieur » (page Touches et symboles). Utilise la reconnaissance vocale de Windows (français).
 
 --- 123 : MULTIJOUEUR (1.3.0) ---
 Menu > Multijoueur.

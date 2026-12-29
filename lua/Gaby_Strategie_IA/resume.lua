@@ -1,5 +1,5 @@
 -- Resume TV : tes moments forts s'enchainent tout seuls dans le replay, vus par les cameras du circuit.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 --
 -- moments.lua connait les moments et sait placer le replay ; ici on choisit les extraits, on les enchaine et on les habille.
 -- Demande par le launcher (ouvrir.json, tv = 1) ou par le bouton de la fenetre « Moments forts ».

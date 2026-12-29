@@ -1,7 +1,7 @@
 -- « Maintiens un bouton pour passer » : volant, manette (A), Espace ou Entree. Commun a la fin de course et au resume TV.
 -- Il faut garder l'appui (hold, en s) : une palette de vitesse ne suffit pas, et un bouton deja enfonce au debut (levier en H) ne compte pas.
 -- Rend une fonction (dt, skip) : skip = une palette est tenue, son bouton ne compte pas. Elle repond : appui termine ?, part de l'appui (0 a 1).
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 return function(hold)
   local stuck, first, held, keys = {}, true, 0, false
   local function pressed(skip)

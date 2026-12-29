@@ -43,9 +43,9 @@ test.before(async () => {
 });
 test.after(() => { try { srv.kill(); } catch (e) { /* */ } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* */ } });
 
-test('Mon Ecurie en F1, puis les championnats a cote : Samuel court toujours', async () => {
+test('Mon Ecurie en F1, puis les championnats a cote : Hugo court toujours', async () => {
   const p = (await get('/api/ecurie/proposition')).packs[0];
-  const s = await post('/api/new/myteam', { packId: p.id, teamName: 'Porsche', color: '#d5001c', chassisCar: p.livery.car, liverySkin: p.livery.skin, customMate: { name: 'Samuel Vérel', number: '8' }, level: 'normal', format: 100, settings: { format: 'race' } });
+  const s = await post('/api/new/myteam', { packId: p.id, teamName: 'Porsche', color: '#d5001c', chassisCar: p.livery.car, liverySkin: p.livery.skin, customMate: { name: 'Hugo Durand', number: '8' }, level: 'normal', format: 100, settings: { format: 'race' } });
   const i = await post('/api/v2/a-cote/' + s.id, { cats: ['gt', 'endurance', 'sf', 'fe'].map(cat => ({ cat })) });
   assert.ok(i.sides.length >= 3);
   for (const x of [{ id: s.id, category: 'f1' }].concat(i.sides)) {
@@ -54,26 +54,26 @@ test('Mon Ecurie en F1, puis les championnats a cote : Samuel court toujours', a
     } else {
       const ev = (await post('/api/save/' + x.id + '/launch')).event;
       assert.strictEqual(ev.entries.length, PITS, x.category); assert.ok(ev.entries[0].isPlayer);
-      assert.ok(ev.dropped.length && !ev.dropped.includes('Samuel Vérel'));
+      assert.ok(ev.dropped.length && !ev.dropped.includes('Hugo Durand'));
     }
     const cars = iniCars();
     assert.strictEqual(cars.length, PITS, x.category + ' : une voiture par stand');
-    assert.ok(cars.includes('Samuel Vérel'), x.category + ' : ' + cars);
+    assert.ok(cars.includes('Hugo Durand'), x.category + ' : ' + cars);
     await post(x.engine === 'endu' ? '/api/v2/endurance/save/' + x.id + '/cancel' : '/api/save/' + x.id + '/event/cancel');
   }
 });
 
-test('course rapide avec ta livree : Samuel, simple adversaire, garde aussi sa place', async () => {
+test('course rapide avec ta livree : Hugo, simple adversaire, garde aussi sa place', async () => {
   const st = await get('/api/state');
   let vus = 0;
-  for (const v of st.juniors.flatMap(j => j.variants).filter(x => fs.existsSync(path.join(tmp, 'ac', 'content', 'cars', x.car, 'skins', '88_Gabriel_Roger_Porsche')))) {
-    const s = await post('/api/new/quick', { packId: v.id, livery: '88_Gabriel_Roger_Porsche', color: '#d5001c', event: 'suzuka', settings: { format: 'race' } });
+  for (const v of st.juniors.flatMap(j => j.variants).filter(x => fs.existsSync(path.join(tmp, 'ac', 'content', 'cars', x.car, 'skins', '88_Alex_Martin_Porsche')))) {
+    const s = await post('/api/new/quick', { packId: v.id, livery: '88_Alex_Martin_Porsche', color: '#d5001c', event: 'suzuka', settings: { format: 'race' } });
     const r = await post('/api/save/' + s.id + '/launch');
     if (!r.event.dropped.length) continue;
     vus++;
     assert.strictEqual(r.event.entries.length, PITS, v.id);
-    assert.ok(!r.event.dropped.includes('Samuel Vérel'), v.id + ' retires : ' + r.event.dropped);
-    assert.ok(iniCars().includes('Samuel Vérel'), v.id);
+    assert.ok(!r.event.dropped.includes('Hugo Durand'), v.id + ' retires : ' + r.event.dropped);
+    assert.ok(iniCars().includes('Hugo Durand'), v.id);
   }
   assert.ok(vus, 'au moins un championnat avec trop de voitures');
 });

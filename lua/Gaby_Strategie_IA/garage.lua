@@ -1,6 +1,6 @@
 -- Menu d'avant la piste : tu es assis dans ta voiture et notre menu remplace celui d'Assetto Corsa (partir, reglages, pneus et essence,
 -- classement, recommencer, seance suivante, quitter). Echap rend le menu d'origine, et il revient seul si quelque chose se bloque.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local M = { on = false }
 local okS, Style = pcall(require, 'cmrtstyle')
 local okH, Hud = pcall(require, 'hud')

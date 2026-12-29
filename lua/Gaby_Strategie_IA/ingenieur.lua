@@ -5,7 +5,7 @@
 --   * les conseils tiennent compte de la voiture et de la categorie (DRS, ravitaillement, classes, course au temps).
 -- ctx.track = { mode = 'green'|'vsc'|'sc'|'red', phase = 'on'|'ending'|nil, label = 'VSC'|'FCY', limit = km/h, where = texte,
 --   yellows = { { id, s = position 0..1, sector, turn, name, cars = {..}, double, ahead = metres } } }
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 -- Priorites : 3 et plus = ce qui aide a piloter ou a decider, dit en « important seulement » (reglage par defaut).
 --             0 a 2 = ce que l'ecran montre deja (places, ecarts, chronos de course, encouragements), dit seulement en « tout ».
 local I = {}
