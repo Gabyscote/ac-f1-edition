@@ -347,7 +347,7 @@ local function carHealth(dt, me)
   end
   local flat = false
   for k = 0, 3 do if G(me.wheels[k], 'isBlown', false) == true then flat = true end end
-  if flat and not st.flat then R.push(4, { { f = 'blown' } }, 'crevaison', 60) end
+  if flat and not st.flat and not (Degats and Degats.out(0)) then R.push(4, { { f = 'blown' } }, 'crevaison', 60) end
   st.flat = flat
 end
 

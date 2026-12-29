@@ -385,7 +385,7 @@ function M.update(dt, sim, opts)
       -- hors piste (stands, degagement, muret) : pas une voiture a menager
       if math.abs(a.x) < 25 then
         cars[#cars + 1] = a
-        if i > 0 and c.isAIControlled and not c.isRaceFinished then la[i] = a end
+        if i > 0 and c.isAIControlled and not c.isRaceFinished and not (Degats and Degats.out(i)) then la[i] = a end
       end
     end
   end

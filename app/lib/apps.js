@@ -646,6 +646,7 @@ function writeAiConfig(acRoot, o) {
     'CUTSCENE=' + (o.cutscene ? 1 : 0), 'PODIUM=' + (o.podium ? 1 : 0), 'FINAL=' + (o.final ? 1 : 0), 'MUSIQUE=' + (o.final && o.musiqueFin && o.musiqueVol ? o.musiqueFin : ''), 'MUSIQUE_VOL=' + (o.musiqueVol || 0), // scene de fin de course (arrivee.lua), podium (podium.lua), classement final puis retour au launcher (final.lua)
     'GARAGE=' + (o.garage === false ? 0 : 1), // menu d'avant la piste, assis dans la voiture (garage.lua) ; 0 = menu d'Assetto Corsa
     'RETOURS=' + ([-1, 1, 3, 5].includes(+o.retours) ? +o.retours : 0), // retours en arriere par course (retour.lua) : -1 = sans limite, 0 = aucun
+    'DEGATS=' + ([1, 2, 3].includes(+o.degats) ? +o.degats : 0), // crevaisons et roues arrachees (degats.lua) : 1 leger, 2 realiste, 3 severe, 0 = coupe
     'FORMES=' + require('./touches').formesIni(), // dessin de chaque bouton du volant (symboles.lua)
     'MODE=' + cl(o.mode || 'quick'), 'CAREER=' + (o.career ? 1 : 0), 'CAT=' + cl(o.cat || ''), 'TRACK=' + cl(o.track), 'CAR=' + cl(o.car), 'STAMP=' + Math.floor(Date.now() / 1000), 'ONLINE=0', ''].join('\r\n');
   fs.writeFileSync(path.join(dir, 'f1e_ia.ini'), txt, 'utf8');
