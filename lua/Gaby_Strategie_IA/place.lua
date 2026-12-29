@@ -2,7 +2,7 @@
 -- Fenetre « CMRT Settings » ouverte : tous se montrent, meme ceux qui n'ont rien a dire (gabyStrat.placement, pose par le HUD CMRT).
 -- Un panneau dessine par ui.onExclusiveHUD demande sa place a M.at(id, largeur, hauteur) ; les vraies fenetres appellent M.window(id, titre).
 -- Place gardee : ecart au milieu et au haut de l'ecran, en hauteurs d'ecran (reste juste si l'ecran change).
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local M = { on = false }
 local okS, Style = pcall(require, 'cmrtstyle')
 -- x : bord gauche (mid : milieu) par rapport au milieu de l'ecran ; w, h : cadre montre pendant le placement (pour un ecran de 1080)
