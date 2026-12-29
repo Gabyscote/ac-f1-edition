@@ -129,16 +129,19 @@ test('saison : avant-course, course jouee, interview, permis suspendu, reservist
   let puni = null, joue = 0;
   while (!puni) {
     const ev = (await post(url + '/launch')).event, n = ev.entries.length, me = ev.entries.findIndex(e => e.isPlayer);
-    if (!joue) assert.strictEqual(ev.sessions.find(x => x.type === 'R').laps, laps, 'la course repart de zero apres le tour de formation');
+    if (!joue) assert.strictEqual(ev.sessions.find(x => x.type === 'R').laps, laps, 'la distance de la course ne change pas');
+    assert.match(fs.readFileSync(ev.iniFile, 'utf8'), new RegExp('^RACE_LAPS=' + (ev.sessions.find(x => x.type === 'R').laps + 1) + '\\r?$', 'm'), 'le jeu compte le tour de formation en plus');
     assert.match(ini(), /^FORMATION=1\r?$/m); assert.match(ini(), /^STANDS=35\r?$/m); assert.match(ini(), /^PEPIN=/m);
     if (joue) assert.match(ini(), /IA_RANCUNE=\d/); // celui qu'on a touche la course d'avant
     const L = ev.sessions.find(x => x.type === 'R').laps, tours = [];
     for (let k = 0; k < L; k++) for (let c = 0; c < n; c++) tours.push({ lap: k, car: c, time: 90000 + c * 200, cuts: 0, tyre: k < L / 2 ? 'SM' : 'SS' });
-    fs.writeFileSync(path.join(tmp, 'docs', 'out', 'race_out.json'), JSON.stringify({ players: new Array(n).fill({}), sessions: [{ type: 3, lapsCount: L, raceResult: Array.from({ length: n }, (_, i) => i), laps: tours, lapstotal: new Array(n).fill(L) }] }));
+    fs.writeFileSync(path.join(tmp, 'docs', 'out', 'race_out.json'), JSON.stringify({ players: new Array(n).fill({}), sessions: [{ type: 3, lapsCount: L + 1, raceResult: Array.from({ length: n }, (_, i) => i), laps: Array.from({ length: n }, (_, car) => ({ lap: 0, car, time: 240000, cuts: 0 })).concat(tours), lapstotal: new Array(n).fill(L + 1) }] }));
     // contacts notes par l'appli du jeu : deux gros, de ta faute, avec les memes pilotes
     const autres = ev.entries.map((e, i) => i).filter(i => i !== me).slice(0, 2);
-    fs.writeFileSync(path.join(tmp, 'ac', 'apps', 'lua', 'Gaby_Strategie_IA', 'f1e_race.json'), JSON.stringify({ exits: 0, contacts: autres.map(other => ({ other, sev: 2, fault: true })), tyres: ['SM', 'SS'], ncomp: 3 }));
+    fs.writeFileSync(path.join(tmp, 'ac', 'apps', 'lua', 'Gaby_Strategie_IA', 'f1e_race.json'), JSON.stringify({ exits: 0, formation: 1, grid: 5, laps: tours.map(x => ({ car: x.car, time: x.time, cuts: 0 })), contacts: autres.map(other => ({ other, sev: 2, fault: true })), tyres: ['SM', 'SS'], ncomp: 3 }));
     s = await post(url + '/event/apply', { mode: 'normal' }); joue++;
+    const gp = s.season.calendar.map(c => (c.results || {}).gp).filter(Boolean).pop(), moi = gp.order.find(o => o.id === 'player'); // le tour de formation n'est ni dans les tours ni dans le temps
+    assert.ok(gp.order.every(o => o.laps === undefined || o.laps === L) && moi, JSON.stringify(gp).slice(0, 500));
     assert.ok(s.vie.itw && s.vie.unes.length === joue, 'interview et une apres chaque course');
     const f = await post(url + '/interview', { n: 0 }); assert.ok(f.vie.itw.done);
     assert.strictEqual((await req('POST', url + '/interview', { n: 0 })).code >= 400, true);

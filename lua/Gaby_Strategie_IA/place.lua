@@ -8,9 +8,10 @@ local okS, Style = pcall(require, 'cmrtstyle')
 -- x : bord gauche (mid : milieu) par rapport au milieu de l'ecran ; w, h : cadre montre pendant le placement (pour un ecran de 1080)
 local DEF = {
   course = { x = 160, y = 128, w = 460, h = 190, title = 'TOUR DE FORMATION, GRILLE, PROBLÈMES' },
+  feux = { x = 0, y = 350, w = 500, h = 100, mid = true, title = 'FEUX DE DÉPART' },
   centre = { x = 0, y = 200, w = 300, h = 90, mid = true, title = 'FIN DE COURSE, RETOUR' },
 }
-local ORDER = { 'course', 'centre' }
+local ORDER = { 'course', 'feux', 'centre' }
 local P, drag, seen, clock, last = {}, nil, -10, 0, nil
 
 local function get(id)

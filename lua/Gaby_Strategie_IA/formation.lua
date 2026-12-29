@@ -1,45 +1,78 @@
--- Tour de formation (reglage FORMATION=1) : apres les feux du jeu, un tour lent derriere la premiere voiture, chacun revient sur sa case,
--- puis la seance est relancee : le vrai depart du jeu, avec les feux du HUD et des IA qui partent normalement.
--- (essaye en jeu le 2026-12-29 : le jeu met en abandon toute IA immobile depuis 10 a 25 s ; les retenir sur la grille le temps de nos propres feux
--- etait donc impossible.) La relance remet la course a zero : pas de tour en plus.
+-- Tour de formation (reglage FORMATION=1) : apres les feux du jeu, un tour lent derriere la premiere voiture, chaque IA vient se ranger sur sa case,
+-- puis nos cinq feux et un depart arrete. AUCUNE relance de seance (choix de gaby) : pneus, freins et essence restent ceux du tour, et le joueur part
+-- d'ou il s'est arrete. Trop loin : tant pis pour lui ; trop avance : penalite.
+-- Le jeu met en abandon toute IA immobile 10 a 25 s : physics.preventAIFromRetiring, rappele a chaque image, l'en empeche.
+-- Le launcher ajoute un tour a la course ; tour.lua (global Tour) le retire partout ou un tour est lu.
 -- Globale dans l'appli principale (limite de 60 variables externes de LuaJIT). Au moindre souci, tout le monde est relache et la course continue.
-local F = { on = false, restart = false }
+local F = { on = false }
 local okS, Style = pcall(require, 'cmrtstyle')
-local Grille = require('grille')   -- fin du tour : adversaires transparents, cadre de la case, radar de placement
+local Grille = require('grille')   -- fin du tour : adversaires sans contact, cadre de la case, radar de placement
 local FREE = 1000
--- jam : s a l'arret en plein tour avant qu'une voiture devienne traversable (carambolage vu en jeu : le peloton restait bloque, 9 abandons) ;
--- ghost : m avant sa case ou les adversaires ne genent plus ; still : s a l'arret pour etre gare (stillFar si l'on est encore a plus de far metres : on peut se rapprocher) ; late, lateMe : attente apres la premiere IA garee,
--- plus longue si le joueur est en train de se garer ; own : m au-dela de la case
-local C = { near = 300, park = 12, wait = 30, late = 9, lateMe = 25, max = 420, own = 8, hold = 2.5, start = 12, ghost = 400, still = 0.8, jam = 3, far = 3, stillFar = 4 }
+-- jam : s a l'arret en plein tour avant qu'une voiture devienne traversable ; ghost : m avant sa case ou les adversaires ne genent plus ;
+-- line : m avant sa case ou l'IA se decale vers sa file ; still, stillFar : s a l'arret pour etre gare (a moins, a plus de far m) ; park : m ou l'arret compte ;
+-- gone : m au-dela de la case, le joueur est reparti ; late, lateMe : attente apres la premiere IA garee, plus longue si c'est le joueur qui manque ;
+-- settle : s avant les feux ; ahead, far2 : m devant sa case pour +5 s, +10 s ; ramp : s pour quitter sa file ; wake : s ou l'on surveille les departs
+local C = { near = 300, line = 220, park = 60, late = 45, lateMe = 60, max = 480, hold = 1.5, ghost = 400, still = 0.8, jam = 3, far = 3, stillFar = 3, gone = 25,
+  settle = 2, ahead = 0.6, far2 = 8, ramp = 4, wake = 8 }
 F.config = C
 local enabled, S = false, nil
 
 local function say(radio, prio, fam) if radio then pcall(radio.push, prio, { { f = fam } }, fam, 30) end end
 local function setOn(v) F.on = v; if Depart then Depart.on = v end end -- comme le depart lance : ni drapeaux, ni combats, ni voitures lentes
-local function freeAll(sim)
-  for i = 1, sim.carsCount - 1 do
-    pcall(physics.setAITopSpeed, i, FREE); pcall(physics.setAIThrottleLimit, i, 1); pcall(physics.setAICaution, i, 1)
+local function car(i) return Tour and Tour.car(i) or ac.getCar(i) end
+local function shift(v) if Tour then pcall(ac.store, 'gabyStrat.tour', v); Tour.poll() end end
+-- le vrai depart n'est pas encore donne (appele avant F.update dans la meme image)
+function F.pending() return F.on or enabled and S ~= nil and S.phase == 'grille' end
+
+local function free(i) pcall(physics.setAITopSpeed, i, FREE); pcall(physics.setAIThrottleLimit, i, 1); pcall(physics.setAICaution, i, 1); pcall(physics.setAIStopCounter, i, 0) end
+local function side(i, k) local g = S.slot[i]; if g and g.side then pcall(physics.setAISplineAbsoluteOffset, i, g.side * k, k > 0) end end
+
+-- ---------- temps du premier tour : du feu vert a la ligne ----------
+local function chronoStart(sim)
+  if not Tour or not Tour.on then return end
+  S.base, S.add = {}, {}
+  for i = 0, sim.carsCount - 1 do
+    local c = car(i)
+    if c then
+      S.base[i] = { n = c.lapCount or 0, t = c.lapTimeMs or 0 }
+      if S.base[i].n > 0 then S.add[i] = -S.base[i].t; S.fresh = true end   -- grille apres la ligne : le tour du jeu est deja commence
+    end
   end
-  pcall(physics.lockUserControlsFor, 0)
 end
+local function chronoFollow()
+  for i, b in pairs(S.base or {}) do
+    local c = not S.add[i] and car(i)
+    if c and c.lapCount > b.n then S.add[i] = (c.previousLapTimeMs or 0) - b.t; S.fresh = true end
+  end
+  if not S.fresh then return end
+  S.fresh = nil
+  local t = {}
+  for i, ms in pairs(S.add) do t[#t + 1] = i .. ':' .. math.floor(ms) end
+  shift('1|' .. table.concat(t, ';'))
+end
+
 local function stop(sim, why)
-  if F.on then freeAll(sim or ac.getSim()); setOn(false) end
-  F.restart = false
-  Grille.leave()   -- en piste : une voiture ne redevient solide qu'une fois loin du joueur (F.update continue de regarder)
+  if F.on then
+    sim = sim or ac.getSim()
+    for i = 1, sim.carsCount - 1 do free(i); side(i, 0) end
+    setOn(false)
+    pcall(physics.lockUserGearboxFor, 0, false)
+    if S then pcall(chronoStart, sim) end
+  end
+  Grille.leave()   -- en piste : une voiture ne redevient solide qu'une fois degagee (F.update continue de regarder)
   if S then S.phase = 'fini' end
   if why then ac.log('[F1E formation] ' .. why) end
 end
 
 function F.configure(cfg)
-  -- la relance fait relire la configuration : surtout ne pas oublier qu'on attend le vrai depart
-  if not F.restart then stop(); S = nil end
+  stop(); S = nil
   enabled = cfg ~= nil and tonumber(cfg.FORMATION or 0) == 1 and tonumber(cfg.ROLLING or 0) ~= 1
 end
 
--- voiture arrivee : elle s'arrete la
+-- voiture arrivee : elle s'arrete la, et le jeu ne la compte pas en abandon
 local function hold(i)
-  if i == 0 then return physics.lockUserControlsFor(0.5) end
   physics.setAITopSpeed(i, 0); physics.setAIThrottleLimit(i, 0); physics.setCarVelocity(i, vec3(0, 0, 0))
+  pcall(physics.preventAIFromRetiring, i)
 end
 
 -- chemin fait par chaque voiture depuis sa case (1 = un tour), quelle que soit la place de la ligne d'arrivee ; premiere IA et derniere voiture
@@ -61,6 +94,16 @@ local function track(sim, sc)
   return lead, tail
 end
 
+-- le joueur se gare lui-meme, ou il veut : on regarde seulement s'il est arrete. Il peut encore se rapprocher ou reculer avant les feux.
+local function mine(dt, c, g, left, L)
+  if left < math.min(C.ghost, L * 0.15) and g.run > 0.5 then S.close = true; Grille.open(g) end
+  S.still = S.close and left < C.park and c.speedKmh < 1.5 and (S.still or 0) + dt or 0
+  S.gone = S.close and left < -C.gone
+  S.placed[0] = S.gone or S.still > (math.abs(left) < C.far and C.still or C.stillFar) or nil
+  g.left = left
+  if not S.placed[0] and c.speedKmh > S.cap * 1.2 + 3 then pcall(physics.forceUserThrottleFor, 0.25, 0) end
+end
+
 local function lap(dt, sim, sc)
   local L = (sim.trackLengthM or 0) > 500 and sim.trackLengthM or 5000
   local all, first, tail = true, track(sim, sc)
@@ -70,17 +113,9 @@ local function lap(dt, sim, sc)
       local left = (1 - g.run) * L
       S.stuck[i] = c.speedKmh < 5 and S.t > 10 and (S.stuck[i] or 0) + dt or 0
       if i > 0 and S.stuck[i] > C.jam then Grille.ghost(i) end
-      if S.placed[i] then hold(i)
-      elseif i == 0 then
-        -- le joueur se gare lui-meme : on attend qu'il s'arrete, ou qu'il depasse sa case
-        if left < math.min(C.ghost, L * 0.15) and g.run > 0.5 then
-          S.close = true
-          Grille.open(g)
-        end
-        S.still = left < C.park and c.speedKmh < 1.5 and (S.still or 0) + dt or 0
-        if S.still > (left < C.far and C.still or C.stillFar) or left <= 0 and (c.position - g.pos):length() > C.own then S.placed[0] = true; S.me = 0
-        elseif c.speedKmh > S.cap * 1.2 + 3 then pcall(physics.forceUserThrottleFor, 0.25, 0) end
-      elseif left < C.park then S.placed[i] = true; S.late = S.late or 0
+      if i == 0 then mine(dt, c, g, left, L)
+      elseif S.placed[i] then hold(i)
+      elseif left < 0.2 then S.placed[i] = true; S.late = S.late or 0; hold(i)
       else
         -- celles de devant ralentissent quand le peloton s'etire, pour que tout le monde arrive ensemble sur la grille
         local top = i == first and S.cap * 0.88 or S.cap
@@ -89,57 +124,109 @@ local function lap(dt, sim, sc)
         pcall(physics.setAITopSpeed, i, top)
         pcall(physics.setAIThrottleLimit, i, c.speedKmh < 30 and (left < C.near and 0.5 or 1) or 0.7)
         pcall(physics.setAICaution, i, i == first and 1 or 3)
+        if left < C.line and g.run > 0.5 then side(i, math.min(1, (C.line - left) / 130)) end
+        -- derniers metres : freinage doux jusqu'a la case
+        local v, vmax = c.speedKmh / 3.6, math.sqrt(3 * left) + 0.8
+        if left < 40 and v > vmax and c.velocity then
+          local k = vmax / v
+          physics.setCarVelocity(i, vec3(c.velocity.x * k, c.velocity.y * k, c.velocity.z * k))
+        end
       end
-      if not S.placed[i] then all = false end
+      if not S.placed[i] and not (i > 0 and S.stuck[i] > 10) then all = false end
     end
   end
   if S.close then for i in pairs(S.slot) do if i > 0 and i ~= sc then Grille.ghost(i) end end end
   Grille.update(dt, S.placed[0])
   if S.late then S.late = S.late + dt end
-  if S.me then S.me = S.me + dt end
   S.all = all and (S.all or 0) + dt or nil
   -- tout le monde est la, ou les derniers tardent trop
-  return (S.all or 0) > C.hold or (S.me or 0) > C.wait or (S.late or 0) > (S.close and (S.placed[0] and S.me > C.hold and C.late or C.lateMe) or C.late) or S.t > C.max
+  return (S.all or 0) > C.hold or (S.late or 0) > (S.placed[0] and C.late or C.lateMe) or S.t > C.max
+end
+
+-- feu vert : le joueur part d'ou il est. Devant sa case, il est puni ; derriere, il a seulement perdu des metres.
+local function judge()
+  local g, r = S.slot[0], Grille.measure()
+  if not g or not r or not g.left or g.left > C.park then return end
+  local ahead = S.gone and C.gone or -r.along
+  if ahead <= C.ahead then return end
+  local sec = ahead > C.far2 and 10 or 5
+  ac.log(string.format('[F1E formation] joueur %.1f m devant sa case : +%d s', ahead, sec))
+  if F.penalty then F.penalty(sec, S.gone and 'DÉPART ANTICIPÉ' or 'DEVANT TA CASE') end
+end
+
+local function green(sim, radio)
+  pcall(judge)
+  chronoStart(sim)
+  S.phase, S.p, S.react = 'vert', 0, {}
+  for i in pairs(S.slot) do
+    if i > 0 then S.react[i] = S.placed[i] and 0.15 + 0.35 * math.random() or 0 end
+  end
+  setOn(false)
+  Grille.leave()
+  say(radio, 4, 'form_vert')
+  ac.log('[F1E formation] feu vert')
+end
+
+-- juste apres le vert : chaque IA part a son temps de reaction, puis quitte sa file en douceur ; une voiture restee sur place est relancee
+local function away(dt, sc)
+  S.p = S.p + dt
+  for i, at in pairs(S.react) do
+    if i ~= sc then
+      if at and S.p < at then hold(i)
+      elseif at then S.react[i] = false; free(i)
+      elseif S.p <= C.ramp + dt then side(i, math.max(0, 1 - S.p / C.ramp)) end
+      if not S.react[i] and S.p > 2.5 and S.placed[i] and S.p - (S.woke or 0) > 1 and (ac.getCar(i).speedKmh or 0) < 2 and not ac.getCar(i).isInPitlane then
+        free(i); pcall(physics.engageGear, i, 1); pcall(physics.preventAIFromRetiring, i)
+        S.again = true; ac.log('[F1E formation] voiture ' .. i .. ' relancee')
+      end
+    end
+  end
+  if S.again then S.woke, S.again = S.p, nil end
+  if S.p > C.wake then S.phase = 'fini'; for i in pairs(S.react) do side(i, 0) end end
+end
+
+local function note(sim, sc)
+  S = { t = 0, phase = 'grille', slot = {}, placed = {}, stuck = {}, lead = 1 }
+  local L, best = (sim.trackLengthM or 0) > 500 and sim.trackLengthM or 5000, 999
+  for i = 0, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if c and i ~= sc then
+      local g = { pos = c.position:clone(), look = c.look and c.look:clone(), s = (c.splinePosition or 0) % 1 }
+      S.slot[i] = g
+      if (c.racePosition or 999) < best then best, S.lead = c.racePosition, i end
+      -- ecart de la case a la trajectoire des IA (m, + a droite) : c'est la qu'elles viendront se ranger
+      pcall(function()
+        local a, b = ac.trackProgressToWorldCoordinate(g.s), ac.trackProgressToWorldCoordinate((g.s + 10 / L) % 1)
+        local fx, fz = b.x - a.x, b.z - a.z
+        local l = math.sqrt(fx * fx + fz * fz)
+        if l < 1 or l > 30 then return end
+        g.side = math.max(-9, math.min(9, ((g.pos.z - a.z) * fx - (g.pos.x - a.x) * fz) / l))
+      end)
+    end
+  end
 end
 
 function F.update(dt, sim, radio, sc)
-  if not F.on and not F.restart and Grille.any() then Grille.solid() end
-  if not enabled or sim.isPaused then return end
-  local s = ac.getSession(sim.currentSessionIndex)
-  if not s or s.type ~= ac.SessionType.Race or sim.isOnlineRace then if F.on or F.restart then stop(sim) end; S = nil; return end
-  if F.restart then
-    -- seance relancee : on part tout seul vers les feux, sans repasser par le menu
-    S.p = S.p + dt
-    if not sim.isSessionStarted then
-      if not S.off then Grille.reset() end   -- chacun est revenu sur sa case : les voitures redeviennent solides
-      S.off = true
-      S.ask = (S.ask or 1) + dt
-      if sim.isInMainMenu and S.ask >= 1 then S.ask = 0; pcall(ac.tryToStart, true) end
-      -- le jeu ne part pas : le menu revient, et le joueur demarre sans refaire de tour de formation
-      if sim.isInMainMenu and S.p > C.start then stop(sim, 'depart refuse : retour au menu'); S.skip = true end
-    elseif S.off then Grille.reset(); F.restart = false; S.phase = 'fini'; ac.log('[F1E formation] vrai depart')
-    elseif S.p > C.start then stop(sim, 'relance refusee : la course continue') end
-    return
-  end
+  if not F.on and Grille.any() then Grille.solid() end
+  local s = enabled and not sim.isPaused and ac.getSession(sim.currentSessionIndex)
+  if not s then if not enabled and Tour and Tour.on then shift('0') end return end
+  if s.type ~= ac.SessionType.Race or sim.isOnlineRace then if F.on then stop(sim) end; S = nil; if Tour and Tour.on then shift('0') end return end
   if not sim.isSessionStarted then
-    if S and S.skip then return end
+    if S and S.phase ~= 'grille' and Fin and Fin.own then return end -- resultats du jeu ouverts : la course est finie, rien n'est a refaire
     if F.on then stop(sim) end
     Grille.reset()
-    -- avant les feux : on note la case de chacun
-    S = { t = 0, phase = 'grille', slot = {}, placed = {}, stuck = {}, lead = 1 }
-    local best = 999
-    for i = 0, sim.carsCount - 1 do
-      local c = ac.getCar(i)
-      if c and i ~= sc then
-        S.slot[i] = { pos = c.position:clone(), look = c.look and c.look:clone(), s = (c.splinePosition or 0) % 1 }
-        if (c.racePosition or 999) < best then best, S.lead = c.racePosition, i end
-      end
-    end
+    if physics.allowed() and not (Tour and Tour.on and S and S.phase == 'grille') then shift('1') end
+    note(sim, sc)   -- avant les feux : on note la case de chacun
     return
   end
-  if not S or S.phase == 'fini' then if S then S.skip = nil end; return end
+  if not S then return end   -- appli rechargee en pleine course : Tour garde ce qui etait publie
+  if S.phase == 'vert' then
+    local ok, err = pcall(away, dt, sc)
+    if not ok then for i in pairs(S.react) do free(i); side(i, 0) end; S.phase = 'fini'; ac.log('[F1E formation] erreur : ' .. tostring(err)) end
+  end
+  if S.phase == 'vert' or S.phase == 'fini' then pcall(chronoFollow) return end
   if S.phase == 'grille' then
-    if not physics.allowed() then S.phase = 'fini'; ac.log('[F1E formation] pas possible sur ce circuit'); return end
+    if not physics.allowed() then S.phase = 'fini'; shift('0'); ac.log('[F1E formation] pas possible sur ce circuit'); return end
     S.phase = 'tour'
     S.cap = math.max(100, math.min(200, (sim.trackLengthM or 5000) / 130 * 3.6))
     setOn(true)
@@ -147,11 +234,15 @@ function F.update(dt, sim, radio, sc)
   end
   local ok, err = pcall(function()
     S.t = S.t + dt
-    if not lap(dt, sim, sc) then return end
-    freeAll(sim); setOn(false)
-    S.p, F.restart = 0, true
-    local fait, r = pcall(ac.tryToRestartSession)
-    if not fait or r == false then stop(sim, 'relance impossible : la course continue') end
+    local ready = lap(dt, sim, sc)
+    if S.phase == 'tour' then
+      if ready then S.phase, S.p, S.go = 'feux', 0, C.settle + 5 + 0.3 + 2.2 * math.random() end
+      return
+    end
+    S.p = S.p + dt
+    -- pedales libres, boite tenue comme sur la grille du jeu
+    if S.placed[0] and not S.gone then pcall(physics.lockUserGearboxFor, 0.2, false) end
+    if S.p >= S.go then green(sim, radio) end
   end)
   if not ok then stop(sim, 'erreur : ' .. tostring(err)) end
 end
@@ -160,6 +251,17 @@ end
 local function draw()
   local e = ui.windowSize()
   local u = e.y / 1080
+  if S.phase == 'feux' or S.phase == 'vert' then
+    -- nos cinq feux : ceux du jeu ne peuvent pas repasser sans relancer la seance
+    local n = S.phase == 'feux' and math.max(0, math.min(5, math.floor(S.p - C.settle) + 1)) or 0
+    local x, y = Place.at('feux', 500 * u, 100 * u)
+    ui.drawRectFilled(vec2(x, y), vec2(x + 500 * u, y + 100 * u), rgbm(0.03, 0.03, 0.04, 0.92), 10 * u)
+    for k = 1, 5 do
+      local a = x + (250 + (k - 3) * 92) * u
+      ui.drawRectFilled(vec2(a - 34 * u, y + 16 * u), vec2(a + 34 * u, y + 84 * u), k <= n and rgbm(1, 0.05, 0.03, 1) or rgbm(0.16, 0.16, 0.18, 1), 34 * u)
+    end
+    if S.phase == 'vert' then return end
+  end
   if S.close and Grille.hud(u) then return end
   local t = S.placed[0] and 'EN PLACE' or 'TOUR DE FORMATION'
   local h = S.placed[0] and 'Le départ arrive' or 'Garde ta position et reviens sur ta case'
@@ -171,7 +273,7 @@ local function draw()
 end
 pcall(function()
   ui.onExclusiveHUD(function(mode)
-    if mode == 'game' and okS and S and F.on then pcall(draw) end
+    if mode == 'game' and okS and S and (F.on or S.phase == 'vert' and S.p < 2) then pcall(draw) end
   end, true)
 end)
 pcall(ac.onRelease, function() stop() end)

@@ -61,7 +61,7 @@ function patchBatteryApp(acRoot) {
 // ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
 // Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
 // du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
-const CMRT_VER = 'F1E_CMRT_V15';
+const CMRT_VER = 'F1E_CMRT_V16';
 const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
 function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
@@ -147,7 +147,7 @@ function patchCmrt(acRoot) {
     return x && rep(x, /(\r?\n)(    -- Assuming APPNAMES)/, (m, a, b) => a + fix(CMRT_SNIP('pen_place.lua')) + b);
   });
   // 6a) Penalites + Radio dans la liste des fenetres connues du HUD : sinon le verrou (clic droit) et le placement auto ne marchent pas
-  r.common = cmrtFile(acRoot, 'common/settings.lua', (t, nl) => rep(t, /(    APPNAMES\.draggy,\r?\n)/, (m, a) => a + '    APPNAMES.penalty, -- ' + CMRT_VER + nl +  '    APPNAMES.f1menu,' + nl));
+  r.common = cmrtFile(acRoot, 'common/settings.lua', (t, nl) => rep(t, /(    APPNAMES\.draggy,\r?\n)/, () => '    APPNAMES.penalty, -- ' + CMRT_VER + ' (Dragy, absent pendant une partie, faisait croire a CMRT qu\'une fenetre manquait)' + nl +  '    APPNAMES.f1menu,' + nl));
   // 6b) mode placement : quand la fenetre « CMRT Settings » est ouverte, les widgets caches (penalites, radio) s'affichent pour etre deplaces
   r.settings = cmrtFile(acRoot, 'settings/first.lua', (t, nl) => rep(t, /(\r?\nfunction mod\.main\(\)\r?\n)/, (m, a) => a + '    F1E_SETTINGS_SEEN = Time -- ' + CMRT_VER + ' : mode placement des widgets AC F1 Edition' + nl + '    ac.store(\'gabyStrat.placement\', Time) -- lu par l\'appli Strategie IA (place.lua)' + nl));
   // 8) radio de l'ingenieur dans le HUD CMRT (fenetre « CMRT Radio », style CMRT)
@@ -338,6 +338,13 @@ function cmrtRadio(acRoot) {
     if (!U.exists(mod) || fs.readFileSync(mod, 'utf8') !== want) { fs.writeFileSync(mod, want, 'utf8'); res[W.key] = 'écrit'; } else res[W.key] = 'ok';
   }
   res.main = cmrtFile(acRoot, 'CMRT-Complete-HUD.lua', (t, nl) => {
+    // tour de formation : le meme retrait que dans notre appli (tour.lua), pose avant les modules du HUD ; sans lui, le HUD compte un tour de trop
+    const tour = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'tour.lua');
+    if (U.exists(tour)) {
+      const code = fs.readFileSync(tour, 'utf8').replace(/\r?\n/g, nl);
+      t = rep2(t, /(\nTime *= *0[^\r\n]*\r?\n)/, (m, a) => a + 'pcall(function() -- ' + CMRT_VER + ' : tour de formation' + nl + code + 'end)' + nl);
+      if (!t) return null;
+    }
     for (const W of F1E_WINDOWS) {
       t = rep2(t, /(    penalty     = "CMRT Penalty",\r?\n)/, '$1' + '    ' + W.key + '      = "' + W.name + '", -- ' + CMRT_VER + nl);
       if (!t) return null;

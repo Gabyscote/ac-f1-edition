@@ -39,7 +39,7 @@ function M.update(dt, sim, sc)
   if sim.isPaused then return end
   if Fin.own and S and not sim.isSessionStarted then return end -- resultats du jeu ouverts : la course reste en memoire
   if not S or S.ses ~= sim.currentSessionIndex or not sim.isSessionStarted and S.clock > 0 then S = { clock = 0, cars = {}, cross = {}, ses = sim.currentSessionIndex } end
-  if not sim.isSessionStarted then return end
+  if not sim.isSessionStarted or Formation and Formation.pending() then return end
   S.clock = S.clock + dt
   for i = 0, sim.carsCount - 1 do
     local c = ac.getCar(i)

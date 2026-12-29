@@ -37,6 +37,7 @@ Resume = require('resume')   -- resume TV dans le replay (globale : meme raison)
 Arrivee = require('arrivee') -- cinematique de fin de course (globale : meme raison)
 Pepins = require('pepins')   -- probleme a gerer pendant la course (globale : meme raison)
 Stands = require('stands')   -- ecrou coince ou arret parfait (globale : meme raison)
+Tour = require('tour')       -- retire le tour de formation des compteurs du jeu (globale : meme raison)
 Formation = require('formation') -- tour de formation (globale : meme raison)
 Bilan = require('bilan')     -- temps, vitesses, arrets et ordre d'arrivee (globale : meme raison)
 Terminer = require('terminer') -- bouton pour finir la course, cinematique, voiture garee (globale : meme raison)
@@ -324,7 +325,7 @@ function PuPanne()
 end
 local function puFailUpdate(dt, sim)
   local c = launcherCfg
-  if not c or puFailDone or tonumber(c.PEPIN_FATAL or 0) == 1 then return end   -- piece a menager : pepins.lua s'en occupe
+  if not c or puFailDone or tonumber(c.PEPIN_FATAL or 0) == 1 or Formation.pending() then return end   -- piece a menager : pepins.lua s'en occupe
   local frac = tonumber(c.PUFAIL) or -1
   if frac <= 0 or not isRaceSession() then return end
   local car = ac.getCar(0)
@@ -647,7 +648,7 @@ local function publish()
   local on = settings.auto and planInfo.computed and planInfo.active
   ac.store('gabyStrat.on', on and 1 or 0)
   for i, p in pairs(plans) do
-    ac.store('gabyStrat.car.' .. i, Brain.serialize(p))
+    ac.store('gabyStrat.car.' .. i, Brain.serialize(p, Tour.on and 1 or 0))
   end
 end
 
@@ -791,7 +792,7 @@ local function recSave()
   local pp = {}
   for i, v in pairs(rec.pens or {}) do if v > 0 then pp[#pp + 1] = '"' .. i .. '":' .. v end end
   local key = string.gsub(tostring(raceCfg and raceCfg.TRACKKEY or ''), '[^%w_%.%-]', '_')
-  pcall(io.save, APP_DIR .. '/f1e_race.json', '{"key":"' .. key .. '","session":' .. rec.sess .. ',"clock":' .. math.floor(rec.clock or 0) .. ',"stops":' .. (rec.stops0 or 0) .. ',"aiExits":{' .. (function() local t = {}; for i, v in pairs(rec.aiExits or {}) do t[#t + 1] = '"' .. i .. '":' .. v end; return table.concat(t, ',') end)() .. '},"pens":{' .. table.concat(pp, ',') .. '},"exits":' .. rec.exits .. ',"ncomp":' .. (rec.ncomp or 0) .. ',"contacts":[' .. table.concat(cp, ',') .. '],"tyres":[' .. table.concat(tp, ',') .. '],"laps":[' .. table.concat(parts, ',') .. ']}')
+  pcall(io.save, APP_DIR .. '/f1e_race.json', '{"key":"' .. key .. '","session":' .. rec.sess .. (Tour.on and ',"formation":1' or '') .. (rec.grid and ',"grid":' .. rec.grid or '') .. ',"clock":' .. math.floor(rec.clock or 0) .. ',"stops":' .. (rec.stops0 or 0) .. ',"aiExits":{' .. (function() local t = {}; for i, v in pairs(rec.aiExits or {}) do t[#t + 1] = '"' .. i .. '":' .. v end; return table.concat(t, ',') end)() .. '},"pens":{' .. table.concat(pp, ',') .. '},"exits":' .. rec.exits .. ',"ncomp":' .. (rec.ncomp or 0) .. ',"contacts":[' .. table.concat(cp, ',') .. '],"tyres":[' .. table.concat(tp, ',') .. '],"laps":[' .. table.concat(parts, ',') .. ']}')
 end
 -- session relancee (« Recommencer la session » dans le jeu) : on repart de zero, penalites comprises
 pcall(function() ac.onSessionStart(function() rec.sess = -2; rec.started = false end) end)
@@ -949,6 +950,7 @@ local function recRestore(sim)
   for _, l in ipairs(d.laps) do if type(l) == 'table' and l.car and l.time then rec.laps[#rec.laps + 1] = { car = math.floor(l.car), time = math.floor(l.time), cuts = l.cuts or 0, tyre = type(l.tyre) == 'string' and l.tyre or nil, ns = l.ns and 1 or nil } end end
   rec.stops0 = tonumber(d.stops) or 0
   rec.exits = tonumber(d.exits) or 0
+  rec.grid = tonumber(d.grid) or nil; rec.cSec = (rec.cSec or 0) + (rec.grid or 0)
   rec.ncomp = tonumber(d.ncomp) or nil
   rec.clock = tonumber(d.clock) or 30
   if type(d.contacts) == 'table' then for _, c in ipairs(d.contacts) do if type(c) == 'table' then
@@ -1075,6 +1077,12 @@ local function recUpdate(dt, sim)
   end
 end
 
+-- depart donne devant sa case, apres le tour de formation
+Formation.penalty = function(sec, why)
+  if not raceCfg or raceCfg.PENALTIES ~= 1 then return end
+  rec.grid, rec.cSec, rec.dirty = sec, (rec.cSec or 0) + sec, true
+  f1ePenStore(); f1eMsg(why .. ' · +' .. sec .. ' s')
+end
 -- Retour en arriere : les penalites, sorties de piste et contacts d'apres l'instant choisi n'ont pas eu lieu
 Retour.hooks = {
   save = function()
@@ -1600,6 +1608,7 @@ function script.update(dt)
     redReset()
   end
 
+  Tour.poll()
   safeRun('place', Place.update, dt)
   safeRun('garage', Garage.update, dt, sim)
   safeRun('retour', Retour.update, dt, sim)

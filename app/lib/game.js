@@ -152,9 +152,13 @@ function mergeRecordedLaps(data, acRoot, since) {
   const rec = U.readJson(rf, null);
   if (rec && typeof rec.stops === 'number') data.f1eStops = rec.stops;
   if (rec && typeof rec.exits === 'number') { data.f1eExits = rec.exits; data.f1eContacts = Array.isArray(rec.contacts) ? rec.contacts : []; data.f1eTyres = Array.isArray(rec.tyres) ? rec.tyres : []; data.f1eNcomp = rec.ncomp || 0; data.f1ePens = rec.pens && typeof rec.pens === 'object' ? rec.pens : null; }
-  if (!rec || !Array.isArray(rec.laps) || !rec.laps.length) return;
+  if (rec && rec.grid > 0) data.f1eGrid = rec.grid;
+  // tour de formation : le jeu l'a compte comme un tour de course, l'appli non ; ses tours a elle font foi
+  const formation = !!(rec && rec.formation);
+  if (!rec || !Array.isArray(rec.laps) || (!rec.laps.length && !formation)) return;
   for (const s of data.sessions || []) {
-    if (s.type !== 3 || (s.laps && s.laps.length)) continue;
+    if (s.type !== 3 || (s.laps && s.laps.length && !formation)) continue;
+    if (formation && s.lapsCount > 1) s.lapsCount--;
     const n = (data.players || []).length;
     const cnt = new Array(n).fill(0);
     s.laps = rec.laps.filter(l => l.car < n).map(l => { cnt[l.car]++; return { car: l.car, time: l.time, cuts: l.cuts || 0, lap: cnt[l.car], tyre: l.tyre || '', ns: l.ns ? 1 : 0 }; });
@@ -290,9 +294,10 @@ function parseResults(out, nCars, opts) {
         const wet = names.some(x => /wet|inter|rain|pluie/.test(x) || x === 'i' || x === 'w');
         const mine = lapsTotal[pc] || 0;
         if (opts.tyreRule !== false && (out.f1eNcomp || 0) >= 2 && names.length === 1 && !wet && raceLaps >= 10 && mine >= raceLaps * 0.9 && mine >= Math.max(1, leaderLaps - 1)) tyreSec = opts.tyreSeconds || 30;
-        extra = contactSec + tyreSec;
+        const gridSec = out.f1eGrid || 0; // parti devant sa case apres le tour de formation
+        extra = contactSec + tyreSec + gridSec;
         penalty = { car: pc, infractions: inf, tolerance: tol, count, seconds: count * sec + extra, exitSeconds: count * sec, contactSeconds: contactSec,
-          contacts: faults.length, contactsAll: (out.f1eContacts || []).length, list: (out.f1eContacts || []).filter(c => c.other != null && (c.fault || c.bf)).map(c => ({ other: c.other, sev: c.sev, fault: !!c.fault, bf: !!c.bf })), tyreSeconds: tyreSec, tyres: out.f1eTyres || null };
+          contacts: faults.length, contactsAll: (out.f1eContacts || []).length, list: (out.f1eContacts || []).filter(c => c.other != null && (c.fault || c.bf)).map(c => ({ other: c.other, sev: c.sev, fault: !!c.fault, bf: !!c.bf })), tyreSeconds: tyreSec, gridSeconds: gridSec, tyres: out.f1eTyres || null };
         if (penalty.seconds > 0 && total[pc] > 0 && !orderOnly) {
           total[pc] += penalty.seconds * 1000;
           const others = order.filter(i => i !== pc);
