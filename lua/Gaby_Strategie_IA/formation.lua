@@ -5,8 +5,11 @@
 -- Globale dans l'appli principale (limite de 60 variables externes de LuaJIT). Au moindre souci, tout le monde est relache et la course continue.
 local F = { on = false, restart = false }
 local okS, Style = pcall(require, 'cmrtstyle')
+local Grille = require('grille')   -- fin du tour : adversaires transparents, cadre de la case, radar de placement
 local FREE = 1000
-local C = { near = 300, park = 12, wait = 30, late = 9, max = 420, own = 3.5, hold = 1.2, start = 12 }
+-- ghost : m avant sa case ou les adversaires ne genent plus ; still : s a l'arret pour etre gare (stillFar si l'on est encore a plus de far metres : on peut se rapprocher) ; late, lateMe : attente apres la premiere IA garee,
+-- plus longue si le joueur est en train de se garer ; own : m au-dela de la case
+local C = { near = 300, park = 12, wait = 30, late = 9, lateMe = 25, max = 420, own = 8, hold = 2.5, start = 12, ghost = 400, still = 0.8, far = 3, stillFar = 4 }
 F.config = C
 local enabled, S = false, nil
 
@@ -21,6 +24,7 @@ end
 local function stop(sim, why)
   if F.on then freeAll(sim or ac.getSim()); setOn(false) end
   F.restart = false
+  Grille.leave()   -- en piste : une voiture ne redevient solide qu'une fois loin du joueur (F.update continue de regarder)
   if S then S.phase = 'fini' end
   if why then ac.log('[F1E formation] ' .. why) end
 end
@@ -67,7 +71,12 @@ local function lap(dt, sim, sc)
       if S.placed[i] then hold(i)
       elseif i == 0 then
         -- le joueur se gare lui-meme : on attend qu'il s'arrete, ou qu'il depasse sa case
-        if left < C.park and c.speedKmh < 4 or left <= 0 and (c.position - g.pos):length() > C.own then S.placed[0] = true; S.me = 0
+        if left < math.min(C.ghost, L * 0.15) and g.run > 0.5 then
+          S.close = true
+          Grille.open(g)
+        end
+        S.still = left < C.park and c.speedKmh < 1.5 and (S.still or 0) + dt or 0
+        if S.still > (left < C.far and C.still or C.stillFar) or left <= 0 and (c.position - g.pos):length() > C.own then S.placed[0] = true; S.me = 0
         elseif c.speedKmh > S.cap * 1.2 + 3 then pcall(physics.forceUserThrottleFor, 0.25, 0) end
       elseif left < C.park then S.placed[i] = true; S.late = S.late or 0
       else
@@ -82,14 +91,17 @@ local function lap(dt, sim, sc)
       if not S.placed[i] then all = false end
     end
   end
+  if S.close then for i in pairs(S.slot) do if i > 0 and i ~= sc then Grille.ghost(i) end end end
+  Grille.update(dt, S.placed[0])
   if S.late then S.late = S.late + dt end
   if S.me then S.me = S.me + dt end
   S.all = all and (S.all or 0) + dt or nil
   -- tout le monde est la, ou les derniers tardent trop
-  return (S.all or 0) > C.hold or (S.me or 0) > C.wait or (S.late or 0) > C.late or S.t > C.max
+  return (S.all or 0) > C.hold or (S.me or 0) > C.wait or (S.late or 0) > (S.close and (S.placed[0] and S.me > C.hold and C.late or C.lateMe) or C.late) or S.t > C.max
 end
 
 function F.update(dt, sim, radio, sc)
+  if not F.on and not F.restart and Grille.any() then Grille.solid() end
   if not enabled or sim.isPaused then return end
   local s = ac.getSession(sim.currentSessionIndex)
   if not s or s.type ~= ac.SessionType.Race or sim.isOnlineRace then if F.on or F.restart then stop(sim) end; S = nil; return end
@@ -97,25 +109,27 @@ function F.update(dt, sim, radio, sc)
     -- seance relancee : on part tout seul vers les feux, sans repasser par le menu
     S.p = S.p + dt
     if not sim.isSessionStarted then
+      if not S.off then Grille.reset() end   -- chacun est revenu sur sa case : les voitures redeviennent solides
       S.off = true
       S.ask = (S.ask or 1) + dt
       if sim.isInMainMenu and S.ask >= 1 then S.ask = 0; pcall(ac.tryToStart, true) end
       -- le jeu ne part pas : le menu revient, et le joueur demarre sans refaire de tour de formation
       if sim.isInMainMenu and S.p > C.start then stop(sim, 'depart refuse : retour au menu'); S.skip = true end
-    elseif S.off then F.restart = false; S.phase = 'fini'; ac.log('[F1E formation] vrai depart')
+    elseif S.off then Grille.reset(); F.restart = false; S.phase = 'fini'; ac.log('[F1E formation] vrai depart')
     elseif S.p > C.start then stop(sim, 'relance refusee : la course continue') end
     return
   end
   if not sim.isSessionStarted then
     if S and S.skip then return end
     if F.on then stop(sim) end
+    Grille.reset()
     -- avant les feux : on note la case de chacun
     S = { t = 0, phase = 'grille', slot = {}, placed = {}, stuck = {}, lead = 1 }
     local best = 999
     for i = 0, sim.carsCount - 1 do
       local c = ac.getCar(i)
       if c and i ~= sc then
-        S.slot[i] = { pos = c.position:clone(), s = (c.splinePosition or 0) % 1 }
+        S.slot[i] = { pos = c.position:clone(), look = c.look and c.look:clone(), s = (c.splinePosition or 0) % 1 }
         if (c.racePosition or 999) < best then best, S.lead = c.racePosition, i end
       end
     end
@@ -144,6 +158,7 @@ end
 local function draw()
   local e = ui.windowSize()
   local u, x = e.y / 1080, e.x / 2 + 390 * e.y / 1080   -- a droite du radar du HUD, qui occupe le centre
+  if S.close and Grille.hud(x, 128 * u, u) then return end
   local t = S.placed[0] and 'EN PLACE' or 'TOUR DE FORMATION'
   local h = S.placed[0] and 'Le départ arrive' or 'Garde ta position et reviens sur ta case'
   ui.drawRectFilled(vec2(x - 230 * u, 128 * u), vec2(x + 230 * u, 192 * u), rgbm(0, 0, 0, 0.72), 4 * u)
