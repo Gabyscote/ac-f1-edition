@@ -150,7 +150,7 @@ def grille(conf='FORMATION = 1', avant='', joueur='nil'):
       M.configure({ %s }) run(3) SIM.isSessionStarted = true T = 0''' % (joueur, conf)); return L
 VERT = 'while not T0 and T < 600 do run(0.05) end '
 # le joueur ralentit et s'arrete a PILE metres de sa case, puis repart au vert
-def gare(pile): return 'function(c) if T0 then return 150 end local r = GRILLE[0] + L + (%s) - c.dist return r < 0.02 and 0 or math.min(150, 4 + r * 1.5, r * 3.6 / 0.05) end' % pile
+def gare(pile): return 'function(c) if T0 then return 150 end local r = GRILLE[0] + L + (%s) - c.dist if r < 0.02 and not VITESSE then c.gear = 0 end return r < 0.02 and 0 or math.min(150, 4 + r * 1.5, r * 3.6 / 0.05) end' % pile
 
 @test
 def formation_complete():
@@ -173,10 +173,31 @@ def formation_complete():
 
 @test
 def formation_feux():
-    L = grille(joueur=gare(0)); L.execute('while not V.vu and T < 600 do run(0.05) V.vu = V.gear > 0 end'); assert L.eval('T0') is None and L.eval('T') < 260, 'boite tenue pendant les feux'
-    L.execute('ROUGES = 0 hud()'); assert L.eval('ROUGES') == 0
-    L.execute('run(6.6) ROUGES = 0 hud()'); assert L.eval('ROUGES') == 5 and L.eval('T0') is None
-    L.execute(VERT + ' ROUGES = 0 hud()'); assert L.eval('ROUGES') == 0 and L.eval('V.gear') <= 0.2
+    L = grille(joueur=gare(0)); L.execute('while T < 600 and not log():find("en place") do run(0.05) end run(1)'); assert L.eval('T0') is None and L.eval('T') < 260
+    L.execute('ROUGES = 0 hud() while ROUGES == 0 do run(0.05) hud() end'); assert L.eval('T0') is None
+    L.execute('run(4.1) ROUGES = 0 hud()'); assert L.eval('ROUGES') == 5 and L.eval('T0') is None
+    L.execute(VERT + ' ROUGES = 0 hud()'); assert L.eval('ROUGES') == 0 and L.eval('V.gear') == 0 and L.eval('V.lock') == 0, 'rien ne retient le joueur'
+
+@test
+def point_mort():
+    # arrete avec un rapport : la case reste et demande le point mort ; au point mort elle disparait, la boite est tenue, puis les feux
+    L = grille(avant='VITESSE = true', joueur=gare(0)); L.execute('while not G.done do run(0.05) end run(2)')
+    assert 'Passe au point mort' in L.eval('hud()') and L.eval('V.gear') == 0
+    L.execute('CARS[0].gear = 0 run(0.1) QUADS = 0 DESSINE()')
+    assert L.eval('QUADS') == 0 and 'EN PLACE' in L.eval('hud()') and 'TA CASE' not in L.eval('hud()') and L.eval('T0') is None
+    L.execute(VERT); assert L.eval('T0') and L.eval('#PUNI') == 0
+    # boite automatique, jamais au point mort : l'arret prolonge suffit
+    L = grille(avant='VITESSE = true', joueur=gare(2)); L.execute(VERT); assert L.eval('T0') < 260 and list(L.eval('PUNI').values()) == ['5DEVANT TA CASE']
+
+@test
+def depart_anticipe():
+    pose = "while T < 600 and not log():find('en place') do run(0.05) end "
+    # il bouge pendant qu'on attend les derniers : la case revient, pas de penalite, et le depart attend qu'il se replace
+    L = grille(joueur=gare(0)); L.execute(pose + 'local c = CARS[0] c.gear = 1 VITESSE = true GRILLE[0] = GRILLE[0] + 1 run(1)')
+    assert 'Passe au point mort' in L.eval('hud()') or 'recule' in L.eval('hud()') or 'Recule' in L.eval('hud()'); assert L.eval('#PUNI') == 0
+    # il part feux allumes : penalite, une seule fois, et la course part quand meme
+    L = grille(joueur=gare(0)); L.execute(pose + 'ROUGES = 0 while ROUGES == 0 do run(0.05) hud() end run(1) JOUEUR = function() return 60 end ' + VERT + ' run(5)')
+    assert L.eval('T0') and list(L.eval('PUNI').values()) == ['5DÉPART ANTICIPÉ'], list(L.eval('PUNI').values())
 
 @test
 def joueur_reste_ou_il_est():
@@ -185,7 +206,7 @@ def joueur_reste_ou_il_est():
         L = grille(joueur=gare(pile)); L.execute(VERT)
         assert abs(L.eval('PLACE[0]') - pile) < 0.4 and list(L.eval('PUNI').values()) == puni, (pile, L.eval('PLACE[0]'), list(L.eval('PUNI').values()))
     # ne s'arrete pas du tout : depart anticipe
-    L = grille(); L.execute(VERT); assert list(L.eval('PUNI').values()) == ['10DÉPART ANTICIPÉ']
+    L = grille(); L.execute(VERT); assert list(L.eval('PUNI').values()) == ['10CASE DÉPASSÉE']
 
 @test
 def pepin_et_retour():
@@ -212,7 +233,7 @@ def formation_retardataires():
 # ---- mise en grille : adversaires sans contact, cadre de la case, radar
 @test
 def grille_note():
-    L = grille(joueur=gare(0)); L.execute('run(20) DESSINE()')
+    L = grille(avant='VITESSE = true', joueur=gare(0)); L.execute('run(20) DESSINE()')
     assert L.eval('compte(SANS)') == 0 and L.eval('QUADS') == 0, 'rien pendant le tour'
     L.execute('while CARS[0].dist < GRILLE[0] + L - 100 do run(0.05) end DESSINE() run(0.05)')
     assert L.eval('compte(SANS)') == 5 and L.eval('compte(CACHE)') == 0 and L.eval('SANS[0]') is None and L.eval('QUADS') == 13
@@ -220,7 +241,7 @@ def grille_note():
     L.execute('while not G.done do run(0.05) end'); assert 'PARFAIT' in L.eval('hud()') and L.eval('G.done.note') == 100 and L.eval('BIPS') > 5
     notes = []
     for pile in (0.8, 2.5, -2):
-        L = grille(joueur=gare(pile)); L.execute('while not G.done and T < 400 do run(0.05) end'); notes.append(L.eval('G.done.note'))
+        L = grille(avant='VITESSE = true', joueur=gare(pile)); L.execute('while not G.done and T < 400 do run(0.05) end'); notes.append(L.eval('G.done.note'))
         assert ('pénalité' in L.eval('hud()')) == (pile > 0), pile
     assert 80 < notes[0] < 95 and 40 < notes[1] < 60 and 50 < notes[2] < 70, notes
     # sens : a gauche de la case (+x), on conseille la droite

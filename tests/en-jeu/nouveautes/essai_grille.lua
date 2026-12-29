@@ -161,6 +161,7 @@ local function deroule()
     local w = me.wheels[0]
     say('%s, IA a leur case : %s | moi : pneu %.0f deg, usure %.4f, essence %.1f, tour du jeu %d, tour affiche %d', tag, table.concat(l, ' '), w.tyreCoreTemperature, w.tyreWear, me.fuel, me.lapCount, ac.getCar(0).lapCount)
   end
+  physics.engageGear(0, 0); attend(1); say('point mort : rapport %d, cadre encore la : %s', me.gear, tostring(G.measure() ~= nil)); photo('5_point_mort')
   local n = 0
   while Formation.on and n < 60 do attend(2); n = n + 1; rangees('attente'); if n % 3 == 0 then photo('5_attente_' .. n) end end
   rangees('VERT'); say('penalite : %s', tostring(ac.load('gabyStrat.pen'))); vue('6_depart_dehors', surCase(-22, 6, 9), surCase(10, 0, 0))
