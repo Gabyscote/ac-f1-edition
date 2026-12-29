@@ -367,6 +367,14 @@ def bilan_apres_l_arrivee_sans_internet():
     assert 'gagnées' not in t, t                                            # radio « important » : le resultat suffit
 
 @test
+def arrivee_avec_des_tours_de_retard():
+    # vu en jeu : a deux tours du vainqueur, le jeu donne P3 en passant la ligne alors que le classement final dit P8
+    L = monde('run(1); said()')
+    t = dit(L, """Bilan = { ranking = function() return { { i = 3, n = 1 }, { i = 1, n = 2 }, { i = 0, n = 8 } } end }
+        CARS[0].racePosition = 3; CARS[0].isRaceFinished = true; run(30)""")
+    assert 'podium' not in t.lower() and 'P8' in t, t
+
+@test
 def question_connue_sans_attendre_l_ia():
     L = monde("""rgbm = function() end; vec2 = rgbm; setTimeout = function() end; SIM.rainIntensity = 0; SIM.ambientTemperature = 20; SIM.roadTemperature = 30
       M = require('mic'); M.radio = R; M.cfg = { ENG_AI = 1, CAT = 'f1', CLS = '' }; R.cfg = M.cfg; run(1); said(); HTTP = {}""")
