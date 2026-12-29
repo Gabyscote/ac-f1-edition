@@ -317,9 +317,11 @@ local function penalties()
   local t = m:match('^%d+|(.*)$')
   if not t then return end
   penAt = clock
+  -- l'ancienne phrase enregistree dit « ajoutees a ton temps final » : la penalite se fait maintenant au prochain arret
+  if t:find('^PÉNALITÉ · %+10') then R.tell(3, 'Limites de piste, dix secondes de pénalité. Tu les feras à ton prochain arrêt, sinon à l\'arrivée.', 'pen_10', 5) return end
   local k = t:match('^LIMITES DE PISTE (%d)')
   local c = t:match('^CONTACT.-(%d+) s')
-  local f = k and ('pen_warn' .. k) or (c and (tonumber(c) >= 10 and 'pen_c10' or 'pen_c5')) or (t:find('PNEU', 1, true) and 'pen_tyre') or (t:find('NALIT', 1, true) and 'pen_10s')
+  local f = k and ('pen_warn' .. k) or (c and (tonumber(c) >= 10 and 'pen_c10' or 'pen_c5')) or (t:find('PNEU', 1, true) and 'pen_tyre')
   if f then R.push((k == '1' or k == '2') and 2 or 3, { { f = f } }, nil) end
 end
 

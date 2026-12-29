@@ -190,6 +190,7 @@ local function decider(a, cars, dt, opts)
   local loin, sens = piste.loin[m], piste.sens[m]
   local freine = c.brake > 0.15
   local droit = not freine and loin > a.v * 0.6
+  local jaune = opts.jaune and opts.jaune(a.i)
   local g, dr = marges(a, 0.8)
   s.fin = s.fin or -99
 
@@ -224,7 +225,8 @@ local function decider(a, cars, dt, opts)
     for _, x in ipairs(vus) do if x.b.i == s.cible then o = x end end
     s.duree = s.duree + dt
     local C = face(a.i, s.cible)
-    if not o or o.dd > s.ecart0 + 15 then finir(s, t, s.cible, C.pause); M.stats.renonce = M.stats.renonce + 1
+    if o and jaune and o.dd > 0 then finir(s, t, s.cible, 8); M.stats.renonce = M.stats.renonce + 1; s.range = t + 2 -- drapeau jaune : on se range
+    elseif not o or o.dd > s.ecart0 + 15 then finir(s, t, s.cible, C.pause); M.stats.renonce = M.stats.renonce + 1
     elseif o.dd < -(o.len + 3) then finir(s, t); M.stats.reussies = M.stats.reussies + 1
     elseif o.dd > o.len * 0.7 and (loin < a.v * 1.1 or freine or s.duree > 12) then
       -- pas arrive a hauteur avant le virage : on se range derriere
@@ -237,7 +239,7 @@ local function decider(a, cars, dt, opts)
     if loin < a.v * 0.5 or not derriere or -derriere.dd > 45 then finir(s, t) else want, vmax = s.vise, 1.6 end
   end
 
-  local pret = s.mode == 'libre' and droit and t > C.depart and t - s.fin > 4 and a.v > 25 and not opts.neutre
+  local pret = not jaune and s.mode == 'libre' and droit and t > C.depart and t - s.fin > 4 and a.v > 25 and not opts.neutre
   -- laisser passer celui qui prend un tour
   local tour = derriere and not opts.bleu and (derriere.b.d - a.d) > piste.L * 0.5
   if s.mode == 'cede' then
@@ -302,6 +304,7 @@ local function decider(a, cars, dt, opts)
   -- 4) distances : plus de marge quand on revient vite, pied leve si le contact est proche
   local p, gz = C.prudence, 1
   if t < C.depart then p = math.max(p, 1.4) end
+  if jaune then p = math.max(p, 2) end
   if t < (s.range or 0) then p = math.max(p, 1.8) end
   if devant and math.abs(devant.dx) < devant.wid + 0.3 and devant.dd > devant.len * 0.8 then
     local trou, plus = devant.dd - devant.len, a.v - devant.b.v
@@ -352,7 +355,7 @@ local function decider(a, cars, dt, opts)
 end
 
 -- ---------- boucle ----------
--- opts : { course, neutre = safety car, VSC ou depart lance, ignore = { [index] = true }, tenue = function(i) }
+-- opts : { course, neutre = safety car, VSC ou depart lance, ignore = { [index] = true }, tenue = function(i), jaune = function(i) }
 function M.update(dt, sim, opts)
   if not M.partie or sim.isPaused or sim.isReplayActive then return end
   S.course = opts.course and sim.isSessionStarted

@@ -13,6 +13,12 @@ test('la vraie appli, en partie du launcher', t => {
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
 });
 
+test('penalites : sorties, contacts, arrivee', t => {
+  if (!lupa()) return t.skip('python + lupa absents (pip install lupa)');
+  const r = cp.spawnSync(py, [path.join(__dirname, 'lua', 'penalites_test.py')], { encoding: 'utf8', env });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+});
+
 test('direction de course : jaunes, VSC, abandons', t => {
   if (!lupa()) return t.skip('python + lupa absents (pip install lupa)');
   const r = cp.spawnSync(py, ['-c', 'import lupa.luajit21 as l; l.LuaRuntime().execute(open("tests/lua/direction_test.lua", encoding="utf8").read())'], { encoding: 'utf8', env, cwd: path.join(__dirname, '..') });

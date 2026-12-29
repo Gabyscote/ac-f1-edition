@@ -117,6 +117,19 @@ def les_ia():
     fini(L)
 
 @test
+def suspension_des_ia():
+    prep = "ALEA = 0.99 for i = 0, 2 do CARS[i].suspensionDamage = { [0] = 0, 0, 0, 0 } end DEM = 0 physics.setAIPitStopRequest = function(i, v) if v then DEM = DEM + 1 end end "
+    L = monde(); L.execute(prep + 'tape(1, 1, 1.9, 40) CARS[1].suspensionDamage[0] = 0.3 run(1)'); assert not L.eval('Degats.bent(1)') and L.eval('P.susp[-1 + 1 * 10 + 1]') is None
+    assert not L.eval('Degats.bent(1)'), 'mur frole : remise en etat'
+    L = monde(); L.execute(prep + 'P.remis = 0 local f = physics.setSuspensionDamage physics.setSuspensionDamage = function(i, w, v) if v == 0 then P.remis = P.remis + 1 else f(i, w, v) end end tape(1, 1, 1.9, 60) CARS[1].suspensionDamage[0] = 0.5 run(2)')
+    assert L.eval('Degats.bent(1)') and L.eval('P.susp[10]') >= 55 and L.eval('P.remis') == 0, (L.eval('P.susp[10]'), L.eval('P.remis'))
+    L.execute('CARS[1].v = 0 CARS[1].d = 0.5 * SIM.trackLengthM place(1) CARS[1].splinePosition = 0.5 run(1)'); assert L.eval('DEM') >= 1, 'elle demande son arret'
+    L.execute('CARS[1].isInPitlane = true run(1) CARS[1].isInPitlane = false run(1)'); assert not L.eval('Degats.bent(1)') and L.eval('P.remis') > 0, 'reparee'
+    L = monde(); L.execute(prep + 'Degats.config.maxBent = 1 tape(1, 1, 1.9, 60) tape(2, 1, 1.9, 60)'); assert L.eval('Degats.bent(1)') and not L.eval('Degats.bent(2)')
+    L = monde(1); L.execute(prep + 'tape(1, 1, 1.9, 60)'); assert not L.eval('Degats.bent(1)'), 'leger : jamais'
+    L = monde(); L.execute(prep + 'S0 = Degats.save() tape(1, 1, 1.9, 60) Degats.load(S0)'); assert not L.eval('Degats.bent(1)'), 'retour en arriere'
+
+@test
 def niveaux():
     L = monde(1); L.execute('tape(0, 1, 1.9, 150)'); assert not L.eval('Degats.out(0)') and L.eval('creves(0)') == '0'
     L = monde(3); L.execute('tape(0, 1, 1.9, 60)'); assert L.eval('Degats.out(0)')

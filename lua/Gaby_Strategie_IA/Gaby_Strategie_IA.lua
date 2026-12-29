@@ -36,6 +36,7 @@ Moments.place = Direction.placeOf
 Resume = require('resume')   -- resume TV dans le replay (globale : meme raison)
 Arrivee = require('arrivee') -- cinematique de fin de course (globale : meme raison)
 Pepins = require('pepins')   -- probleme a gerer pendant la course (globale : meme raison)
+Purge = require('purge')     -- penalites de temps faites a l'arret (globale : meme raison)
 Stands = require('stands')   -- ecrou coince ou arret parfait (globale : meme raison)
 Tour = require('tour')       -- retire le tour de formation des compteurs du jeu (globale : meme raison)
 Formation = require('formation') -- tour de formation (globale : meme raison)
@@ -666,7 +667,7 @@ local function computePlans()
     local scIdxW = safetyCarIndex()
     for i = 1, sim.carsCount - 1 do
       local c = ac.getCar(i)
-      if c and c.isAIControlled and i ~= scIdxW then ac.store('gabyStrat.car.' .. i, 'start=0|laps=|tyres=') end
+      if c and c.isAIControlled and i ~= scIdxW then ac.store('gabyStrat.car.' .. i, Brain.serialize({ start = c.compoundIndex or 0, laps = {}, tyres = {} })) end
     end
     ac.store('gabyStrat.on', 1)
     log('Piste mouillée : plans sans arrêt')
@@ -776,7 +777,7 @@ end)
 local contactSeen = {}
 local rec = { laps = {}, last = {}, dirty = false, timer = 0, sess = -1, done = {} }
 local function recReset(idx)
-  rec = { laps = {}, last = {}, dirty = true, timer = 0, sess = idx, inf = 0, exits = 0, contacts = {}, tyres = {}, tyreList = {}, clock = 0, outNow = false, lastExit = -99, wasPit = false, pitFix = false, msgId = 0, cSec = 0, pens = {}, aiExits = {}, aiOut = {}, done = {}, nDone = 0, finT = 0 }
+  rec = { laps = {}, last = {}, dirty = true, timer = 0, sess = idx, inf = 0, exits = 0, contacts = {}, tyres = {}, tyreList = {}, clock = 0, outNow = false, lastExit = -99, wasPit = false, pitFix = false, msgId = 0, cSec = 0, yel = 0, served = 0, aiServed = {}, pens = {}, aiExits = {}, aiOut = {}, done = {}, nDone = 0, finT = 0 }
   contactSeen = {}
   pcall(ac.store, 'gabyStrat.pen', '0|0')
   pcall(ac.store, 'gabyStrat.penAll', '')
@@ -793,7 +794,7 @@ local function recSave()
   local pp = {}
   for i, v in pairs(rec.pens or {}) do if v > 0 then pp[#pp + 1] = '"' .. i .. '":' .. v end end
   local key = string.gsub(tostring(raceCfg and raceCfg.TRACKKEY or ''), '[^%w_%.%-]', '_')
-  pcall(io.save, APP_DIR .. '/f1e_race.json', '{"key":"' .. key .. '","session":' .. rec.sess .. (Tour.on and ',"formation":1' or '') .. (rec.grid and ',"grid":' .. rec.grid or '') .. ',"clock":' .. math.floor(rec.clock or 0) .. ',"stops":' .. (rec.stops0 or 0) .. ',"aiExits":{' .. (function() local t = {}; for i, v in pairs(rec.aiExits or {}) do t[#t + 1] = '"' .. i .. '":' .. v end; return table.concat(t, ',') end)() .. '},"pens":{' .. table.concat(pp, ',') .. '},"exits":' .. rec.exits .. ',"ncomp":' .. (rec.ncomp or 0) .. ',"contacts":[' .. table.concat(cp, ',') .. '],"tyres":[' .. table.concat(tp, ',') .. '],"laps":[' .. table.concat(parts, ',') .. ']}')
+  pcall(io.save, APP_DIR .. '/f1e_race.json', '{"key":"' .. key .. '","session":' .. rec.sess .. (Tour.on and ',"formation":1' or '') .. (rec.grid and ',"grid":' .. rec.grid or '') .. ',"yellow":' .. (rec.yel or 0) .. ',"served":' .. (rec.served or 0) .. ',"clock":' .. math.floor(rec.clock or 0) .. ',"stops":' .. (rec.stops0 or 0) .. ',"aiExits":{' .. (function() local t = {}; for i, v in pairs(rec.aiExits or {}) do t[#t + 1] = '"' .. i .. '":' .. v end; return table.concat(t, ',') end)() .. '},"pens":{' .. table.concat(pp, ',') .. '},"exits":' .. rec.exits .. ',"ncomp":' .. (rec.ncomp or 0) .. ',"contacts":[' .. table.concat(cp, ',') .. '],"tyres":[' .. table.concat(tp, ',') .. '],"laps":[' .. table.concat(parts, ',') .. ']}')
 end
 -- session relancee (« Recommencer la session » dans le jeu) : on repart de zero, penalites comprises
 pcall(function() ac.onSessionStart(function() rec.sess = -2; rec.started = false end) end)
@@ -804,9 +805,11 @@ local function f1eMsg(text)
   pcall(ac.store, 'gabyStrat.msg', rec.msgId .. '|' .. text)
 end
 -- penalite totale affichee : sorties de piste (3 tolerees puis +10 s) + contacts
+local function f1eOwed() return math.max(0, math.floor((rec.exits or 0) / 4) * 10 + (rec.cSec or 0) - (rec.served or 0)) end   -- ce qui reste a faire
 local function f1ePenStore()
-  local sec = math.floor(rec.exits / 4) * 10 + (rec.cSec or 0)
-  pcall(ac.store, 'gabyStrat.pen', (rec.exits > 0 and rec.exits or (sec > 0 and 4 or 0)) .. '|' .. sec)
+  local sec, n = f1eOwed(), rec.exits
+  if sec == 0 and n % 4 == 0 then n = 0 end   -- tout est purge : le compteur s'efface
+  pcall(ac.store, 'gabyStrat.pen', (n > 0 and n or (sec > 0 and 4 or 0)) .. '|' .. sec)
 end
 -- penalites des IA (memes regles que toi) : affichees au classement, ajoutees a leur temps final par le launcher
 local function aiPenStore()
@@ -952,6 +955,7 @@ local function recRestore(sim)
   rec.stops0 = tonumber(d.stops) or 0
   rec.exits = tonumber(d.exits) or 0
   rec.grid = tonumber(d.grid) or nil; rec.cSec = (rec.cSec or 0) + (rec.grid or 0)
+  rec.yel = tonumber(d.yellow) or 0; rec.cSec = rec.cSec + rec.yel; rec.served = tonumber(d.served) or 0
   rec.ncomp = tonumber(d.ncomp) or nil
   rec.clock = tonumber(d.clock) or 30
   if type(d.contacts) == 'table' then for _, c in ipairs(d.contacts) do if type(c) == 'table' then
@@ -1084,26 +1088,53 @@ Formation.penalty = function(sec, why)
   rec.grid, rec.cSec, rec.dirty = sec, (rec.cSec or 0) + sec, true
   f1ePenStore(); f1eMsg(why .. ' · +' .. sec .. ' s')
 end
+-- drapeau jaune pas respecte (direction.lua) : toi ou une IA
+Direction.penalty = function(i, sec, why)
+  if not raceCfg or raceCfg.PENALTIES ~= 1 or not isRaceSession() or rec.done[i] then return end
+  if i > 0 then aiPenalize(i, sec, 'DRAPEAU JAUNE') return end
+  rec.yel, rec.cSec, rec.dirty = (rec.yel or 0) + sec, (rec.cSec or 0) + sec, true
+  f1ePenStore(); f1eMsg('DRAPEAU JAUNE · +' .. sec .. ' s')
+  Radio.tell(3, why == 'double' and 'Tu as doublé sous drapeau jaune. Cinq secondes de pénalité.' or 'Tu n\'as pas levé le pied sous drapeau jaune. Cinq secondes de pénalité.', 'jaune_pen', 5)
+end
+Direction.tell = function(text) if raceCfg and raceCfg.PENALTIES == 1 and not rec.done[0] then f1eMsg(text) end end
+-- penalites de temps faites a l'arret (purge.lua)
+function purgeUpdate(dt, sim, sc)
+  if not raceCfg then return end
+  Purge.update(dt, sim, raceCfg.PENALTIES == 1 and isRaceSession(), {
+    sc = sc,
+    owes = function(i) if rec.done[i] then return 0 end return i == 0 and f1eOwed() or rec.pens and rec.pens[i] or 0 end,
+    start = function(i, s) if i == 0 then f1eMsg('PÉNALITÉ EN COURS · ' .. s .. ' s') end end,
+    paid = function(i, s)
+      rec.dirty = true
+      if i == 0 then rec.served = (rec.served or 0) + s; f1ePenStore(); f1eMsg('PÉNALITÉ FAITE')
+      else rec.pens[i] = math.max(0, (rec.pens[i] or 0) - s); rec.aiServed[i] = (rec.aiServed[i] or 0) + s; aiPenStore() end
+      ac.log(string.format('[F1E] penalite de %d s faite au stand, voiture %d', s, i))
+    end,
+  })
+end
 -- Retour en arriere : les penalites, sorties de piste et contacts d'apres l'instant choisi n'ont pas eu lieu
 Retour.hooks = {
   save = function()
-    local s = { exits = rec.exits, cSec = rec.cSec, lastExit = rec.lastExit, contacts = #(rec.contacts or {}), pens = {}, aiExits = {}, degats = Degats.save() }
+    local s = { exits = rec.exits, cSec = rec.cSec, yel = rec.yel, served = rec.served, aiServed = {}, lastExit = rec.lastExit, contacts = #(rec.contacts or {}), pens = {}, aiExits = {}, degats = Degats.save() }
     for i, v in pairs(rec.pens or {}) do s.pens[i] = v end
     for i, v in pairs(rec.aiExits or {}) do s.aiExits[i] = v end
+    for i, v in pairs(rec.aiServed or {}) do s.aiServed[i] = v end
     return s
   end,
   show = function(s) Degats.show(s.degats) end,
   load = function(s)
     Degats.load(s.degats)
     if s.exits and rec.sess ~= -1 then
+      rec.yel, rec.served = s.yel, s.served
       rec.exits, rec.cSec, rec.lastExit, rec.pens, rec.aiExits = s.exits, s.cSec, s.lastExit, {}, {}
-      for i, v in pairs(s.pens) do rec.pens[i] = v end
+      -- une IA passee au stand entre-temps y reste : ce qu'elle y a fait est fait
+      for i, v in pairs(s.pens) do rec.pens[i] = math.max(0, v - ((rec.aiServed[i] or 0) - (s.aiServed[i] or 0))) end
       for i, v in pairs(s.aiExits) do rec.aiExits[i] = v end
       while #rec.contacts > s.contacts do table.remove(rec.contacts) end
       rec.outNow, rec.aiOut, rec.lastContactT, rec.aiCT, rec.dirty = false, {}, nil, nil, true
       f1ePenStore(); aiPenStore()
     end
-    Trace.jump(); Moments.jump(); Combat.jump()
+    Trace.jump(); Moments.jump(); Combat.jump(); Direction.jump(); Purge.reset()
     for _, st in pairs(carState) do st.skipNext = true end -- ce tour n'apprend rien sur l'essence ni les pneus
     if puFailDone then pcall(physics.setEngineStallEnabled, 0, false) end
   end,
@@ -1163,9 +1194,10 @@ function menuUpdate(dt)
   if menuPubT <= 0 then menuPubT = 0.5; pcall(ac.store, 'gabyStrat.menu', menuState()) end
 end
 
--- ---------- IA : jamais de suspension cassee (murs de Bakou...) ----------
+-- ---------- IA : suspension abimee seulement par un gros choc (murs de Bakou...) ----------
 -- Une IA qui tape un mur et casse sa suspension roule ensuite au ralenti pour toute la seance. Les ailerons et la
--- carrosserie restent fragiles (comme en vrai), mais la suspension est remise en etat des qu'elle est touchee.
+-- carrosserie restent fragiles (comme en vrai), mais la suspension est remise en etat apres une touchette. Un gros choc (degats.lua) l'abime
+-- pour de bon : l'IA doit rentrer au stand.
 local suspT = 0
 local function aiSuspensionUpdate(dt, sim)
   if sim.isPaused or sim.isReplayActive or not physics.setSuspensionDamage then return end
@@ -1175,7 +1207,7 @@ local function aiSuspensionUpdate(dt, sim)
   local scIdx = safetyCarIndex and safetyCarIndex() or -1
   for i = 1, sim.carsCount - 1 do
     local c = ac.getCar(i)
-    if c and c.isAIControlled and i ~= scIdx and c.suspensionDamage and not Degats.out(i) then
+    if c and c.isAIControlled and i ~= scIdx and c.suspensionDamage and not Degats.out(i) and not Degats.bent(i) then
       local d = 0
       for w = 0, 3 do local v = c.suspensionDamage[w] or 0; if v > d then d = v end end
       if d > 0.01 then pcall(physics.setSuspensionDamage, i, ac.Wheel.All, 0) end
@@ -1656,11 +1688,13 @@ function script.update(dt)
     if raceCfg then
       safeRun('enregistreur', recUpdate, dt, sim)
       if raceCfg.PENALTIES == 1 then pcall(delUpdate, sim) end
+      safeRun('suspension IA', aiSuspensionUpdate, dt, sim)
+      safeRun('penalites au stand', purgeUpdate, dt, sim, -1)
       safeRun('gommes', Gommes.update, dt, sim, Radio, -1)
       -- IA : anti-glisse et bagarres, comme dans les autres modes
       Stab.config.assist = raceCfg.ASSIST or 0
       safeRun('stabilite', Stab.update, dt, Stab.config.assist > 0, data, function() dirty = true end, Direction.track.mode == 'vsc', -1, isRaceSession())
-      safeRun('combat', Combat.update, dt, sim, { course = isRaceSession(), neutre = Direction.track.mode == 'vsc', tenue = Direction.tient })
+      safeRun('combat', Combat.update, dt, sim, { course = isRaceSession(), neutre = Direction.track.mode == 'vsc', tenue = Direction.tient, jaune = Direction.jaune })
     end
     return
   end
@@ -1696,7 +1730,7 @@ function script.update(dt)
   Stab.config.assist = settings.assist or 1
   safeRun('stabilite', Stab.update, dt, settings.stability, data, function() dirty = true end, scActive, scCarCached, isRaceSession())
   -- bagarres des IA ; sous safety car, VSC et pendant le tour de lancement, elles restent en file
-  safeRun('combat', Combat.update, dt, sim, { course = isRaceSession(), neutre = scActive or Depart.on, tenue = Direction.tient, ignore = { [scCarCached or -1] = true, [tonumber(launcherCfg.MPGHOST) or -1] = true } })
+  safeRun('combat', Combat.update, dt, sim, { course = isRaceSession(), neutre = scActive or Depart.on, tenue = Direction.tient, jaune = Direction.jaune, ignore = { [scCarCached or -1] = true, [tonumber(launcherCfg.MPGHOST) or -1] = true } })
   -- ERS des IA (course seulement ; l'ancienne gestion de Nuzzi est coupee par le launcher)
   if isRaceSession() and ErsOn then
     local okE, errE = pcall(Ers.update, dt, sim, { laps = (currentSession() or {}).laps or 0, sc = scCarCached, caution = scActive })
@@ -1721,6 +1755,7 @@ function script.update(dt)
   safeRun('tour de formation', Formation.update, dt, sim, Radio, scCarCached)
   safeRun('probleme a gerer', Pepins.update, dt, sim, Radio)
   safeRun('stands', Stands.update, dt, sim, Radio)
+  safeRun('penalites au stand', purgeUpdate, dt, sim, scCarCached)
   safeRun('changement de pilote', Relais.update, dt, sim, Radio)
   -- essais libres : missions de l'ingenieur et reglages automatiques (seulement lance par le launcher)
   if SetupOn and launcherCfg then

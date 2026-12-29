@@ -239,7 +239,12 @@ end
 function Brain.serialize(plan, shift)
   local laps = {}
   for k, l in ipairs(plan.laps) do laps[k] = l + (shift or 0) end
-  return 'start=' .. plan.start .. '|laps=' .. table.concat(laps, ',') .. '|tyres=' .. table.concat(plan.tyres, ',')
+  -- Nuzzi compte aussi les arrets imprevus (crevaison, suspension) et prend la gomme de rang egal a ce compte : sans gomme a ce rang, son appli
+  -- s'arretait sur une erreur. On ajoute donc des arrets jamais atteints (tour 999), avec la derniere gomme prevue.
+  local tyres = {}
+  for k, t in ipairs(plan.tyres) do tyres[k] = t end
+  for _ = 1, 4 do laps[#laps + 1] = 999; tyres[#tyres + 1] = tyres[#tyres] or plan.start end
+  return 'start=' .. plan.start .. '|laps=' .. table.concat(laps, ',') .. '|tyres=' .. table.concat(tyres, ',')
 end
 
 -- Prochain arret a faire (index dans plan.laps) quand la voiture a boucle lapCount tours

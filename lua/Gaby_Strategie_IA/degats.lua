@@ -10,10 +10,11 @@ local M = {}
 
 local C = {
   -- creve, arrache : km/h perdus d'un coup dans le choc. aileron : chance de crever sur l'aileron d'un autre
+  -- tordue : suspension d'une IA abimee pour de bon (en dessous, l'appli la remet en etat : les IA frolent trop souvent les murs)
   levels = {
     { creve = 45, arrache = math.huge, aileron = 0.25 },
-    { creve = 28, arrache = 75, aileron = 0.45 },
-    { creve = 18, arrache = 50, aileron = 0.8 },
+    { creve = 28, arrache = 75, aileron = 0.45, tordue = 55 },
+    { creve = 18, arrache = 50, aileron = 0.8, tordue = 38 },
   },
   frein = 60,      -- m/s2 : ralentir moins fort que ca, c'est freiner, pas taper
   window = 0.25,   -- s pendant lesquelles on mesure le choc
@@ -23,6 +24,7 @@ local C = {
   wingMin = 3,     -- m/s d'ecart entre les deux voitures
   closed = 0.4,    -- voiture a roues couvertes : l'aile protege le pneu
   maxAi = 3,       -- roues arrachees chez les IA, par course ; ensuite, une crevaison a la place
+  maxBent = 3,     -- suspensions abimees chez les IA, par course
   fly = 12,        -- s : la roue s'arrete au plus tard
   far = 200,       -- m : pas d'effets au-dela
 }
@@ -34,6 +36,7 @@ local lv, race = nil, false
 local T, H, V, seen = {}, {}, {}, {}   -- roues arrachees [voiture][roue], chocs en cours, vitesses, contacts deja juges
 local clock, tick, aiOut, heal = 0, 0, 0, nil
 local blown = {}
+local bent, bentN = {}, 0   -- IA a la suspension abimee, en attente de reparation au stand
 local sparks, smoke
 
 local function say(t) ac.log('[F1E degats] ' .. t) end
@@ -44,6 +47,8 @@ local function flat(v) local l = math.sqrt(v.x ^ 2 + v.z ^ 2); if l < 1e-4 then 
 
 -- cette voiture a perdu une roue
 function M.out(i) return T[i] ~= nil end
+-- IA dont la suspension reste abimee jusqu'a son arret
+function M.bent(i) return bent[i] ~= nil end
 
 -- ---------- la roue qui part ----------
 local function place(f)
@@ -165,6 +170,7 @@ end
 local function reset()
   for i in pairs(T) do repair(i) end
   T, H, V, seen, blown, clock, aiOut, heal = {}, {}, {}, {}, {}, 0, 0, nil
+  bent, bentN = {}, 0
 end
 
 function M.configure(cfg)
@@ -242,6 +248,11 @@ local function judge(i, c, h)
     end
     return
   end
+  if i > 0 and race and lv.tordue and k >= lv.tordue and bentN < C.maxBent and not bent[i] then
+    bent[i], bentN = { lap = -1 }, bentN + 1
+    pcall(physics.setSuspensionDamage, i, t[1].w, k)
+    say(string.format('suspension abimee, %s, %s, choc de %.0f km/h', who(i), NAMES_F[t[1].w], k))
+  end
   for _, x in ipairs(t) do
     -- une chance sur deux au seuil, sur a partir d'une fois et demie
     if math.random() < (k / lv.creve - 0.5) * open and k >= lv.creve then burst(i, x.w) end
@@ -272,6 +283,7 @@ function M.save()
   local s
   for i, t in pairs(T) do s = s or { t = {}, b = {} }; s.t[i] = {}; for w in pairs(t) do s.t[i][w] = true end end
   for i, t in pairs(blown) do s = s or { t = {}, b = {} }; s.b[i] = {}; for w in pairs(t) do s.b[i][w] = true end end
+  if next(bent) then s = s or { t = {}, b = {} }; s.p = {}; for i in pairs(bent) do s.p[i] = true end end
   return s or false
 end
 local function stays(i) local c = ac.getCar(i); return i > 0 and c and (c.isInPit or c.isInPitlane) end
@@ -284,6 +296,7 @@ end
 function M.load(s)
   for i in pairs(T) do if not stays(i) and not (s and s.t[i]) then repair(i, true); if i > 0 then aiOut = math.max(0, aiOut - 1) end end end
   M.show(s)
+  for i in pairs(bent) do if not stays(i) and not (s and s.p and s.p[i]) then bent[i] = nil; bentN = math.max(0, bentN - 1) end end
   -- CSP devrait rendre les pneus avec le reste de la voiture ; sinon on les remet, une fois que tout roule
   heal = { t = 1, s = s or { t = {}, b = {} } }
   blown = {}
@@ -343,6 +356,14 @@ function M.update(dt, sim, radio)
       local c, t = ac.getCar(i), nil
       if c then for w = 0, 3 do if c.wheels[w].isBlown == true then t = t or {}; t[w] = true end end end
       blown[i] = t
+      -- suspension abimee : elle rentre (Nuzzi le demande aussi), puis repart reparee
+      local b = bent[i]
+      if b and c then
+        local s = c.splinePosition or 0
+        if c.isInPitlane or c.isInPit then b.pit = true
+        elseif b.pit then bent[i] = nil
+        elseif s >= 0.25 and s < 0.9 and b.lap ~= c.lapCount then b.lap = c.lapCount; pcall(physics.setAIPitStopRequest, i, true) end
+      end
     end
   end
   for i, t in pairs(T) do

@@ -38,6 +38,10 @@ test('penalites : temps ajoute au resultat, regle coupee = rien', () => {
   const on = Game.parseResults(out, 2, Game.penaltyOpts(true, entries));
   assert.deepStrictEqual(on.race.rows.map(r => r.car), [1, 0]);
   assert.deepStrictEqual([0, 1].map(c => Game.penaltyOf(on, c)), [15, 5]); // 10 s de sorties + 5 s de contact, pas de regle des deux gommes
+  // faites pendant l'arret au stand : plus ajoutees ; jaune pas respecte : +5 s
+  const fait = Game.parseResults(Object.assign({}, out, { f1eYellow: 5, f1eServed: 15 }), 2, Game.penaltyOpts(true, entries));
+  assert.strictEqual(Game.penaltyOf(fait, 0), 5);
+  assert.deepStrictEqual([fait.race.penalty.yellowSeconds, fait.race.penalty.servedSeconds], [5, 15]);
   const off = Game.parseResults(out, 2, Game.penaltyOpts(false, entries));
   assert.deepStrictEqual(off.race.rows.map(r => r.car), [0, 1]);
   assert.strictEqual(Game.penaltyOf(off, 0), 0);

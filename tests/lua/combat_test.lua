@@ -137,7 +137,7 @@ local function rouler(sec, o)
     W.t = k * dt
     avancer(dt, o)
     if o.crochet then o.crochet(W.t) end
-    M.update(dt, W.sim, { course = true, neutre = o.neutre and o.neutre(W.t), ignore = o.ignore, tenue = o.tenue })
+    M.update(dt, W.sim, { course = true, neutre = o.neutre and o.neutre(W.t), ignore = o.ignore, tenue = o.tenue, jaune = o.jaune })
     -- zigzag : le decalage change de sens de deplacement
     for i, c in pairs(W.cars) do
       local e = M.etat(i)
@@ -237,6 +237,10 @@ test('safety car ou VSC : trajectoires rendues, distances et accelerateur laisse
   rouler(90, { neutre = function(t) return t > 80 end, crochet = function(t) if t > 80.2 then e = e or W.ecritures end end })
   assert(e == W.ecritures and not M.etat(5))
   for _, c in pairs(W.cars) do assert(c.cmd == 0 and c.gaz == 1 and c.prud >= 1) end
+end)
+test('drapeau jaune : aucun depassement tente', function()
+  monde({ n = 20, inverse = true }); rouler(120, { jaune = function() return true end })
+  assert(M.stats.attaques == 0 and M.stats.defenses == 0 and W.contacts == 0, resume('jaune'))
 end)
 test('pilote rancunier : plus dur avec le joueur, pareil avec les autres', function()
   monde({ n = 12, inverse = true })

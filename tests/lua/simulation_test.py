@@ -72,7 +72,7 @@ SIM.rainWater, SIM.leaderLapCount = 0, 0
 for i = 0, 1 do local c = CARS[i]
   c.wheels = { [0] = {}, {}, {}, {} }
   for w = 0, 3 do c.wheels[w] = { tyreOptimumTemperature = 100, tyreCoreTemperature = 60, tyreWear = 0, isBlown = false } end
-  c.damage = { [0] = 0, 0, 0, 0 }; c.suspensionDamage = { [0] = 0, 0, 0, 0 }; c.engineLifeLeft = 1000; c.gearboxDamage = 0; c.maxFuel = 100; c.isLastLapValid = true
+  c.bestLapTimeMs, c.gas = 0, 0.3; c.damage = { [0] = 0, 0, 0, 0 }; c.suspensionDamage = { [0] = 0, 0, 0, 0 }; c.engineLifeLeft = 1000; c.gearboxDamage = 0; c.maxFuel = 100; c.isLastLapValid = true
 end
 """
 def partie(cfg=''):
@@ -97,4 +97,38 @@ L.execute('Direction.update = function() Direction.track.mode = "vsc" end; run(3
 verifie('VSC : pneus des IA pas plus chauds que les tiens (30 degres d\'ecart au plus)', L.eval('TEMP[1]') == 70, L.eval('TEMP[1]'))
 L.execute('for w = 0, 3 do CARS[0].wheels[w].tyreCoreTemperature = 85 end; run(3)')
 verifie('... et ils suivent les tiens', L.eval('TEMP[1]') == 85, L.eval('TEMP[1]'))
+
+# --- penalites de temps faites a l'arret
+ARRET = """
+VERROU, VIT, SORTI = 0, 0, {}
+physics.lockUserControlsFor = function(t) if t > 0 then VERROU = VERROU + 1 end end
+physics.setCarVelocity = function(i) if i > 0 then VIT = VIT + 1 end end
+function arret(i, fini) local c = CARS[i]; c.isInPitlane = true; c.isInPit = i == 0; c.speedKmh = 0; run(4); c.speedKmh = 10; run(fini) end
+function sort(i) local c = CARS[i]; c.isInPitlane, c.isInPit, c.speedKmh = false, false, 200; run(5) end
+"""
+def lit(app):
+    import json
+    return json.load(open(app + '/f1e_race.json'))
+for cfg in ('', 'DC_ONLY=1\n'):
+    L, app = monde('CAT=f1\nPENALTIES=1\n' + cfg); L.execute(ESPION + ARRET); S = L.globals().STORE
+    L.execute('run(15); cut(); cut(); cut(); cut()'); assert S['gabyStrat.pen'] == '4|10', S['gabyStrat.pen']
+    L.execute('arret(0, 9)'); verifie('penalite au stand : retenu, pas encore fini' + cfg.strip(), S['gabyStrat.pen'] == '4|10' and L.eval('VERROU') > 100, (S['gabyStrat.pen'], L.eval('VERROU'), L.globals().LOGS))
+    L.execute('run(1.5); N = VERROU; run(3)'); verifie('... 10 s plus tard, faite et relache', S['gabyStrat.pen'] == '0|0' and L.eval('VERROU == N'), S['gabyStrat.pen'])
+    L.execute('sort(0)'); r = lit(app); verifie('... le launcher le sait', r['served'] == 10 and r['exits'] == 4, r)
+    L.execute('N = VERROU; arret(0, 3)'); verifie('... pas deux fois', L.eval('VERROU == N'))
+    L.execute('sort(0); cut(); Direction.penalty(0, 5, "vite"); run(5)'); r = lit(app)
+    verifie('jaune pas respecte : +5 s, compte a part', S['gabyStrat.pen'] == '5|5' and r['yellow'] == 5, (S['gabyStrat.pen'], r))
+    L.execute('Direction.penalty(1, 5, "double"); Direction.penalty(1, 10, "double"); run(1)'); assert S['gabyStrat.penAll'] == '1:15', S['gabyStrat.penAll']
+    L.execute('E = Retour.hooks.save(); arret(1, 10.5); sort(1)'); verifie('IA : 10 s au plus par arret, le reste attend', S['gabyStrat.penAll'] == '1:5' and L.eval('VIT') > 150, (S['gabyStrat.penAll'], L.eval('VIT')))
+    L.execute('Retour.hooks.load(E)'); verifie('retour en arriere : ce que l\'IA a fait reste fait', S['gabyStrat.penAll'] == '1:5', S['gabyStrat.penAll'])
+    verifie('aucune erreur dans nos parties', not any('erreur ' + x in L.globals().LOGS for x in ('direction', 'penalites', 'suspension', 'enregistreur')), L.globals().LOGS)
+
+L = partie(); L.execute(ARRET + 'run(15); cut(); cut(); cut(); cut(); E = Retour.hooks.save(); arret(0, 12); sort(0); Retour.hooks.load(E)')
+verifie('retour avant ton arret : la penalite est de nouveau due', L.globals().STORE['gabyStrat.pen'] == '4|10', L.globals().STORE['gabyStrat.pen'])
+L = partie(); L.execute(ARRET + 'run(15); cut(); cut(); cut(); cut(); CARS[0].lapCount = 5; CARS[0].isRaceFinished = true; run(1); arret(0, 12)')
+verifie('apres l\'arrivee : rien au stand, elle s\'ajoute au temps', L.globals().STORE['gabyStrat.pen'] == '4|10' and L.eval('VERROU') == 0, L.globals().STORE['gabyStrat.pen'])
+
+# --- plans envoyes a l'appli des stands : une gomme pour chaque arret imprevu
+L = partie(); L.execute('SIM.isSessionStarted = false; SIM.rainIntensity = 0.2; SIM.rainWetness = 0.2; run(3)'); p = str(L.globals().STORE['gabyStrat.car.1'])
+verifie('plan sous la pluie : gomme de secours', 'laps=999,999,999,999|tyres=' in p and p.split('tyres=')[1].count(',') == 3, p)
 sys.exit(1 if ko else 0)
