@@ -136,6 +136,39 @@ print(vu(None), vu('8000'), vu('80'), vu('-300'), vu("''"))
   assert.strictEqual(r.stdout.trim(), '[-90000, None, None] [8000, None, 1] [80, 1, 1] [-300, 1, 1] [-90000, 1, 1]');
 });
 
+test('HUD CMRT : le tour de formation n\'est ni « dernier tour » ni « meilleur tour »', t => {
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
+  const j = jeu();
+  // extraits de common/players.lua du HUD
+  j.put('CMRT-Complete-HUD/common/players.lua', ['local mod, records, liste = {}, {}, {}', 'function mod.update()', '        local out = {}', '        for i, c in ac.iterateCars.leaderboard() do', '            local t = {}', '            t.car = c', '            t.bestLapTimeMs = c.bestLapTimeMs', '            out[i] = t', '        end', '        liste = out',
+    '            local car_data = liste[0].car', '            if car_data.isLastLapValid then', '                local old_best = records[0]', '                if old_best == nil or old_best <= 0 or car_data.previousLapTimeMs < old_best then', '                    records[0] = car_data.previousLapTimeMs', '                end', '            end',
+    '        local last = ac.getCar(0).previousLapTimeMs', '        if last <= 0 then', '            local s = ac.getCar(0).lastSplits', '            for i=0, #s-1 do last = last + s[i] end', '        end', '        return last, records[0] or 0, liste[0].bestLapTimeMs', 'end', 'return mod', ''].join('\n'));
+  lancer(j);
+  const r = cp.spawnSync(py, ['-c', `
+import sys, lupa.luajit21 as l
+root = sys.argv[1]
+L = l.LuaRuntime()
+L.execute('''STORE = { ['gabyStrat.tour'] = '1|0:4000' }
+C = { index = 0, lapCount = 1, previousLapTimeMs = 200000, bestLapTimeMs = 200000, lastSplits = { [0] = 90000, 60000, 50000 }, isLastLapValid = true }
+ac = { FolderID = { ACAppsLua = 1 }, SessionType = { Race = 3 }, load = function(k) return STORE[k] end, store = function() end, getSession = function() end, getCar = function(i) return C end,
+  iterateCars = { leaderboard = function() local n = -1 return function() n = n + 1 if n == 0 then return 0, C end end end } }
+function require() return {} end''')
+g = L.globals()
+g.ac.getFolder = lambda x: root + '/apps/lua'
+g.ac.getSim = L.eval('function() return { isOnlineRace = false } end')
+g.ac.getTrackID = lambda: 'montreal'
+g.ac.getCarID = lambda i: 'f1_2018'
+f = lambda n: L.execute(open(root + '/apps/lua/CMRT-Complete-HUD/' + n, encoding='utf8', newline='').read())
+f('CMRT-Complete-HUD.lua'); p = f('common/players.lua')
+def vu(code=''): L.execute('Time = Time + 1 ' + code); return list(p.update())
+print(vu(), vu('C.lapCount = 2 C.previousLapTimeMs = 80000 C.bestLapTimeMs = 80000'), vu('C.previousLapTimeMs = 0'))
+`, j.root], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(r.stdout.startsWith('[0, 0, 0] [84000, 84000, 80000]'), r.stdout);
+  assert.ok(!/, 0, 80000\]\s*$/.test(r.stdout), 'un temps absent n\'efface pas le record : ' + r.stdout);
+});
+
 test('HUD CMRT : le tour de formation retire de ses tours et de ses chronos, rien d\'autre ne change', t => {
   const py = process.platform === 'win32' ? 'python' : 'python3';
   if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');

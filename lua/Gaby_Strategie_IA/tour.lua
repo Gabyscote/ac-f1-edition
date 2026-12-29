@@ -1,5 +1,5 @@
 -- Tour de formation : le jeu le compte comme un tour de course (il n'y a plus de relance de seance). Ici on le retire partout ou un tour est lu :
--- ac.getCar(i).lapCount, sessionLapCount, previousLapTimeMs, bestLapTimeMs, lapTimeMs et ac.getSession(k).laps.
+-- ac.getCar(i).lapCount, sessionLapCount, previousLapTimeMs, bestLapTimeMs, lastSplits, lapTimeMs et ac.getSession(k).laps.
 -- Lu par notre appli ET par le HUD CMRT (le launcher recopie ce fichier au debut du HUD, app/lib/apps.js) : rien d'autre que ac.* ici.
 -- gabyStrat.tour : « 0 » rien a retirer ; « 1|voiture:ms;... » un tour a retirer, ms = temps a ajouter au premier tour de course de la voiture
 -- (de l'extinction des feux au passage de la ligne ; negatif quand la grille est apres la ligne).
@@ -17,6 +17,7 @@ end
 -- le HUD n'appelle pas poll : son horloge (Time) change a chaque image
 local function fresh() if Time ~= at then at = Time; T.poll() end end
 
+local NUL = setmetatable({}, { __index = function() return 0 end })   -- aucun secteur
 local READ = {
   lapCount = function(c) return math.max(0, c.lapCount - 1) end,
   sessionLapCount = function(c) return math.max(0, c.sessionLapCount - 1) end,
@@ -26,6 +27,7 @@ local READ = {
     return c.previousLapTimeMs + (n == 2 and add[c.index] or 0)
   end,
   bestLapTimeMs = function(c) return c.lapCount < 2 and 0 or c.bestLapTimeMs end,
+  lastSplits = function(c) return c.lapCount < 2 and NUL or c.lastSplits end,   -- le HUD CMRT en refait le « dernier tour » quand celui-ci vaut 0
   lapTimeMs = function(c) return c.lapCount == 1 and math.max(0, c.lapTimeMs + (add[c.index] or 0)) or c.lapTimeMs end,
 }
 local cars, sessions = {}, {}

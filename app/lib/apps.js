@@ -61,7 +61,7 @@ function patchBatteryApp(acRoot) {
 // ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
 // Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
 // du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
-const CMRT_VER = 'F1E_CMRT_V17';
+const CMRT_VER = 'F1E_CMRT_V18';
 const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
 function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
@@ -132,6 +132,7 @@ function patchCmrt(acRoot) {
   r.direction = patchCmrtDirection(acRoot);
   r.heure = patchCmrtHeure(acRoot);
   r.arrivee = patchCmrtArrivee(acRoot);
+  r.meilleur = patchCmrtMeilleur(acRoot);
   r.limites = patchCmrtLimites(acRoot);
   r.tableau = patchCmrtTableau(acRoot);
   r.noms = patchCmrtNoms(acRoot);
@@ -240,6 +241,15 @@ function patchCmrtArrivee(acRoot) {
       '    return f1ePlaces[car.index] or car.racePosition',
       'end', '', tete].join('\n'));
   });
+}
+// Tour de formation : le classement du HUD passe par tour.lua, et un temps retire (0) ne devient plus « meilleur tour »
+function patchCmrtMeilleur(acRoot) {
+  return cmrtEnPlace(acRoot, 'common/players.lua', t => {
+    const lu = /t\.car = c\n( *)t\.bestLapTimeMs = c\.bestLapTimeMs\n/, record = /if car_data\.isLastLapValid then(\n *local old_best = )/;
+    if (!lu.test(t) || !record.test(t)) return null;
+    return t.replace(lu, 't.car = ac.getCar(c.index) or c -- F1E_TOUR_CHRONO\n$1t.bestLapTimeMs = t.car.bestLapTimeMs\n')
+      .replace(record, 'if car_data.isLastLapValid and car_data.previousLapTimeMs > 0 then$1');
+  }, 'F1E_TOUR_CHRONO');
 }
 function patchCmrtLimites(acRoot) {
   return cmrtEnPlace(acRoot, 'limits/first.lua', t => {
