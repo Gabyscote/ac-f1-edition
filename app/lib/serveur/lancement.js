@@ -16,6 +16,7 @@ const Apps = require('../apps');
 const Musiques = require('../musiques');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
+const Carrosserie = require('../carrosserie');
 const Ia = require('../ia');
 const Affichage = require('../affichage');
 const Replays = require('../replays');
@@ -176,6 +177,7 @@ function launchNext(save, opts) {
   Replays.debut({ voitures: ev.entries.length, sessions: ev.sessions, longueur: trackLay && trackLay.length });
   Affichage.debut({ cat: CATS.ofLevel(save.season.level), voitures: ev.entries.length });
   Ia.debut();
+  Carrosserie.debut(store.settings().carrosserie !== false);
   Graphismes.debut({ voitures: ev.entries.length, pluie: RI.isWet(built.weather, wPlan && wPlan.phases) });
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher
