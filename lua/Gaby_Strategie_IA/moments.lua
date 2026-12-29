@@ -203,7 +203,10 @@ local function live(dt, sim)
   if mark then mark.id, mark.t = S.id, S.t end
   local me = ac.getCar(0)
   if not me or S.done then return end
-  if not S.green and sim.isSessionStarted then S.green, S.grid = S.t, S.place end
+  if not S.green then
+    if sim.isSessionStarted then S.green, S.grid = S.t, S.place
+    else S.cars, S.pairs = {}, {} end -- le jeu pose encore les voitures sur la grille : l'avancement se compte depuis le depart
+  end
   local lap = me.lapCount
   watch(sim, me, (sim.trackLengthM or 0) > 500 and sim.trackLengthM or 5000)
   if S.green then watchWall(sim, me) end

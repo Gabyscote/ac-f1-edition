@@ -55,6 +55,11 @@ M.configure({ CLS = '', CAT = 'f1', MPGHOST = -1 })
 run(20) -- qualifications, dans le meme replay
 sim.currentSessionIndex = 1
 M.configure({ CLS = '', CAT = 'f1', MPGHOST = -1 })
+-- la seance change avant que le jeu pose les voitures sur la grille et remette les tours a zero : rien de ce qui precede ne compte
+local grille = {}
+for i = 0, 4 do local c = cars[i]; grille[i] = c.p; c.p = c.p + 0.9 * (i % 2); c.lapCount, c.splinePosition = 2 + i % 3, c.p % 1 end
+run(20.5)
+for i = 0, 4 do local c = cars[i]; c.p, c.lapCount = grille[i], 0 end
 at(25, function() sim.isSessionStarted = true; for i = 0, 4 do cars[i].speedKmh = 200 end; cars[0].speedKmh = 215 end) -- passe Colapinto au depart
 at(29, speed(0, 200))
 at(60, speed(0, 215)) at(62.6, speed(0, 200))            -- depasse Bottas
