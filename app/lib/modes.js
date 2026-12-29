@@ -242,7 +242,7 @@ function prepareEvent(ctx, save, opts) {
   const maxCars = Math.max(2, Math.min(((lay && lay.pitboxes) || round.pitboxes || 40) - (scSpec ? 1 : 0), 40));
   const g = GRID.build({
     pack, cfg: Object.assign({ specialLiveries: st.specialLiveries, liveryPlayer: st.liveryPlayer, liveryMate: st.liveryMate, liveryCustom: st.liveryCustom }, ECURIE.dress(ctx, save, s.cfg, round, st.specialLiveries), { allTeams: st.allTeams }), profile: ctx.profile, circuitId: round.circuit,
-    seed, playerSkins: ctx.playerSkins || [], settings: { difficulty: st.difficulty, spread: st.spread, aggression: st.aggression, maxCars, perfMode: st.perfMode, perfScale: st.perfScale },
+    seed, playerSkins: ctx.playerSkins || [], settings: { difficulty: st.difficulty, spread: st.spread, aggression: st.aggression, maxCars, perfMode: st.perfMode, perfScale: st.perfScale, ami: (ECURIE.proposal(ctx) || {}).mate },
   });
   // manche sur ovale : version ovale de chaque voiture
   OVALES.swap(ctx.content, g.entries, round.track, round.layout, g.jobs);
