@@ -27,7 +27,7 @@ const put = (dir, f, txt) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { r
 const read = (car, id, f) => fs.readFileSync(path.join(skin(car, id), f), 'latin1');
 const lastIni = () => { const d = path.join(tmp, 'data', 'courses'), f = fs.readdirSync(d).map(x => [fs.statSync(path.join(d, x)).mtimeMs, x]).sort((a, b) => b[0] - a[0])[0][1]; return fs.readFileSync(path.join(d, f), 'latin1'); };
 const mySkin = () => lastIni().match(/\[CAR_0\][^[]*?SKIN=(\S+)/)[1];
-const H = 'rss_formula_hybrid_2019', H20 = 'rss_formula_hybrid_2020', ME = '88_Gabriel_Roger_Porsche';
+const H = 'rss_formula_hybrid_2019', H20 = 'rss_formula_hybrid_2020', ME = '88_Alex_Martin_Porsche';
 
 test('ext_config : seul le pilote 3D change', () => {
   const x = K.splitExt(PNEUS + BELL + '[GLASS]\nA=1');
@@ -49,15 +49,15 @@ test.before(async () => {
   put(skin(H, ME), 'casques/noir_violet/Helmet_2019.dds', 'NOIR');
   put(skin('rss_formula_rss_supreme_25', ME), 'RSS_Helmet.dds', 'UNIQUE');
   put(skin('rss_formula_rss_supreme_25', 'equipe_10'), 'RSS_Helmet.dds', 'usine');
-  // GT : la livree au nom du joueur n'a pas de casque, celle de Samuel sait porter le modele Bell
-  put(skin('rss_gtm_protech_p92_f6', '08_Samuel_Verel_Porsche'), 'ext_config.ini', BELL); put(skin('rss_gtm_protech_p92_f6', '08_Samuel_Verel_Porsche'), 'Helmet_2019.dds', 'SAM');
+  // GT : la livree au nom du joueur n'a pas de casque, celle de Hugo sait porter le modele Bell
+  put(skin('rss_gtm_protech_p92_f6', '08_Hugo_Durand_Porsche'), 'ext_config.ini', BELL); put(skin('rss_gtm_protech_p92_f6', '08_Hugo_Durand_Porsche'), 'Helmet_2019.dds', 'SAM');
   put(skin('rss_gtm_protech_p92_f6', ME), 'ext_config.ini', PNEUS);
   fs.mkdirSync(path.join(ac, 'apps', 'lua', 'Gaby_Strategie_IA'), { recursive: true });
   fs.mkdirSync(path.join(tmp, 'docs', 'cfg'), { recursive: true });
   srv = cp.spawn(process.execPath, [path.join(__dirname, '..', 'app', 'server.js')], { stdio: 'ignore',
     env: Object.assign({}, process.env, { F1E_DATA: path.join(tmp, 'data'), F1E_AC: ac, F1E_DOCS: path.join(tmp, 'docs'), F1E_PORT: String(PORT), F1E_NO_BROWSER: '1', F1E_NO_AUTOQUIT: '1', F1E_NO_STEAM: '1', F1E_NO_LAUNCH: '1' }) });
   for (let i = 0; i < 60; i++) { try { const r = await req('GET', '/api/v2/home'); if (r.code === 200 && !r.json.scanning) break; } catch (e) { /* */ } await new Promise(r => setTimeout(r, 200)); }
-  await post('/api/profile', { name: 'Gabriel Roger', number: 88, nat: 'FRA' });
+  await post('/api/profile', { name: 'Alex Martin', number: 88, nat: 'FRA' });
 });
 test.after(() => { try { srv.kill(); } catch (e) { /* */ } fs.rmSync(tmp, { recursive: true, force: true }); });
 
@@ -107,7 +107,7 @@ test('Course perso : casque pose sur une copie, livree d\'origine intacte, retou
 test('Mon Ecurie, Endurance et contre-la-montre : meme casque', async () => {
   await post('/api/casques', { src: nomme('Noir violet').src });
   const pk = (await req('GET', '/api/ecurie/proposition')).json.packs[0];
-  const s = await post('/api/new/myteam', { packId: pk.id, teamName: 'Porsche', color: '#d5001c', chassisCar: pk.livery.car, liverySkin: pk.livery.skin, customMate: { name: 'Samuel Vérel', number: '8' }, level: 'normal', settings: { format: 'race' } });
+  const s = await post('/api/new/myteam', { packId: pk.id, teamName: 'Porsche', color: '#d5001c', chassisCar: pk.livery.car, liverySkin: pk.livery.skin, customMate: { name: 'Hugo Durand', number: '8' }, level: 'normal', settings: { format: 'race' } });
   assert.strictEqual(s.next.car, H);
   await post('/api/save/' + s.id + '/launch');
   assert.strictEqual(read(H, mySkin(), 'Helmet_2019.dds'), 'NOIR');

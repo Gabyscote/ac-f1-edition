@@ -4,12 +4,12 @@
 const fs = require('fs');
 const path = require('path');
 const U = require('./util');
-const CI = require('./data/circuits');
-const GOMMES = require('./data/gommes');
+const CI = require('./donnees/circuits');
+const GOMMES = require('./donnees/gommes');
 const Modes = require('./modes');
 const Tours = require('./tours');
-const SER = require('./data/series');
-const MARQUES = require('./data/marques');
+const SER = require('./donnees/series');
+const MARQUES = require('./donnees/marques');
 const Commentaire = require('./commentaire');
 
 const POINTS = 420; // points du trace envoyes a l'interface

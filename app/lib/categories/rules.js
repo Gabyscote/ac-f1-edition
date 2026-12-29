@@ -3,7 +3,7 @@
 // endurance, GT). Chaque categorie a son prereglage ; le joueur peut le modifier (Categories > Regles), ses changements
 // sont gardes dans settings.json (cle catRules) et repris a chaque nouvelle partie de la categorie.
 // Seuls les reglages qui marchent vraiment en jeu sont ici (la voiture de securite et la meteo dynamique sont a part).
-const SER = require('../data/series');
+const SER = require('../donnees/series');
 const ENDU = require('./endurance');
 const QUALIFS = require('../qualifs');
 

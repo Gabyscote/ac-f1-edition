@@ -42,10 +42,10 @@ test.before(async () => {
 test.after(() => { try { srv.kill(); } catch (e) { /* */ } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* */ } });
 
 const newTeam = async format => { const p = (await get('/api/ecurie/proposition')).packs[0];
-  return post('/api/new/myteam', { packId: p.id, teamName: 'Porsche', color: '#d5001c', chassisCar: p.livery.car, liverySkin: p.livery.skin, customMate: { name: 'Samuel Vérel', number: '8' }, level: 'normal', format, settings: { format: 'race' } }); };
+  return post('/api/new/myteam', { packId: p.id, teamName: 'Porsche', color: '#d5001c', chassisCar: p.livery.car, liverySkin: p.livery.skin, customMate: { name: 'Hugo Durand', number: '8' }, level: 'normal', format, settings: { format: 'race' } }); };
 const apart = agenda => { const d = agenda.map(a => Date.parse(a.date) / 864e5); for (let i = 1; i < d.length; i++) assert.ok(d[i] - d[i - 1] > WEEKEND || agenda[i].id === agenda[i - 1].id, agenda[i - 1].name + ' / ' + agenda[i].name); };
 
-test('Mon Ecurie : F1, GT, Hypercar, Formula E et Supreme dans une saison, avec Porsche et Samuel', async () => {
+test('Mon Ecurie : F1, GT, Hypercar, Formula E et Supreme dans une saison, avec Porsche et Hugo', async () => {
   const s = await newTeam(100), U = '/api/v2/a-cote/' + s.id;
   let i = await get(U);
   assert.deepStrictEqual(i.sides, []);
@@ -66,14 +66,14 @@ test('Mon Ecurie : F1, GT, Hypercar, Formula E et Supreme dans une saison, avec 
     if (p.engine === 'endu') {
       const e = await get('/api/v2/endurance/save/' + p.id), mate = e.roster.filter(x => x.mate);
       assert.strictEqual(e.roster[0].team, 'Porsche');
-      assert.strictEqual(e.roster.filter(x => /V[ée]rel/.test(x.name)).length, 1);
-      assert.strictEqual(mate.length, 1); assert.strictEqual(mate[0].name, 'Samuel Vérel'); assert.strictEqual(mate[0].car, e.roster[0].car);
-      if (p.category === 'gt') { assert.strictEqual(e.roster[0].skin, '88_Gabriel_Roger_Porsche'); assert.strictEqual(mate[0].skin, '08_Samuel_Verel_Porsche'); }
+      assert.strictEqual(e.roster.filter(x => /Durand/.test(x.name)).length, 1);
+      assert.strictEqual(mate.length, 1); assert.strictEqual(mate[0].name, 'Hugo Durand'); assert.strictEqual(mate[0].car, e.roster[0].car);
+      if (p.category === 'gt') { assert.strictEqual(e.roster[0].skin, '88_Alex_Martin_Porsche'); assert.strictEqual(mate[0].skin, '08_Hugo_Durand_Porsche'); }
       assert.strictEqual(e.roster.filter(x => /Porsche$/.test(x.skin)).length, p.category === 'gt' ? 2 : 0, 'aucun adversaire avec tes livrees');
     } else {
-      const ev = (await post('/api/save/' + p.id + '/launch')).event, me = ev.entries.find(x => x.isPlayer), mate = ev.entries.find(x => x.name === 'Samuel Vérel');
-      assert.strictEqual(me.skin, '88_Gabriel_Roger_Porsche'); assert.strictEqual(mate.skin, '08_Samuel_Verel_Porsche');
-      assert.strictEqual(ev.entries.filter(x => /V[ée]rel/.test(x.name)).length, 1, p.category + ' : Samuel une seule fois');
+      const ev = (await post('/api/save/' + p.id + '/launch')).event, me = ev.entries.find(x => x.isPlayer), mate = ev.entries.find(x => x.name === 'Hugo Durand');
+      assert.strictEqual(me.skin, '88_Alex_Martin_Porsche'); assert.strictEqual(mate.skin, '08_Hugo_Durand_Porsche');
+      assert.strictEqual(ev.entries.filter(x => /Durand/.test(x.name)).length, 1, p.category + ' : Hugo une seule fois');
       assert.deepStrictEqual(ev.entries.filter(x => /Porsche/.test(x.skin) && !x.isPlayer && x !== mate).map(x => x.name), [], p.category + ' : ses livrees pour lui seul');
       assert.ok(ev.entries.length > 10); assert.strictEqual(new Set(ev.entries.map(x => x.name)).size, ev.entries.length);
       await post('/api/save/' + p.id + '/event/cancel');
@@ -130,7 +130,7 @@ test('livree d\'attente : une vraie equipe avant une livree d\'essai', () => {
 });
 
 test('saison principale en GT, avec de la Formula E a cote', async () => {
-  const g = await post('/api/v2/endurance/new', { type: 'championship', series: 'gt', counts: { GT3: 10 }, player: { cls: 'GT3', car: 'rss_gtm_protech_p92_f6', skin: '88_Gabriel_Roger_Porsche' } });
+  const g = await post('/api/v2/endurance/new', { type: 'championship', series: 'gt', counts: { GT3: 10 }, player: { cls: 'GT3', car: 'rss_gtm_protech_p92_f6', skin: '88_Alex_Martin_Porsche' } });
   const i = await post('/api/v2/a-cote/' + g.id, { cats: [{ cat: 'fe' }] });
   assert.strictEqual(i.main.cat, 'gt'); assert.strictEqual(i.sides[0].category, 'fe'); assert.strictEqual(i.sides[0].team, 'Porsche');
   assert.ok(!i.options.some(x => x.cat === 'gt')); apart(i.agenda);

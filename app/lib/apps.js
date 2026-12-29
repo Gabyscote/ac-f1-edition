@@ -796,19 +796,19 @@ function diagnose(acRoot, docsAc) {
   const items = [
     { id: 'csp', label: 'Custom Shader Patch', ok: has('extension') && has('dwrite.dll'), tip: 'Indispensable (pluie, nuit, apps Lua).' },
     { id: 'pure', label: 'Pure (météo / lumière)', ok: has('extension/weather/pure') || has('extension/weather-controllers/pureCtrl'), tip: 'Météo réaliste et courses de nuit.' },
-    { id: 'strat', label: 'Stratégie IA (Gaby)', ok: has('apps/lua/Gaby_Strategie_IA'), tip: 'Les IA choisissent leurs pneus et leurs arrêts, et restent stables.' },
+    { id: 'strat', label: 'Appli en jeu d\'AC Paddock', ok: has('apps/lua/Gaby_Strategie_IA'), tip: 'Les IA choisissent leurs pneus et leurs arrêts, et restent stables.' },
     { id: 'nuzzi_fia', label: 'Nuzzi FIA (SC / VSC / drapeaux bleus)', ok: has('apps/lua/Nuzzis_FIA_App'), tip: 'Voiture de sécurité, VSC, drapeaux.' },
     { id: 'nuzzi_drs', label: 'Nuzzi DRS / aéro active', ok: has('apps/lua/Nuzzis_FIA_DRS_App'), tip: 'DRS à partir du bon tour, désactivé sous SC.' },
     { id: 'nuzzi_pit', label: 'Nuzzi Pit (arrêts IA)', ok: has('apps/lua/Nuzzis_Pit_App'), tip: 'Arrêts aux stands des IA.' },
     { id: 'nuzzi_quali', label: 'Nuzzi Quali', ok: has('apps/lua/Nuzzis_Quali_App'), tip: 'Tours lancés des IA en qualif.' },
     { id: 'hud', label: 'HUD F1 (CMRT)', ok: has('apps/lua/CMRT-Complete-HUD'), tip: 'Affichage façon TV F1.' },
-    { id: 'sf1000', label: 'Volant SF1000 (télémétrie)', ok: has('apps/python/ac_sf1000'), tip: 'Écran du volant Thrustmaster.' },
-  ];
-  // voix de l'ingenieur (Bono si generee) et micro (reconnaissance vocale Windows en francais)
+    has('apps/python/ac_sf1000') && { id: 'sf1000', label: 'Volant SF1000 (télémétrie)', ok: has('apps/python/ac_sf1000'), tip: 'Écran du volant Thrustmaster.' },
+  ].filter(Boolean);
+  // voix de l'ingenieur et micro (reconnaissance vocale Windows en francais)
   let vver = 0;
   try { const m = fs.readFileSync(path.join(acRoot, 'apps/lua/Gaby_Strategie_IA/voice/index.ini'), 'utf8').match(/^VERSION=(\d+)/m); vver = m ? +m[1] : 0; } catch (e) { /* */ }
-  items.push({ id: 'voice', label: 'Voix de l\'ingénieur' + (vver >= 5 ? ' (Bono)' : ''), ok: vver > 0, warn: vver > 0 && vver < 5,
-    tip: vver >= 5 ? 'Voix de Bono installée.' : 'Voix française standard. Pour la voix de Bono : double-clic sur GENERER-VOIX-BONO.cmd (dossier Gaby_Strategie_IA\\voix_bono).' });
+  items.push({ id: 'voice', label: 'Voix de l\'ingénieur', ok: vver > 0,
+    tip: 'Enregistrée toute seule sur ton PC, launcher ouvert et jeu fermé (quelques minutes la première fois).' });
   const sp = speechCheck();
   items.push({ id: 'mic', label: 'Micro de l\'ingénieur (reconnaissance vocale)', ok: has('apps/lua/Gaby_Strategie_IA/mic.ps1') && sp !== false, warn: sp == null,
     tip: sp === false ? 'Aucune reconnaissance vocale Windows en français : Paramètres Windows > Heure et langue > Voix > ajouter le français (reconnaissance vocale).' : 'Fenêtre « Ingenieur radio (voix) » dans le jeu.' });

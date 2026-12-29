@@ -1,5 +1,5 @@
 -- Mode photo d'AC Paddock : un mode de jeu de CSP, ouvert par le launcher (lib/v2/mode-photo.js) avec la cle __CM_CUSTOM_MODE de race.ini.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 --
 -- Trois etats : a pied, en volant, au volant. A pied et en volant la camera est a nous (ac.grabCamera) et aucune voiture n'est pilotee
 -- (physics.setUserControlledCar(-1), reserve aux modes de jeu : une simple appli ne pourrait conduire que la voiture 0).

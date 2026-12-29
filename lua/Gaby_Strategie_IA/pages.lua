@@ -1,6 +1,6 @@
 -- Pages du classement final (final.lua) : classement, ta course tour par tour, places au fil des tours, pneus et arrets, records.
 -- Chaque page : { titre, dessin(G, liste) } ; G = { x, y, w, h : place libre, u : echelle, t : s depuis l'ouverture de la page,
--- text, right : ecrire a gauche ou a droite d'un point }. Gabriel Roger & Claude, 2026
+-- text, right : ecrire a gauche ou a droite d'un point }. Gabyscote & Claude, 2026
 local okS, Style = pcall(require, 'cmrtstyle')
 local okH, Hud = pcall(require, 'hud')
 local Tableau = require('tableau')

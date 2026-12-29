@@ -6,9 +6,9 @@ const QUALIFS = require('../qualifs');
 // Le lancement passe par Game.launch, qui attend Steam (lib/steam.js) avant d'ouvrir la course.
 const path = require('path');
 const U = require('../util');
-const SER = require('../data/series');
-const RU = require('../data/rules');
-const GOMMES = require('../data/gommes');
+const SER = require('../donnees/series');
+const RU = require('../donnees/rules');
+const GOMMES = require('../donnees/gommes');
 const ENDU = require('../categories/endurance');
 const TR = require('../tracks');
 const RI = require('../raceini');

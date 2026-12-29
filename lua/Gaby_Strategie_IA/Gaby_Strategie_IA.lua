@@ -1,5 +1,5 @@
 -- Strategie IA : les IA choisissent leurs pneus et le meilleur moment pour s'arreter
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 -- Fonctionne avec Nuzzis Pit App (qui fait rouler les IA jusqu'a leur stand).
 
 local Brain = require('brain')

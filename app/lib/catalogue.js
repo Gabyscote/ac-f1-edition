@@ -1,5 +1,5 @@
 'use strict';
-// « Ce qu'il te manque » : compare le contenu de ce PC avec celui que le launcher utilise chez Gabriel (catalogue.json)
+// « Ce qu'il te manque » : compare le contenu de ce PC avec celui que le launcher sait utiliser (catalogue.json)
 const fs = require('fs');
 const path = require('path');
 let CAT = null;

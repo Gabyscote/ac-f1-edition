@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const lib = f => require(path.join(__dirname, '..', 'app', 'lib', f));
-const G = lib('data/gommes'), CIR = lib('data/circuits'), RULES = lib('categories/rules'), Apps = lib('apps');
+const G = lib('donnees/gommes'), CIR = lib('donnees/circuits'), RULES = lib('categories/rules'), Apps = lib('apps');
 
 test('gommes.lua : voitures, IA et menus du joueur', t => {
   const py = process.platform === 'win32' ? 'python' : 'python3';

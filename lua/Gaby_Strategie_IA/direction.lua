@@ -1,5 +1,5 @@
 -- Direction de course : drapeaux jaunes localises (essais, qualifs, course) et voiture de securite virtuelle (course seulement)
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 --
 -- Avant, Nuzzis FIA App sortait une VSC des qu'une voiture roulait sous 16 km/h pendant 7,5 s, ou qu'elle soit, et mettait cette voiture
 -- a la retraite. Elle bloquait aussi les drapeaux jaunes d'AC (drapeau vert force) en essais et en qualifs. Maintenant c'est ici que tout se decide :
@@ -60,13 +60,22 @@ end
 -- l'accelerateur de cette voiture est-il deja limite ici (VSC, drapeau bleu) ?
 function D.tient(i) return S.capped[i] ~= nil or S.blue[i] ~= nil end
 
+-- « aucun drapeau » rend la main au jeu mais laisse le dernier affiche (jaune ou bleu jusqu'a l'arrivee, vu en jeu) :
+-- on remet donc le vert, puis on rend la main au passage suivant. Quand Nuzzi tourne, il garde le vert comme lui.
+local function clearFlag(nuzzi)
+  pcall(physics.overrideRacingFlag, ac.FlagType.Start)
+  return not nuzzi
+end
+
 function D.reset()
+  local rendre = false
   if S then
     for i in pairs(S.capped) do release(i) end
     for i in pairs(S.blue) do if i > 0 then pcall(physics.setAIThrottleLimit, i, 1) end end
-    if S.flag then pcall(physics.overrideRacingFlag, S.nuzziSeen and ac.FlagType.Start or ac.FlagType.None) end
+    rendre = S.rendre or false
+    if S.flag then rendre = clearFlag(S.nuzziSeen) end
   end
-  S = { t = 0, acc = 0, cars = {}, inc = {}, nextId = 1, pub = {}, capped = {}, blue = {}, pace = {}, vsc = nil, vscCount = 0, vscEnd = -999, vmax = 0, flag = false, ack = nil, ackT = -99, nuzziSeen = false }
+  S = { t = 0, acc = 0, cars = {}, inc = {}, nextId = 1, pub = {}, capped = {}, blue = {}, blueT = {}, rendre = rendre, pace = {}, vsc = nil, vscCount = 0, vscEnd = -999, vmax = 0, flag = false, ack = nil, ackT = -99, nuzziSeen = false }
   D.track = newTrack()
   store('dcVsc', 0); store('dcText', '')
 end
@@ -294,6 +303,11 @@ local function updateBlue(sim, scCar)
         end
       end
     end
+    -- sur la ligne, le tour change un instant avant la position : un retard doit durer pour compter
+    local seen = S.blueT[a.i]
+    if not best then S.blueT[a.i] = nil
+    elseif not seen or seen.by ~= best.by then S.blueT[a.i] = { by = best.by, t = S.t }; best = nil
+    elseif S.t - seen.t < 0.4 then best = nil end
     new[a.i] = best
   end
   for i in pairs(S.blue) do if not new[i] and i > 0 and not S.capped[i] then pcall(physics.setAIThrottleLimit, i, 1) end end
@@ -341,7 +355,7 @@ local function publish(sim, race)
   want = want and ac.FlagType.Caution or blue and ac.FlagType.FasterCar or false
   if want ~= S.flag then
     S.flag = want
-    pcall(physics.overrideRacingFlag, want or ((S.nuzziSeen and race) and ac.FlagType.Start or ac.FlagType.None))
+    if want then pcall(physics.overrideRacingFlag, want) else S.rendre = clearFlag(S.nuzziSeen and race) end
   end
   -- sans le HUD CMRT, le lieu s'affiche en message
   if txt ~= S.lastTxt then
@@ -352,6 +366,7 @@ end
 
 -- opts : { race, scCar, clear = degager aussi les IA coincees en course (sinon slowCarsUpdate s'en charge) }
 function D.update(dt, sim, opts)
+  if S.rendre then S.rendre = false; pcall(physics.overrideRacingFlag, ac.FlagType.None) end
   if not D.cfg then return end
   if sim.isPaused or sim.isReplayActive then return end
   local race = opts.race

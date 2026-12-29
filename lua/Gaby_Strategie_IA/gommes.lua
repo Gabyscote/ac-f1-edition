@@ -2,7 +2,7 @@
 -- cette annee (GOMMES=C3,C4,C5 ou GOMMES=S,SS,US dans f1e_ia.ini). Ici : quelles gommes de chaque voiture y correspondent,
 -- les IA n'ont que celles-la, et les menus du joueur sautent les autres. Le joueur peut toujours
 -- monter les pneus pluie ; une IA ne les garde pas sur une piste seche.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local Brain = require('brain')
 local G = { list = nil, want = {} }   -- want[i] : pneu que le launcher vient de demander pour l'IA i
 
@@ -16,7 +16,7 @@ local FROM_C_2018 = { C0 = 'H', C1 = 'H', C2 = 'M', C3 = 'S', C4 = 'US', C5 = 'H
 
 local cache, AI_EVERY, MENU_EVERY = {}, 0.5, 0.1
 local st = {}
-local function reset() st = { ai = 0, menu = 0, last = {}, tries = 0, aiAt = {}, aiTry = {}, clock = 0, saidAt = -99 } end
+local function reset() st = { ai = 0, menu = 0, last = {}, tries = 0, aiAt = {}, aiTry = {}, aiOut = {}, clock = 0, saidAt = -99 } end
 reset()
 
 function G.configure(cfg)
@@ -232,7 +232,19 @@ function G.update(dt, sim, radio, scCar)
     local c = ac.getCar(i)
     if c and i ~= scCar then
       local atRest = c.isInPitlane or c.isInPit or not sim.isSessionStarted
-      if not atRest then st.aiTry[i], st.aiAt[i] = nil, nil; if i == 0 then st.tries = 0 end
+      if not atRest then
+        -- arret d'urgence : Nuzzis Pit App remet la gomme la plus tendre a chaque image jusqu'a la sortie de la voie des stands.
+        -- La voiture ressort donc avec un pneu interdit : on le change des qu'elle est dehors (3 essais au plus).
+        if i > 0 and st.aiAt[i] then
+          local to, n = aiFix(i, c.compoundIndex, dryTrack), (st.aiOut[i] or 0) + 1
+          if to and n <= 3 and c.isAIControlled then
+            st.aiOut[i] = n
+            pcall(physics.setAITyres, i, to)
+            ac.log(string.format('[F1E] pneus : IA %d sortie des stands en %s, on monte %s', i, tostring(ac.getTyresName(i, c.compoundIndex)), tostring(ac.getTyresName(i, to))))
+          else st.aiAt[i], st.aiOut[i] = nil, nil end
+        end
+        st.aiTry[i] = nil
+        if i == 0 then st.tries = 0 end
       elseif i > 0 then
         local to = aiFix(i, c.compoundIndex, dryTrack)
         if not to then G.want[i], st.aiAt[i] = nil, nil

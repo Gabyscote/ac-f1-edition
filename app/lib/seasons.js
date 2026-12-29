@@ -1,9 +1,9 @@
 'use strict';
 // Detection automatique des saisons F1 a partir des voitures installees
 const U = require('./util');
-const T = require('./data/teams');
-const D = require('./data/drivers');
-const CI = require('./data/circuits');
+const T = require('./donnees/teams');
+const D = require('./donnees/drivers');
+const CI = require('./donnees/circuits');
 
 const CIRCUIT_TOKENS = {
   bahrain: ['bahrain', 'sakhir'], jeddah: ['saudi', 'jeddah', 'arabia'], melbourne: ['australia', 'australian', 'melbourne', 'albert'],
@@ -174,8 +174,8 @@ function buildDrivers(entries, year, playerTokens, lineage) {
       car: base.car, skin: base.skin, variants, count: g.count, prio: g.prio,
     };
   });
-  // titulaires : les vrais titulaires de l'annee d'abord (data/lineups), puis le plus de skins, la priorite CM et la note
-  const LU = require('./data/lineups');
+  // titulaires : les vrais titulaires de l'annee d'abord (donnees/lineups), puis le plus de skins, la priorite CM et la note
+  const LU = require('./donnees/lineups');
   for (const d of list) { const k = lineage ? LU.seatOf(lineage, year, { key: d.id, name: d.name }) : -1; d.lineupSeat = k < 0 ? 9 : k; }
   list.sort((a, b) => (a.lineupSeat - b.lineupSeat) || (b.count - a.count) || (a.prio - b.prio) || ((b.rating || 0) - (a.rating || 0)));
   for (const d of list) delete d.lineupSeat;
@@ -346,8 +346,8 @@ function detectSeasons(content, opts) {
   return packs;
 }
 
-// Autres championnats de monoplaces (F4, F3, F2, Super Formula, IndyCar, Formula E) : voir data/series.js
-const SER = require('./data/series');
+// Autres championnats de monoplaces (F4, F3, F2, Super Formula, IndyCar, Formula E) : voir donnees/series.js
+const SER = require('./donnees/series');
 const NOMS = require('./noms');
 const JUNIOR_DEFS = SER.ids().map(level => ({ level, title: SER.get(level).title, cars: SER.get(level).cars }));
 

@@ -1,6 +1,6 @@
 'use strict';
 // Choix de la piste AC installee pour un circuit F1 et une annee
-const CI = require('./data/circuits');
+const CI = require('./donnees/circuits');
 const U = require('./util');
 
 function layoutYear(name) {

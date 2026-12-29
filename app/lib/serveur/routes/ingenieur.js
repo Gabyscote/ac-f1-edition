@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { send, fail, serveFile, readBody } = require('../../core/http');
 const { CFG, store } = require('../etat');
-const { ENG, engLog, withPlayerName, champFacts, playerFirstName, MICSTT } = require('../ingenieur');
+const { ENG, engLog, champFacts, playerFirstName, MICSTT } = require('../ingenieur');
 
 module.exports = async function (req, res, url) {
   const p = url.pathname;
@@ -24,7 +24,7 @@ module.exports = async function (req, res, url) {
     const gs = store.settings() || {};
     engLog('question ' + JSON.stringify(String(b.q || '').slice(0, 200)));
     const prof0 = store.profile() || {};
-    try { const rr = await ENG.ask(withPlayerName(b.q), withPlayerName(String(b.facts || '')) + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { player: { name: playerFirstName(), number: prof0.number || '' }, mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null }); engLog('reponse ' + JSON.stringify(rr).slice(0, 400)); return send(res, 200, rr); }
+    try { const rr = await ENG.ask(b.q, String(b.facts || '') + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { player: { name: playerFirstName(), number: prof0.number || '' }, mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null }); engLog('reponse ' + JSON.stringify(rr).slice(0, 400)); return send(res, 200, rr); }
     catch (e) { engLog('erreur IA ' + String(e && e.message || e).slice(0, 400)); return send(res, 200, { error: String(e && e.message || e) }); }
   }
   // micro de l'ingenieur (Whisper) : start / stop -> texte

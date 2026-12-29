@@ -3,9 +3,9 @@
 // Une route repond puis sort ; « false » = pas pour ce fichier, on essaie le suivant.
 const Modes = require('../../modes');
 const TR = require('../../tracks');
-const CI = require('../../data/circuits');
-const RU = require('../../data/rules');
-const SER = require('../../data/series');
+const CI = require('../../donnees/circuits');
+const RU = require('../../donnees/rules');
+const SER = require('../../donnees/series');
 const Liv = require('../../liveries');
 const CAT = require('../../catalogue');
 const { fail, send, readBody } = require('../../core/http');

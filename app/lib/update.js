@@ -1,4 +1,5 @@
 'use strict';
+// « data » n'est exclu que par son chemin complet : la version 2.0.0 l'excluait partout, d'ou lib/donnees et pas lib/data.
 // Mises a jour automatiques depuis GitHub (depot public) : verifie la derniere version publiee,
 // la telecharge et l'installe (le launcher se relance tout seul). Les donnees (sauvegardes, reglages) ne sont jamais touchees.
 const fs = require('fs');
@@ -88,15 +89,17 @@ async function apply(o) {
     // copie de secours de la version actuelle : remise en place si la nouvelle ne demarre pas
     "  $bak = Join-Path $w 'ancienne_version'",
     "  if (Test-Path -LiteralPath $bak) { Remove-Item -Recurse -Force -LiteralPath $bak }",
-    "  & robocopy '" + q(o.appDir) + "' $bak /E /XD data music __pycache__ /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null",
+    "  & robocopy '" + q(o.appDir) + "' $bak /E /XD '" + q(path.join(o.appDir, 'data')) + "' music __pycache__ /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null",
     "  L ('copie de secours, code robocopy ' + $LASTEXITCODE)",
     "  $script:copied = $true",
-    "  & robocopy (Join-Path $src 'app') '" + q(o.appDir) + "' /E /XF *.bak* /XD data __pycache__ /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null",
+    "  & robocopy (Join-Path $src 'app') '" + q(o.appDir) + "' /E /XF *.bak* /XD (Join-Path $src 'app\\data') __pycache__ /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null",
     "  L ('app copiee, code robocopy ' + $LASTEXITCODE)",
     o.acRoot ? "  if (Get-Process -Name acs,AssettoCorsa -ErrorAction SilentlyContinue) { L 'Assetto Corsa ouvert : appli en jeu non mise a jour (ferme le jeu et refais la maj)' } elseif (Test-Path -LiteralPath (Join-Path $src 'lua\\Gaby_Strategie_IA')) { & robocopy (Join-Path $src 'lua\\Gaby_Strategie_IA') '" + q(path.join(o.acRoot, 'apps', 'lua', 'Gaby_Strategie_IA')) + "' /E /XF *.bak* /XD data voix_bono /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null; L ('appli en jeu copiee, code ' + $LASTEXITCODE) }" : '',
-    // la nouvelle version doit au moins se lire sans erreur, sinon on remet l'ancienne
-    "  & '" + q(process.execPath) + "' --check '" + q(path.join(o.appDir, 'server.js')) + "'",
-    "  if ($LASTEXITCODE -ne 0) { throw 'la nouvelle version ne se lance pas' }",
+    // la nouvelle version doit se charger en entier (un fichier manquant compris), sinon on remet l'ancienne ; essai dans un dossier a part
+    "  $env:F1E_DATA = Join-Path $w 'essai'; $env:F1E_NO_LAUNCH = '1'",
+    "  & '" + q(process.execPath) + "' -e 'require(process.argv[1]); process.exit(0)' '" + q(path.join(o.appDir, 'server.js')) + "'",
+    "  $charge = $LASTEXITCODE; $env:F1E_DATA = $null; $env:F1E_NO_LAUNCH = $null",
+    "  if ($charge -ne 0) { throw 'la nouvelle version ne se lance pas' }",
     "  L 'maj terminee'",
     "} catch {",
     "  L ('ERREUR : ' + $_.Exception.Message)",
@@ -107,7 +110,8 @@ async function apply(o) {
   const psFile = path.join(work, 'installer.ps1');
   fs.writeFileSync(psFile, '﻿' + ps, 'utf8');
   if (process.platform === 'win32') {
-    cp.spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', psFile], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    // par « start » : lance detache par Node, PowerShell n'a pas de console et se ferme sans rien faire
+    cp.spawn('cmd.exe', ['/d', '/s', '/c', '"start "" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + psFile + '""'], { windowsVerbatimArguments: true, stdio: 'ignore', windowsHide: true }).unref();
   }
   return { ok: true, version: info.latest };
 }

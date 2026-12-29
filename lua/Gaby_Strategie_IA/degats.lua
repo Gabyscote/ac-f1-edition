@@ -1,5 +1,5 @@
 -- Degats realistes : pneu creve par un choc ou par l'aileron d'un autre, roue arrachee du cote du choc (la voiture ne roule plus),
--- etincelles et fumee. Pour toi et les IA. Gabriel Roger & Claude, 2026
+-- etincelles et fumee. Pour toi et les IA. Gabyscote & Claude, 2026
 --
 -- Assetto Corsa abime deja la carrosserie et la suspension, mais ne creve jamais un pneu sur un choc et ne sait pas arracher une roue. Ici :
 --   crevaison      : physics.blowTyres (CSP), un vrai pneu creve, change au stand comme d'habitude ;

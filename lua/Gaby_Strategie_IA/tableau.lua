@@ -1,7 +1,7 @@
 -- Panneau du tour de cooldown : a la place du classement, il fait defiler l'arrivee, les meilleurs tours, les places gagnees, les vitesses
 -- de pointe, les stands et ta course, jusqu'a ce que tu termines la course. Pendant ce temps, gabyStrat.tableau = 1 : le classement du HUD CMRT s'efface
 -- (correctif F1E_TABLEAU de app/lib/apps.js) ; gabyStrat.lb = « x|y », la place qu'il occupait.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local M = {}
 local okS, Style = pcall(require, 'cmrtstyle')
 local okH, Hud = pcall(require, 'hud')

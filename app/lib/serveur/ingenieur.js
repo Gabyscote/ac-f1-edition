@@ -1,10 +1,10 @@
 'use strict';
 // Ingenieur de course : voix, micro, et classement en direct qu'il commente.
-module.exports = { playerFirstName, withPlayerName, champFacts }; // avant les require : les modules s'appellent entre eux
+module.exports = { playerFirstName, champFacts }; // avant les require : les modules s'appellent entre eux
 const fs = require('fs');
 const path = require('path');
 const Modes = require('../modes');
-const RU = require('../data/rules');
+const RU = require('../donnees/rules');
 const { store, CFG, DATA } = require('./etat');
 
 // Championnat en direct pour l'ingenieur : classement actuel et effet de la course si elle finissait maintenant
@@ -60,10 +60,8 @@ function champFacts(order, final) {
   } catch (e) { return ''; }
 }
 
-// prenom du joueur (profil) pour l'ingenieur ; l'appli en jeu ecrit encore « Gabriel » dans ses anciennes versions
+// prenom du joueur (profil) pour l'ingenieur
 function playerFirstName() { const n = String((store.profile() || {}).name || '').trim(); return n.split(/\s+/)[0] || 'le pilote'; }
-
-function withPlayerName(t) { const n = playerFirstName(); return n === 'Gabriel' ? String(t || '') : String(t || '').replace(/\bGabriel\b(?!\s+[A-ZÀ-Ý])/g, n); }
 
 const VOICES = ['fr-FR-RemyMultilingualNeural', 'fr-FR-HenriNeural', 'fr-FR-DeniseNeural', 'fr-FR-VivienneMultilingualNeural'];
 const wantedVoice = () => { const v = (store.settings() || {}).engineerVoiceName; return VOICES.includes(v) ? v : VOICES[0]; };

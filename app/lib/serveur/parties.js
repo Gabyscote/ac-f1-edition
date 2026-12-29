@@ -5,7 +5,7 @@ const path = require('path');
 const U = require('../util');
 const Modes = require('../modes');
 const TR = require('../tracks');
-const CI = require('../data/circuits');
+const CI = require('../donnees/circuits');
 const CATS = require('../categories');
 const { store, ctx, S, CFG } = require('./etat');
 const { seriesOf, seriesPack, carLiveries } = require('./vues');
@@ -128,7 +128,7 @@ function customRound(c, season, body) {
 
 // Penalites F1 Edition : seulement pour le joueur, si active a ce lancement
 function penaltyOpts(ev) {
-  let km = 5; try { km = (require('../data/circuits').circuit(ev.circuitId) || {}).km || 5; } catch (e) { /* */ }
+  let km = 5; try { km = (require('../donnees/circuits').circuit(ev.circuitId) || {}).km || 5; } catch (e) { /* */ }
   const fillQuali = { entries: ev.entries, km, seed: ev.id || 'q', wet: !!(ev.weather && ev.weather.wet) };
   // l'appli Strategie IA enregistre les tours de course : sans tours enregistres, la course n'a pas ete courue (seance passee)
   const recorder = U.exists(path.join(CFG.acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'Gaby_Strategie_IA.lua'));

@@ -1,7 +1,7 @@
 -- Style commun des fenetres de l'app : meme look que les apps CMRT (Pit Strategy) :
 -- panneau noir arrondi, barre d'accent a gauche, police Archivo, libelles gris et valeurs blanches.
 -- Si la police n'est pas dans le dossier fonts de l'app, la police par defaut de CSP est utilisee.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local S = {}
 S.C = {
   BG = rgbm(0, 0, 0, 0.65), DARK = rgbm(0, 0, 0, 0.78), WHITE = rgbm(1, 1, 1, 1), GRAY = rgbm(209 / 255, 209 / 255, 209 / 255, 1),

@@ -17,7 +17,8 @@ class Store {
 
   profile() {
     return Object.assign({
-      name: 'Gabriel Roger', short: 'ROG', nat: 'FRA', number: 88, tokens: ['gaby', 'roger', 'gabyscote'],
+      // pilote neutre, le temps que le joueur se presente (« accueil » : ecran de bienvenue deja valide)
+      name: 'Pilote', short: 'PIL', nat: 'FRA', number: 99, tokens: [], accueil: false,
       helmets: {}, cspHelmets: {}, created: Date.now(),
     }, this.get('profile.json', {}));
   }

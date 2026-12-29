@@ -7,8 +7,8 @@ const Content = require('../content');
 const Seasons = require('../seasons');
 const NOMS = require('../noms');
 const SC = require('../safetycar');
-const T = require('../data/teams');
-const D = require('../data/drivers');
+const T = require('../donnees/teams');
+const D = require('../donnees/drivers');
 const Liv = require('../liveries');
 const { S, CFG, DATA, store } = require('./etat');
 

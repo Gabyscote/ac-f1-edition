@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const U = require('./util');
 const V = require('./volant');
-const { GLOBALES, COURANTES, NOMS } = require('./data/touches');
+const { GLOBALES, COURANTES, NOMS } = require('./donnees/touches');
 
 const SUPPORTS = ['volant', 'manette', 'clavier'];
 const FORMES = ['rond', 'palette-g', 'palette-d', 'molette-moins', 'molette-plus'];

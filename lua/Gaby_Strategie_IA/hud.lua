@@ -1,5 +1,5 @@
 -- Widgets en jeu AC F1 Edition : classement façon TV F1, bandeau radio, strategie conseillee
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local H = {}
 
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
