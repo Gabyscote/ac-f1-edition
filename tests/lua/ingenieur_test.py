@@ -375,6 +375,14 @@ def arrivee_avec_des_tours_de_retard():
     assert 'podium' not in t.lower() and 'P8' in t, t
 
 @test
+def pas_de_dernier_tour_quand_la_course_est_finie():
+    # vu en jeu : avec un tour de retard, « Dernier tour » etait dit en passant l'arrivee (le jeu compte le tour une image avant de finir la course)
+    for tete, annonce in ((20, False), (19, True)):
+        L = monde('CTX.laps = 20; CARS[0].lapCount = 18; for i = 1, 3 do CARS[i].lapCount = 19 end; run(1); said()')
+        t = dit(L, "for i = 1, 3 do CARS[i].lapCount = %d end; CARS[0].lapCount = 19; run(15)" % tete)
+        assert ('ernier tour' in t) == annonce, (tete, t)
+
+@test
 def question_connue_sans_attendre_l_ia():
     L = monde("""rgbm = function() end; vec2 = rgbm; setTimeout = function() end; SIM.rainIntensity = 0; SIM.ambientTemperature = 20; SIM.roadTemperature = 30
       M = require('mic'); M.radio = R; M.cfg = { ENG_AI = 1, CAT = 'f1', CLS = '' }; R.cfg = M.cfg; run(1); said(); HTTP = {}""")

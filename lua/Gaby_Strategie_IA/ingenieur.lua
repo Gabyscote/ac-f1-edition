@@ -555,6 +555,8 @@ local function raceLap(sim, ctx, me, list, idx, pos, a, b, left)
     end
     st.best = lt
   end
+  -- un vainqueur a deja fini : ce passage sur la ligne est ton arrivee, meme avec des tours de retard
+  if togo then for _, e in ipairs(list) do if e.c.lapCount >= total then return end end end
   if togo == 1 then R.push(3, { { f = 'lastlap' } }, 'lastlap', 999); return end
   if st.mode ~= 'green' then return end
   if lap == 1 then R.push(2, posSegs(pos, { { f = 'lap1' } }), 'lap1', 999); rememberFront(list, idx, pos); return end
