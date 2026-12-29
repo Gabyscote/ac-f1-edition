@@ -79,6 +79,7 @@ function bienvenue() {
 const LIENS_MODS = { csp: 'https://acstuff.club/patch/', cm: 'https://acstuff.club/app/' };
 function firstRunCheck() {
   if (STATE && STATE.profile && !STATE.profile.accueil) return bienvenue();
+  if (document.querySelector('.overlay')) return;
   const KEY = 'f1e_check_v118';
   try { if (localStorage.getItem(KEY)) return; } catch (e) { return; }
   const d = STATE && STATE.diagnostic;

@@ -44,3 +44,14 @@ test('nouveau joueur : la bienvenue passe avant la question des categories', asy
   assert.deepStrictEqual(await demandes(false), []);
   assert.deepStrictEqual(await demandes(true), ['categories']);
 });
+
+test('nouveau joueur : la verification de l\'installation ne s\'ouvre qu\'une fois', () => {
+  const ouverts = [], el = () => ({ append() {}, remove() {} });
+  const c = require('vm').createContext({ STATE: { cm: true, profile: { accueil: true }, diagnostic: { items: [] } }, localStorage: { getItem: () => null, setItem() {} }, h: el, window: { addEventListener() {} },
+    document: { querySelector: s => (s === '.overlay' && ouverts[0]) || null, body: { append: o => ouverts.push(o) } } });
+  const src = fs.readFileSync(path.join(ROOT, 'app', 'ui', 'js', 'ecrans', 'diagnostic.js'), 'utf8');
+  require('vm').runInContext(src, c);
+  // apres la bienvenue, puis par la page d'accueil redessinee
+  c.firstRunCheck(); c.firstRunCheck();
+  assert.strictEqual(ouverts.length, 1);
+});
