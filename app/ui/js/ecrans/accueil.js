@@ -15,7 +15,8 @@ async function renderCatHome(id) {
   if (!tabCats().some(c => c.id === id)) id = tabCats()[0].id;
   const c = catById(id);
   // nouvelles voitures reconnues pour une categorie jamais choisie : on demande s'il faut l'afficher (une fois par lancement)
-  if (list.some(x => x.ask) && !ASKED_CATS) { ASKED_CATS = true; setTimeout(() => safe(askCatsModal), 400); }
+  // (un nouveau joueur se presente d'abord : la page se redessine juste apres)
+  if (STATE.profile.accueil && list.some(x => x.ask) && !ASKED_CATS) { ASKED_CATS = true; setTimeout(() => safe(askCatsModal), 400); }
   drawCats(id);
   catTheme(c.color);
   const off = c.available === false, own = (c.modes || []).filter(k => !HOME_COMMON.includes(k));
