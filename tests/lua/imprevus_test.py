@@ -154,7 +154,8 @@ def gare(pile): return 'function(c) if T0 then return 150 end local r = GRILLE[0
 
 @test
 def formation_complete():
-    L = grille(avant='SES.laps = 6 COTE = { [2] = -3 }', joueur=gare(0)); L.execute('run(1)'); assert L.eval('M.on') and L.eval('Depart.on') and L.eval("dits('form_go')") == 1 and 'TOUR DE FORMATION' in L.eval('hud()')
+    L = grille(avant='SES.laps = 6 COTE = { [2] = -3 }', joueur=gare(0)); L.execute('run(1)'); assert L.eval('M.on') and L.eval('Depart.on') and L.eval("dits('form_go')") == 1 and 'À TOI' in L.eval('hud()')
+    L.execute('run(5)'); assert 'TOUR DE FORMATION' in L.eval('hud()') and 'ATTENDS' not in L.eval('hud()')
     assert L.eval('ac.getSession(0).laps') == 5 and L.eval('ac.getCar(0).lapCount') == 0, 'le tour de formation ne se voit nulle part'
     L.execute('run(30)'); assert L.eval('M.on') and L.eval('V.cote[2]') is None
     L.execute(VERT); assert L.eval('T0') < 260 and not L.eval('M.on') and not L.eval('Depart.on') and L.eval('ABANDONS') == 0 and L.eval('#PUNI') == 0, L.eval('T0')
@@ -172,13 +173,22 @@ def formation_complete():
     L.execute('SIM.isSessionStarted = false run(2) SIM.isSessionStarted = true run(2)'); assert L.eval('M.on')
 
 @test
+def formation_un_par_un():
+    # une voiture toutes les 1,5 s, dans l'ordre de la grille ; le joueur, 4e, voit quand partir ; ni feux de course, ni voiture crue bloquee
+    L = grille(avant='for i = 0, 5 do CARS[i].racePosition = i == 0 and 4 or i < 4 and i or i + 1 end', joueur='function(c) return 0 end')
+    L.execute('GO = {} for _ = 1, 200 do run(0.05) for i = 1, 5 do if not GO[i] and CARS[i].speedKmh > 1 then GO[i] = T end end if T < 4 then assert(hud():find("ATTENDS")) elseif T > 4.7 and T < 8 then assert(hud():find("VAS")) end end')
+    go = [L.eval('GO[%d]' % i) for i in range(1, 6)]
+    assert all(abs(g - a) < 0.4 for g, a in zip(go, (0, 1.5, 3, 6, 7.5))) and L.eval('compte(SANS)') == 0 and L.eval('ABANDONS') == 0, go
+    assert L.eval('STORE["gabyStrat.feux"]') == ''
+
+@test
 def formation_feux():
     L = grille(joueur=gare(0)); L.execute('while T < 600 and not log():find("en place") do run(0.05) end run(1)'); assert L.eval('T0') is None and L.eval('T') < 260
     L.execute('ROUGES = 0 hud() while ROUGES == 0 do run(0.05) hud() end'); assert L.eval('T0') is None
     L.execute('run(4.1) ROUGES = 0 hud()'); assert L.eval('ROUGES') == 5 and L.eval('T0') is None
     L.execute(VERT + ' ROUGES = 0 hud()'); assert L.eval('ROUGES') == 0 and L.eval('V.gear') == 0 and L.eval('V.lock') == 0, 'rien ne retient le joueur'
     # HUD CMRT present : son compte a rebours, et pas nos feux
-    L = grille(joueur=gare(0)); L.execute('F, M0 = {}, nil while not T0 and T < 600 do run(0.05) local v = tonumber(STORE["gabyStrat.feux"]) if v then STORE["gabyStrat.feuxVus"] = 1 F[#F + 1] = v end if #F > 0 then ROUGES = 0 hud() M0 = math.max(M0 or 0, ROUGES) end end')
+    L = grille(joueur=gare(0)); L.execute('F, M0 = {}, nil while not T0 and T < 600 do run(0.05) local v = tonumber(STORE["gabyStrat.feux"]) if v and v < 15000 then STORE["gabyStrat.feuxVus"] = 1 F[#F + 1] = v end if #F > 0 then ROUGES = 0 hud() M0 = math.max(M0 or 0, ROUGES) end end')
     f = list(L.eval('F').values()); assert 8500 < f[0] <= 8750 and min(f[:-1]) < 100 and f[-1] == 0 and all(b <= a for a, b in zip(f, f[1:])) and f.count(1500) > 3 and L.eval('M0') == 0, f
     L.execute('run(1)'); assert L.eval('STORE["gabyStrat.feux"]') < -800; L.execute('run(1)'); assert L.eval('STORE["gabyStrat.feux"]') == ''
 
