@@ -1,4 +1,4 @@
--- F1E_CMRT_V18 : texte toujours lisible en entier : un peu reduit s'il deborde, puis il glisse (depuis « since », avec une pause a chaque bout)
+-- F1E_CMRT_V19 : texte toujours lisible en entier : un peu reduit s'il deborde, puis il glisse (depuis « since », avec une pause a chaque bout)
 local function f1eTexte(text, size, app_size, scale, since)
     if settings.fonts and settings.fonts.archivo_bold then ui.pushDWriteFont(settings.fonts.archivo_bold) end
     local pad = 10 * scale

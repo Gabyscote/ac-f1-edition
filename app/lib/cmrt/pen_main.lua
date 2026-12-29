@@ -15,11 +15,20 @@
         end
         f1eMsgOn = F1E_PEN_MSGAT ~= nil and Time - F1E_PEN_MSGAT < 5
     end
+    -- drive-through a faire : affiche jusqu'a ce qu'il soit fait
+    local f1eDt = focused == 0 and ac.load and ac.load('gabyStrat.dt')
+    if type(f1eDt) == 'string' and f1eDt ~= '' and not f1eMsgOn then
+        f1eShown = true
+        players.play_intro_anim_setup(app_center, app_size, on_show_animation_start, is_showing)
+        ui.drawRectFilled(vec2(0, 0), app_size, rgbm(0.8, 0.1, 0.1, 0.9), 4 * scale)
+        f1eTexte(f1eDt, 17 * scale, app_size, scale, on_show_animation_start)
+        players.play_intro_anim(app_center, app_size, on_show_animation_start, scale)
+    end
     local f1e = ac.load and ac.load('gabyStrat.pen')
     if focused == 0 and type(f1e) == 'string' and f1e ~= '' then
         local inf, sec = f1e:match('^(%d+)|(%d+)')
         inf, sec = tonumber(inf) or 0, tonumber(sec) or 0
-        if inf > 0 and not f1eMsgOn then
+        if inf > 0 and not f1eMsgOn and not f1eShown then
             f1eShown = true
             players.play_intro_anim_setup(app_center, app_size, on_show_animation_start, is_showing)
             local warn = inf % 4

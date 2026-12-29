@@ -115,7 +115,7 @@ local function mine(dt, c, g, left, L)
       if front > C.moved and not S.jump then
         S.jump = true
         ac.log('[F1E formation] depart anticipe')
-        if F.penalty then F.penalty(5, 'DÉPART ANTICIPÉ') end
+        if F.jump then F.jump() end
       end
       return
     elseif d:length() <= C.moved then return end

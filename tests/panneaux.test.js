@@ -120,12 +120,13 @@ L.globals().mod = L.execute(open(sys.argv[1], encoding='utf8').read())
 def image(pen, tous):
     L.execute("STORE['gabyStrat.pen'], STORE['gabyStrat.penAll'] = %s, %s TAGS, RECTS, GLISSE, PNEUS = {}, {}, {}, {} mod.main()" % (json.dumps(pen), json.dumps(tous)))
     return dict(tags=[dict(t) for t in L.eval('TAGS').values()], glisse=list(L.eval('GLISSE').values()), pneus=list(L.eval('PNEUS').values()))
-print(json.dumps([image('0|0', ''), image('4|10', '1:5;2:15'), image('0|0', '1:5'), L.execute('Leaderboard_ScrollLongNames = true') or image('0|0', '')]))
+print(json.dumps([image('0|0', ''), image('4|10', '1:5;2:15'), image('0|0', '1:5'), L.execute('Leaderboard_ScrollLongNames = true') or image('0|0', ''), L.execute("STORE['gabyStrat.dt'] = 'DRIVE-THROUGH'") or image('4|10', '1:5')]))
 `;
-  const [sans, avec, un, option] = JSON.parse(lancer(['-c', code, h.corrige('leaderboard/first.lua')]));
+  const [sans, avec, un, option, drive] = JSON.parse(lancer(['-c', code, h.corrige('leaderboard/first.lua')]));
   assert.strictEqual(sans.tags.length, 0);
   assert.deepStrictEqual(sans.glisse, ['Jean-Baptiste Simmenauer'], 'seul le nom plus long que la case ; un equipage donne son premier pilote');
   assert.deepStrictEqual(avec.tags.map(t => t.t), ['+10s', '+5s', '+15s']);
+  assert.deepStrictEqual(drive.tags.map(t => t.t), ['DT', '+5s'], 'drive-through a faire');
   for (const d of [avec, un]) for (const t of d.tags) {
     assert.strictEqual(t.x1, d.tags[0].x1); assert.strictEqual(t.x2, d.tags[0].x2);
     assert.ok(t.x2 - t.x1 >= t.w, 'le texte tient dans sa case');

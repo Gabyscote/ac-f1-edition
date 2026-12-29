@@ -61,7 +61,7 @@ function patchBatteryApp(acRoot) {
 // ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
 // Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
 // du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
-const CMRT_VER = 'F1E_CMRT_V18';
+const CMRT_VER = 'F1E_CMRT_V19';
 const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
 function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
@@ -704,7 +704,7 @@ function writeAiConfig(acRoot, o) {
     'TMATE=' + (o.teammate > 0 ? o.teammate : -1), 'TRACE_ONLY=' + (o.traceOnly ? 1 : 0),
     // imprevus de course (vivant.js) : probleme a gerer, niveau des mecaniciens, tour de formation
     'PEPIN=' + (o.pepin ? o.pepin.kind : ''), 'PEPIN_AT=' + (o.pepin ? o.pepin.at : 0), 'PEPIN_FATAL=' + (o.pepin && o.pepin.fatal ? 1 : 0),
-    'STANDS=' + (o.stands != null ? Math.round(o.stands) : -1), 'FORMATION=' + (o.formation ? 1 : 0),
+    'STANDS=' + (o.stands != null ? Math.round(o.stands) : -1), 'FORMATION=' + (o.formation ? 1 : 0), 'JUMP=' + (o.jumpStart != null ? +o.jumpStart : 2), // JUMP : depart anticipe, 0 = pas de penalite, sinon drive-through
     // pilotage des IA (ia.js, combat.lua) ; rancune : voitures qui en veulent au joueur
     ...(o.traceOnly ? [] : require('./ia').ini(o.rancune)),
     'CUTSCENE=' + (o.cutscene ? 1 : 0), 'FINAL=' + (o.final ? 1 : 0), 'MUSIQUE=' + (o.final && o.musiqueFin && o.musiqueVol ? o.musiqueFin : ''), 'MUSIQUE_VOL=' + (o.musiqueVol || 0), // cinematique de fin (arrivee.lua), bouton pour finir, classement final puis retour au launcher (terminer.lua, final.lua)

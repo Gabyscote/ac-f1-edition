@@ -48,7 +48,7 @@ function debrief(rep) {
   }
   if (rep.penalty && rep.penalty.infractions) out.push(rep.penalty.exitSeconds ? 'Les limites de piste nous ont coûté ' + rep.penalty.exitSeconds + ' s. À corriger.' : rep.penalty.infractions + ' avertissement(s) pour les limites de piste, attention.');
   if (rep.penalty && rep.penalty.contactSeconds) out.push('Contacts dont tu es responsable : +' + rep.penalty.contactSeconds + ' s.');
-  if (rep.penalty && rep.penalty.gridSeconds) out.push('Départ (devant ta case ou parti trop tôt) : +' + rep.penalty.gridSeconds + ' s.');
+  if (rep.penalty && rep.penalty.gridSeconds) out.push('Départ (devant ta case, ou drive-through pas fait) : +' + rep.penalty.gridSeconds + ' s.');
   if (rep.penalty && rep.penalty.tyreSeconds) out.push('Un seul type de pneus utilisé : +' + rep.penalty.tyreSeconds + ' s (il faut deux types différents).');
   else if (me.cuts > 2) out.push(me.cuts + ' tours invalidés pour les limites de piste.');
   if (me.pits === 0 && me.laps && me.laps.length > 20) out.push('Aucun arrêt sur une course longue : risqué, surveille l\'usure.');

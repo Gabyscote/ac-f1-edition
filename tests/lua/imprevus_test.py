@@ -134,7 +134,7 @@ function compte(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end "
 # ---- tour de formation : 6 voitures qui roulent vraiment. Une IA immobile depuis 10 s sans protection est mise en abandon, comme dans le jeu
 def grille(conf='FORMATION = 1', avant='', joueur='nil'):
     L = monde('formation', "Tour = require('tour') " + DESSIN + avant); L.execute('''Depart = { on = false } G = require('grille')
-      JOUEUR = %s PUNI = {} IMMOBILE = {} ABANDONS = 0 M.penalty = function(s, w) PUNI[#PUNI + 1] = s .. w end
+      JOUEUR = %s PUNI = {} IMMOBILE = {} ABANDONS = 0 M.penalty = function(s, w) PUNI[#PUNI + 1] = s .. w end M.jump = function() PUNI[#PUNI + 1] = 'DRIVE' end
       function run(s) for _ = 1, math.floor(s * 20 + 0.5) do
         for i = 0, N - 1 do local c = CARS[i] local v = SIM.isSessionStarted and (i == 0 and (JOUEUR and JOUEUR(c) or c.pilote or 150) or math.min(V.top[i] or 300, 250)) or 0
           if (i == 0 and V.gear > 0) or c.panne then v = 0 end
@@ -201,7 +201,7 @@ def depart_anticipe():
     assert 'Passe au point mort' in L.eval('hud()') or 'recule' in L.eval('hud()') or 'Recule' in L.eval('hud()'); assert L.eval('#PUNI') == 0
     # il part feux allumes : penalite, une seule fois, et la course part quand meme
     L = grille(joueur=gare(0)); L.execute(pose + 'ROUGES = 0 while ROUGES == 0 do run(0.05) hud() end run(1) JOUEUR = function() return 60 end ' + VERT + ' run(5)')
-    assert L.eval('T0') and list(L.eval('PUNI').values()) == ['5DÉPART ANTICIPÉ'], list(L.eval('PUNI').values())
+    assert L.eval('T0') and list(L.eval('PUNI').values()) == ['DRIVE'], list(L.eval('PUNI').values())
 
 @test
 def joueur_reste_ou_il_est():
