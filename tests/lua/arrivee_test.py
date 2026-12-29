@@ -78,7 +78,7 @@ function depart() for _, m in ipairs({ BILAN, require('arrivee'), M, TAB, FIN, F
 '''
 def monde(avant='', conf=None):
     L = lj.LuaRuntime(unpack_returned_tuples=True)
-    L.execute('APP = [[' + APP + ']]'); L.execute(MOCK.replace("M = require('arrivee')", '')); L.execute(SUITE)
+    L.execute('APP = [[' + APP + ']]'); L.execute(MOCK.replace("M = require('arrivee')", '')); L.execute("Place = require('place')"); L.execute(SUITE)
     if conf is not None: L.execute('CONF = {%s}' % conf)
     L.execute(avant); L.execute('depart()'); return L
 etat = lambda L: L.eval("STORE['gabyStrat.scene']")

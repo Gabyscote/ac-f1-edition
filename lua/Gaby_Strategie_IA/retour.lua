@@ -277,14 +277,17 @@ local function controls()
 end
 local function draw()
   local e = ui.windowSize()
-  local u, x = e.y / 1080, e.x / 2
+  local u = e.y / 1080
   if not V then
-    local w = Style.measure(note.text, 30 * u, 'bold')
-    ui.drawRectFilled(vec2(x - w / 2 - 28 * u, 150 * u), vec2(x + w / 2 + 28 * u, 212 * u), rgbm(0, 0, 0, 0.78), 6 * u)
-    return centered(note.text, 30 * u, x, 162 * u, 'bold')
+    local w = Style.measure(note.text, 30 * u, 'bold') + 56 * u
+    local x, y = Place.at('centre', w, 62 * u)
+    ui.drawRectFilled(vec2(x, y), vec2(x + w, y + 62 * u), rgbm(0, 0, 0, 0.78), 6 * u)
+    return centered(note.text, 30 * u, x + w / 2, y + 12 * u, 'bold')
   end
   -- en haut au centre : en bas, le compteur de vitesse du HUD passe par-dessus
-  local w, y, go = 900 * u, 150 * u, V.phase == 'depart'
+  local w, go = 900 * u, V.phase == 'depart'
+  local x, y = Place.at('centre', w + 80 * u, 236 * u)
+  x = x + w / 2 + 40 * u
   ui.drawRectFilled(vec2(x - w / 2 - 40 * u, y), vec2(x + w / 2 + 40 * u, y + 236 * u), rgbm(0, 0, 0, 0.85), 8 * u)
   local n = left()
   local r = n == math.huge and 'Sans limite' or n .. (n > 1 and ' restants' or ' restant')

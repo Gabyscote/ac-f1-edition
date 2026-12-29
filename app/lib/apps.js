@@ -61,7 +61,7 @@ function patchBatteryApp(acRoot) {
 // ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
 // Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
 // du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
-const CMRT_VER = 'F1E_CMRT_V14';
+const CMRT_VER = 'F1E_CMRT_V15';
 const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
 function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
@@ -163,12 +163,13 @@ function patchCmrt(acRoot) {
   r.penalty = cmrtFile(acRoot, 'penalty/first.lua', (t, nl) => {
     const fix = x => x.replace(/\n/g, nl);
     let x = rep(t, /    local penalty_time = RareData\.timePenalty\[my_car\.index\] or 0\r?\n/, () => fix(CMRT_SNIP('pen_main.lua')));
+    x = x && rep(x, /function mod\.main\(\)\r?\n/, m => fix(CMRT_SNIP('pen_text.lua')) + m);
     return x && rep(x, /(\r?\n)(    -- Assuming APPNAMES)/, (m, a, b) => a + fix(CMRT_SNIP('pen_place.lua')) + b);
   });
   // 6a) Penalites + Radio dans la liste des fenetres connues du HUD : sinon le verrou (clic droit) et le placement auto ne marchent pas
   r.common = cmrtFile(acRoot, 'common/settings.lua', (t, nl) => rep(t, /(    APPNAMES\.draggy,\r?\n)/, (m, a) => a + '    APPNAMES.penalty, -- ' + CMRT_VER + nl +  '    APPNAMES.f1menu,' + nl));
   // 6b) mode placement : quand la fenetre « CMRT Settings » est ouverte, les widgets caches (penalites, radio) s'affichent pour etre deplaces
-  r.settings = cmrtFile(acRoot, 'settings/first.lua', (t, nl) => rep(t, /(\r?\nfunction mod\.main\(\)\r?\n)/, (m, a) => a + '    F1E_SETTINGS_SEEN = Time -- ' + CMRT_VER + ' : mode placement des widgets AC F1 Edition' + nl));
+  r.settings = cmrtFile(acRoot, 'settings/first.lua', (t, nl) => rep(t, /(\r?\nfunction mod\.main\(\)\r?\n)/, (m, a) => a + '    F1E_SETTINGS_SEEN = Time -- ' + CMRT_VER + ' : mode placement des widgets AC F1 Edition' + nl + '    ac.store(\'gabyStrat.placement\', Time) -- lu par l\'appli Strategie IA (place.lua)' + nl));
   // 8) radio de l'ingenieur dans le HUD CMRT (fenetre « CMRT Radio », style CMRT)
   r.radio = cmrtRadio(acRoot);
   return r;
@@ -306,13 +307,14 @@ const CMRT_NOMS = [
   '    return court',
   'end', ''].join('\n');
 function patchCmrtNoms(acRoot) {
-  const poser = (tete, lignes) => t => {
+  // classement : le prenom entier et rien de coupe, le nom trop long glisse dans sa case (lbF1Tv)
+  const poser = (tete, lignes, noms = CMRT_NOMS) => t => {
     if (!t.includes(tete) || lignes.some(l => !l.test(t))) return null;
-    return lignes.reduce((x, l) => x.replace(new RegExp(l.source, 'g'), '$1f1eNom($2)'), t).replace(tete, () => CMRT_NOMS + tete);
+    return lignes.reduce((x, l) => x.replace(new RegExp(l.source, 'g'), '$1f1eNom($2)'), t).replace(tete, () => noms + tete);
   };
   return {
     classement: cmrtEnPlace(acRoot, 'leaderboard/first.lua', poser('local module = {}\n', [
-      /(playername = )(ac\.get(?:Driver|Car)Name\(leaderboard\[i\]\.car\.index\))/, /(line_text = )(ac\.get(?:Driver|Car)Name\(data_to_draw\.car_index\))/]), 'F1E_NOMS'),
+      /(playername = )(ac\.get(?:Driver|Car)Name\(leaderboard\[i\]\.car\.index\))/, /(line_text = )(ac\.get(?:Driver|Car)Name\(data_to_draw\.car_index\))/], CMRT_NOMS.replace('MAX = 16', 'MAX = 99')), 'F1E_NOMS'),
     secteurs: cmrtEnPlace(acRoot, 'sectors/first.lua', poser('local sectors = {}\n', [/(name_of_person_with_best_lap = )(ac\.getDriverName\(car_index\))/]), 'F1E_NOMS'),
   };
 }
@@ -326,6 +328,10 @@ function lbF1Tv(t, nl) {
     [/(\r?\n)(    if Leaderboard_ShowTyres then\r?\n        max_leftside_width)/, () => '$1    if F1E_TYRES then longest_compound_shortname = normal_fontsize * 2.2 end -- ' + CMRT_VER + nl + '    if Leaderboard_ShowTyres or F1E_TYRES then' + nl + '        max_leftside_width'],
     [/(\r?\n)            if Leaderboard_ShowTyres then(\r?\n                local tire_shortname = nil)/, () => '$1' + fix(CMRT_SNIP('lb_tyre.lua')).replace(/\r?\n$/, '') + '$2'],
     [/(\r?\n)(            local mouse_in_line = settings\.is_inside\()/, () => '$1' + fix(CMRT_SNIP('lb_team.lua')) + '$2'],
+    // une case pour le nom (il glisse s'il est trop long), puis une colonne pour les penalites
+    [/(\r?\n *)(local textsize_L = ui\.measureDWriteText\('L', normal_fontsize\)\r?\n)/, () => '$1$2    f1ePenalites(normal_fontsize)' + nl],
+    [/(\r?\n *)(local max_leftside_width = rect_size\.x [^\r\n]*)max_space_for_drivernames \+/, () => '$1max_space_for_drivernames = math.min(longest_playername_width, 118 * LeaderboardScale) -- ' + CMRT_VER + '$1$2max_space_for_drivernames + F1E.penW +'],
+    [/(\r?\n *if scroll_timer == nil) or Leaderboard_ScrollLongNames == false then/, () => '$1 then'],
     [/(ui\.endGradientShade\([^\r\n]*\r?\n                end\r?\n)(            end\r?\n            ui\.popDWriteFont\(\))/, () => '$1' + fix(CMRT_SNIP('lb_pen.lua')) + '$2'],
   ];
   for (const [re, mk] of steps) {
@@ -381,7 +387,7 @@ function cmrtRadio(acRoot) {
     if (!U.exists(file)) return 'absent';
     P.iniRestaurer(file);
     const cur = fs.readFileSync(file, 'utf8');
-    const out = addWins(dragyDeRetour(file, cur), cur.includes('\r\n') ? '\r\n' : '\n');
+    const nl = cur.includes('\r\n') ? '\r\n' : '\n', w = addWins(dragyDeRetour(file, cur), nl), out = w && dragyALaFin(w, nl);
     if (!out) return 'introuvable';
     if (out === cur) return 'ok';
     fs.writeFileSync(file, out, 'utf8');
@@ -400,6 +406,13 @@ function dragyDeRetour(file, txt) {
   const trace = /; F1E_CMRT_V\d+ : CMRT Dragy retire[^\r\n]*\r?\n/, bak = file + '.bak_f1e';
   const m = trace.test(txt) && U.exists(bak) && fs.readFileSync(bak, 'utf8').match(DRAGY);
   return m ? txt.replace(trace, () => m[0]) : txt;
+}
+// Le jeu retient place et verrou par NUMERO de fenetre : Dragy, retire pendant une partie, decalait Pit Strategy, Penalites et Menu F1
+// (chacune prenait la place et le verrou de la suivante). En dernier, son absence ne decale plus rien.
+function dragyALaFin(txt, nl) {
+  const m = txt.match(DRAGY);
+  if (!m || !txt.slice(m.index + m[0].length).includes('[WINDOW_...]')) return txt;
+  return (txt.slice(0, m.index) + txt.slice(m.index + m[0].length).replace(/^(\r?\n)+/, '')).replace(/(\r?\n)*$/, nl + nl) + m[0];
 }
 // Apps Nuzzi : leur petit menu d'options avant la session (fenetres « settings ») est retire : tout est regle par le launcher.
 const NUZZI_MENUS = ['Nuzzis_Pit_App', 'Nuzzis_Rolling_Start_App', 'Nuzzis_Mechanical_Failure_App', 'Nuzzis_FIA_App'];

@@ -1,11 +1,8 @@
-                -- F1E_CMRT_V4 : tag de penalite (+10 s) a cote de ton nom
-                if data_to_draw.car_index == 0 then
-                    local f1eSec = f1ePenSec()
-                    if f1eSec > 0 then
-                        local tag = '+' .. f1eSec .. 's'
-                        local tsz = ui.measureDWriteText(tag, normal_fontsize * 0.85)
-                        local tp = name_text_pos + vec2(math.min(driver_name_size.x, space_for_text) + 6 * LeaderboardScale, 1)
-                        ui.drawRectFilled(tp - vec2(3, 1) * LeaderboardScale, tp + tsz + vec2(3, 1) * LeaderboardScale, rgbm(0.85, 0.1, 0.1, 1), 2 * LeaderboardScale)
-                        ui.dwriteDrawText(tag, normal_fontsize * 0.85, tp, colors.WHITE)
-                    end
+                -- F1E_CMRT_V15 : penalites (toi et les IA) dans leur colonne, entre le nom et le pneu
+                if F1E.pens[data_to_draw.car_index] then
+                    local tag = '+' .. F1E.pens[data_to_draw.car_index] .. 's'
+                    local tl = vec2(name_text_pos.x + space_for_text + 8 * LeaderboardScale, line_tl.y + 6 * LeaderboardScale)
+                    local br = vec2(tl.x + F1E.penW - 8 * LeaderboardScale, line_tl.y + line_height - 6 * LeaderboardScale)
+                    ui.drawRectFilled(tl, br, rgbm(0.85, 0.1, 0.1, 1), 2 * LeaderboardScale)
+                    ui.dwriteDrawTextClipped(tag, normal_fontsize * 0.85, tl, br, ui.Alignment.Center, ui.Alignment.Center, false, colors.WHITE)
                 end
