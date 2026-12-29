@@ -1,8 +1,8 @@
 'use strict';
 // Construction de la grille d'une course : pilotes, ecuries, livrees, niveau IA "F1"
 const U = require('./util');
-const D = require('./data/drivers');
-const RU = require('./data/rules');
+const D = require('./donnees/drivers');
+const RU = require('./donnees/rules');
 const Seasons = require('./seasons');
 
 const DEFAULT_DRIVER_RATING = 78;

@@ -1,11 +1,11 @@
 'use strict';
 // Logique des modes de jeu : saisons, manches, resultats, classements, carriere, Mon Ecurie
 const U = require('./util');
-const CI = require('./data/circuits');
-const RU = require('./data/rules');
+const CI = require('./donnees/circuits');
+const RU = require('./donnees/rules');
 const PU = require('./components');
-const T = require('./data/teams');
-const D = require('./data/drivers');
+const T = require('./donnees/teams');
+const D = require('./donnees/drivers');
 const TR = require('./tracks');
 const SIM = require('./sim');
 const GRID = require('./grid');
@@ -18,7 +18,7 @@ const NOMS = require('./noms');
 const OVALES = require('./ovales');
 const QUALIFS = require('./qualifs');
 
-const SER = require('./data/series');
+const SER = require('./donnees/series');
 const JUNIOR_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 
 // ---------------------------------------------------------------- packs
@@ -781,7 +781,7 @@ function aiMarket(ctx, save, cfg, pack, year) {
     }
   }
   // l'age fait son oeuvre : les jeunes progressent, les anciens declinent puis prennent leur retraite
-  const D = require('./data/drivers');
+  const D = require('./donnees/drivers');
   const pool = GRID.driverPool(pack, cfg.extraDrivers);
   cfg.ratings = cfg.ratings || {};
   const retired = [];

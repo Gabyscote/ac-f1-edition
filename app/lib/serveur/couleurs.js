@@ -3,7 +3,7 @@
 module.exports = { wanted, measure, scan }; // avant les require : les modules s'appellent entre eux
 const fs = require('fs');
 const path = require('path');
-const T = require('../data/teams');
+const T = require('../donnees/teams');
 const LC = require('../livcolors');
 const Seasons = require('../seasons');
 const Game = require('../game');

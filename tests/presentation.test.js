@@ -36,7 +36,7 @@ test('pneus : gommes du Grand Prix, rien avant 2007', () => {
   assert.deepStrictEqual(P.pneus(2004, 'monza').pneus, []);
 });
 test('fabricant et nom de chaque championnat, selon l\'annee', () => {
-  const M = require('../app/lib/data/marques');
+  const M = require('../app/lib/donnees/marques');
   assert.deepStrictEqual([['F1', 2025], ['F1', 2009], ['F1', 2005], ['HYPERCAR', 2025], ['GT3', 2025], ['FE', 2023], ['SF', 2025]].map(x => M.fabricant(...x)), ['Pirelli', 'Bridgestone', '', 'Michelin', 'Goodyear', 'Hankook', 'Yokohama']);
   assert.strictEqual(M.nom('F1').a + ' ' + M.nom('F1').b, 'F1 Grand Prix'); assert.strictEqual(M.nom('endurance').a, 'Endurance');
 });

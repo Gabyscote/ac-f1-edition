@@ -10,7 +10,7 @@ const http = require('http');
 const path = require('path');
 const U = require('./util');
 const Game = require('./game');
-const VOLANTS = require('./data/volants');
+const VOLANTS = require('./donnees/volants');
 
 // effets : valeurs absolues en %, comme dans Content Manager ; absent du profil = reglage habituel du joueur
 const EFFETS = [

@@ -1,7 +1,7 @@
 'use strict';
 // Generation du race.ini (format Content Manager, compatible CSP / Pure)
 const U = require('./util');
-const CI = require('./data/circuits');
+const CI = require('./donnees/circuits');
 
 const WEATHERS = {
   clear: { name: 'sol_01_clear', type: 15, label: 'Ensoleillé', coef: 1.0, wet: 0 },

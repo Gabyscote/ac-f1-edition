@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const U = require('../util');
-const SER = require('../data/series');
+const SER = require('../donnees/series');
 const CATS = require('../categories');
 const ENDU = require('../categories/endurance');
 const SHOW = require('../categories/showroom');
@@ -144,7 +144,7 @@ module.exports = function v2(o) {
   // records toutes categories confondues, et bilan par circuit
   function records() {
     const l = careers();
-    const m = REC.merge(l), CI = require('../data/circuits');
+    const m = REC.merge(l), CI = require('../donnees/circuits');
     for (const c of m.circuits) { const k = CI.circuit(c.key); if (k) { c.name = k.name || c.name; c.flag = k.flag || c.flag; } }
     return Object.assign({ titles: l.reduce((a, c) => a + c.titles, 0) }, m);
   }
@@ -152,7 +152,7 @@ module.exports = function v2(o) {
   function enduranceContent() {
     const det = S.content ? ENDU.detect(S.content) : {};
     const year = new Date().getFullYear();
-    const TR = require('../tracks'), CI = require('../data/circuits');
+    const TR = require('../tracks'), CI = require('../donnees/circuits');
     const cal = ev => { const t = S.content ? TR.resolve(S.content, ev.event, year, {}) : null; const c = CI.circuit(ev.event) || {};
       return Object.assign({}, ev, { flag: c.flag, circuit: c.name, installed: !!t, track: t && t.track, layout: t && t.layout, trackName: t && t.name, pitboxes: t && t.pitboxes }); };
     return {

@@ -25,3 +25,8 @@ test('fichiers livres : ni adresse, ni dossier personnel, ni voix, ni musique ou
     assert.ok(!m, f + ' : ' + (m && m[0]));
   }
 });
+
+test('aucun dossier « data » dans app : le bouton Mettre a jour de la 2.0.0 ne copie pas les dossiers de ce nom', () => {
+  const vus = fs.readdirSync(path.join(ROOT, 'app'), { recursive: true, withFileTypes: true }).filter(d => d.isDirectory() && d.name === 'data' && d.parentPath !== path.join(ROOT, 'app'));
+  assert.deepStrictEqual(vus.map(d => d.parentPath), []);
+});

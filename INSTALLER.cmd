@@ -129,7 +129,7 @@ function Installer {
     Etape 80 'Installation du launcher'
     if ($dejaLa) { try { Invoke-WebRequest 'http://127.0.0.1:8726/api/quit' -Method Post -Body '{}' -ContentType 'application/json' -UseBasicParsing -TimeoutSec 3 | Out-Null; Start-Sleep 1 } catch { } }
     New-Item -ItemType Directory -Force -Path (Join-Path $dest 'data') | Out-Null
-    Copier (Join-Path $src 'app') (Join-Path $dest 'app') @('/XD', 'data', '__pycache__')
+    Copier (Join-Path $src 'app') (Join-Path $dest 'app') @('/XD', ('"' + (Join-Path $src 'app\data') + '"'), '__pycache__')
     Copy-Item -LiteralPath (Join-Path $src 'Lancer AC F1 Edition.bat') -Destination $dest -Force
     # dossier du jeu choisi ici : le launcher le retrouve au premier demarrage
     $cfg = Join-Path $dest 'data\config.json'

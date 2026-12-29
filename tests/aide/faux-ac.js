@@ -46,7 +46,7 @@ function build(root, img) {
   tracks(root, TRACKS, '30');
 }
 function tracks(root, list, pits) {
-  const CI = require('../../app/lib/data/circuits');
+  const CI = require('../../app/lib/donnees/circuits');
   for (const [c, id] of list) {
     const want = ((CI.circuit(c) || {}).tracks || [])[0] || [id, null];
     const d = path.join(root, 'content', 'tracks', want[0]), lay = want[1] || '';

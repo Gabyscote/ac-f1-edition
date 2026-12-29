@@ -4,7 +4,7 @@ module.exports = { playerFirstName, champFacts }; // avant les require : les mod
 const fs = require('fs');
 const path = require('path');
 const Modes = require('../modes');
-const RU = require('../data/rules');
+const RU = require('../donnees/rules');
 const { store, CFG, DATA } = require('./etat');
 
 // Championnat en direct pour l'ingenieur : classement actuel et effet de la course si elle finissait maintenant

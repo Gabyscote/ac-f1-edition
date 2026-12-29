@@ -2,7 +2,7 @@
 // « Trouver » : recherche dans tout ce que le launcher sait utiliser (saisons F1 connues, voitures de chaque
 // categorie, classes d'endurance), avec ce qui est deja installe. Exemple : « F1 2005 », « F2 », « hypercar ».
 // Les mods ne se telechargent pas tout seuls : chaque resultat donne un lien de recherche.
-const SER = require('../data/series');
+const SER = require('../donnees/series');
 const ENDU = require('./endurance');
 const CATS = require('./index');
 const U = require('../util');

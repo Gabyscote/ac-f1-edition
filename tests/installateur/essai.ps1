@@ -47,7 +47,27 @@ if (Test-Path "$photos\erreur.txt") { throw (Get-Content "$photos\erreur.txt" -R
 Verifier (Test-Path "$photos\3-fin.png") 'fenetre : les trois ecrans'
 Verifier ((Test-Path "$dest\data\a-garder.txt") -and (Test-Path "$dest\app\ui\music\main_menu.mp3")) 'donnees et musiques du joueur gardees'
 
-# 4) le fichier seul (comme telecharge depuis GitHub) va chercher la derniere version publiee
+# 4) un joueur reste en 2.0.0 : son bouton « Mettre a jour » copie la nouvelle version, qui doit demarrer ; puis le bouton d'aujourd'hui
+function Demarre($app, $port) {
+  $env:F1E_PORT = $port; $env:F1E_NOWINDOW = '1'; $env:F1E_AC = $jeu
+  $p = Start-Process "$dest\node\node.exe" "`"$app\server.js`"" -PassThru -WindowStyle Hidden
+  $v = $null; for ($i = 0; $i -lt 40 -and -not $v; $i++) { Start-Sleep 1; try { $v = Invoke-RestMethod "http://127.0.0.1:$port/api/ping" } catch { } }
+  if (-not $p.HasExited) { $p.Kill() }; $env:F1E_PORT = $null
+  return [bool]$v
+}
+$vieux = "$env:RUNNER_TEMP\vieux"; New-Item -ItemType Directory -Force $vieux | Out-Null
+Invoke-WebRequest 'https://github.com/Gabyscote/ac-f1-edition/releases/download/v2.0.0/AC-F1-Edition.zip' -OutFile "$vieux.zip" -UseBasicParsing
+Expand-Archive "$vieux.zip" $vieux -Force
+& robocopy "$racine\app" "$vieux\app" /E /XF *.bak* /XD data __pycache__ /NFL /NDL /NJH /NJS | Out-Null
+Verifier (Demarre "$vieux\app" 8741) 'mise a jour depuis la 2.0.0 : le launcher demarre'
+Remove-Item -Recurse -Force "$vieux\app"; Expand-Archive "$vieux.zip" $vieux -Force
+& "$dest\node\node.exe" "$racine\tests\installateur\maj.js" "$racine" "$vieux"
+for ($i = 0; $i -lt 90 -and -not (Test-Path "$vieux\relance.txt"); $i++) { Start-Sleep 1 }
+Get-Content "$vieux\data\_maj\maj.log" | Write-Host
+Verifier ((Get-Content "$vieux\data\_maj\maj.log" -Raw) -match 'maj terminee') 'bouton Mettre a jour : installation complete'
+Verifier (Demarre "$vieux\app" 8742) 'bouton Mettre a jour : le launcher demarre'
+
+# 5) le fichier seul (comme telecharge depuis GitHub) va chercher la derniere version publiee
 Remove-Item Env:ACP_PHOTOS
 Start-Sleep 3
 $seul = "$env:RUNNER_TEMP\seul"; New-Item -ItemType Directory -Force $seul | Out-Null; Copy-Item "$racine\INSTALLER.cmd" "$seul\Installer-AC-Paddock.cmd"

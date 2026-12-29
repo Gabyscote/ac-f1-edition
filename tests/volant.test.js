@@ -131,7 +131,7 @@ test('reglages conseilles : poses en course, puis le reglage du joueur revient o
 });
 
 test('liste des volants : chaque fiche est complete, sourcee, et reconnue par son nom sans se tromper de modele', () => {
-  const L = require('../app/lib/data/volants');
+  const L = require('../app/lib/donnees/volants');
   assert.strictEqual(new Set(L.VOLANTS.map(v => v.id)).size, L.VOLANTS.length);
   for (const v of L.VOLANTS) {
     assert.match(v.source[1], /^https:\/\/[\w.-]+\//, v.id);
