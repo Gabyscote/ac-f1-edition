@@ -123,6 +123,8 @@ test('deuxieme fonction : un bouton maintenu et une molette, puis retour a une t
   assert.deepStrictEqual([j.val('TCUP', 'BUTTON'), trouve(v, 'TCUP').touches.volant.avec], ['13', undefined], 'la molette seule garde sa fonction');
   await T.enregistrer({ sect: 'gaby.f1e/Musique plus fort', geste: 'poser', touche: { ...ROUE, b: 2 } });
   assert.deepStrictEqual(lit('BUTTON', 'BUTTON_MODIFICATOR', 'JOY_MODIFICATOR'), ['2', '-1', '-1']);
+  // la molette lue avant le bouton : c'est quand meme le bouton qu'on tient
+  assert.deepStrictEqual(trouve(await T.enregistrer({ sect: 'gaby.f1e/Musique suivante', geste: 'poser', touche: { ...ROUE, b: 5, avec: 13 } }), 'gaby.f1e/Musique suivante').touches.volant, { dev: 'b696044f', joy: 0, b: 13, avec: 5 });
   await assert.rejects(T.enregistrer({ sect: 'DRS', geste: 'poser', touche: { ...ROUE, pov: 1, avec: 11 } }), /croix/);
   await assert.rejects(T.enregistrer({ sect: 'DRS', geste: 'poser', touche: { ...ROUE, b: 11, avec: 11 } }), /non reconnue/);
   // pour une seule voiture : posee au lancement, retiree apres
@@ -153,6 +155,13 @@ test('a quoi sert chaque bouton : toutes les voitures, touches d\'une categorie,
   const noms = (v, b, avec) => (v.occupes.find(o => o.dev === 'b696044f' && o.b === b && o.avec === avec) || { noms: [] }).noms, v = await T.vue({});
   assert.deepStrictEqual([noms(v, 9), noms(v, 5), noms(v, 13), noms(v, 13, 11), noms(v, 21), noms(v, 2)], [['DRS, aile mobile'], ['DRS, aile mobile (LMP2)'], ['Antipatinage (TC) +'], ['Son de la musique +'], ['Autre commande du jeu'], []]);
   const w = await T.vue({ cat: 'LMP2' }); assert.deepStrictEqual([noms(w, 9), noms(w, 5)], [[], ['DRS, aile mobile']]);
+});
+
+test('bouton maintenu et molette en jeu : une seule fonction part', t => {
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
+  const r = cp.spawnSync(py, [path.join(__dirname, 'lua', 'molettes_test.py')], { encoding: 'utf8', env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
 });
 
 test('symboles dans le jeu', t => {

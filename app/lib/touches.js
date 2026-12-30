@@ -257,6 +257,7 @@ function traduire(txt, t) {
   if (t.avec != null && !(Number.isInteger(t.avec) && t.avec >= 0 && t.avec < 128 && t.avec !== t.b)) throw new Error('Touche non reconnue');
   const dev = (String(t.produit || '') + String(t.vendeur || '')).toLowerCase(), a = appareils(txt).find(x => x.dev === dev);
   if (!a) throw new Error('Le jeu ne connaît pas encore ce volant. Règle-le une fois dans Content Manager.');
+  if (t.avec != null) { const f = formes()[dev] || {}, mol = b => /^molette/.test(f[b] || ''); if (mol(t.avec) && !mol(t.b)) t = Object.assign({}, t, { b: t.avec, avec: t.b }); } // la molette a parle avant le bouton : c'est toujours lui qu'on tient
   return ['volant', Object.assign({ dev, joy: a.joy }, t.pov != null ? { pov: t.pov } : { b: t.b }, t.avec != null ? { avec: t.avec } : {})];
 }
 // b : { cat, car, sect, geste: 'poser' | 'retirer' | 'habituel', touche }
