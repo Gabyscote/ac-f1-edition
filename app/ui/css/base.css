@@ -12,6 +12,10 @@
 html, body { margin: 0; height: 100%; color: var(--txt); }
 a { color: inherit; }
 button, input, select { font: inherit; color: inherit; }
+/* listes deroulantes : le volet ouvert est dessine par le navigateur, sur fond blanc si on ne lui dit rien (texte blanc sur blanc) */
+select { color-scheme: dark; }
+option, optgroup { background-color: #14161c; color: #f4f5f7; }
+option:disabled { color: #8b909c; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
