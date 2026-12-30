@@ -47,7 +47,7 @@ function modeTile(c, key, i) {
   const big = key === 'career';
   const off = c.available === false && key !== 'multi' && key !== 'saves' && (key !== 'career' || c.id !== 'f1');
   return h('div', { class: 'mtile' + (big ? ' big' : '') + (off ? ' off' : ''), style: { animationDelay: (0.04 * i + 0.05) + 's' },
-    onclick: () => { if (off) { FX.play('error'); toast('Installe d\'abord une voiture de ' + c.name + ' (Menu › À installer).'); return; } FX.play('select'); go(M.href(c)); } },
+    onclick: () => { if (off) { FX.play('error'); toast('Installe d\'abord une voiture de ' + c.name + ' (Menu › Installer un mod).'); return; } FX.play('select'); go(M.href(c)); } },
     M.tag ? h('span', { class: 'tag' }, typeof M.tag === 'function' ? M.tag(c) : M.tag) : null,
     h('span', { class: 'ic' }, icon(M.ic, big ? 40 : 32)),
     h('div', { class: 'tt' }, M.t(c)),

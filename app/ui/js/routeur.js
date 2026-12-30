@@ -53,6 +53,7 @@ const ROUTES = [
   // contenu et reglages
   [/^#\/categories$/, () => renderPacks()],
   [/^#\/trouver(?:\?(?:q=(.*))?)?$/, m => renderFinder(decodeURIComponent(m[1] || ''))],
+  [/^#\/installer$/, () => renderInstaller()],
   [/^#\/contenu$/, () => renderMissing()],
   [/^#\/reglages$/, () => renderSettings()],
   [/^#\/volant$/, () => renderVolant()],
