@@ -44,6 +44,11 @@ const lire = () => nettoyer(O ? U.readJson(fichier(), null) : null);
 const csp = () => path.join(O.docsAc() || '', 'cfg', 'extension', 'new_behaviour.ini');
 const VV = require('./va-et-vient').creer({ nom: 'Pilotage des IA', trace: () => path.join(O.data, 'ia_partie.json'), remplace: () => {} });
 
+// compteur de tours d'origine du jeu (en haut au centre) : il compte le tour de formation comme un tour de course. Cache le temps d'une partie avec
+// tour de formation, puis remis ; le HUD CMRT affiche le bon compte.
+const compteur = () => path.join(O.acRoot() || '', 'system', 'cfg', 'session_info.ini');
+const VC = require('./va-et-vient').creer({ nom: 'Compteur de tours', trace: () => path.join(O.data, 'compteur_partie.json'), remplace: () => {} });
+
 // lignes de f1e_ia.ini ; rancune : numeros des voitures qui en veulent au joueur
 function ini(rancune) {
   const d = lire(), out = ['IA_STYLE=' + d.style, 'IA_COMBAT=' + (d.style === 'origine' ? 0 : 1)];
@@ -52,7 +57,7 @@ function ini(rancune) {
   return out;
 }
 const vives = txt => valeur(txt, 'AI_TWEAKS', 'REDUCE_STABILIZATION') === '1';
-// Debut d'une partie ; o : { enLigne: true } = rien ne change. Ne bloque jamais un lancement.
+// Debut d'une partie ; o : { enLigne: true } = rien ne change ; { formation: true } = tour de formation. Ne bloque jamais un lancement.
 function debut(o) {
   if (!O) return;
   VV.essai(() => {
@@ -64,6 +69,12 @@ function debut(o) {
     const base = valeur(txt, 'AI_RACE_COOLDOWN', 'ENABLED');
     if (O.rentree && O.rentree() && base !== '1') ch.push({ sect: 'AI_RACE_COOLDOWN', key: 'ENABLED', base, partie: '1' });
     VV.poser(f, ch);
+  });
+  VC.essai(() => {
+    if (Game.isAcRunning()) return;
+    VC.nettoyer();
+    if (!o || o.enLigne || !o.formation || !U.exists(compteur())) return;
+    if (valeur(VC.habituel(compteur()), 'OPTIONS', 'RACE_VISIBLE') === '1') VC.poser(compteur(), [{ sect: 'OPTIONS', key: 'RACE_VISIBLE', base: '1', partie: '0' }]);
   });
 }
 
@@ -83,4 +94,4 @@ function vue() {
 }
 function enregistrer(d) { U.writeJson(fichier(), nettoyer(d)); return vue(); }
 
-module.exports = { init: o => { O = o; }, ini, debut, annuler: () => { if (O) VV.annuler(); }, demarrage: () => { if (O) VV.demarrage(); }, vue, enregistrer, nettoyer, STYLES, REGLAGES };
+module.exports = { init: o => { O = o; }, ini, debut, annuler: () => { if (O) { VV.annuler(); VC.annuler(); } }, demarrage: () => { if (O) { VV.demarrage(); VC.demarrage(); } }, vue, enregistrer, nettoyer, STYLES, REGLAGES };

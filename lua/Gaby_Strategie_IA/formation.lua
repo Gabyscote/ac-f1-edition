@@ -129,7 +129,7 @@ local function mine(dt, c, g, left, L)
     lights()
   end
   if left < math.min(C.ghost, L * 0.15) and g.run > 0.5 then
-    if not S.close then S.close = true; flag(true, true) end
+    S.close = true
     Grille.open(g)
   end
   S.still = S.close and left < C.park and c.speedKmh < 1.5 and (S.still or 0) + dt or 0
@@ -153,6 +153,7 @@ local function lap(dt, sim, sc)
       local left = (1 - g.run) * L
       S.stuck[i] = c.speedKmh < 5 and S.t > g.go + 10 and (S.stuck[i] or 0) + dt or 0
       if i > 0 and S.stuck[i] > C.jam then Grille.ghost(i) end
+      if i > 0 then pcall(physics.preventAIFromRetiring, i) end
       if i == 0 then mine(dt, c, g, left, L)
       elseif S.placed[i] or S.t < g.go then hold(i)
       elseif not g.off then g.off = true; free(i); pcall(physics.engageGear, i, 1)
@@ -165,6 +166,11 @@ local function lap(dt, sim, sc)
         local room = 12 * sim.carsCount + 40
         room = math.max(room, room + (wide - room) * math.max(0, math.min(1, (0.85 - g.p) / 0.25)))
         if g.p > 0.2 then top = math.max(45, top - math.max(0, (g.p - tail) * L - room) * 0.5) end
+        -- on ne double pas : chacun suit la voiture partie juste avant lui (contact vu en jeu), sauf si elle est arretee ou perdue loin derriere
+        local fg = g.front and not S.placed[g.front] and (S.stuck[g.front] or 0) < 2 and S.slot[g.front]
+        local sep = 14 + 14 * math.max(0, math.min(1, (0.85 - g.p) / 0.25))   -- de quoi chauffer ses pneus, puis serre pour la grille
+        local gap = fg and fg.p and (fg.p - g.p) * L
+        if gap and gap > -40 and gap < 60 then top = math.min(top, math.max(30, ac.getCar(g.front).speedKmh + (gap - sep) * 1.5)) end
         if left < C.near then top = math.min(top, 14 + left * 0.35) end
         pcall(physics.setAITopSpeed, i, top)
         pcall(physics.setAIThrottleLimit, i, c.speedKmh < 30 and (left < C.near and 0.5 or 1) or 0.7)
@@ -172,7 +178,10 @@ local function lap(dt, sim, sc)
         if left < C.line and g.run > 0.5 then side(i, math.min(1, (C.line - left) / 130)) end
         -- derniers metres : freinage doux jusqu'a la case
         local v, vmax = c.speedKmh / 3.6, math.sqrt(3 * left) + 0.8
-        if left < 40 and v > vmax and c.velocity then
+        -- bloquee tout pres de sa case (vu une fois en jeu, 20 m avant) : elle y roule au pas
+        if left < 60 and g.run > 0.5 and S.stuck[i] > C.jam and c.look then
+          pcall(physics.engageGear, i, 1); physics.setCarVelocity(i, vec3(c.look.x * 3, c.look.y * 3, c.look.z * 3))
+        elseif left < 40 and v > vmax and c.velocity then
           local k = vmax / v
           physics.setCarVelocity(i, vec3(c.velocity.x * k, c.velocity.y * k, c.velocity.z * k))
         end
@@ -202,6 +211,14 @@ end
 local function green(sim, radio)
   pcall(judge)
   chronoStart(sim)
+  -- une IA ne sait pas zigzaguer pour chauffer ses pneus : elle part avec des pneus aussi chauds que les tiens, jamais plus
+  pcall(function()
+    local w = ac.getCar(0).wheels
+    local mine = (w[0].tyreCoreTemperature + w[1].tyreCoreTemperature + w[2].tyreCoreTemperature + w[3].tyreCoreTemperature) / 4
+    for i in pairs(S.slot) do
+      if i > 0 and ac.getCar(i).wheels[0].tyreCoreTemperature < mine then physics.setTyresTemperature(i, ac.Wheel.All, mine) end
+    end
+  end)
   S.phase, S.p, S.react = 'vert', 0, {}
   for i in pairs(S.slot) do
     if i > 0 then S.react[i] = S.placed[i] and 0.15 + 0.35 * math.random() or 0 end
@@ -255,7 +272,7 @@ local function note(sim, sc)
   local line = {}
   for i in pairs(S.slot) do line[#line + 1] = { i = i, p = ac.getCar(i).racePosition or 999 } end
   table.sort(line, function(a, b) if a.p ~= b.p then return a.p < b.p end return a.i < b.i end)
-  for k, e in ipairs(line) do S.slot[e.i].go = (k - 1) * C.gap; S.last = S.slot[e.i].go end
+  for k, e in ipairs(line) do S.slot[e.i].go = (k - 1) * C.gap; S.slot[e.i].front = k > 1 and line[k - 1].i or nil; S.last = S.slot[e.i].go end
 end
 
 function F.update(dt, sim, radio, sc)
@@ -268,7 +285,7 @@ function F.update(dt, sim, radio, sc)
     if F.on then stop(sim) end
     Grille.reset()
     if physics.allowed() and not (Tour and Tour.on and S and S.phase == 'grille') then shift('1') end
-    if physics.allowed() then lights(99999) end   -- les feux de CMRT attendent le vrai depart
+    if physics.allowed() then lights(99999); pcall(ac.store, 'gabyStrat.grille', 1) end   -- les feux de CMRT attendent le vrai depart
     note(sim, sc)   -- avant les feux : on note la case de chacun
     return
   end
@@ -279,10 +296,10 @@ function F.update(dt, sim, radio, sc)
   end
   if S.phase == 'vert' or S.phase == 'fini' then pcall(chronoFollow) return end
   if S.phase == 'grille' then
-    if not physics.allowed() then S.phase = 'fini'; shift('0'); ac.log('[F1E formation] pas possible sur ce circuit'); return end
+    if not physics.allowed() then S.phase = 'fini'; shift('0'); lights(); flag(false); ac.log('[F1E formation] pas possible sur ce circuit'); return end
     S.phase = 'tour'
     S.cap = math.max(100, math.min(200, (sim.trackLengthM or 5000) / 130 * 3.6))
-    setOn(true)
+    setOn(true); flag(true, true)   -- voitures a l'arret qui attendent leur tour : pas de jaune
     say(radio, 4, 'form_go')
   end
   local ok, err = pcall(function()
@@ -325,7 +342,8 @@ local function draw()
     local x, y = Place.at('course', 460 * u, 64 * u)
     ui.drawRectFilled(vec2(x, y), vec2(x + 460 * u, y + 64 * u), rgbm(0, 0, 0, 0.72), 4 * u)
     ui.drawRectFilled(vec2(x + 14 * u, y + 14 * u), vec2(x + 50 * u, y + 50 * u), go and rgbm(0.1, 0.9, 0.25, 1) or rgbm(1, 0.05, 0.03, 1), 18 * u)
-    Style.text(a, 22 * u, vec2(x + 66 * u, y + 6 * u), rgbm(1, 1, 1, 1), 'bold')
+    local sa = 22 * u * math.min(1, 382 * u / math.max(1, Style.measure(a, 22 * u, 'bold')))
+    Style.text(a, sa, vec2(x + 66 * u, y + 6 * u), rgbm(1, 1, 1, 1), 'bold')
     Style.text(b, 15 * u, vec2(x + 66 * u, y + 36 * u), rgbm(0.8, 0.82, 0.86, 1), 'med')
     return
   end

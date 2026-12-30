@@ -61,7 +61,7 @@ function patchBatteryApp(acRoot) {
 // ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
 // Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
 // du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
-const CMRT_VER = 'F1E_CMRT_V20';
+const CMRT_VER = 'F1E_CMRT_V21';
 const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
 function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
@@ -261,7 +261,7 @@ function patchCmrtMeilleur(acRoot) {
       '        local c = e.car and ac.getCar(e.car.index)',
       '        out[k] = c and setmetatable({ car = c, bestLapTimeMs = c.bestLapTimeMs }, { __index = e }) or e',
       '    end',
-      '    return out',
+      '    return setmetatable(out, getmetatable(list)) -- longueur comptee a partir de 0, comme simple_sort',
       'end', '', tete].join('\n'));
     return t.replace(lu, 't.car = ac.getCar(c.index) or c -- F1E_TOUR_CHRONO\n$1t.bestLapTimeMs = t.car.bestLapTimeMs\n')
       .replace(record, 'if car_data.isLastLapValid and car_data.previousLapTimeMs > 0 then$1');

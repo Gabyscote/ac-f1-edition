@@ -9,7 +9,7 @@ local st   -- { from = tour ou elle est tombee, pit, still }
 
 local function show(n)
   pcall(ac.store, 'gabyStrat.dt', not st and '' or st.pit and (st.still and 'ARRÊT : DRIVE-THROUGH À REFAIRE' or 'DRIVE-THROUGH EN COURS')
-    or n <= 1 and 'DRIVE-THROUGH · CE TOUR-CI' or ('DRIVE-THROUGH · ENCORE ' .. n .. ' TOURS'))
+    or n <= 1 and 'DRIVE-THROUGH · CE TOUR-CI' or ('DRIVE-THROUGH · ' .. n .. ' TOURS'))
 end
 
 -- from = nil : plus rien a faire (nouvelle course) ; sinon la penalite tombe, ou reprend (retour en arriere, appli rechargee)
