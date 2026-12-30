@@ -88,4 +88,17 @@ function handoff() {
   handoffChild.on('exit', () => { handoffChild = null; });
 }
 
-module.exports = { expectedWheel, wheelStatus, handoff };
+// passe tout de suite le launcher ou le jeu devant (presentation de la course au milieu d'un week-end)
+function devant(qui) {
+  if (!IS_WIN) return;
+  const launcher = "foreach ($h in [F1EWin]::Find('F1 Edition')) { [F1EWin]::Front($h) }";
+  const f = psFile('devant_' + qui, [
+    "$ErrorActionPreference = 'SilentlyContinue'", "Add-Type -TypeDefinition @'", FOCUS_CS, "'@",
+    ...(qui === 'launcher' ? [launcher, 'Start-Sleep -Milliseconds 600', launcher] : [
+      '$ac = Get-Process acs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; if (-not $ac) { exit }',
+      '[F1EWin]::Front($ac.MainWindowHandle)', "foreach ($h in [F1EWin]::Find('F1 Edition')) { [F1EWin]::ShowWindow($h, 6) | Out-Null }", 'Start-Sleep -Milliseconds 500', '[F1EWin]::Front($ac.MainWindowHandle)']),
+  ].join('\r\n'));
+  try { cp.spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', f], { windowsHide: true, stdio: 'ignore' }).on('error', () => { /* */ }); } catch (e) { /* */ }
+}
+
+module.exports = { expectedWheel, wheelStatus, handoff, devant };

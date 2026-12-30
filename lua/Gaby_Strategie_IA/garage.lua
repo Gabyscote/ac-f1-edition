@@ -15,10 +15,13 @@ local C = {
   delay = 0.4,        -- s d'appui avant qu'une fleche se repete
   rate = 0.07,        -- s entre deux repetitions
   paddle = 0.06,      -- s d'attente avant qu'un bouton valide : une palette est aussi un bouton
+  call = 15,          -- s laissees au launcher pour commencer la presentation, puis pour redonner signe de vie
+  show = 420,         -- s au plus pour toute la presentation
   camera = 12,        -- essais de vue cockpit du jeu avant de placer la camera nous-memes
 }
 M.config = C
 local cfg, V, freed, seat, plan = nil, nil, false, nil, nil
+local presented = false             -- presentation de la course deja jouee dans cette partie
 local side, first = 'both', {}   -- roues changees : les deux cotes, gauche, droite ; first[nom] : valeur trouvee en arrivant
 
 local function say(t) ac.log('[F1E garage] ' .. t) end
@@ -63,7 +66,7 @@ function M.release(why)
   close(); freed = true
 end
 function M.configure(c)
-  M.stop(); M.err, plan, side, first = nil, nil, 'both', {}
+  M.stop(); M.err, plan, side, first, presented = nil, nil, 'both', {}, false
   cfg = okS and c and tonumber(c.GARAGE or 0) == 1 and c or nil
 end
 
@@ -577,6 +580,42 @@ local function act(r, dir, fast)
   if dir and r.move then r.move(dir, fast) elseif not dir and r.go then r.go() end
 end
 
+-- Course precedee d'essais ou de qualifs : la presentation est jouee par le launcher maintenant, avec la vraie grille (app/lib/grilleenjeu.js).
+-- Ecran noir pendant ce temps ; si le launcher ne repond pas, ou sur Echap ou Entree, le menu s'ouvre comme d'habitude.
+local function ask(body)
+  local P = V.pres
+  P.busy = true
+  local ok = pcall(web.post, 'http://127.0.0.1:' .. math.floor(tonumber(cfg.ENG_PORT) or 8726) .. '/api/presentation/jeu', { ['Content-Type'] = 'application/json' }, JSON.stringify(body), function(err, r)
+    P.busy = false
+    local okJ, j = pcall(JSON.parse, r and r.body or '')
+    if not err and okJ and type(j) == 'table' and j.phase then P.phase, P.seen = j.phase, P.t end
+  end)
+  if not ok then P.phase = 'fini' end
+end
+local function presentation(sim, dt)
+  if not V.pres then
+    if presented or tonumber(cfg.PRESENTATION or 0) ~= 1 or not (web and web.post and JSON) or kind(sim) ~= ac.SessionType.Race then return false end
+    if (sim.currentSessionIndex or 0) == 0 then presented = true return false end -- course seule : le launcher l'a jouee avant d'ouvrir le jeu
+    V.pres = { t = 0, seen = 0, next = 1 }
+  end
+  local P = V.pres
+  P.t = P.t + dt
+  local i = inputs(dt)
+  local quit = (i.esc or i.ok or i.start) and 'passee' or P.t > C.show and 'trop longue' or P.t - P.seen > C.call and 'le launcher ne repond pas' or P.phase == 'appel' and P.t > C.call and 'le launcher ne la montre pas'
+  if quit then say('presentation : ' .. quit); ask({ abandon = 1 }) end
+  if quit or P.phase == 'fini' then presented, V.pres, V.t = true, nil, 0 return true end
+  if P.t >= P.next and not P.busy then
+    P.next = P.t + 1
+    if P.phase then ask({ etat = 1 })
+    else
+      local order = {}
+      for k, c in ipairs((ranking(sim))) do order[k] = c.i end
+      ask({ ordre = order })
+    end
+  end
+  return true
+end
+
 function M.update(dt, sim)
   if not cfg then return end
   if sim.isVRMode or sim.isOnlineRace then return M.stop() end
@@ -603,6 +642,7 @@ function M.update(dt, sim)
     if not V.setup and (V.tab or 0) < 2 and V.t > 0.1 + 0.5 * (V.tab or 0) then V.tab = (V.tab or 0) + 1; try(ac.tryToOpenRaceMenu, 'time') end
     cockpit(sim, dt)
     if V.note then V.noteT = V.noteT - dt; if V.noteT <= 0 then V.note = nil end end
+    if presentation(sim, dt) then return end
     if V.start then
       if V.start == 0 or not V.sent then V.sent = try(ac.tryToStart) == true end
       V.start = V.start + dt
@@ -676,6 +716,12 @@ local function draw()
   local function box(x, y, w, h, c, r) ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), c, r) end
   local function dot(x, y, d, c) box(x, y, d, d, c, d / 2) end
   local night = function(k) return a(TV.NIGHT, k) end
+  if V.pres then
+    box(0, 0, W, e.y, rgbm(0, 0, 0, 1))
+    local t = V.pres.phase == 'joue' and 'La présentation de la course est à l\'écran' or 'La présentation commence…'
+    text(t, 26, (W - Style.measure(t, 26 * u, 'med')) / 2, e.y / 2 - 16 * u, TV.DIM, 'med')
+    return
+  end
   if V.start then box(0, 0, W, e.y, rgbm(0, 0, 0, math.min(1, V.start / 0.4))) return end
   -- lignes « nom ..... valeur » ; renvoie le bas
   local function lines(list, x, y, w, step)
@@ -883,7 +929,7 @@ end
 
 pcall(function()
   ui.onExclusiveHUD(function(mode)
-    if mode ~= 'menu' or not V or not (V.menu or V.start) then return end
+    if mode ~= 'menu' or not V or not (V.menu or V.start or V.pres) then return end
     V.idle = V.idle + 1
     if V.idle > 120 then return M.release('l\'appli ne repond plus') end
     local ok, err = pcall(function() local Z = draw(); if Z then mouse(Z) end end)

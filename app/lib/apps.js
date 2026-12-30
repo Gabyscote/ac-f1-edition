@@ -730,6 +730,7 @@ function writeAiConfig(acRoot, o) {
     ...(o.traceOnly ? [] : require('./ia').ini(o.rancune)),
     'CUTSCENE=' + (o.cutscene ? 1 : 0), 'FINAL=' + (o.final ? 1 : 0), 'MUSIQUE=' + (o.final && o.musiqueFin && o.musiqueVol ? o.musiqueFin : ''), 'MUSIQUE_VOL=' + (o.musiqueVol || 0), // cinematique de fin (arrivee.lua), bouton pour finir, classement final puis retour au launcher (terminer.lua, final.lua)
     'GARAGE=' + (o.garage === false ? 0 : 1), // menu d'avant la piste, assis dans la voiture (garage.lua) ; 0 = menu d'Assetto Corsa
+    'PRESENTATION=' + (o.presentation ? 1 : 0), // essais ou qualifs avant la course : la presentation se joue entre les deux (garage.lua, grilleenjeu.js)
     'RETOURS=' + ([-1, 1, 3, 5].includes(+o.retours) ? +o.retours : 0), // retours en arriere par course (retour.lua) : -1 = sans limite, 0 = aucun
     'DEGATS=' + ([1, 2, 3].includes(+o.degats) ? +o.degats : 0), // crevaisons et roues arrachees (degats.lua) : 1 leger, 2 realiste, 3 severe, 0 = coupe
     'FORMES=' + require('./touches').formesIni(), // dessin de chaque bouton du volant (symboles.lua)

@@ -91,17 +91,19 @@ function ruban(T, s0, s1, larg, y, mat, bord = 0, decal = 0) {
   return m;
 }
 
+// sol des deux scenes : nuit bleue, quadrillage et reperes
+const nappeStudio = () => toile(2048, 2048, (g, w) => {
+  const r = g.createRadialGradient(w / 2, w * .5, 0, w / 2, w * .5, w * .5); r.addColorStop(0, '#1c3479'); r.addColorStop(.28, '#12225a'); r.addColorStop(.6, '#080f2e'); r.addColorStop(1, '#04081c'); g.fillStyle = r; g.fillRect(0, 0, w, w);
+  g.strokeStyle = 'rgba(140,175,255,.07)'; g.lineWidth = 1.5; for (let i = 0; i <= 64; i++) { const v = i * w / 64; g.beginPath(); g.moveTo(v, 0); g.lineTo(v, w); g.moveTo(0, v); g.lineTo(w, v); g.stroke(); }
+  g.fillStyle = 'rgba(180,205,255,.22)'; for (let i = 0; i <= 64; i += 4) for (let j = 0; j <= 64; j += 4) { g.fillRect(i * w / 64 - 5, j * w / 64 - 1, 10, 2); g.fillRect(i * w / 64 - 1, j * w / 64 - 5, 2, 10); }
+});
+
 // ---------- 1. circuit : une maquette eclairee, posee sur un sol sombre ----------
 function sceneCircuit(d, env) {
   const c = d.circuit, T = trace(c), S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 16 / 9, 0.05, 300), W = 0.3, H = 0.12, accent = new THREE.Color(d.marque.couleur);
   T.pts.forEach(p => { p.y *= 0.8; });
   S.background = new THREE.Color(0x04081c); S.fog = new THREE.Fog(0x04081c, 26, 58); S.environment = env; S.environmentIntensity = 0.32;
-  const nappe = toile(2048, 2048, (g, w) => {
-    const r = g.createRadialGradient(w / 2, w * .5, 0, w / 2, w * .5, w * .5); r.addColorStop(0, '#1c3479'); r.addColorStop(.28, '#12225a'); r.addColorStop(.6, '#080f2e'); r.addColorStop(1, '#04081c'); g.fillStyle = r; g.fillRect(0, 0, w, w);
-    g.strokeStyle = 'rgba(140,175,255,.07)'; g.lineWidth = 1.5; for (let i = 0; i <= 64; i++) { const v = i * w / 64; g.beginPath(); g.moveTo(v, 0); g.lineTo(v, w); g.moveTo(0, v); g.lineTo(w, v); g.stroke(); }
-    g.fillStyle = 'rgba(180,205,255,.22)'; for (let i = 0; i <= 64; i += 4) for (let j = 0; j <= 64; j += 4) { g.fillRect(i * w / 64 - 5, j * w / 64 - 1, 10, 2); g.fillRect(i * w / 64 - 1, j * w / 64 - 5, 2, 10); }
-  });
-  const sol = new THREE.Mesh(new THREE.PlaneGeometry(64, 64), new THREE.MeshStandardMaterial({ map: nappe, roughness: 0.42, metalness: 0.25 })); sol.rotation.x = -Math.PI / 2; sol.position.y = -0.03; sol.receiveShadow = true;
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(64, 64), new THREE.MeshStandardMaterial({ map: nappeStudio(), roughness: 0.42, metalness: 0.25 })); sol.rotation.x = -Math.PI / 2; sol.position.y = -0.03; sol.receiveShadow = true;
   const lum = new THREE.DirectionalLight(0xe6eeff, 3.4); lum.position.set(-10, 13, 3); lum.castShadow = true; lum.shadow.mapSize.set(2048, 2048); Object.assign(lum.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 40 }); lum.shadow.radius = 4; lum.shadow.bias = -0.0004;
   const contre = new THREE.PointLight(accent, 34, 26); contre.position.set(12, 5, -9); const bleu = new THREE.PointLight(0x3a7bff, 40, 26); bleu.position.set(-13, 4, 8);
   S.add(sol, new THREE.HemisphereLight(0x86a8ff, 0x060a20, 0.8), lum, contre, bleu);
@@ -185,51 +187,26 @@ function sceneCircuit(d, env) {
   }, ecran: x => ecran(v.copy(x.G.position).setY(x.G.position.y + x.h * x.a).clone()) };
 }
 
-// ---------- 2. la ligne droite des stands : les pneus, puis la grille devant elle ----------
-const BRUIT = `float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-  float b(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
-  float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 6; i++) { s += a*b(p); p = p*2.03 + 7.1; a *= .5; } return s; }`;
+// ---------- 2. le studio : les pneus, puis la grille devant lui ; meme nuit bleue et meme sol que la maquette du circuit ----------
 const MARQUES = { Pirelli: ['#ffd900', '#c4000f'], Michelin: ['#17469e', '#ffe500'], Goodyear: ['#0a3ea0', '#ffd100'], Bridgestone: ['#d7000f', '#ffffff'], Firestone: ['#c8102e', '#ffffff'], Yokohama: ['#d7000f', '#ffffff'], Hankook: ['#f26a00', '#ffffff'], Dunlop: ['#ffd100', '#111111'] };
-function sceneLigne(d, env) {
-  const S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 900), brume = new THREE.Color(0xc3d2e2), v3 = (x, y, z) => new THREE.Vector3(x, y, z), accent = d.marque.couleur;
-  S.fog = new THREE.Fog(0xc3d2e2, 30, 190); S.environment = env; S.environmentIntensity = 0.55;
-  const ciel = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: 0 }, brume: { value: brume } },
-    vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-    fragmentShader: BRUIT + `varying vec3 v; uniform float t; uniform vec3 brume; void main(){ vec3 n = normalize(v); float y = max(n.y, .012); vec2 p = n.xz / (y + .12) * .55 + vec2(t*.008, 0.);
-      float c = fbm(p*1.7), o = smoothstep(.46, .7, c), l = smoothstep(.35, .85, fbm(p*1.7 + vec2(.13,.1)));
-      vec3 bleu = mix(vec3(.46,.66,.9), vec3(.13,.33,.7), pow(clamp(n.y*2.,0.,1.), .6)), nu = mix(vec3(1.), vec3(.64,.7,.79), l*o);
-      gl_FragColor = vec4(mix(brume, mix(bleu, nu, o*.95), smoothstep(.0, .16, n.y)), 1.);
-      #include <colorspace_fragment>
-      }` })); S.add(ciel);
-  const sun = new THREE.DirectionalLight(0xfff1dc, 3.6); sun.position.set(-9, 10, 9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 12, bottom: -12, near: 1, far: 50 }); sun.shadow.radius = 5; sun.shadow.bias = -0.0004;
-  S.add(sun, new THREE.HemisphereLight(0xdfeaff, 0x4c4f57, 1.1));
-  const std = (col, o) => new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.7 }, o)), boite = (w, h, p, x, y, z, mat, ombre) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, p), mat); m.position.set(x, y, z); m.castShadow = !!ombre; m.receiveShadow = true; S.add(m); return m; };
-  const rep = (tex, x, y) => { tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(x, y); return tex; };
-  // bitume : grain, joints, gomme deposee sur la trajectoire
-  const grain = rep(toile(1024, 1024, (g, w) => { g.fillStyle = '#4b4d53'; g.fillRect(0, 0, w, w); for (let i = 0; i < 90000; i++) { const v = 45 + alea(i) * 75 | 0; g.fillStyle = `rgba(${v},${v},${v + 5},.55)`; g.fillRect(alea(i + .3) * w, alea(i + .7) * w, 1.7, 1.7); } }), 6, 60);
-  const sol = new THREE.Mesh(new THREE.PlaneGeometry(26, 260), std(0xb9bcc4, { map: grain, bumpMap: grain, bumpScale: 0.6, roughness: 0.82 })); sol.rotation.x = -Math.PI / 2; sol.position.z = -100; sol.receiveShadow = true;
-  const gomme = new THREE.Mesh(new THREE.PlaneGeometry(14, 260), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.5, map: toile(512, 4, (g, w, h) => { for (const [x, l] of [[.18, .07], [.31, .06], [.69, .06], [.82, .07], [.5, .3]]) { const r = g.createLinearGradient((x - l) * w, 0, (x + l) * w, 0); r.addColorStop(0, 'rgba(8,8,11,0)'); r.addColorStop(.5, 'rgba(8,8,11,.6)'); r.addColorStop(1, 'rgba(8,8,11,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); } }) })); gomme.rotation.x = -Math.PI / 2; gomme.position.set(0, 0.004, -100);
-  const herbe = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), std(0x55703c)); herbe.rotation.x = -Math.PI / 2; herbe.position.set(0, -0.05, -150); S.add(sol, gomme, herbe);
-  // cases de la grille et ligne d'arrivee
-  const blanc = std(0xf4f5f7, { roughness: 0.6 });
-  for (let k = 0; k < 14; k++) { const x = k % 2 ? -2.9 : 2.9, z = 1.7 - k * 7; boite(2.5, 0.012, 0.16, x, 0.008, z, blanc); for (const e of [-1, 1]) boite(0.14, 0.012, 0.95, x + e * 1.18, 0.008, z + 0.5, blanc); }
-  const arrivee = new THREE.Mesh(new THREE.PlaneGeometry(15, 0.9), new THREE.MeshBasicMaterial({ map: toile(1024, 64, g => { for (let i = 0; i < 64; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#eceef2' : '#1a1b20'; g.fillRect(i * 16, j * 16, 16, 16); } }) })); arrivee.rotation.x = -Math.PI / 2; arrivee.position.set(0, 0.009, 7.4); S.add(arrivee);
-  for (const e of [-1, 1]) boite(0.16, 0.012, 260, e * 7.1, 0.008, -100, blanc);
-  // murs avec le nom du circuit et du championnat
-  const pub = rep(toile(2048, 128, (g, w, h) => { [[d.circuit.name.toUpperCase(), accent, '#fff'], [(d.marque.a + ' ' + d.marque.b).trim().toUpperCase(), '#f4f5f7', '#0b0d14']].forEach(([t, f, c], i) => { g.fillStyle = f; g.fillRect(i * w / 2, 0, w / 2, h); g.fillStyle = c; g.font = `700 78px ${POLICE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, (i + .5) * w / 2, h * .54, w / 2 - 60); }); }), 13, 1);
-  for (const e of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(210, 1), std(0xffffff, { map: pub, roughness: 0.55 })); m.rotation.y = -e * Math.PI / 2; m.position.set(e * 9.3, 0.5, -90); S.add(m); boite(0.4, 1, 210, e * 9.52, 0.5, -90, std(0xe7eaef)); boite(0.08, 1.5, 210, e * 9.5, 1.75, -90, std(0xbfc9d4, { transparent: true, opacity: 0.28 })); }
-  // tribunes pleines a gauche, stands vitres a droite
-  const foule = rep(toile(1024, 512, (g, w, h) => { g.fillStyle = '#2d3343'; g.fillRect(0, 0, w, h); const C = ['#e8e9ee', '#c8323a', '#2c4f9c', '#e3b23c', '#8d95a5', '#d98a5b', '#3b4152', '#f2d6c4']; for (let r = 0; r < 26; r++) for (let i = 0; i < 128; i++) { if (alea(r * 131 + i) > .88) continue; const x = i * 8 + alea(i + r) * 3, y = r * 19.7 + 5; g.fillStyle = C[alea(i * 3 + r * 7) * C.length | 0]; g.fillRect(x, y + 5, 6, 10); g.fillStyle = '#d9a988'; g.fillRect(x + 1.2, y, 3.6, 5); } }), 22, 1);
-  for (const [x, y, z0] of [[-15.5, 4.1, 0], [-24.5, 12.2, 0]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(190, 9.5), new THREE.MeshLambertMaterial({ map: foule })); m.rotation.order = 'YXZ'; m.rotation.set(-0.72, Math.PI / 2, 0); m.position.set(x, y, -85 + z0); S.add(m); boite(0.3, 1.1, 190, x + 3.9, y - 3.4, -85, std(0xf2f4f8)); }
-  boite(15, 0.28, 192, -24, 19.5, -85, std(0xf4f6fa, { metalness: 0.2, roughness: 0.4 })); for (let i = 0; i < 12; i++) boite(0.35, 19, 0.35, -30.5, 9.6, 6 - i * 16, std(0xdfe4ec));
-  const verre = rep(toile(1024, 128, (g, w, h) => { const r = g.createLinearGradient(0, 0, 0, h); r.addColorStop(0, '#b9d3ee'); r.addColorStop(1, '#4b6a92'); g.fillStyle = r; g.fillRect(0, 0, w, h); g.fillStyle = '#e9eef6'; for (let i = 0; i < 16; i++) g.fillRect(i * 64, 0, 4, h); for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(25,32,52,.55)'; g.fillRect(alea(i) * w, h * .5, 10, h * .5); } }), 11, 1);
-  const garage = rep(toile(1024, 256, (g, w, h) => { g.fillStyle = '#eef1f6'; g.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) { g.fillStyle = '#10131c'; g.fillRect(i * 256 + 22, 40, 212, h); g.fillStyle = 'rgba(255,240,210,.75)'; g.fillRect(i * 256 + 50, 56, 156, 8); g.fillStyle = accent; g.fillRect(i * 256 + 22, 30, 212, 8); } }), 9, 1);
-  for (const [h, y, x, map] of [[3.6, 1.8, 15, garage], [2.6, 5.1, 14.4, verre], [2.6, 8.2, 15.4, verre]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(190, h), std(0xffffff, { map, roughness: map === verre ? 0.12 : 0.6, metalness: map === verre ? 0.35 : 0 })); m.rotation.y = -Math.PI / 2; m.position.set(x, y, -85); S.add(m); boite(9, 0.4, 191, x + 3.6, y + h / 2 + 0.1, -85, std(0xf7f8fb, { roughness: 0.4 })); }
-  // portique des feux
-  const noir = std(0x14171f, { roughness: 0.35, metalness: 0.5 }), rouge = new THREE.MeshBasicMaterial({ color: 0xff1a1a, toneMapped: false }), eteint = std(0x2a0b0d);
-  const feux = []; for (const [z, prem] of [[-15, 1], [-62, 0]]) { boite(20.6, 1.7, 0.9, 0, 8, z, noir, true); for (const e of [-1, 1]) boite(0.7, 9, 0.9, e * 10, 4.5, z, noir, true); const n = ecrit(d.circuit.name.toUpperCase(), { px: 120, espace: 8 }), h = 1.5, m = new THREE.Mesh(new THREE.PlaneGeometry(h * n.ratio, h), new THREE.MeshBasicMaterial({ map: n.map, transparent: true, toneMapped: false })); m.position.set(prem ? -5 : 0, 8, z + 0.47); S.add(m);
-    boite(20.6, 0.12, 0.94, 0, 7.12, z, new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }));
-    if (prem) for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.CircleGeometry(0.42, 32), eteint); b.position.set(3 + i * 1.15, 8, z + 0.48); S.add(b); feux.push(b); } }
+function sceneStudio(d, env) {
+  const S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 200), accent = new THREE.Color(d.marque.couleur), BLEU2 = new THREE.Color(0x3a7bff);
+  S.background = new THREE.Color(0x04081c); S.fog = new THREE.Fog(0x04081c, 20, 62); S.environment = env; S.environmentIntensity = 0.42;
+  const std = (col, o) => new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.7 }, o)), lumiere = (map, col, k = 1) => new THREE.MeshBasicMaterial({ map, color: col, transparent: true, opacity: k, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false });
+  const cle = new THREE.DirectionalLight(0xeaf0ff, 3.2); cle.position.set(-6, 9, 9); cle.castShadow = true; cle.shadow.mapSize.set(2048, 2048); Object.assign(cle.shadow.camera, { left: -10, right: 10, top: 6, bottom: -6, near: 1, far: 30 }); cle.shadow.radius = 5; cle.shadow.bias = -0.0004;
+  const contre = new THREE.PointLight(accent, 90, 26); contre.position.set(9, 7, -4); const froid = new THREE.PointLight(BLEU2, 90, 26); froid.position.set(-9, 7, -4);
+  S.add(cle, contre, froid, new THREE.HemisphereLight(0x9db6ff, 0x060a20, 0.7));
+  // sol sombre et verni : ce qui est pose dessus s'y reflete (copie retournee, vue au travers)
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), std(0xffffff, { map: nappeStudio(), roughness: 0.62, metalness: 0.2, transparent: true, opacity: 0.84, envMapIntensity: 0.35 })); sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; sol.renderOrder = 1; S.add(sol);
+  // fond : une lueur large derriere, puis des tubes de lumiere de part et d'autre, plus serres vers les bords
+  const halo = toile(512, 512, (g, w) => { const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.35, 'rgba(255,255,255,.42)'); r.addColorStop(.7, 'rgba(255,255,255,.1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); });
+  const lueur = (w, h, x, y, z, col, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lumiere(halo, col, k)); m.position.set(x, y, z); S.add(m); return m; };
+  lueur(46, 20, 0, 1.5, -17, new THREE.Color(0x2d55d8), 0.5); const chaude = lueur(26, 11, 9, 0.5, -16.5, accent, 0.42), froide = lueur(26, 11, -9, 0.5, -16.5, BLEU2, 0.4);
+  const trait = toile(64, 512, (g, w, h) => { const r = g.createLinearGradient(0, 0, w, 0); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(.42, 'rgba(255,255,255,.22)'); r.addColorStop(.47, '#fff'); r.addColorStop(.53, '#fff'); r.addColorStop(.58, 'rgba(255,255,255,.22)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'destination-in'; const v = g.createLinearGradient(0, 0, 0, h); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(.3, 'rgba(0,0,0,.9)'); v.addColorStop(1, '#000'); g.fillStyle = v; g.fillRect(0, 0, w, h); });
+  const tubes = []; for (const e of [-1, 1]) for (let i = 0; i < 9; i++) { const h = 6.5 + alea(i * 5 + e) * 4.5, x = e * (5.2 + i * 1.55 + alea(i + e * 9) * 0.5), z = -12 - alea(i * 3 + e) * 5; for (const sens of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.85, h), lumiere(trait, e > 0 ? accent : BLEU2, 1)); m.position.set(x, sens * h / 2, z); m.scale.y = sens; m.material.side = THREE.DoubleSide; m.k = (sens > 0 ? 0.62 : 0.5) * (1 - i * 0.05); m.i = i; S.add(m); tubes.push(m); } }
+  // poussiere de lumiere, tres discrete
+  const pts = new THREE.BufferGeometry(); pts.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: 160 }, (x, i) => [(alea(i) - .5) * 34, alea(i + .4) * 9, -14 + alea(i + .8) * 16]).flat(), 3));
+  const poudre = new THREE.Points(pts, new THREE.PointsMaterial({ size: 0.07, map: halo, color: 0x9fb8ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })); S.add(poudre);
   // ---- pneus
   const G0 = new THREE.Group(); S.add(G0); const liste = d.pneus || [];
   const metal = std(0x8f949f, { roughness: 0.22, metalness: 1 }), sombre = std(0x1d1f26, { roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide });
@@ -249,16 +226,19 @@ function sceneLigne(d, env) {
     for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; for (const e of [-0.13, 0.13]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.07, 0.46), metal); b.position.set(Math.sin(a + e * .55) * 0.32, 0.3, Math.cos(a + e * .55) * 0.32); b.rotation.set(0.09, a + e, 0); R.add(b); } }
     const col = new THREE.Color(p.couleur), moyeu = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.12, 40), sombre), ecrou = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.14, 6), std(col, { metalness: 0.7, roughness: 0.25 })); moyeu.position.y = 0.33; ecrou.position.y = 0.42; const cercle = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.009, 12, 96), new THREE.MeshBasicMaterial({ color: col })); cercle.rotation.x = Math.PI / 2; cercle.position.y = 0.385; R.add(moyeu, ecrou, cercle);
     R.rotation.x = Math.PI / 2; pose.add(R); G.add(pose); G.position.set((i - (N - 1) / 2) * ecart, 1, 0); G0.add(G);
-    const contact = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.5), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: toile(128, 128, (g, w) => { const r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(0,0,0,.85)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); }) })); contact.rotation.x = -Math.PI / 2; contact.position.set(0, -0.988, 0); G.add(contact);
-    return { G, pose };
+    // anneau de lumiere a la couleur de la gomme, sous le pneu
+    const anneau = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.5), lumiere(halo, new THREE.Color(p.couleur), 0.34)); anneau.rotation.x = -Math.PI / 2; anneau.position.set(0, -0.985, 0.1); anneau.renderOrder = 2; G.add(anneau);
+    const contact = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.5), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: toile(128, 128, (g, w) => { const r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(0,0,0,.85)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); }) })); contact.rotation.x = -Math.PI / 2; contact.position.set(0, -0.98, 0); contact.renderOrder = 3; G.add(contact);
+    const reflet = new THREE.Group(), pose2 = pose.clone(); pose2.traverse(o => { o.castShadow = false; }); reflet.scale.y = -1; reflet.position.y = -1; reflet.add(pose2); G0.add(reflet);
+    return { G, pose, reflet, pose2 };
   });
   const v = new THREE.Vector3(), LACET = 0.42;
   return { S, cam, rend(t, nom) {
-    ciel.material.uniforms.t.value = t; G0.visible = nom === 'pneus';
-    if (nom !== 'pneus') { const k = nom === 'grille' ? t : t - 9; feux.forEach((f, i) => { f.material = nom === 'grille' && t > 11.4 + i * 0.5 ? rouge : eteint; }); cam.position.set(mix(1.6, -1.2, k / 14), 2.4, 24 - k * 0.55); cam.lookAt(0, 3.6, -20); cam.fov = 38; cam.updateProjectionMatrix(); return; }
-    feux.forEach(f => { f.material = eteint; });
-    roues.forEach((r, i) => { const a = sortie(part(t, 0.4 + i * 0.13, 2.2 + i * 0.13)), x = (i - (N - 1) / 2) * ecart, z = part(t, 11, 11.8), tourne = doux(part(t, 1.7 + i * 0.1, 3 + i * 0.1)) * (1 - doux(part(t, 10.5, 11.1))); r.G.position.x = mix(x - 24, x, a) + z * z * 28; r.pose.rotation.set(0, 0, 0); r.pose.rotation.order = 'YXZ'; r.pose.rotation.y = -LACET * tourne; r.pose.rotation.z = -(r.G.position.x - x); });
-    camera(cam, [[0, [-3, 0.45, 13], [1, 1.6, 0], 34], [2.6, [-1.6, 1.5, 15.2], [0, 1.95, 0], 31], [12, [1.8, 1.8, 14.2], [0, 1.95, 0], 31]], t); cam.updateMatrixWorld();
+    G0.visible = nom === 'pneus'; const vit = nom === 'pneus' ? 1 : 0.7;
+    tubes.forEach(m => { m.material.opacity = m.k * vit * sortie(part(t, 0.1 + m.i * 0.09, 1 + m.i * 0.09)) * (0.82 + 0.18 * Math.sin(t * 0.8 + m.i * 1.7)); }); chaude.material.opacity = 0.42 + 0.06 * Math.sin(t * 0.6); froide.material.opacity = 0.4 + 0.06 * Math.sin(t * 0.6 + 2); poudre.position.set(t * 0.08, t * 0.03, 0);
+    if (nom !== 'pneus') { camera(cam, [[0, [-2.4, 2.2, 15], [0, 2.4, -6], 34], [14, [2.4, 2.6, 13.5], [0, 2.4, -6], 34]], t); return; }
+    roues.forEach((r, i) => { const a = sortie(part(t, 0.4 + i * 0.13, 2.2 + i * 0.13)), x = (i - (N - 1) / 2) * ecart, z = part(t, 11, 11.8), tourne = doux(part(t, 1.7 + i * 0.1, 3 + i * 0.1)) * (1 - doux(part(t, 10.5, 11.1))); r.G.position.x = mix(x - 24, x, a) + z * z * 28; r.pose.rotation.set(0, 0, 0); r.pose.rotation.order = 'YXZ'; r.pose.rotation.y = -LACET * tourne; r.pose.rotation.z = -(r.G.position.x - x); r.reflet.position.x = r.G.position.x; r.pose2.rotation.copy(r.pose.rotation); });
+    camera(cam, [[0, [-3, 0.45, 12], [1, 1.5, 0], 32], [2.6, [-1.5, 1.35, 14], [0, 1.72, 0], 29], [12, [1.7, 1.6, 13], [0, 1.72, 0], 29]], t); cam.updateMatrixWorld();
   }, ecran(i) { v.set((i - (N - 1) / 2) * ecart, 2.2, 0).project(cam); return [(v.x + 1) / 2, (1 - v.y) / 2]; } };
 }
 
@@ -266,6 +246,10 @@ function sceneLigne(d, env) {
 const el = (cl, html = '', p) => { const e = document.createElement('div'); e.className = cl; e.innerHTML = html; if (p) p.append(e); return e; };
 const net = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const montre = (e, k, tr = '') => { e.style.opacity = k; e.style.visibility = k > 0.003 ? 'visible' : 'hidden'; e.style.transform = tr; };
+// photo d'une voiture (app/lib/photogrille.js). Detouree : le decor de la case, garde la ou la photo le laisse voir (fond), puis la voiture par-dessus.
+// L'adresse attend dans data-src : une photo en pleine taille n'est chargee que peu avant de passer a l'ecran.
+const photo = g => (g.image ? `<div class="pr-ph${g.fond ? ' det' : ''}">${g.fond ? `<img data-src="${net(g.fond)}" alt="">` : ''}<img data-src="${net(g.image)}" alt=""></div>` : '');
+const charge = e => { for (const im of e.querySelectorAll('img[data-src]')) { im.decoding = 'async'; im.onerror = () => { const p = im.closest('.pr-ph'); if (p) p.remove(); }; im.src = im.dataset.src; im.removeAttribute('data-src'); } };
 function habillage(d, racine, D) {
   const O = {}, H = [net(d.manche ? 'Manche ' + d.manche : d.seance), net(d.pays || d.circuit.name)].filter(Boolean).join(' · ');
   const marque = `<i class="pr-marque"><b>${net(d.marque.a)}</b>${d.marque.b ? `<span>${net(d.marque.b)}</span>` : ''}</i>`;
@@ -285,18 +269,19 @@ function habillage(d, racine, D) {
     O.carton = el('pr-carton', `<div>${marque}<span>${H}</span><h1>${net(d.titreGrille || 'Grille de départ')}</h1><em>${net(d.circuit.name)}</em></div>`, racine);
     O.remontee = el('pr-rem', '', racine);
     O.rangees = (d.lignes || []).map(l => { const e = el('pr-rang r' + (d.lignes[0].length > 2 || d.lignes.some(x => x.length > 2) ? 3 : 2), l.map(k => { const g = d.grille[k], [prenom, ...nom] = String(g.name || '').split(' ');
-      return `<article class="${g.me ? 'me' : ''}" style="--c:${net(g.color || '#888')}">${g.image ? `<img src="${net(g.image)}" alt="">` : ''}${d.engages ? '' : `<b>${g.pos}<sup>${g.pos === 1 ? 'er' : 'e'}</sup></b>`}<div>${g.me ? '<strong>Toi</strong>' : ''}<span>${net(nom.length ? prenom : '')}</span><h2>${net(nom.length ? nom.join(' ') : prenom)}</h2><small>${net([g.numero && '#' + g.numero, g.cls, g.team].filter(Boolean).join('  ·  '))}</small></div></article>`; }).join(''), O.remontee); e.querySelectorAll('img').forEach(im => { im.onerror = () => im.remove(); }); return e; });
+      return `<article class="${g.me ? 'me' : ''}" style="--c:${net(g.color || '#888')}">${photo(g)}<b>${g.pos}<sup>${g.pos === 1 ? 'er' : 'e'}</sup></b><div class="pr-nom">${g.me ? '<strong>Toi</strong>' : ''}<span>${net(nom.length ? prenom : '')}</span><h2>${net(nom.length ? nom.join(' ') : prenom)}</h2><small>${net([g.numero && '#' + g.numero, g.cls, g.team].filter(Boolean).join('  ·  '))}</small></div></article>`; }).join(''), O.remontee); return e; });
     // la grille en petit, en bas, pole a droite : chaque place s'allume quand elle est passee
-    O.liste = d.grille.length > 26 ? [] : d.grille.map((g, i) => { const e = el('pr-li' + (g.me ? ' me' : ''), `<b>${d.engages ? net(g.numero) : g.pos}</b>${net(String(g.name || '').split(' ').pop().slice(0, 3).toUpperCase())}`, O.remontee); e.style.setProperty('--c', g.color || '#888'); const col = Math.ceil(d.grille.length / 2), pas = 90 / col; e.style.top = i % 2 ? '92.2%' : '86.6%'; e.style.left = 5 + (col - 1 - Math.floor(i / 2)) * pas + (i % 2 ? 0 : pas * 0.12) + '%'; e.style.width = pas * 0.84 + '%'; return e; });
+    O.liste = d.grille.length > 26 ? [] : d.grille.map((g, i) => { const e = el('pr-li' + (g.me ? ' me' : ''), `<b>${g.pos}</b>${net(String(g.name || '').split(' ').pop().slice(0, 3).toUpperCase())}`, O.remontee); e.style.setProperty('--c', g.color || '#888'); const col = Math.ceil(d.grille.length / 2), pas = 90 / col; e.style.top = i % 2 ? '92.2%' : '86.6%'; e.style.left = 5 + (col - 1 - Math.floor(i / 2)) * pas + (i % 2 ? 0 : pas * 0.12) + '%'; e.style.width = pas * 0.84 + '%'; return e; });
     O.grille = el('pr-grille', `<header><h2>${net(d.titreGrille || 'Grille de départ')}</h2><span>${H}</span></header>`, racine);
     const n = d.grille.length, col = n <= 9 ? 3 : n <= 20 ? 4 : n <= 30 ? 5 : 6, zone = el('pr-g', '', O.grille);
-    O.cases = d.grille.map(g => el('pr-c' + (g.me ? ' me' : ''), `${g.image ? `<img src="${net(g.image)}" alt="">` : ''}<b>${g.pos}</b><div><span>${net(g.name)}</span><small>${net([g.cls, g.team].filter(Boolean).join(' · '))}</small></div>`, zone));
-    O.cases.forEach((c, i) => { c.style.setProperty('--c', d.grille[i].color || '#888'); c.querySelectorAll('img').forEach(im => { im.onerror = () => im.remove(); }); });
+    O.cases = d.grille.map(g => el('pr-c' + (g.me ? ' me' : ''), `${photo(g)}<b>${g.pos}</b><div><span>${net(g.name)}</span><small>${net([g.cls, g.team].filter(Boolean).join(' · '))}</small></div>`, zone));
+    O.cases.forEach((c, i) => { c.style.setProperty('--c', d.grille[i].color || '#888'); });
     zone.style.setProperty('--n', Math.ceil(d.grille.length / col)); zone.style.setProperty('--col', col);
   }
   O.coin = el('pr-coin', `${marque}<span>${H}</span>`, racine);
   O.volet = el('pr-volet', '<i></i><i></i><i></i>', racine);
   O.passer = el('pr-passer', '<button class="btn ghost" data-r="non">◂ Retour</button><button class="btn ghost" data-r="voix">Couper la voix</button><button class="btn" data-r="suite">Passer</button><button class="btn pri big" data-r="oui">En piste ▸</button>', racine);
+  O.depart = el('pr-depart', '<i></i><i></i><i></i><i></i><i></i><span>Le jeu s\'ouvre…</span>', racine);
   return O;
 }
 function rendHabillage(O, d, D, t, scenes) {
@@ -312,18 +297,19 @@ function rendHabillage(O, d, D, t, scenes) {
     O.virages.forEach((e, i) => { const V = x > 0 && scenes.circuit ? scenes.circuit.vir[i] : null; montre(e, V && V.nom ? V.a : 0, 'translate(-50%, -100%)'); if (V && V.a > 0) pct(e, scenes.circuit.ecran(V)); }); }
   // 3. pneus
   if (O.pneus) { const x = dans('pneus') ? loc('pneus') : -9, z = part(x, 10.4, 10.8), a = sortie(part(x, 2.6, 3.2)); montre(O.gommes, x < 0 ? 0 : a * (1 - z), `translateY(${(1 - a) * -60}%)`); [...O.gommes.querySelectorAll('div i')].forEach((e, k) => { e.style.setProperty('--on', part(x, 3.3 + k * 0.12, 3.6 + k * 0.12)); });
-    O.pneus.forEach((e, i) => { const b = sortie(part(x, 2.7 + i * 0.12, 3.3 + i * 0.12)); if (x > 0 && scenes.ligne) pct(e, scenes.ligne.ecran(i)); montre(e, x < 0 ? 0 : b * (1 - z), `translate(-50%, -100%) scaleY(${b * (1 - z)})`); }); }
+    O.pneus.forEach((e, i) => { const b = sortie(part(x, 2.7 + i * 0.12, 3.3 + i * 0.12)); if (x > 0 && scenes.studio) pct(e, scenes.studio.ecran(i)); montre(e, x < 0 ? 0 : b * (1 - z), `translate(-50%, -100%) scaleY(${b * (1 - z)})`); }); }
   // 4. carton, les premiers et toi, puis la grille
   if (O.carton) {
     const x = dans('carton') ? loc('carton') : -9; montre(O.carton, x < 0 ? 0 : 1, `scale(${1 + Math.max(0, x) * 0.012})`); [...O.carton.firstChild.children].forEach((e, i) => { const k = sortie(part(x, 0.35 + i * 0.12, 1 + i * 0.12)); e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * 4}vh)`; });
     // remontee : la ligne suivante descend d'en haut, comme si on avancait sur la grille ; les voitures finissent de glisser a leur place
     const r = D.remontee && t >= D.remontee[0] && t < D.remontee[1] + 0.5 ? t - D.remontee[0] : -9, n = O.rangees.length; montre(O.remontee, r < 0 ? 0 : 1);
     if (r >= 0) {
+      const la = Math.floor(r / D.pas); for (let i = la; i < Math.min(n, la + 4); i++) charge(O.rangees[i]); if (la > n / 2) O.cases.forEach(charge);
       O.rangees.forEach((e, i) => { const u = r - i * D.pas, a = i ? doux(part(u, -0.3, 0.3)) : 1, z = i < n - 1 ? doux(part(u, D.pas - 0.3, D.pas + 0.3)) : 0, on = a > 0 && z < 1; montre(e, on ? 1 : 0, `translateY(${(z - (1 - a)) * 100}%)`); if (!on) return;
-        [...e.children].forEach((c, k) => { const q = sortie(part(u, 0 + k * 0.12, 0.8 + k * 0.12)), im = c.querySelector('img'), v = Math.max(0, u); if (im) im.style.transform = `translateX(${(1 - q) * 22 - v * 0.45}%)`; c.querySelectorAll('b, div').forEach((x, j) => { const y = sortie(part(u, 0.15 + k * 0.12 + j * 0.1, 0.75 + k * 0.12 + j * 0.1)); x.style.opacity = y; x.style.translate = `${(1 - y) * 8}vh 0`; }); }); });
+        [...e.children].forEach((c, k) => { const q = sortie(part(u, 0 + k * 0.12, 0.8 + k * 0.12)), im = c.querySelector('.pr-ph'), v = Math.max(0, u); if (im) im.style.setProperty('--x', `${(1 - q) * 22 - v * 0.45}%`); c.querySelectorAll('b, .pr-nom').forEach((x, j) => { const y = sortie(part(u, 0.15 + k * 0.12 + j * 0.1, 0.75 + k * 0.12 + j * 0.1)); x.style.opacity = y; x.style.translate = `${(1 - y) * 8}vh 0`; }); }); });
       O.liste.forEach((e, i) => { const k = d.lignes.findIndex(l => l.includes(i)), u = r - k * D.pas; montre(e, 0.28 + 0.72 * part(u, 0.4, 0.8), `scale(${1 + 0.25 * part(u, 0.4, 0.55) * (1 - part(u, 0.55, 0.9))})`); e.classList.toggle('ici', u >= 0.4 && u < D.pas); });
     }
-    const y = D.grille && t >= D.grille[0] ? t - D.grille[0] : -9; montre(O.voile, y < 0 ? 0 : 1); montre(O.grille, y < 0 ? 0 : 1); O.grille.firstChild.style.opacity = part(y, 0.3, 0.8); O.cases.forEach((c, i) => { const q = 0.4 + i * Math.min(0.12, 3 / O.cases.length), b = sortie(part(y, q, q + 0.5)); montre(c, y < 0 ? 0 : b, `translateY(${(1 - b) * 5}vh)`); });
+    const y = D.grille && t >= D.grille[0] ? t - D.grille[0] : -9; if (dans('carton')) O.rangees.slice(0, 3).forEach(charge); if (y >= 0) O.cases.forEach(charge); montre(O.voile, y < 0 ? 0 : 1); montre(O.grille, y < 0 ? 0 : 1); O.grille.firstChild.style.opacity = part(y, 0.3, 0.8); O.cases.forEach((c, i) => { const q = 0.4 + i * Math.min(0.12, 3 / O.cases.length), b = sortie(part(y, q, q + 0.5)); montre(c, y < 0 ? 0 : b, `translateY(${(1 - b) * 5}vh)`); });
   }
   // bandes en biais entre deux parties
   { let k = -1; for (const n of ['circuit', 'pneus', 'carton', 'remontee', 'grille']) if (D[n] && Math.abs(t - D[n][0]) < 0.5) k = part(t, D[n][0] - 0.45, D[n][0] + 0.45); montre(O.volet, k < 0 ? 0 : 1); if (k >= 0) [...O.volet.children].forEach((e, i) => { const p = clamp(k * 1.24 - i * 0.12); e.style.transform = `translateX(${mix(-150, 150, p)}%) skewX(-24deg)`; }); }
@@ -339,11 +325,11 @@ async function prepare(d, racine, voix) {
   R.domElement.className = 'pr-3d'; racine.append(R.domElement);
   const pm = new THREE.PMREMGenerator(R), env = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
   const D = deroule(d, voix), scenes = {}, O = habillage(d, racine, D);
-  if (D.circuit) scenes.circuit = sceneCircuit(d, env); if (D.pneus || D.grille) scenes.ligne = sceneLigne(d, env);
+  if (D.circuit) scenes.circuit = sceneCircuit(d, env); if (D.pneus || D.grille) scenes.studio = sceneStudio(d, env);
   for (const n of Object.keys(scenes)) { scenes[n].rend(3, 'pneus'); if (R.compileAsync) await R.compileAsync(scenes[n].S, scenes[n].cam).catch(() => null); }
   const taille = () => { const w = racine.clientWidth, h = racine.clientHeight; R.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1)); R.setSize(w, h, false); for (const s of Object.values(scenes)) s.cam.aspect = w / h; }; taille(); window.addEventListener('resize', taille);
   return { D, rend(t) {
-    const n = ['circuit', 'pneus', 'grille'].find(k => D[k] && t >= D[k][0] && (t < D[k][1] || k === 'grille')), s = scenes[n === 'circuit' ? n : 'ligne'];
+    const n = ['circuit', 'pneus', 'grille'].find(k => D[k] && t >= D[k][0] && (t < D[k][1] || k === 'grille')), s = scenes[n === 'circuit' ? n : 'studio'];
     if (n && s) { s.rend(D.loc(n, t), n); R.render(s.S, s.cam); }
     R.domElement.style.visibility = n && s ? 'visible' : 'hidden'; racine.classList.toggle('floue', n === 'grille'); rendHabillage(O, d, D, t, scenes);
   }, fin() { window.removeEventListener('resize', taille); for (const s of Object.values(scenes)) s.S.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) { if (m.map) m.map.dispose(); m.dispose(); } }); env.dispose(); R.dispose(); R.forceContextLoss(); } };
@@ -378,7 +364,9 @@ async function jouer(d, opts = {}) {
   return new Promise(ok => {
     let t = 0, avant = performance.now(), fini = false;
     const suite = () => { t = P.D.grille ? P.D.grille[0] + 0.01 : P.D.fin; B.saute(t); if (!P.D.grille) sort(true); };
-    const sort = v => { if (fini) return; fini = true; document.removeEventListener('keydown', touche, true); B.fin(); P.fin(); racine.remove(); ok(v); };
+    const ferme = () => { P.fin(); racine.remove(); };
+    // en partant pour la course, la derniere image reste jusqu'a ce que le jeu soit la (opts.garde) : on ne revoit jamais le menu
+    const sort = v => { if (fini) return; fini = true; document.removeEventListener('keydown', touche, true); B.fin(); if (v && opts.garde) { P.rend(Math.max(t, P.D.grille ? P.D.grille[0] + 8 : 0)); racine.classList.add('depart'); opts.garde({ racine, ferme }); } else ferme(); ok(v); };
     const entre = () => { if (P.D.grille && t < P.D.grille[0]) suite(); else sort(true); };
     const touche = e => { if (['Escape', 'Backspace'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); sort(false); } else if (['Enter', ' '].includes(e.key)) { e.preventDefault(); e.stopPropagation(); entre(); } };
     document.addEventListener('keydown', touche, true);

@@ -46,7 +46,7 @@ module.exports = function images(o) {
   function serveImg0(res, p, u, req) {
     let mm = p.match(/^\/img\/car\/([^/]+)\/([^/]+)\/(preview\.jpg|livery\.png)$/);
     // apercu = la photo rendue dans le jeu (fond de couleur) quand elle existe
-    if (mm && mm[3] === 'preview.jpg') { const th = require('../acrender').thumbPath(DATA, dec(mm[1]), dec(mm[2])); if (th) return serveFile(res, th, req, 'no-cache'); }
+    if (mm && mm[3] === 'preview.jpg' && !(u && u.searchParams.get('pleine'))) { const th = require('../acrender').thumbPath(DATA, dec(mm[1]), dec(mm[2])); if (th) return serveFile(res, th, req, 'no-cache'); }
     if (mm) return serveFile(res, path.join(CFG.acRoot, 'content', 'cars', dec(mm[1]), 'skins', dec(mm[2]), mm[3]), req, 'no-cache');
     mm = p.match(/^\/img\/acrender\/([^/]+)\/([^/]+)\/(\d{2,3}(?:_m)?(?:_a)?\.(?:jpg|png)|rot\.f1v)$/);
     if (mm) return serveFile(res, path.join(require('../acrender').dirOf(DATA, dec(mm[1]), dec(mm[2])), mm[3]), null, u && u.searchParams.get('v') ? 'max-age=31536000, immutable' : null);

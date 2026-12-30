@@ -54,7 +54,7 @@ module.exports = async function (req, res, url) {
     save.settings = Object.assign({}, store.settings(), Store.migrate(save.settings || {}));
     const sub = mm[2] || '';
     if (!sub && req.method === 'GET') return send(res, 200, saveView(save));
-    if (sub === '/presentation') return send(res, 200, { p: require('../../presentation').donnees(ctx(), CFG.acRoot, save, require('../../tours')(() => CFG.acRoot, DATA).list()), musique: require('../../musiques').avant(DATA) });
+    if (sub === '/presentation') return send(res, 200, { p: require('../../presentation').donnees(ctx(), CFG.acRoot, save, require('../../tours')(() => CFG.acRoot, DATA).list(), { ordre: url.searchParams.has('ordre') ? url.searchParams.get('ordre').split(',').map(Number) : null, data: DATA }), musique: require('../../musiques').avant(DATA) });
     const b = req.method === 'POST' ? await readBody(req) : {};
     if ((mm = sub.match(/^\/archive\/(\d+)$/))) {
       const a = U.readJson(path.join(archiveDir(save.id), (+mm[1]) + '.json'), null);
@@ -184,7 +184,7 @@ module.exports = async function (req, res, url) {
       }
       return send(res, 200, saveView(save));
     }
-    if (sub === '/event') return send(res, 200, eventStatus(save));
+    if (sub === '/event') return send(res, 200, Object.assign(eventStatus(save), { appel: require('../../grilleenjeu').appel() }));
     if (sub === '/event/apply') {
       const ev = save.pending;
       if (!ev) return fail(res, 'Aucune course en attente');

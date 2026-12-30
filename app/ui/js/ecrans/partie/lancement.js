@@ -59,18 +59,18 @@ async function launch(id) {
   const vue = await presentation('/save/' + id);
   if (vue === false) return;
   if (vue === null && (partie ? partie.settings : STATE.settings).avantCourse !== false && !(await avantCourse(id))) return;
-  document.querySelectorAll('.overlay').forEach(o => o.remove());
+  document.querySelectorAll('.overlay:not(.pres)').forEach(o => o.remove());
   const wait = h('div', { class: 'overlay' }, h('div', { class: 'modal' }, h('div', { class: 'lights on' }, h('i'), h('i'), h('i'), h('i'), h('i')),
     h('h2', null, 'Préparation de la course…'), h('div', { class: 'muted mt' }, 'Livrées (ton numéro, ton casque, transferts), règles DRS / voiture de sécurité, réglages des IA. La première fois, repeindre un numéro peut prendre quelques secondes par voiture.')));
-  document.body.append(wait);
-  FX.play('launch'); FX.setScene('loading');
+  if (!RIDEAU) { document.body.append(wait); FX.play('launch'); FX.setScene('loading'); } // apres la presentation, sa derniere image reste jusqu'au jeu
+  let parti = false;
   try {
     await safe(async () => {
       const r = await API.post('/save/' + id + '/launch');
       wait.remove();
-      if (r.event) raceOverlay(id);
+      if (r.event) { raceOverlay(id); parti = true; }
     });
-  } finally { wait.remove(); }
+  } finally { wait.remove(); if (!parti) fermeRideau(); }
 }
 function rulesLabel(ru) {
   if (!ru) return '';
@@ -94,7 +94,7 @@ function overlayCloseBtn(onClose) {
 function raceOverlay(id) {
   if (POLL) { clearInterval(POLL); POLL = null; }
   delete OV_DISMISSED[id];
-  document.querySelectorAll('.overlay').forEach(o => o.remove());
+  document.querySelectorAll('.overlay:not(.pres)').forEach(o => o.remove());
   const ov = h('div', { class: 'overlay' });
   const m = h('div', { class: 'modal' });
   const wrap = h('div', { class: 'modal-wrap' }, overlayCloseBtn(() => { OV_DISMISSED[id] = true; close(); toast('Course gardée en attente : bouton « Reprendre la course » dans la partie', true); }), m);
@@ -104,8 +104,9 @@ function raceOverlay(id) {
     let st;
     try { st = await API.get('/save/' + id + '/event'); } catch (e) { return; }
     if (st.status === 'none') { close(); return; }
-    FX.setRace(st.status === 'running');
-    if (st.status === 'waiting' || st.status === 'closed' || st.status === 'notStarted') FX.setScene('loading');
+    rideau(st); presentationEnJeu('/save/' + id, st.appel);
+    FX.setRace(st.status === 'running' || !!RIDEAU);
+    if (st.status === 'waiting' && !RIDEAU || st.status === 'closed' || st.status === 'notStarted') FX.setScene('loading');
     if (st.status === 'finished' && lastStatus !== 'finished') {
       FX.play('result');
       const me = (st.preview || []).find(r => r.isPlayer);
@@ -179,5 +180,5 @@ function raceOverlay(id) {
   }
   function close() { FX.setRace(false); if (POLL) clearInterval(POLL); POLL = null; ov.remove(); if (location.hash.startsWith('#/partie/')) route(); else sceneForRoute(); }
   tick();
-  POLL = setInterval(tick, 2000); POLL_HASH = '#/partie/' + id;
+  POLL = setInterval(tick, 2000); RELIRE = tick; POLL_HASH = '#/partie/' + id;
 }

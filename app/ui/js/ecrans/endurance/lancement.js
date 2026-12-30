@@ -4,18 +4,18 @@
 // ------------------------------------------------------------------ Endurance : lancement et suivi de la course
 async function enduLaunch(id) {
   if ((await presentation('/v2/endurance/save/' + encodeURIComponent(id))) === false) return;
-  document.querySelectorAll('.overlay').forEach(o => o.remove());
+  document.querySelectorAll('.overlay:not(.pres)').forEach(o => o.remove());
   const wait = h('div', { class: 'overlay' }, h('div', { class: 'modal' }, h('div', { class: 'lights on' }, h('i'), h('i'), h('i'), h('i'), h('i')),
     h('h2', null, 'Préparation de la course…'), h('div', { class: 'muted mt' }, 'Plateau multi-classes, livrées, heure et météo, temps accéléré. ' + quiLance() + ' va s\'ouvrir.')));
-  document.body.append(wait);
-  FX.play('launch'); FX.setScene('loading');
+  if (!RIDEAU) { document.body.append(wait); FX.play('launch'); FX.setScene('loading'); }
+  let parti = false;
   try {
-    await safe(async () => { await API.post('/v2/endurance/save/' + encodeURIComponent(id) + '/launch'); wait.remove(); enduOverlay(id); });
-  } finally { wait.remove(); }
+    await safe(async () => { await API.post('/v2/endurance/save/' + encodeURIComponent(id) + '/launch'); wait.remove(); enduOverlay(id); parti = true; });
+  } finally { wait.remove(); if (!parti) fermeRideau(); }
 }
 function enduOverlay(id) {
   if (POLL) { clearInterval(POLL); POLL = null; }
-  document.querySelectorAll('.overlay').forEach(o => o.remove());
+  document.querySelectorAll('.overlay:not(.pres)').forEach(o => o.remove());
   const m = h('div', { class: 'modal' });
   const ov = h('div', { class: 'overlay' }, h('div', { class: 'modal-wrap' }, overlayCloseBtn(() => { close(); toast('Course gardée en attente : tu peux la reprendre depuis la partie', true); }), m));
   document.body.append(ov);
@@ -34,12 +34,13 @@ function enduOverlay(id) {
   async function tick() {
     let st; try { st = await API.get('/v2/endurance/save/' + sid + '/event'); } catch (e) { return; }
     if (st.status === 'none') { close(); return; }
-    FX.setRace(st.status === 'running');
+    rideau(st); presentationEnJeu('/v2/endurance/save/' + sid, st.appel);
+    FX.setRace(st.status === 'running' || !!RIDEAU);
     if (st.status === 'finished' && last !== 'finished') {
       FX.play('result');
       const me = (st.preview || []).find(r => r.isPlayer);
       FX.setScene(me && !me.dnf && me.posClass <= 3 ? 'podium_premium' : 'podium');
-    } else if (st.status !== 'finished' && st.status !== 'running') FX.setScene('loading');
+    } else if (st.status !== 'finished' && st.status !== 'running' && !RIDEAU) FX.setScene('loading');
     const seen = st.status + (st.note || '');
     if (seen === last) return;
     last = seen;
@@ -56,7 +57,7 @@ function enduOverlay(id) {
         st.status !== 'running' ? h('button', { class: 'btn', onclick: () => { if (confirm('Simuler cette manche sans la jouer ?')) { FX.playSting('time_skip'); act('/simulate'); } } }, 'Simuler la manche') : null,
         st.status !== 'running' ? h('button', { class: 'btn ghost', onclick: () => act('/cancel') }, 'Annuler la course') : null)].filter(Boolean));
   }
-  tick(); POLL = setInterval(tick, 2500); POLL_HASH = location.hash;
+  tick(); POLL = setInterval(tick, 2500); RELIRE = tick; POLL_HASH = location.hash;
 }
 
 // fin d'une course d'endurance ou de GT : le podium et le classement de ta classe
