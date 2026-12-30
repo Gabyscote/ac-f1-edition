@@ -19,9 +19,15 @@ async function presentationEnJeu(chemin, appel) {
   if (!appel || appel.id === EN_JEU) return;
   EN_JEU = appel.id;
   const dit = phase => API.post('/presentation/launcher', { id: appel.id, phase }).catch(() => ({}));
-  try { if ((await dit('joue')).ok) await presentation(chemin, appel.ordre); } finally { await dit('fini'); }
+  // passee dans le jeu (Entree, Echap ou un bouton du volant) : elle s'arrete ici aussi, image et son
+  const arret = new AbortController(); let veille = 0;
+  try {
+    if (!(await dit('joue')).ok) return;
+    veille = setInterval(async () => { if ((await dit('joue')).ok === false) { clearInterval(veille); arret.abort(); } }, 1000);
+    await presentation(chemin, appel.ordre, arret.signal);
+  } finally { clearInterval(veille); await dit('fini'); }
 }
-async function presentation(chemin, ordre) {
+async function presentation(chemin, ordre, arret) {
   if (!window.Presentation || STATE.settings.presentation === false) return null;
   let r; try { r = await API.get(chemin + '/presentation' + (ordre ? '?ordre=' + ordre.join(',') : '')); } catch (e) { return null; } // jamais un obstacle au lancement
   if (!r.p) return null;
@@ -38,7 +44,7 @@ async function presentation(chemin, ordre) {
     if (l && l.some(Boolean)) voix = { titre: l[0], circuit: l[1], pneus: l[2], carton: l[3], grille: l[4], lignes: l.slice(5) };
     if (m) son = { url: URL.createObjectURL(m), grille: r.musique.grille, boucle: r.musique.boucle, volume: Math.min(1, vol * 1.6) };
   } catch (e) { /* sans son */ }
-  try { const suite = window.Presentation.jouer(p, { son, voix, pret: () => attente.remove(), garde: r => {
+  try { if (arret && arret.aborted) return false; const suite = window.Presentation.jouer(p, { son, voix, arret, pret: () => attente.remove(), garde: r => {
     RIDEAU = r;
     const b = h('button', { class: 'btn ghost', onclick: fermeRideau }, 'Voir le launcher'); setTimeout(() => { if (RIDEAU === r) r.racine.querySelector('.pr-depart').append(b); }, 25000);
     if (ordre) { r.racine.querySelector('.pr-depart span').textContent = 'Retour dans la voiture…'; r.vu = true; r.sortie = setTimeout(fermeRideau, 8000); }

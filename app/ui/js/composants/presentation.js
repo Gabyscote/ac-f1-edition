@@ -342,23 +342,28 @@ function bande(D, son, voix) {
   if (voix) { for (const n of ['titre', 'circuit', 'pneus', 'carton', 'grille']) if (D[n] && voix[n]) dites.push([D[n][0] + (n === 'grille' ? 0.5 : 0.7), voix[n]]); if (D.remontee) (voix.lignes || []).forEach((v, i) => { if (v) dites.push([D.remontee[0] + i * D.pas + 0.3, v]); }); }
   const L = dites.map(([t, v]) => { const a = new Audio(v.url); a.preload = 'auto'; return { t, a, dur: v.dur, fait: false }; });
   if (A) { A.preload = 'auto'; A.volume = 0; if (cale(0) > 0) A.currentTime = cale(0); }
+  // fenetre passee derriere le jeu : plus aucune image, donc plus de son non plus (il continuait pendant la course)
+  const pause = () => { if (!document.hidden) return; for (const x of L) x.a.pause(); dit = null; if (A) A.pause(); };
+  document.addEventListener('visibilitychange', pause);
   return {
     avance(t, dt) {
       if (fini) return;
-      if (A && A.paused && cale(t) >= 0 && !A.ended) A.play().catch(() => {});
+      if (A && A.paused && cale(t) >= 0 && !A.ended && !document.hidden) A.play().catch(() => {});
       if (A && son.boucle && A.currentTime >= son.boucle[1]) A.currentTime -= son.boucle[1] - son.boucle[0]; // un nombre entier de phrases musicales
       for (const x of L) if (!x.fait && t >= x.t) { x.fait = true; if (t < x.t + 1) { if (dit) dit.a.pause(); dit = x; x.a.muted = muet; x.a.play().catch(() => { dit = null; }); x.a.onended = () => { if (dit === x) dit = null; }; } }
       const vise = dit && !muet ? 0.3 : 1; niveau += clamp(vise - niveau, -dt * 2.2, dt * (niveau < 0.3 ? 1.2 : 0.8)); if (A) A.volume = clamp(son.volume * niveau);
     },
     saute(t) { if (dit) { dit.a.pause(); dit = null; } for (const x of L) x.fait = x.t < t - 0.2; if (A) { A.currentTime = Math.max(0, cale(t)); niveau = 0.2; } },
     coupe() { muet = !muet; for (const x of L) x.a.muted = muet; return muet; }, parle: L.length > 0,
-    fin() { fini = true; for (const x of L) x.a.pause(); if (A) { const k = setInterval(() => { A.volume = Math.max(0, A.volume - 0.04); if (A.volume <= 0) { clearInterval(k); A.pause(); } }, 40); } },
+    // fondu mesure au temps : cachee, la page n'a plus qu'un reveil par seconde
+    fin() { fini = true; for (const x of L) x.a.pause(); if (A) { const v0 = A.volume, d0 = performance.now(), k = setInterval(() => { A.volume = document.hidden ? 0 : clamp(v0 * (1 - (performance.now() - d0) / 600)); if (A.volume <= 0) { clearInterval(k); A.pause(); document.removeEventListener('visibilitychange', pause); } }, 40); if (document.hidden) A.pause(); } },
   };
 }
 async function jouer(d, opts = {}) {
   const racine = el('overlay pres'); racine.tabIndex = -1; document.body.append(racine);
   let P; try { P = await prepare(d, racine, opts.voix); } catch (e) { console.warn('Presentation', e); racine.remove(); return true; } // jamais un obstacle au lancement
   if (opts.pose) return { P, racine };
+  if (opts.arret && opts.arret.aborted) { P.fin(); racine.remove(); return false; }
   if (opts.pret) opts.pret();
   const B = bande(P.D, opts.son, opts.voix), silence = racine.querySelector('[data-r=voix]'); silence.hidden = !B.parle;
   return new Promise(ok => {
@@ -370,6 +375,7 @@ async function jouer(d, opts = {}) {
     const entre = () => { if (P.D.grille && t < P.D.grille[0]) suite(); else sort(true); };
     const touche = e => { if (['Escape', 'Backspace'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); sort(false); } else if (['Enter', ' '].includes(e.key)) { e.preventDefault(); e.stopPropagation(); entre(); } };
     document.addEventListener('keydown', touche, true);
+    if (opts.arret) opts.arret.addEventListener('abort', () => sort(false)); // passee dans le jeu
     let cache; const bouge = () => { racine.classList.add('bouge'); clearTimeout(cache); cache = setTimeout(() => racine.classList.remove('bouge'), 2500); }; racine.addEventListener('mousemove', bouge); bouge();
     racine.addEventListener('click', e => { const r = e.target.dataset && e.target.dataset.r; if (r === 'non') sort(false); else if (r === 'oui') sort(true); else if (r === 'suite') suite(); else if (r === 'voix') silence.textContent = B.coupe() ? 'Remettre la voix' : 'Couper la voix'; });
     const pas = n => { if (fini) return; const dt = Math.min(0.1, (n - avant) / 1000); t += dt; avant = n; B.avance(t, dt); P.rend(Math.min(t, P.D.fin + 60)); requestAnimationFrame(pas); };
