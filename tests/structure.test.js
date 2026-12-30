@@ -38,3 +38,11 @@ test('interface : index.html ne cite que des fichiers presents, et aucun ecran n
     if (/\.(js|css)$/.test(rel)) assert.ok(cited.includes(rel), rel + ' n\'est pas charge par index.html');
   }
 });
+
+test('interface : toutes les pages de Réglages gardent la même musique', () => {
+  const js = f => fs.readFileSync(path.join(APP, 'ui', 'js', f), 'utf8');
+  const scenes = js('routeur.js').split('function sceneForRoute')[0];
+  const pages = [.../const OPTIONS = (\[.*\]);/.exec(js('socle/menu-general.js'))[1].matchAll(/'(#\/[^']+)'/g)].map(m => m[1]);
+  assert.ok(pages.length > 5);
+  for (const p of pages) assert.ok(scenes.includes('\'' + p + '\': \'options\''), p + ' change de musique');
+});
