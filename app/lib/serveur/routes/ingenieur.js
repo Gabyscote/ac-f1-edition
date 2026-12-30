@@ -49,6 +49,7 @@ module.exports = async function (req, res, url) {
     c.on('error', () => fin(false)); c.on('exit', code => { engLog('musique ' + b.action + ' -> ' + code); fin(code === 0); }); setTimeout(() => { try { c.kill(); } catch (e) { /* */ } fin(false); }, 8000);
     return;
   }
+  if (p === '/api/musique/titre' && req.method === 'POST') return send(res, 200, require('../../lecteur').titre()); // morceau en cours (lecteur.lua)
   // son de l'appli de musique seule (lecteur.lua) : source = nom donne par Windows, pas = points en plus ou en moins, 0 = lire
   if (p === '/api/musique/volume' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, await require('../../lecteur').volume(b.source, b.pas)); }
   return false;

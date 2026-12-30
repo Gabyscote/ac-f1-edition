@@ -1,5 +1,5 @@
 -- Musique du joueur (Spotify, Apple Music, YouTube Music...) : titre affiche 5 s a chaque nouveau morceau, touches pour changer de morceau, mettre en
--- pause et regler le son. CSP lit ce que Windows annonce (ac.currentlyPlaying) ; le son de la seule appli de musique passe par le launcher (lib/lecteur.js).
+-- pause et regler le son. Le titre et le son de la seule appli de musique passent par le launcher (lib/lecteur.js).
 -- La souris passee sur le panneau montre des boutons. Marche dans toute partie d'AC Paddock, en ligne aussi (f1e_partie.ini : LECTEUR=1, PORT).
 -- Globale dans l'appli principale (limite de 60 variables externes de LuaJIT). Rien a voir avec musique.lua (musique de fin de course).
 -- Gabyscote & Claude, 2026
@@ -10,7 +10,10 @@ local C = {
   show = 5,       -- s a l'ecran, animations comprises
   slide = 0.35,   -- s : entree et sortie
   poll = 0.25,    -- s entre deux lectures
-  settle = 0.4,   -- s : le titre arrive souvent avant l'artiste
+  quick = 0.1,    -- s : apres un changement demande par le joueur
+  retry = 2,      -- s : launcher absent
+  skip = 3,       -- s : attente du nouveau morceau avant de montrer celui en cours
+  settle = 0.4,   -- s : titre sans artiste, il arrive peut-etre apres
   step = 5,       -- points de volume par appui
   flash = 1.2,    -- s : icone de l'action
   mouse = 1.5,    -- s : boutons gardes apres le dernier mouvement de souris
@@ -22,9 +25,11 @@ M.config = C
 local W, H = 372, 84
 local cfg, btns = nil, nil
 local clock, polled, known, cand, candAt = 0, -10, nil, nil, 0
-local song = nil           -- morceau lu : { title, artist, on, pos, dur, src, data }
+local song = nil           -- morceau lu : { title, artist, on, pos, dur, src, cover }
 local V = { k = 0, till = 0, swap = 1 } -- k : 0 cache, 1 en place ; till : heure (clock) de fin
 local vol = { pend = 0, busy = false, value = nil, err = nil, t = -10 }
+local ask = { busy = false, t = -10, miss = 0, csp = false } -- demande du titre au launcher
+local skip, prime = nil, false -- skip : le joueur a change de morceau, l'ancien titre n'est plus montre { id, till }
 local act, mouse, drawn = nil, { t = -10 }, false
 local logged = 0
 local function note(t) if logged < C.logs then logged = logged + 1; ac.log('[F1E] musique : ' .. t) end end -- custom_shaders_patch.log
@@ -44,6 +49,7 @@ local function load()
   return ok and c or false
 end
 
+local function base() return 'http://127.0.0.1:' .. (tonumber(cfg.PORT) or 8726) .. '/api/musique/' end
 local function show() V.till = clock + C.show end
 local function did(kind) act = { kind = kind, t = clock }; show() end
 
@@ -63,7 +69,7 @@ local function send()
     else vol.value, vol.err = nil, 'Son : appli de musique introuvable' end
     if vol.pend ~= 0 then send() end
   end
-  local ok = pcall(web.post, 'http://127.0.0.1:' .. (tonumber(cfg.PORT) or 8726) .. '/api/musique/volume', { ['Content-Type'] = 'application/json' },
+  local ok = pcall(web.post, base() .. 'volume', { ['Content-Type'] = 'application/json' },
     JSON.stringify({ source = src, pas = d }), done)
   if not ok then vol.busy = false; note('web.post refusé'); vol.err = 'Son : le launcher ne répond pas' end
 end
@@ -73,10 +79,17 @@ local function volume(d)
   did(d > 0 and 'plus' or 'moins')
   send()
 end
+local function jump(kind, f)
+  pcall(f)
+  act = { kind = kind, t = clock }
+  if not song then return end
+  skip, polled = { id = song.title .. '\n' .. song.artist, till = clock + C.skip }, clock -- le panneau s'ouvre avec le nouveau titre
+  if V.till > clock then show() end
+end
 local ACTIONS = {
-  prev = function() pcall(ac.mediaPreviousTrack); did('prev') end,
+  prev = function() jump('prev', ac.mediaPreviousTrack) end,
   play = function() pcall(ac.mediaPlayPause); if song then song.on = not song.on; polled = clock + 0.5 end; did('play') end, -- Windows met un instant a l'annoncer
-  next = function() pcall(ac.mediaNextTrack); did('next') end,
+  next = function() jump('next', ac.mediaNextTrack) end,
   moins = function() volume(-C.step) end,
   plus = function() volume(C.step) end,
 }
@@ -121,21 +134,46 @@ local function pressed(x)
 end
 
 -- ---------- lecture ----------
-local function poll()
-  if clock < polled + C.poll then return end
-  polled = clock
-  local ok, p = pcall(ac.currentlyPlaying)
-  if not ok or not p or (p.title or '') == '' then song, cand = nil, nil return end
+-- p : title, artist, isPlaying, trackPosition, trackDuration, sourceID ; cover : image a dessiner ou nil
+local function heard(p, cover)
+  if (p.title or '') == '' then song, cand = nil, nil return end
   local new = song == nil
   song = song or {}
-  song.title, song.artist, song.on, song.pos, song.dur, song.src, song.data = p.title, p.artist or '', p.isPlaying == true, p.trackPosition or -1, p.trackDuration or -1, tostring(p.sourceID or ''), p
-  if new and song.on then for _, x in ipairs(btns) do if x.act == 'plus' and x.b:configured() then send() break end end end -- prepare le reglage du son
-  local id = p.title .. '\n' .. song.artist
+  local id = p.title .. '\n' .. (p.artist or '')
+  if new and p.isPlaying then for _, x in ipairs(btns) do if x.act == 'plus' and x.b:configured() then prime = true break end end end
+  local back = skip and song.pos and (p.trackPosition or -1) >= 0 and p.trackPosition < song.pos - 2 -- « precedent » : le meme morceau repart du debut
+  song.title, song.artist, song.on, song.pos, song.dur, song.src, song.cover = p.title, p.artist or '', p.isPlaying == true, p.trackPosition or -1, p.trackDuration or -1, tostring(p.sourceID or ''), cover
+  if prime then prime = false; send() end -- prepare le reglage du son
+  if skip and (id ~= skip.id or back) then skip = nil; known = id; V.swap = V.k > 0 and 0 or 1; show() return end -- demande par le joueur : montre d'un coup
   if not song.on or id == known then cand = nil return end
-  if id ~= cand then cand, candAt = id, clock return end
-  if clock - candAt < C.settle then return end
+  if id ~= cand then cand, candAt = id, clock end
+  if clock - candAt < (song.artist == '' and C.settle or 0) then return end
   known, cand, V.swap = id, nil, V.k > 0 and 0 or 1
-  show()
+  if not skip then show() end
+end
+-- le launcher lit le titre : ac.currentlyPlaying fige le jeu 30 a 70 ms a chaque morceau, il ne sert que si le launcher ne sait pas faire
+local function poll()
+  if skip and clock > skip.till then skip = nil; if V.k <= 0 then show() end end -- rien n'a change : le morceau en cours
+  if ask.busy and clock - ask.t > C.answer then ask.busy = false; ask.miss = ask.miss + 1 end
+  if ask.busy or clock < polled + (skip and C.quick or ask.miss > 0 and C.retry or C.poll) then return end
+  polled = clock
+  if ask.csp then
+    local ok, p = pcall(ac.currentlyPlaying)
+    if ok and p then heard(p, p.hasCover and p or nil) else song, cand = nil, nil end
+    return
+  end
+  local id = {}
+  ask.busy, ask.t = id, clock
+  local ok = pcall(web.post, base() .. 'titre', { ['Content-Type'] = 'application/json' }, '{}', function(err, r)
+    if ask.busy ~= id then return end
+    ask.busy = false
+    local good, j = pcall(JSON.parse, r and r.body or '')
+    if err or not good or type(j) ~= 'table' then ask.miss = ask.miss + 1; if ask.miss == 1 then note('titre : le launcher ne répond pas, ' .. tostring(err)) end return end
+    ask.miss = 0
+    if j.absent then ask.csp = true; note('titre lu par CSP') return end
+    if j.ok then heard({ title = j.titre, artist = j.artiste, isPlaying = j.joue, trackPosition = tonumber(j.pos), trackDuration = tonumber(j.duree), sourceID = j.source }, (j.image or '') ~= '' and j.image or nil) end
+  end)
+  if not ok then ask.busy = false; ask.miss = ask.miss + 1 end
 end
 
 function M.update(dt, sim)
@@ -212,7 +250,7 @@ local function draw()
   ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), c(T.CARD), 8 * u)
   -- pochette
   local s, px, py = 64 * u, x + 10 * u, y + 10 * u
-  if song and song.data and song.data.hasCover then ui.drawImageRounded(song.data, vec2(px, py), vec2(px + s, py + s), c(WHITE), vec2(0, 0), vec2(1, 1), 5 * u)
+  if song and song.cover and not skip then ui.drawImageRounded(song.cover, vec2(px, py), vec2(px + s, py + s), c(WHITE), vec2(0, 0), vec2(1, 1), 5 * u)
   else
     ui.drawRectFilled(vec2(px, py), vec2(px + s, py + s), c(WHITE, 0.12), 5 * u)
     ui.drawCircleFilled(vec2(px + s * 0.38, py + s * 0.68), s * 0.12, c(WHITE), 20)
@@ -222,7 +260,7 @@ local function draw()
   local tx, side = x + 86 * u, 52 * u
   local tw = x + w - side - tx - 6 * u
   -- titre et artiste ; un nouveau morceau pousse l'ancien
-  local sw = 1 - (1 - V.swap) ^ 3
+  local sw = skip and 0 or 1 - (1 - V.swap) ^ 3 -- morceau demande : l'ancien disparait tout de suite
   local age = C.show - (V.till - clock)
   local ty = y + 12 * u + (1 - sw) * 14 * u
   line(song and song.title or 'Aucune musique', 19 * u, tx, ty, tw, c(WHITE, sw), 'bold', age)
@@ -256,7 +294,7 @@ local function draw()
       ui.drawRectFilled(vec2(ix + (i * 6 - 11) * u, iy + (9 - 18 * v) * u), vec2(ix + (i * 6 - 7) * u, iy + 9 * u), c(T.RED), 1 * u)
     end
   end
-  if song and song.dur > 0 and song.pos >= 0 and not hover then
+  if song and song.dur > 0 and song.pos >= 0 and not hover and not skip then
     local a, b = tx, x + w - 12 * u
     ui.drawRectFilled(vec2(a, y + h - 13 * u), vec2(b, y + h - 10 * u), c(WHITE, 0.15), 1.5 * u)
     ui.drawRectFilled(vec2(a, y + h - 13 * u), vec2(a + (b - a) * math.min(1, song.pos / song.dur), y + h - 10 * u), c(WHITE, 0.75), 1.5 * u)

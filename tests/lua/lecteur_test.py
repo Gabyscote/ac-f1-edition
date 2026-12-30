@@ -21,13 +21,16 @@ SIM = { isOnlineRace = false, isPaused = false }
 P = { title = '', artist = '', isPlaying = false, trackPosition = -1, trackDuration = -1, sourceID = 'Spotify.exe', hasCover = false }
 ac = { FolderID = {}, getFolder = function() return '' end, getSim = function() return SIM end, getTrackID = function() return 'spa' end, getCarID = function() return 'RSS' end, log = function(t) LOG[#LOG + 1] = t end,
   storage = function(k, d) return { get = function() return MEM[k] or d end, set = function(_, v) MEM[k] = v end } end, load = function() end,
-  currentlyPlaying = function() return P end, mediaNextTrack = function() MEDIA[#MEDIA + 1] = 'next' end, mediaPreviousTrack = function() MEDIA[#MEDIA + 1] = 'prev' end, mediaPlayPause = function() MEDIA[#MEDIA + 1] = 'play' end,
+  currentlyPlaying = function() CSP = (CSP or 0) + 1 return P end, mediaNextTrack = function() MEDIA[#MEDIA + 1] = 'next' end, mediaPreviousTrack = function() MEDIA[#MEDIA + 1] = 'prev' end, mediaPlayPause = function() MEDIA[#MEDIA + 1] = 'play' end,
   ControlButton = function(id) BTN[id] = false return { pressed = function() local v = BTN[id] BTN[id] = false return v end, configured = function() return CONFIGURE == true end } end }
 JOY, INI = {}, {}
 ac.isJoystickButtonPressed = function(j, b) return JOY[j * 1000 + b] == true end
 ac.INIConfig = { controlsConfig = function() return { sections = INI, get = function(_, s, k, d) return INI[s] and INI[s][k] or d end } end }
 JSON = { stringify = function(t) return t end, parse = function(b) return b end }
-web = { post = function(url, _, data, f) WEB[#WEB + 1] = { url = url, source = data.source, pas = data.pas, f = f } end }
+web = { post = function(url, _, data, f)
+  if url:find('titre', 1, true) then TITRES = (TITRES or 0) + 1 if MUET then return end
+    return f(nil, { body = ABSENT and { ok = false, absent = true } or { ok = true, titre = P.title, artiste = P.artist, joue = P.isPlaying, pos = P.trackPosition, duree = P.trackDuration, source = P.sourceID, image = P.hasCover and 'C:/p.png' or '' } }) end
+  WEB[#WEB + 1] = { url = url, source = data.source, pas = data.pas, f = f } end }
 Place, M = require('place'), require('lecteur')
 function image(dt) dt = dt or 0.05 Place.update(dt) M.update(dt, SIM) OUT = {} for _, h in ipairs(HUDS) do h(MODE or 'game') end CLICK = nil end
 function run(s) for _ = 1, math.floor(s * 20 + 0.5) do image() end end
@@ -51,6 +54,7 @@ def cinq_secondes_par_morceau():
     L.execute("P.isPlaying = false run(2) P.isPlaying = true run(2)"); assert L.eval('#OUT') == 0
     L.execute("joue('Titre B') run(0.3)"); assert L.eval('#OUT') == 0, 'attend l\'artiste'
     L.execute("P.artist = 'Duo' run(1)"); assert L.eval("vu('Titre B') and vu('Duo')")
+    assert L.eval('CSP') is None and L.eval('#LOG') == 5, 'jamais ac.currentlyPlaying : il fige le jeu'
 
 @test
 def attend_d_etre_visible():
@@ -65,8 +69,22 @@ def seulement_nos_parties():
 @test
 def touches():
     L = monde(); L.execute("joue('Titre A') run(10) appuie('suivante') appuie('precedente') appuie('pause')")
-    assert list(L.eval('MEDIA').values()) == ['next', 'prev', 'play']; L.execute('run(1)'); assert L.eval("vu('Titre A')"), 'une touche montre le panneau'
+    assert list(L.eval('MEDIA').values()) == ['next', 'prev', 'play']; L.execute('run(3.5)'); assert L.eval("vu('Titre A')"), 'rien n\'a change : le morceau en cours'
     L.execute("Retour = { on = true } appuie('suivante')"); assert L.eval('#MEDIA') == 3, 'retour en arriere : le volant sert a autre chose'
+
+@test
+def nouveau_titre_d_un_coup():
+    L = monde(); L.execute("joue('Titre A', 'X') run(10) appuie('suivante') VU = false for _ = 1, 20 do image() VU = VU or #OUT > 0 end"); assert not L.eval('VU'), 'pas l\'ancien titre'
+    L.execute("joue('Titre B', 'Y') run(0.3)"); assert L.eval("vu('Titre B') and vu('Y')")
+    L.execute("appuie('suivante') image()"); assert L.eval("#OUT > 0") and L.eval("(function() for _, o in ipairs(OUT) do if o[1] == 'text' and o[5].mult > 0 then return true end end return false end)()") is False, 'panneau ouvert : l\'ancien titre disparait'
+    L.execute("run(0.6) joue('Titre C', 'Z') run(0.5)"); assert L.eval("vu('Titre C')") and not L.eval("vu('Titre B')")
+    L.execute("P.trackPosition, P.trackDuration = 90, 200 run(12) appuie('precedente') P.trackPosition = 0 run(0.3)"); assert L.eval("vu('Titre C')"), 'le morceau repart du debut'
+
+@test
+def launcher_absent():
+    L = monde('ABSENT = true'); L.execute("joue('Titre A') run(1)"); assert L.eval("vu('Titre A')") and L.eval('CSP') > 0
+    L = monde('MUET = true'); L.execute("joue('Titre A') run(20)"); assert L.eval('TITRES') < 5 and L.eval('CSP') is None
+    L.execute("MUET = false run(9)"); assert L.eval('TITRES') > 5
 
 @test
 def son():

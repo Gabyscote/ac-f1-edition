@@ -21,6 +21,11 @@ test('appli de musique reconnue d\'apres la source de Windows', async () => {
   if (process.platform !== 'win32') assert.deepStrictEqual(await L.volume('inconnu', 5), { ok: false });
 });
 
+test('morceau en cours : la pochette et le titre viennent du launcher', () => {
+  if (process.platform !== 'win32') assert.deepStrictEqual(L.titre(), { ok: false, absent: true });
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', 'app', 'lib', 'titre.ps1')).subarray(0, 3).equals(Buffer.from([0xEF, 0xBB, 0xBF])), 'BOM : sans lui PowerShell lit mal les accents');
+});
+
 test('memes noms de touches dans le jeu et dans le launcher', () => {
   const lua = fs.readFileSync(path.join(__dirname, '..', 'lua', 'Gaby_Strategie_IA', 'lecteur.lua'), 'utf8');
   const jeu = [...lua.matchAll(/'(Musique [a-z ]+)'/g)].map(m => 'gaby.f1e/' + m[1]).sort();

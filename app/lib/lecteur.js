@@ -1,7 +1,7 @@
 'use strict';
-// Musique du joueur pendant la course (lua/Gaby_Strategie_IA/lecteur.lua). Le jeu lit le titre et change de morceau tout seul ; il demande au launcher
-// de regler le son, car Assetto Corsa ne peut toucher qu'au sien. Un seul PowerShell (lecteur.ps1), garde ouvert le temps de la partie.
-const cp = require('child_process'), path = require('path');
+// Musique du joueur pendant la course (lua/Gaby_Strategie_IA/lecteur.lua). Le jeu change de morceau tout seul ; il demande au launcher le titre
+// (titre.ps1 : le lire dans le jeu fige l'image) et de regler le son (lecteur.ps1), car Assetto Corsa ne peut toucher qu'au sien. Les deux restent ouverts le temps de la partie.
+const cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const REPOS = 20 * 60000; // sans demande depuis 20 min : le PowerShell se ferme
 let O = { actif: () => false, port: 8726 };
 const init = o => { O = o; };
@@ -45,5 +45,30 @@ function volume(source, pas) {
     proc.stdin.write([n, ...noms].join('|') + '\n');
   });
 }
-process.on('exit', fermer);
-module.exports = { init, ini, programmes, volume };
+// ---------- morceau en cours ----------
+const POCHETTES = path.join(os.tmpdir(), 'ac-paddock-pochettes');
+let tproc = null, morceau = null, recu = 0, tfin = null, rate = 0;
+function fermerTitre() { if (tproc) { try { tproc.kill(); } catch (e) { /* deja ferme */ } } }
+function ligne(l) { try { const m = JSON.parse(l); if (m && typeof m.titre === 'string') { morceau = m; recu = Date.now(); rate = 0; } } catch (e) { /* ligne coupee */ } }
+function ouvrirTitre() {
+  try { fs.rmSync(POCHETTES, { recursive: true, force: true }); } catch (e) { /* encore lue */ }
+  fs.mkdirSync(POCHETTES, { recursive: true });
+  const p = tproc = cp.spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'titre.ps1'), POCHETTES], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  let b = ''; morceau = null;
+  p.stdout.setEncoding('utf8');
+  p.stdout.on('data', d => { b += d; let i; while ((i = b.indexOf('\n')) >= 0) { if (p === tproc) ligne(b.slice(0, i)); b = b.slice(i + 1); } });
+  const fin = () => { if (p !== tproc) return; tproc = null; if (!morceau) rate++; morceau = null; };
+  p.on('error', fin); p.on('exit', fin);
+}
+// ok: false = pas encore lu, ou Windows ne sait pas le dire (absent: true : le jeu le lit alors lui-meme)
+function titre() {
+  if (process.platform !== 'win32' || rate >= 3) return { ok: false, absent: true };
+  if (!tproc) ouvrirTitre();
+  clearTimeout(tfin); tfin = setTimeout(fermerTitre, 60000); tfin.unref();
+  if (!morceau) return { ok: false };
+  const m = Object.assign({ ok: true }, morceau);
+  if (m.joue && m.pos >= 0) m.pos = Math.min(m.duree, m.pos + (Date.now() - recu) / 1000);
+  return m;
+}
+process.on('exit', () => { fermer(); fermerTitre(); });
+module.exports = { init, ini, programmes, volume, titre };
