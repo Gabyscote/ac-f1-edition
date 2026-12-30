@@ -18,7 +18,7 @@ const MODES = {
       : ['f2', 'f3', 'f4'].includes(c.id) ? 'Tu démarres en ' + c.name + ' : reste-y, ou monte saison après saison jusqu\'à la F1.'
       : c.id === 'f1' ? 'Ton pilote, ton écurie, saison après saison. Les bonnes saisons t\'ouvrent les meilleures places.'
       : 'Plusieurs saisons de ' + c.name + ' avec ton pilote : tes résultats décident de ton écurie suivante.' },
-  myteam: { ic: 'team', t: () => 'Mon écurie', d: () => 'Crée ton équipe, recrute tes pilotes, développe la voiture', href: () => '#/ecurie' },
+  myteam: { ic: 'team', t: () => 'Mon écurie', d: () => ((STATE.saves || []).some(s => s.type === 'myteam') ? 'Reprends ton écurie ou fondes-en une autre' : 'Crée ton équipe, recrute tes pilotes, développe la voiture'), href: () => '#/ecurie' },
   championship: { ic: 'champ', t: () => 'Championnat', d: c => c.id === 'f1' ? 'Une saison complète, l\'année de ton choix' : 'Une saison complète avec son calendrier et ses règles', href: c => '#/championnat/' + c.id },
   quick: { ic: 'flag', t: c => c.id === 'f1' ? 'Grand Prix' : 'Course rapide', d: () => 'Un week-end ou une course, tout de suite', href: c => '#/rapide/' + c.id },
   timetrial: { ic: 'clock', t: () => 'Contre-la-montre', d: () => 'Bats ton fantôme et tes records', href: () => '#/contre-la-montre' },
