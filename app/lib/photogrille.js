@@ -4,7 +4,8 @@
 const fs = require('fs');
 const path = require('path');
 const e = encodeURIComponent;
-function photo(dataDir, car, skin) {
+// livree : celle d'origine, quand skin vient d'etre repeinte au lancement et n'a pas encore de photo
+function photo(dataDir, car, skin, livree) {
   const AR = require('./acrender'), base = '/img/acrender/' + e(car) + '/' + e(skin) + '/';
   if (dataDir) {
     const dos = AR.dirOf(dataDir, car, skin);
@@ -14,6 +15,7 @@ function photo(dataDir, car, skin) {
       return { image: base + '000.jpg' + v, fond: base + '000_a.jpg' + v };
     }
   }
+  if (livree && livree !== skin) return photo(dataDir, car, livree);
   return { image: '/img/car/' + e(car) + '/' + e(skin) + '/preview.jpg?pleine=1' }; // l'image livree avec la voiture
 }
 module.exports = { photo };

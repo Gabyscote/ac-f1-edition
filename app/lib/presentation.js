@@ -147,7 +147,7 @@ function donnees(ctx, acRoot, save, tours, { ordre, data } = {}) {
   return complet(Object.assign({
     marque: MARQUES.nom(cat), fabricant, titrePneus: f1 ? 'Pneus du Grand Prix' : 'Pneus de la course', serie: (f1 ? 'Saison' : sd.title || cat) + ' ' + s.year, gp: r.gp, annee: s.year, manche, pays: r.country || c.country || '',
     seance: ns.step === 'sprint' ? 'Sprint' : 'Course', tours: course ? course.laps : 0, recordMs: ms, titreGrille: 'Grille de départ', circuit: ci,
-    grille: liste.map((e, i) => ({ pos: i + 1, name: e.name, team: e.teamName || '', color: e.color || null, numero: String(e.number || ''), me: !!e.isPlayer, ...photo(data, e.model, e.skin) })),
+    grille: liste.map((e, i) => ({ pos: i + 1, name: e.name, team: e.teamName || '', color: e.color || null, numero: String(e.number || ''), me: !!e.isPlayer, ...photo(data, e.model, e.skin, e.livree) })),
   }, g));
 }
 // Endurance et GT : roster = les voitures dans l'ordre de la grille ; une gomme par categorie, chez son fabricant

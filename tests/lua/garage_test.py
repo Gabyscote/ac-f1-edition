@@ -108,7 +108,7 @@ def presentation_de_la_course():
       web = { post = function(url, h, b, cb) WEB[#WEB + 1] = b if not MUET then cb(nil, { body = { phase = b.abandon and 'fini' or PHASE or 'appel' } }) end end }
       SES.type = 3 SIM.currentSessionIndex = 2 """
     conf = "GARAGE = 1, CAT = 'f1', PRESENTATION = 1, ENG_PORT = 8726"
-    L = monde(prep, conf); L.execute('avance(0.5)'); assert notre(L) and dit(L, 'La présentation commence') and not dit(L, 'Rejoindre la grille'), log(L)
+    L = monde(prep, conf); L.execute('avance(3)'); assert notre(L) and dit(L, 'La présentation commence') and not dit(L, 'Rejoindre la grille'), log(L)
     assert L.eval('WEB[1].ordre[1]') == 1 and L.eval('WEB[1].ordre[3]') == 0 and L.eval('#WEB[1].ordre') == L.eval('SIM.carsCount'), 'la grille, dans son ordre'
     L.execute("PHASE = 'joue' avance(40)"); assert dit(L, 'est à l\'écran'); L.execute("PHASE = 'fini' avance(3)"); assert dit(L, 'Rejoindre la grille')
     L.execute('N = #WEB SIM.isInMainMenu = false avance(0.1) SIM.isInMainMenu = true avance(2)'); assert dit(L, 'Rejoindre la grille') and L.eval('#WEB == N'), 'une seule fois'

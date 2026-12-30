@@ -58,6 +58,7 @@ function prepareSkins(ev) {
         spec.cspFromSkinIni = Liv.skinIniOf(CFG.acRoot, j.donor.car, j.donor.skin);
       }
       const r = Liv.makeSkin(spec);
+      j.entry.livree = j.entry.skin; // celle d'avant : elle a sa photo, pas celle qu'on vient de peindre
       j.entry.skin = r.id;
       const sk = Content.scanSkin(r.dir, r.id);
       if (S.content.cars[j.car]) S.content.cars[j.car].skins[r.id] = sk;
@@ -182,7 +183,7 @@ function launchNext(save, opts) {
   if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher
   try { const as = assistsOf(); if (Object.keys(as).length) Apps.enforceAssists(CFG.docsAc, as); } catch (e) { /* ignore */ }
   delete ev.jobs;
-  ev.entries = ev.entries.map(e => ({ id: e.id, name: e.name, nat: e.nat, number: e.number, teamId: e.teamId, teamName: e.teamName, color: e.color, model: e.model, skin: e.skin, level: e.level, aggression: e.aggression, isPlayer: e.isPlayer, ballast: e.ballast, restrictor: e.restrictor }));
+  ev.entries = ev.entries.map(e => ({ id: e.id, name: e.name, nat: e.nat, number: e.number, teamId: e.teamId, teamName: e.teamName, color: e.color, model: e.model, skin: e.skin, livree: e.livree, level: e.level, aggression: e.aggression, isPlayer: e.isPlayer, ballast: e.ballast, restrictor: e.restrictor }));
   save.pending = Object.assign(ev, { status: 'launched', launchedAt: info.started, method: info.method, cm: info.cm, iniFile, weatherLabel: built.weatherLabel + (wPlan ? ' · ' + wPlan.label : ''), weatherKey: built.weather, weatherChange: wPlan ? wPlan.phases : null,
     ambient: built.ambient, road: built.road, startHour: built.startHour, skinsMade: made, sawRunning: false, rules, physics: physics && { ok: physics.ok, changed: !!physics.changed, reason: physics.reason } });
   round.weather = round.weather || (st.weather === 'auto' ? built.weather : round.weather);

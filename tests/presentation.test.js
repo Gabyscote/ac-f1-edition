@@ -61,6 +61,11 @@ test('photos : la photo detouree en pleine taille, sinon l\'image livree avec la
   assert.deepStrictEqual(photo(d, 'auto', 'bleue'), { image: '/img/car/auto/bleue/preview.jpg?pleine=1' });
   fs.mkdirSync(dos, { recursive: true }); for (const f of ['000.jpg', '000_a.jpg']) fs.writeFileSync(path.join(dos, f), 'x'); fs.writeFileSync(path.join(dos, 'meta.json'), '{"detour":true}');
   const p = photo(d, 'auto', 'bleue'); assert.match(p.image, /^\/img\/acrender\/auto\/bleue\/000\.jpg\?v=\d+$/); assert.match(p.fond, /000_a\.jpg/);
+  assert.deepStrictEqual(photo(d, 'auto', 'repeinte', 'bleue'), p, 'livree repeinte au lancement : la photo de celle d\'origine');
+});
+test('virages : accents lus dans les deux ecritures', () => {
+  const T = require('../app/lib/tours'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-vir-')), dos = path.join(d, 'content', 'tracks', 'rbr', 'data'); fs.mkdirSync(dos, { recursive: true });
+  for (const e of ['utf8', 'latin1']) { fs.writeFileSync(path.join(dos, 'sections.ini'), '[SECTION_0]\nIN=0.1\nOUT=0.2\nTEXT=Würth\n', e); assert.strictEqual(T.readTurns(d, 'rbr', '')[0].name, 'Würth', e); }
 });
 test('week-end : le jeu appelle, le launcher joue, le jeu reprend', () => {
   const G = require('../app/lib/grilleenjeu'); assert.strictEqual(G.appel(), null); assert.strictEqual(G.jeu({ etat: 1 }).phase, 'fini');

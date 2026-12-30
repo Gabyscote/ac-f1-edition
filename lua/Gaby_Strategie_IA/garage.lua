@@ -17,6 +17,7 @@ local C = {
   paddle = 0.06,      -- s d'attente avant qu'un bouton valide : une palette est aussi un bouton
   call = 15,          -- s laissees au launcher pour commencer la presentation, puis pour redonner signe de vie
   show = 420,         -- s au plus pour toute la presentation
+  settle = 1.5,       -- s sans changement avant d'envoyer la grille : le jeu remanie l'ordre pendant 1 a 2 s quand la course arrive
   camera = 12,        -- essais de vue cockpit du jeu avant de placer la camera nous-memes
 }
 M.config = C
@@ -596,7 +597,7 @@ local function presentation(sim, dt)
   if not V.pres then
     if presented or tonumber(cfg.PRESENTATION or 0) ~= 1 or not (web and web.post and JSON) or kind(sim) ~= ac.SessionType.Race then return false end
     if (sim.currentSessionIndex or 0) == 0 then presented = true return false end -- course seule : le launcher l'a jouee avant d'ouvrir le jeu
-    V.pres = { t = 0, seen = 0, next = 1 }
+    V.pres = { t = 0, seen = 0, next = 1, moved = 0 }
   end
   local P = V.pres
   P.t = P.t + dt
@@ -610,7 +611,9 @@ local function presentation(sim, dt)
     else
       local order = {}
       for k, c in ipairs((ranking(sim))) do order[k] = c.i end
-      ask({ ordre = order })
+      local key = table.concat(order, ',')
+      if key ~= P.key then P.key, P.moved = key, P.t end
+      if P.t - P.moved >= C.settle or P.t > 6 then ask({ ordre = order }) else P.next = P.t end
     end
   end
   return true
