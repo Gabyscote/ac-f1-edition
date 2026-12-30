@@ -27,7 +27,7 @@ const BUILDINGS = {
 const SPONSORS = {
   safe:   { label: 'Contrat sûr', desc: 'La même somme à chaque course', race: 2.4 },
   points: { label: 'Contrat aux points', desc: 'Une prime pour chaque voiture dans les points', race: 1.2, bonus: 1.8, top: 10 },
-  podium: { label: 'Contrat ambitieux', desc: 'Peu d\'argent, mais une grosse prime pour chaque voiture sur le podium', race: 0.5, bonus: 6, top: 3 },
+  podium: { label: 'Contrat ambitieux', desc: 'Peu d\'argent, mais une grosse prime pour chaque voiture sur le podium', race: 0.5, bonus: 4, top: 3 },
 };
 const LEVELS = { easy: { budget: 30, behind: 2, rep: 30 }, normal: { budget: 20, behind: 5, rep: 20 }, hard: { budget: 12, behind: 9, rep: 10 } };
 const r1 = x => Math.round(x * 10) / 10;

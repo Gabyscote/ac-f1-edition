@@ -214,7 +214,7 @@ test('sponsors : le risque paie des la premiere voiture dans les points, quelle 
     const mt = { rep, start: 80, ref: 100, buildings: { factory: 0, tunnel: 0, marketing: 0 } };
     const v = k => E.sponsorValue({ myteam: mt, season: { calendar: Array(n).fill({}) } }, k), safe = v('safe').race;
     assert.ok(v('points').race < safe && v('points').race + v('points').bonus > safe);
-    assert.ok(v('podium').race < v('points').race && v('podium').race + v('podium').bonus > v('points').race + 2 * v('points').bonus);
+    assert.ok(v('podium').race < v('points').race && v('podium').race + v('podium').bonus > v('points').race + v('points').bonus);
   }
 });
 
