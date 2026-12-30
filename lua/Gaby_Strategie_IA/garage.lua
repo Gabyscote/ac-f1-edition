@@ -580,7 +580,7 @@ end
 function M.update(dt, sim)
   if not cfg then return end
   if sim.isVRMode or sim.isOnlineRace then return M.stop() end
-  if not sim.isInMainMenu or sim.isLookingAtSessionResults or sim.isReplayActive or Formation and Formation.restart then -- relance apres le tour de formation : pas de menu
+  if not sim.isInMainMenu or sim.isLookingAtSessionResults or sim.isReplayActive then
     if V then
       close()
       -- la vue de conduite, rendue une fois le menu parti ; sinon le jeu garde la vue cockpit

@@ -36,7 +36,9 @@ Moments.place = Direction.placeOf
 Resume = require('resume')   -- resume TV dans le replay (globale : meme raison)
 Arrivee = require('arrivee') -- cinematique de fin de course (globale : meme raison)
 Pepins = require('pepins')   -- probleme a gerer pendant la course (globale : meme raison)
+Passage = require('passage') -- drive-through (globale : meme raison)
 Stands = require('stands')   -- ecrou coince ou arret parfait (globale : meme raison)
+Tour = require('tour')       -- retire le tour de formation des compteurs du jeu (globale : meme raison)
 Formation = require('formation') -- tour de formation (globale : meme raison)
 Bilan = require('bilan')     -- temps, vitesses, arrets et ordre d'arrivee (globale : meme raison)
 Terminer = require('terminer') -- bouton pour finir la course, cinematique, voiture garee (globale : meme raison)
@@ -324,7 +326,7 @@ function PuPanne()
 end
 local function puFailUpdate(dt, sim)
   local c = launcherCfg
-  if not c or puFailDone or tonumber(c.PEPIN_FATAL or 0) == 1 then return end   -- piece a menager : pepins.lua s'en occupe
+  if not c or puFailDone or tonumber(c.PEPIN_FATAL or 0) == 1 or Formation.pending() then return end   -- piece a menager : pepins.lua s'en occupe
   local frac = tonumber(c.PUFAIL) or -1
   if frac <= 0 or not isRaceSession() then return end
   local car = ac.getCar(0)
@@ -647,7 +649,7 @@ local function publish()
   local on = settings.auto and planInfo.computed and planInfo.active
   ac.store('gabyStrat.on', on and 1 or 0)
   for i, p in pairs(plans) do
-    ac.store('gabyStrat.car.' .. i, Brain.serialize(p))
+    ac.store('gabyStrat.car.' .. i, Brain.serialize(p, Tour.on and 1 or 0))
   end
 end
 
@@ -777,7 +779,9 @@ local function recReset(idx)
   rec = { laps = {}, last = {}, dirty = true, timer = 0, sess = idx, inf = 0, exits = 0, contacts = {}, tyres = {}, tyreList = {}, clock = 0, outNow = false, lastExit = -99, wasPit = false, pitFix = false, msgId = 0, cSec = 0, pens = {}, aiExits = {}, aiOut = {}, done = {}, nDone = 0, finT = 0 }
   contactSeen = {}
   pcall(ac.store, 'gabyStrat.pen', '0|0')
+  pcall(ac.store, 'gabyStrat.msg', '0|') -- point de depart du HUD : sans lui, il ignorait le premier message de la course
   pcall(ac.store, 'gabyStrat.penAll', '')
+  Passage.set(nil)
   pcall(ac.store, 'gabyStrat.fin', '')
 end
 -- ecrit le fichier lu par le launcher
@@ -791,7 +795,7 @@ local function recSave()
   local pp = {}
   for i, v in pairs(rec.pens or {}) do if v > 0 then pp[#pp + 1] = '"' .. i .. '":' .. v end end
   local key = string.gsub(tostring(raceCfg and raceCfg.TRACKKEY or ''), '[^%w_%.%-]', '_')
-  pcall(io.save, APP_DIR .. '/f1e_race.json', '{"key":"' .. key .. '","session":' .. rec.sess .. ',"clock":' .. math.floor(rec.clock or 0) .. ',"stops":' .. (rec.stops0 or 0) .. ',"aiExits":{' .. (function() local t = {}; for i, v in pairs(rec.aiExits or {}) do t[#t + 1] = '"' .. i .. '":' .. v end; return table.concat(t, ',') end)() .. '},"pens":{' .. table.concat(pp, ',') .. '},"exits":' .. rec.exits .. ',"ncomp":' .. (rec.ncomp or 0) .. ',"contacts":[' .. table.concat(cp, ',') .. '],"tyres":[' .. table.concat(tp, ',') .. '],"laps":[' .. table.concat(parts, ',') .. ']}')
+  pcall(io.save, APP_DIR .. '/f1e_race.json', '{"key":"' .. key .. '","session":' .. rec.sess .. (Tour.on and ',"formation":1' or '') .. (rec.grid and ',"grid":' .. rec.grid or '') .. (Passage.owed() and ',"dt":' .. Passage.owed() or '') .. ',"clock":' .. math.floor(rec.clock or 0) .. ',"stops":' .. (rec.stops0 or 0) .. ',"aiExits":{' .. (function() local t = {}; for i, v in pairs(rec.aiExits or {}) do t[#t + 1] = '"' .. i .. '":' .. v end; return table.concat(t, ',') end)() .. '},"pens":{' .. table.concat(pp, ',') .. '},"exits":' .. rec.exits .. ',"ncomp":' .. (rec.ncomp or 0) .. ',"contacts":[' .. table.concat(cp, ',') .. '],"tyres":[' .. table.concat(tp, ',') .. '],"laps":[' .. table.concat(parts, ',') .. ']}')
 end
 -- session relancee (« Recommencer la session » dans le jeu) : on repart de zero, penalites comprises
 pcall(function() ac.onSessionStart(function() rec.sess = -2; rec.started = false end) end)
@@ -949,6 +953,8 @@ local function recRestore(sim)
   for _, l in ipairs(d.laps) do if type(l) == 'table' and l.car and l.time then rec.laps[#rec.laps + 1] = { car = math.floor(l.car), time = math.floor(l.time), cuts = l.cuts or 0, tyre = type(l.tyre) == 'string' and l.tyre or nil, ns = l.ns and 1 or nil } end end
   rec.stops0 = tonumber(d.stops) or 0
   rec.exits = tonumber(d.exits) or 0
+  rec.grid = tonumber(d.grid) or nil; rec.cSec = (rec.cSec or 0) + (rec.grid or 0)
+  Passage.set(tonumber(d.dt))
   rec.ncomp = tonumber(d.ncomp) or nil
   rec.clock = tonumber(d.clock) or 30
   if type(d.contacts) == 'table' then for _, c in ipairs(d.contacts) do if type(c) == 'table' then
@@ -977,6 +983,7 @@ local function recUpdate(dt, sim)
   rec.started = true
   rec.clock = Formation.on and 0 or (rec.clock or 0) + dt   -- tour de formation : ni contact ni sortie de piste
   finUpdate(dt, sim)
+  if Passage.owed() then passageUpdate() end
   do
     local me = ac.getCar(0)
     if me and not rec.done[0] then
@@ -1017,11 +1024,12 @@ local function recUpdate(dt, sim)
       if me.isInPitlane then rec.wasPit = true; if me.speedKmh < 3 and me.lapCount >= 1 then rec.stopped0 = true end
       elseif rec.wasPit then
         rec.wasPit = false
-        if rec.stopped0 then rec.stops0 = (rec.stops0 or 0) + 1; rec.ns0 = true; rec.dirty = true end
+        local stop = rec.stopped0   -- un passage sans arret (drive-through) ne change pas de pneus
+        if stop then rec.stops0 = (rec.stops0 or 0) + 1; rec.ns0 = true; rec.dirty = true end
         rec.stopped0 = false
         local dry, n = true, 0
         for _, t in ipairs(rec.tyreList) do n = n + 1; if TYRE_WET(t) then dry = false end end
-        if dry and n == 1 and (rec.ncomp or 0) >= 2 and me.lapCount >= 1 and raceCfg.PENALTIES == 1 and tonumber(raceCfg.SPRINT or 0) ~= 1 and tonumber(raceCfg.TYRERULE or 1) ~= 0 and (tonumber(raceCfg.LAPS) or 99) >= 10 then f1eMsg('MÊME TYPE DE PNEU : +30 s À L\'ARRIVÉE') end
+        if stop and dry and n == 1 and (rec.ncomp or 0) >= 2 and me.lapCount >= 1 and raceCfg.PENALTIES == 1 and tonumber(raceCfg.SPRINT or 0) ~= 1 and tonumber(raceCfg.TYRERULE or 1) ~= 0 and (tonumber(raceCfg.LAPS) or 99) >= 10 then f1eMsg('MÊME TYPE DE PNEU : +30 s À L\'ARRIVÉE') end
       end
     end
   end
@@ -1075,10 +1083,43 @@ local function recUpdate(dt, sim)
   end
 end
 
+-- depart donne devant sa case, apres le tour de formation
+Formation.penalty = function(sec, why)
+  if not raceCfg or raceCfg.PENALTIES ~= 1 then return end
+  rec.grid, rec.cSec, rec.dirty = (rec.grid or 0) + sec, (rec.cSec or 0) + sec, true
+  f1ePenStore(); f1eMsg(why .. ' · +' .. sec .. ' s')
+end
+-- parti avant l'extinction des feux : drive-through, comme en F1 (sauf si « Faux départ » est regle sur « Pas de pénalité »)
+Formation.jump = function()
+  if not raceCfg or raceCfg.PENALTIES ~= 1 or tonumber(raceCfg.JUMP or 2) == 0 then return end
+  Passage.set(0); rec.dirty = true
+  f1eMsg('DÉPART ANTICIPÉ · DRIVE-THROUGH')
+  Radio.tell(4, 'Départ anticipé. On a un drive-through : passe par les stands sans t\'arrêter, dans les trois tours.', 'dt_donne', 999)
+end
+function passageUpdate()
+  local c = ac.getCar(0)
+  if not c then return end
+  Passage.update(c, Retour.laps(0, c), {
+    done = rec.done[0] ~= nil,
+    stopped = function() f1eMsg('ARRÊT : LE DRIVE-THROUGH NE COMPTE PAS') end,
+    served = function()
+      rec.dirty = true; f1eMsg('DRIVE-THROUGH FAIT')
+      Radio.tell(3, 'Drive-through fait. C\'est réglé, on repart à fond.', 'dt_fait', 999)
+    end,
+    late = function(sec, fini)
+      rec.grid, rec.cSec, rec.dirty = (rec.grid or 0) + sec, (rec.cSec or 0) + sec, true
+      f1ePenStore()
+      if not fini then
+        f1eMsg('DRIVE-THROUGH PAS FAIT · +' .. sec .. ' s')
+        Radio.tell(3, 'On n\'a pas fait le drive-through à temps. Trente secondes de plus à l\'arrivée.', 'dt_rate', 999)
+      end
+    end,
+  })
+end
 -- Retour en arriere : les penalites, sorties de piste et contacts d'apres l'instant choisi n'ont pas eu lieu
 Retour.hooks = {
   save = function()
-    local s = { exits = rec.exits, cSec = rec.cSec, lastExit = rec.lastExit, contacts = #(rec.contacts or {}), pens = {}, aiExits = {}, degats = Degats.save() }
+    local s = { exits = rec.exits, cSec = rec.cSec, grid = rec.grid, dt = Passage.owed(), lastExit = rec.lastExit, contacts = #(rec.contacts or {}), pens = {}, aiExits = {}, degats = Degats.save() }
     for i, v in pairs(rec.pens or {}) do s.pens[i] = v end
     for i, v in pairs(rec.aiExits or {}) do s.aiExits[i] = v end
     return s
@@ -1087,6 +1128,7 @@ Retour.hooks = {
   load = function(s)
     Degats.load(s.degats)
     if s.exits and rec.sess ~= -1 then
+      rec.grid = s.grid; Passage.set(s.dt)
       rec.exits, rec.cSec, rec.lastExit, rec.pens, rec.aiExits = s.exits, s.cSec, s.lastExit, {}, {}
       for i, v in pairs(s.pens) do rec.pens[i] = v end
       for i, v in pairs(s.aiExits) do rec.aiExits[i] = v end
@@ -1600,6 +1642,7 @@ function script.update(dt)
     redReset()
   end
 
+  Tour.poll()
   safeRun('place', Place.update, dt)
   safeRun('garage', Garage.update, dt, sim)
   safeRun('retour', Retour.update, dt, sim)

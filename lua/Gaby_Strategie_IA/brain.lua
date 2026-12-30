@@ -235,8 +235,11 @@ function Brain.makePlan(cand, N, settings, rnd)
   return { start = cand.seq[1].index, laps = laps, tyres = tyres, time = cand.time, seq = cand.seq }
 end
 
-function Brain.serialize(plan)
-  return 'start=' .. plan.start .. '|laps=' .. table.concat(plan.laps, ',') .. '|tyres=' .. table.concat(plan.tyres, ',')
+-- shift : tours comptes par le jeu avant le depart (tour de formation) ; Nuzzi Pit lit le compteur du jeu
+function Brain.serialize(plan, shift)
+  local laps = {}
+  for k, l in ipairs(plan.laps) do laps[k] = l + (shift or 0) end
+  return 'start=' .. plan.start .. '|laps=' .. table.concat(laps, ',') .. '|tyres=' .. table.concat(plan.tyres, ',')
 end
 
 -- Prochain arret a faire (index dans plan.laps) quand la voiture a boucle lapCount tours

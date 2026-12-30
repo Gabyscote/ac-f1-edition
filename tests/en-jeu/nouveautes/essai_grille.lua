@@ -1,4 +1,4 @@
--- Essai automatique de la mise en grille : adversaires transparents et sans contact, cadre, radar, relance. Temporaire : pose par essai.js, jamais livre.
+-- Essai automatique de la mise en grille : adversaires sans contact ranges sur leur case, cadre, radar, nos feux, depart sans relance. Temporaire : pose par essai.js, jamais livre.
 local M = {}
 local DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA/essai_nouveautes_'
 local out, t, demandes = {}, 0, 0
@@ -17,12 +17,13 @@ local function etat(tag)
   for _ in pairs(sans) do n = n + 1 end
   for i = 1, ac.getSim().carsCount - 1 do local c = vraie(i); l[#l + 1] = string.format('%d:%.0fkm/h,%.1fm%s', i, c.speedKmh, (c.position - me.position):length(), c.isRetired and ',ABANDON' or '') end
   local r = G.done or G.now
-  say('%s : vit=%.0f spl=%.4f formation=%s relance=%s fantomes=%s sans contact=%d silhouettes=%s panne=%s note=%s avance=%s cote=%s angle=%s | %s', tag, me.speedKmh, me.splinePosition, tostring(Formation.on), tostring(Formation.restart), tostring(G.any()), n, tostring(G.drawn), tostring(G.broken),
+  say('%s : vit=%.0f spl=%.4f formation=%s fantomes=%s sans contact=%d panne=%s note=%s avance=%s cote=%s angle=%s | %s', tag, me.speedKmh, me.splinePosition, tostring(Formation.on), tostring(G.any()), n, tostring(G.broken),
     r and r.note or '-', r and string.format('%.2f', r.along) or '-', r and string.format('%.2f', r.side) or '-', r and string.format('%.1f', r.angle) or '-', table.concat(l, ' '))
 end
 local function attend(s) local f = t + s; while t < f do coroutine.yield() end end
 local function jusque(f, max, chaque, tag) local m, n = t + max, t + (chaque or 1e9); while not f() do if t > m then return false end if t >= n then n = n + chaque; etat(tag) end coroutine.yield() end return true end
-local function reste() return (cases[0] - vraie(0).position):dot(vraie(0).look) end
+local AVANCE = tonumber((io.load(ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA/f1e_ia.ini') or ''):match('AVANCE=(%-?[%d%.]+)')) or 0 -- m devant (+) ou derriere (-) la case
+local function reste() return AVANCE + (cases[0] - vraie(0).position):dot(vraie(0).look) end
 
 -- cadre : coins calcules et resultat de chaque dessin
 local boite, dessins = nil, {}
@@ -150,11 +151,26 @@ local function deroule()
   do local l = {}; for k, n in pairs(dessins) do l[#l + 1] = k .. ' x' .. n end; say('dessins du cadre : %s', table.concat(l, ' ')) end
   vue('5b_devant', surCase(11, -5, 3), surCase(0, 0, 0)); vue('5c_dessus', surCase(-8, 5, 6), surCase(0, 0, 0))
   vue('5z_grille', surCase(-22, 6, 9), surCase(10, 0, 0))
-  say('relance : %s', tostring(jusque(function() return Formation.restart end, 60, 2, 'attente'))); etat('relance')
-  -- le temps ne compte que seance partie : la suite est donc apres le vrai depart
-  jusque(function() return not Formation.restart end, 60); physics.setCarAutopilot(true); etat('vrai depart'); photo('6_depart')
+  -- chaque IA doit etre sur sa case, sans abandon, et ma voiture garder ses pneus chauds
+  local function rangees(tag)
+    local l = {}
+    for i = 1, ac.getSim().carsCount - 1 do
+      local c, d = vraie(i), vraie(i).position - cases[i]
+      l[#l + 1] = string.format('%d:%.1fm(%.1f devant)%s', i, d:length(), d:dot(c.look), c.isRetired and ' ABANDON' or c.isInPitlane and ' STANDS' or '')
+    end
+    local w = me.wheels[0]
+    say('%s, IA a leur case : %s | moi : pneu %.0f deg, usure %.4f, essence %.1f, tour du jeu %d, tour affiche %d', tag, table.concat(l, ' '), w.tyreCoreTemperature, w.tyreWear, me.fuel, me.lapCount, ac.getCar(0).lapCount)
+  end
+  physics.engageGear(0, 0); attend(1); say('point mort : rapport %d, cadre encore la : %s', me.gear, tostring(G.measure() ~= nil)); photo('5_point_mort')
+  local n = 0
+  while Formation.on and n < 60 do attend(2); n = n + 1; rangees('attente'); if n % 3 == 0 then photo('5_attente_' .. n) end end
+  rangees('VERT'); say('penalite : %s', tostring(ac.load('gabyStrat.pen'))); vue('6_depart_dehors', surCase(-22, 6, 9), surCase(10, 0, 0))
+  physics.setCarAutopilot(true); photo('6_depart')
   for _, s in ipairs({ 1, 4, 10, 20 }) do attend(s); etat('course +' .. s) end
   photo('7_course')
+  say('premier tour boucle : %s', tostring(jusque(function() return ac.getCar(0).lapCount >= 1 end, 200, 20, 'premier tour'))); attend(1)
+  say('tour affiche %d, tour du jeu %d, temps affiche %d, temps du jeu %d, tours de la course %d', ac.getCar(0).lapCount, me.lapCount, ac.getCar(0).previousLapTimeMs, me.previousLapTimeMs, ac.getSession(0).laps)
+  attend(4)
 end
 function M.fin()
   local maj, co, lance, avant = script.update, coroutine.create(function() deroule(); say('FIN'); attend(1); ac.shutdownAssettoCorsa() end), 0, nil

@@ -83,7 +83,7 @@ function M.update(dt, sim, radio)
   if not cfg then return end
   local s, car = ac.getSession(sim.currentSessionIndex), ac.getCar(0)
   if not car or not s or s.type ~= ac.SessionType.Race or not sim.isSessionStarted then if S then finish(); S = nil end return end
-  if sim.isPaused then return end
+  if sim.isPaused or Formation and Formation.pending() then return end
   if not S then S = { t = 0, j = kind == 'boite' and 0.4 or 0.6 } end
   if S.done then return end
   if car.isRaceFinished or car.isRetired then finish(); S.done = true; return end

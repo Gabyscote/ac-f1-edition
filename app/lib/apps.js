@@ -61,7 +61,7 @@ function patchBatteryApp(acRoot) {
 // ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
 // Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
 // du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
-const CMRT_VER = 'F1E_CMRT_V15';
+const CMRT_VER = 'F1E_CMRT_V23';
 const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
 function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
@@ -84,7 +84,12 @@ function patchCmrt(acRoot) {
   r.feux = cmrtFile(acRoot, 'fullscreen/first.lua', (t, nl) => rep(t, /(local function race_startup_animation\(\)\r?\n)/, [
     'local f1eFeux = nil -- ' + CMRT_VER + ' : etat des feux du jeu',
     '$1    local f1eVoulu = SemaphoresEnabled ~= false',
-    '    if f1eFeux ~= f1eVoulu then f1eFeux = f1eVoulu; pcall(ac.disableExtraHUDElements, \'startingLights\', f1eVoulu) end', ''].join(nl)));
+    '    if f1eFeux ~= f1eVoulu then f1eFeux = f1eVoulu; pcall(ac.disableExtraHUDElements, \'startingLights\', f1eVoulu) end', ''].join(nl))
+    // depart apres le tour de formation : la seance n'est pas relancee, le compte a rebours vient de notre appli (formation.lua)
+    ?.replace(/(local function race_startup_animation\(\)[^]*?\n)([ \t]*)local sim_info = ac\.getSim\(\)/, (m, a, sp) => a + sp + 'local sim_info = { raceSessionType = ac.getSim().raceSessionType, timeToSessionStart = (F1E_FEUX or function(s) return s.timeToSessionStart end)(ac.getSim()) } -- ' + CMRT_VER + ' : depart du tour de formation' + nl
+      + sp + 'if F1E_FEUX_NOUS then ac.store(\'gabyStrat.feuxVus\', 1) end')
+    // ses sons (feux et depart) sont coupes par defaut : toujours joues pour ce depart-la
+    .replace(/\bAudio_SemaphoresOnEnabled\b(?!\s*=[^=])/g, '(Audio_SemaphoresOnEnabled or F1E_FEUX_NOUS)'));
   // 1) fausse penalite d'entree des stands
   r.pit = cmrtFile(acRoot, 'pit/first.lua', (t, nl) => rep(t, /local fake_penalty_active = are_tyres_worn_for_pit_widget\(\)[^\r\n]*/,
     'local fake_penalty_active = false -- ' + CMRT_VER + ' : fausse penalite d\'entree des stands coupee par AC F1 Edition'));
@@ -104,13 +109,22 @@ function patchCmrt(acRoot) {
     '    -- ' + CMRT_VER + ' : safety car / VSC de Nuzzi (ce ne sont pas des drapeaux d\'AC)',
     '    do',
     '        local f1eSc = ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0',
+    '        if tonumber(ac.load and ac.load(\'gabyStrat.grille\') or 0) == 1 then flag_text = \'\' end -- mise en grille : pas de « drapeau vert »',
     '        if f1eSc > 0 and flagtype ~= ac.FlagType.Finished then',
     '            flag_text = f1eSc == 2 and \'VIRTUAL SAFETY CAR\' or \'SAFETY CAR\'; flag_background = colors.YELLOW; flagtext_color = colors.BLACK',
     '        end',
-    '    end', ''].join(nl) + '$2'), nl));
+    '    end', ''].join(nl) + '$2')
+    // tour de formation : l'en-tete l'ecrit a la place du numero de tour (demande de gaby)
+    ?.replace(/( *)local lap_text = "Lap:"/, '$1local f1eForm = tonumber(ac.load(\'gabyStrat.formation\') or 0) == 1 -- ' + CMRT_VER + nl + '$1local lap_text = f1eForm and "Tour de formation" or "Lap:"')
+    .replace(/( *)local race_lap_string = string\.format\("%d \/ %d"[^\r\n]*/, (m, sp) => m + nl + sp + 'if f1eForm then race_lap_string = "" end'), nl));
   // 4) drapeaux : la safety car / VSC de Nuzzi s'affiche en drapeau jaune
   r.flags = cmrtFile(acRoot, 'flags/first.lua', (t, nl) => rep(t, /elseif race_flag == ac\.FlagType\.Caution then/,
-    'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0) > 0 then -- ' + CMRT_VER));
+    'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0) > 0 then -- ' + CMRT_VER)
+    ?.replace(/elseif race_flag == ac\.FlagType\.Start then/, 'elseif race_flag == ac.FlagType.Start and tonumber(ac.load and ac.load(\'gabyStrat.grille\') or 0) ~= 1 then')
+    // debut de seance : la bande verte attend le vrai depart quand il y a un tour de formation
+    ?.replace(/if session_started and not prev_session_started then/, 'if session_started and not prev_session_started and tonumber(ac.load and ac.load(\'gabyStrat.grille\') or 0) ~= 1 then')
+    // le gong du depart suit le meme compte a rebours, et resonne aussi pour ce depart-la
+    ?.replace(/local time_to_start = sim\.timeToSessionStart/, 'local time_to_start = (F1E_FEUX or function(s) return s.timeToSessionStart end)(sim)').replace(/if not race_start_sound_played then/, 'if not race_start_sound_played or F1E_FEUX_NOUS then'));
   // drapeau rouge decide par l'appli Strategie IA : ajoute au fichier en place (les retouches faites a la main sont gardees)
   try {
     const ff = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', 'flags', 'first.lua');
@@ -127,6 +141,7 @@ function patchCmrt(acRoot) {
   r.direction = patchCmrtDirection(acRoot);
   r.heure = patchCmrtHeure(acRoot);
   r.arrivee = patchCmrtArrivee(acRoot);
+  r.meilleur = patchCmrtMeilleur(acRoot);
   r.limites = patchCmrtLimites(acRoot);
   r.tableau = patchCmrtTableau(acRoot);
   r.noms = patchCmrtNoms(acRoot);
@@ -147,7 +162,7 @@ function patchCmrt(acRoot) {
     return x && rep(x, /(\r?\n)(    -- Assuming APPNAMES)/, (m, a, b) => a + fix(CMRT_SNIP('pen_place.lua')) + b);
   });
   // 6a) Penalites + Radio dans la liste des fenetres connues du HUD : sinon le verrou (clic droit) et le placement auto ne marchent pas
-  r.common = cmrtFile(acRoot, 'common/settings.lua', (t, nl) => rep(t, /(    APPNAMES\.draggy,\r?\n)/, (m, a) => a + '    APPNAMES.penalty, -- ' + CMRT_VER + nl +  '    APPNAMES.f1menu,' + nl));
+  r.common = cmrtFile(acRoot, 'common/settings.lua', (t, nl) => rep(t, /(    APPNAMES\.draggy,\r?\n)/, () => '    APPNAMES.penalty, -- ' + CMRT_VER + ' (Dragy, absent pendant une partie, faisait croire a CMRT qu\'une fenetre manquait)' + nl +  '    APPNAMES.f1menu,' + nl));
   // 6b) mode placement : quand la fenetre « CMRT Settings » est ouverte, les widgets caches (penalites, radio) s'affichent pour etre deplaces
   r.settings = cmrtFile(acRoot, 'settings/first.lua', (t, nl) => rep(t, /(\r?\nfunction mod\.main\(\)\r?\n)/, (m, a) => a + '    F1E_SETTINGS_SEEN = Time -- ' + CMRT_VER + ' : mode placement des widgets AC F1 Edition' + nl + '    ac.store(\'gabyStrat.placement\', Time) -- lu par l\'appli Strategie IA (place.lua)' + nl));
   // 8) radio de l'ingenieur dans le HUD CMRT (fenetre « CMRT Radio », style CMRT)
@@ -235,6 +250,27 @@ function patchCmrtArrivee(acRoot) {
       '    return f1ePlaces[car.index] or car.racePosition',
       'end', '', tete].join('\n'));
   });
+}
+// Tour de formation : le classement du HUD passe par tour.lua, et un temps retire (0) ne devient plus « meilleur tour »
+function patchCmrtMeilleur(acRoot) {
+  return cmrtEnPlace(acRoot, 'common/players.lua', t => {
+    // l'ordre du jeu (session.leaderboard) donne les voitures telles quelles : memes cases, voitures vues par tour.lua
+    const jeu = 'leaderboard_to_return = simple_sort(session.leaderboard)', tete = 'local function sort_table(to_sort)\n';
+    const lu = /t\.car = c\n( *)t\.bestLapTimeMs = c\.bestLapTimeMs\n/, record = /if car_data\.isLastLapValid then(\n *local old_best = )/;
+    if (!lu.test(t) || !record.test(t)) return null;
+    if (t.includes(jeu) && t.includes(tete)) t = t.replace(jeu, 'leaderboard_to_return = f1eTour(simple_sort(session.leaderboard))').replace(tete, () => [
+      'local function f1eTour(list)',
+      '    if type(list) ~= \'table\' or tostring(ac.load(\'gabyStrat.tour\') or \'0\'):sub(1, 1) ~= \'1\' then return list end',
+      '    local out = {}',
+      '    for k, e in pairs(list) do',
+      '        local c = e.car and ac.getCar(e.car.index)',
+      '        out[k] = c and setmetatable({ car = c, bestLapTimeMs = c.bestLapTimeMs }, { __index = e }) or e',
+      '    end',
+      '    return setmetatable(out, getmetatable(list)) -- longueur comptee a partir de 0, comme simple_sort',
+      'end', '', tete].join('\n'));
+    return t.replace(lu, 't.car = ac.getCar(c.index) or c -- F1E_TOUR_CHRONO\n$1t.bestLapTimeMs = t.car.bestLapTimeMs\n')
+      .replace(record, 'if car_data.isLastLapValid and car_data.previousLapTimeMs > 0 then$1');
+  }, 'F1E_TOUR_CHRONO');
 }
 function patchCmrtLimites(acRoot) {
   return cmrtEnPlace(acRoot, 'limits/first.lua', t => {
@@ -338,6 +374,14 @@ function cmrtRadio(acRoot) {
     if (!U.exists(mod) || fs.readFileSync(mod, 'utf8') !== want) { fs.writeFileSync(mod, want, 'utf8'); res[W.key] = 'écrit'; } else res[W.key] = 'ok';
   }
   res.main = cmrtFile(acRoot, 'CMRT-Complete-HUD.lua', (t, nl) => {
+    // tour de formation : le meme retrait que dans notre appli (tour.lua), pose avant les modules du HUD ; sans lui, le HUD compte un tour de trop
+    const tour = path.join(acRoot, 'apps', 'lua', 'Gaby_Strategie_IA', 'tour.lua');
+    if (U.exists(tour)) {
+      const code = fs.readFileSync(tour, 'utf8').replace(/\r?\n/g, nl);
+      t = rep2(t, /(\nTime *= *0[^\r\n]*\r?\n)/, (m, a) => a + 'pcall(function() -- ' + CMRT_VER + ' : tour de formation' + nl + code + 'end)' + nl
+        + 'function F1E_FEUX(sim) local v = tonumber(ac.load(\'gabyStrat.feux\') or \'\'); F1E_FEUX_NOUS = v ~= nil; return v or sim.timeToSessionStart end' + nl);
+      if (!t) return null;
+    }
     for (const W of F1E_WINDOWS) {
       t = rep2(t, /(    penalty     = "CMRT Penalty",\r?\n)/, '$1' + '    ' + W.key + '      = "' + W.name + '", -- ' + CMRT_VER + nl);
       if (!t) return null;
@@ -681,7 +725,7 @@ function writeAiConfig(acRoot, o) {
     'TMATE=' + (o.teammate > 0 ? o.teammate : -1), 'TRACE_ONLY=' + (o.traceOnly ? 1 : 0),
     // imprevus de course (vivant.js) : probleme a gerer, niveau des mecaniciens, tour de formation
     'PEPIN=' + (o.pepin ? o.pepin.kind : ''), 'PEPIN_AT=' + (o.pepin ? o.pepin.at : 0), 'PEPIN_FATAL=' + (o.pepin && o.pepin.fatal ? 1 : 0),
-    'STANDS=' + (o.stands != null ? Math.round(o.stands) : -1), 'FORMATION=' + (o.formation ? 1 : 0),
+    'STANDS=' + (o.stands != null ? Math.round(o.stands) : -1), 'FORMATION=' + (o.formation ? 1 : 0), 'JUMP=' + (o.jumpStart != null ? +o.jumpStart : 2), // JUMP : depart anticipe, 0 = pas de penalite, sinon drive-through
     // pilotage des IA (ia.js, combat.lua) ; rancune : voitures qui en veulent au joueur
     ...(o.traceOnly ? [] : require('./ia').ini(o.rancune)),
     'CUTSCENE=' + (o.cutscene ? 1 : 0), 'FINAL=' + (o.final ? 1 : 0), 'MUSIQUE=' + (o.final && o.musiqueFin && o.musiqueVol ? o.musiqueFin : ''), 'MUSIQUE_VOL=' + (o.musiqueVol || 0), // cinematique de fin (arrivee.lua), bouton pour finir, classement final puis retour au launcher (terminer.lua, final.lua)

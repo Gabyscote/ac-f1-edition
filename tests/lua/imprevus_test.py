@@ -12,26 +12,28 @@ function Vm:length() return math.sqrt(self.x ^ 2 + self.y ^ 2 + self.z ^ 2) end
 function Vm:clone() return vec3(self.x, self.y, self.z) end
 function vec2(x, y) return { x = x, y = y } end
 function rgbm(r, g, b, m) return { r = r, g = g, b = b, mult = m } end
+STORE = {}
 CARS, LOG, DITS, TXT, PHYS, HUDS, N = {}, {}, {}, {}, true, {}, 6
 L = 5000
 SIM = { currentSessionIndex = 0, isSessionStarted = false, trackLengthM = L, carsCount = N, isPaused = false }
 SES = { type = 3 }
 ac = { FolderID = {}, getFolder = function() return '/nulle/part' end, SessionType = { Race = 3 }, log = function(t) LOG[#LOG + 1] = t end, getCar = function(i) return CARS[i] end, getSim = function() return SIM end,
-  getSession = function() return SES end, load = function() end, store = function() end, onRelease = function(f) end }
-V = { restrictor = {}, drs = 0, lock = 0, gear = 0, brake = 0, coupe = 0, pose = {}, tenu = {}, top = {}, aggr = 0 }
+  getSession = function() return SES end, load = function(k) return STORE[k] end, store = function(k, v) STORE[k] = v end, trackProgressToWorldCoordinate = function(p) return vec3(0, 0, (p % 1) * L) end, onRelease = function(f) end }
+V = { restrictor = {}, drs = 0, lock = 0, gear = 0, brake = 0, coupe = 0, pose = {}, tenu = {}, top = {}, aggr = 0, garde = {}, cote = {} }
 physics = { allowed = function() return PHYS end,
   setCarRestrictor = function(_, v) CARS[0].restrictor = v V.restrictor[#V.restrictor + 1] = v end, setCarDRS = function(_, v) V.drs = V.drs + 1 CARS[0].drsActive = v end,
   lockUserControlsFor = function(t) V.lock = t end, lockUserGearboxFor = function(t) V.gear = t end, forceUserBrakesFor = function(t) V.brake = t end, forceUserThrottleFor = function() V.coupe = V.coupe + 1 end,
   setAINoInput = function(i, v) V.tenu[i] = v end, setAITopSpeed = function(i, v) V.top[i] = v end, setAIThrottleLimit = function(i, v) end, setAICaution = function() end,
-  setCarVelocity = function(i) CARS[i].speedKmh = 0 end,
+  setCarVelocity = function(i, v) CARS[i].speedKmh = v:length() * 3.6 end, preventAIFromRetiring = function(i) V.garde[i] = true end, setAIStopCounter = function() end, engageGear = function() end,
+  setAISplineAbsoluteOffset = function(i, m) V.cote[i] = m end,
   setCarPosition = function(i, p) V.pose[i] = (V.pose[i] or 0) + 1 CARS[i].dist = GRILLE[i] + CARS[i].tours * L CARS[i].position = p:clone() end }
 physics.setAICarPosition = physics.setCarPosition
 ui = { CornerFlags = {}, DWriteFont = function(n) return n end, pushDWriteFont = function() end, popDWriteFont = function() end, windowSize = function() return vec2(1920, 1080) end,
-  measureDWriteText = function(t, s) return vec2(#t * s * 0.5, s) end, dwriteDrawText = function(t) TXT[#TXT + 1] = t end, drawRectFilled = function() end, onExclusiveHUD = function(f) HUDS[#HUDS + 1] = f end }
+  measureDWriteText = function(t, s) return vec2(#t * s * 0.5, s) end, dwriteDrawText = function(t) TXT[#TXT + 1] = t end, drawRectFilled = function(_, _, c) if c.r == 1 and c.g == 0.05 then ROUGES = (ROUGES or 0) + 1 end end, onExclusiveHUD = function(f) HUDS[#HUDS + 1] = f end }
 Radio = { push = function(prio, parts, key) DITS[#DITS + 1] = parts[1].f PRIO = prio end }
 GRILLE = {}
 for i = 0, N - 1 do GRILLE[i] = L - 20 - i * 8
-  CARS[i] = { dist = GRILLE[i], tours = 0, position = vec3(0, 0, GRILLE[i]), splinePosition = GRILLE[i] / L, speedKmh = 0, racePosition = i + 1, lapCount = 0, isAIControlled = i > 0, gas = 0, brake = 0, gear = 3, rpm = 9000,
+  CARS[i] = { index = i, lapTimeMs = 0, previousLapTimeMs = 0, bestLapTimeMs = 0, dist = GRILLE[i], tours = 0, position = vec3(0, 0, GRILLE[i]), splinePosition = GRILLE[i] / L, speedKmh = 0, racePosition = i + 1, lapCount = 0, isAIControlled = i > 0, gas = 0, brake = 0, gear = 3, rpm = 9000,
     rpmLimiter = 12000, restrictor = 4, drsPresent = true, drsActive = false, isInPit = false, isInPitlane = false, isRaceFinished = false, isRetired = false } end
 function dits(k) local n = 0 for _, d in ipairs(DITS) do if d == k then n = n + 1 end end return n end
 function hud() TXT = {} for _, f in ipairs(HUDS) do f('game') end return table.concat(TXT, '|') end
@@ -117,51 +119,108 @@ def arret_au_stand():
     assert arret(0.5).eval('#DITS') == 0
     for conf, avant in (('STANDS = -1', ''), ('x = 1', ''), ('STANDS = 50', 'SES.type = 1')): L = arret(0.01, conf, avant); assert L.eval('V.lock') == 0 and L.eval('#DITS') == 0
 
-# ---- tour de formation : 6 voitures qui roulent vraiment
+DESSIN = """ SANS, CACHE, QUADS, BIPS = {}, {}, 0, 0
+function V2(x, y) return setmetatable({ x = x, y = y }, { __sub = function(a, b) return V2(a.x - b.x, a.y - b.y) end }) end vec2 = V2
+local mt = getmetatable(vec3()) mt.__add = function(a, b) return vec3(a.x + b.x, a.y + b.y, a.z + b.z) end mt.__mul = function(a, k) return vec3(a.x * k, a.y * k, a.z * k) end
+for i = 0, N - 1 do CARS[i].look = vec3(0, 0, 1) CARS[i].aabbSize = vec3(2, 1, 5.4) CARS[i].aabbCenter = vec3() CARS[i].bodyTransform = {} end
+physics.disableCarCollisions = function(i, v) SANS[i] = v or nil end physics.raycastTrack = function() return 1.5 end
+ac.findNodes = function(n) local i = tonumber(n:match('%d+')) return { setVisible = function(_, v) CACHE[i] = not v or nil end } end
+ac.SimpleMesh = { carShape = function(i) return i end }
+render = { BlendMode = {}, CullMode = {}, DepthMode = {}, on = function(_, f) DESSINE = f end, setBlendMode = function() end, setCullMode = function() end, setDepthMode = function() end,
+  shaderedQuad = function() if PANNE then error('shader') end QUADS = QUADS + 1 end }
+ui.drawRect = function() end ui.drawQuadFilled = function() end ui.pushClipRect = function() end ui.popClipRect = function() end
+ui.MediaPlayer = function() local m = {} for _, k in ipairs({ 'setSource', 'setAutoPlay', 'setLooping', 'setVolume', 'setCurrentTime' }) do m[k] = function() return m end end m.play = function() BIPS = BIPS + 1 end return m end
+function compte(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end """
+# ---- tour de formation : 6 voitures qui roulent vraiment. Une IA immobile depuis 10 s sans protection est mise en abandon, comme dans le jeu
 def grille(conf='FORMATION = 1', avant='', joueur='nil'):
-    L = monde('formation', avant); L.execute('''Depart = { on = false }
-      JOUEUR = %s
+    L = monde('formation', "Tour = require('tour') " + DESSIN + avant); L.execute('''Depart = { on = false } G = require('grille')
+      JOUEUR = %s PUNI = {} IMMOBILE = {} ABANDONS = 0 M.penalty = function(s, w) PUNI[#PUNI + 1] = s .. w end M.jump = function() PUNI[#PUNI + 1] = 'DRIVE' end
       function run(s) for _ = 1, math.floor(s * 20 + 0.5) do
         for i = 0, N - 1 do local c = CARS[i] local v = SIM.isSessionStarted and (i == 0 and (JOUEUR and JOUEUR(c) or c.pilote or 150) or math.min(V.top[i] or 300, 250)) or 0
-          if V.tenu[i] or (i == 0 and V.lock > 0) or c.panne then v = 0 end
-          c.speedKmh = v c.dist = c.dist + v / 3.6 * 0.05
-          if c.dist >= (c.tours + 1) * L then c.tours = c.tours + 1 c.lapCount = c.tours end
-          c.splinePosition = (c.dist %% L) / L c.position = vec3(0, 0, c.dist %% L) end
-        V.lock = math.max(0, V.lock - 0.05) V.gear = math.max(0, V.gear - 0.05)
-        T = (T or 0) + 0.05 M.update(0.05, SIM, Radio) end end
+          if (i == 0 and V.gear > 0) or c.panne then v = 0 end
+          c.speedKmh = v c.velocity = vec3(0, 0, v / 3.6) c.dist = c.dist + v / 3.6 * 0.05 c.lapTimeMs = c.lapTimeMs + (SIM.isSessionStarted and 50 or 0)
+          if c.dist >= (c.tours + (GRILLE[i] > L / 2 and 2 or 1)) * L then c.tours = c.tours + 1 c.lapCount = c.tours c.previousLapTimeMs = c.lapTimeMs c.lapTimeMs = 0 end
+          IMMOBILE[i] = i > 0 and not c.panne and SIM.isSessionStarted and v < 1 and not V.garde[i] and (IMMOBILE[i] or 0) + 0.05 or 0
+          if IMMOBILE[i] > 10 then ABANDONS = ABANDONS + 1 end
+          V.garde[i] = nil
+          c.splinePosition = (c.dist %% L) / L c.position = vec3(COTE and COTE[i] or 0, 0, c.dist %% L) end
+        V.gear = math.max(0, V.gear - 0.05)
+        T = (T or 0) + 0.05 Tour.poll() M.update(0.05, SIM, Radio)
+        if T0 == nil and SIM.isSessionStarted and dits('form_vert') == 1 then T0 = T PLACE = {} for i = 0, N - 1 do PLACE[i] = CARS[i].dist - GRILLE[i] - L end end end end
       M.configure({ %s }) run(3) SIM.isSessionStarted = true T = 0''' % (joueur, conf)); return L
-RELANCE = """RELANCES = 0 ac.tryToStart = function() DEMANDES = (DEMANDES or 0) + 1 end
-ac.tryToRestartSession = function() RELANCES = RELANCES + 1 TR = T PLACE = {} for i = 0, N - 1 do PLACE[i] = CARS[i].dist - GRILLE[i] - L CARS[i].dist = GRILLE[i] CARS[i].tours = 0 CARS[i].lapCount = 0 end
-  SIM.isSessionStarted = false SIM.isInMainMenu = true M.configure(nil) M.configure({ FORMATION = 1 }) return true end """
-JUSQUE = 'while RELANCES == 0 and T < 600 do run(0.1) end'
+VERT = 'while not T0 and T < 600 do run(0.05) end '
+# le joueur ralentit et s'arrete a PILE metres de sa case, puis repart au vert
+def gare(pile): return 'function(c) if T0 then return 150 end local r = GRILLE[0] + L + (%s) - c.dist if r < 0.02 and not VITESSE then c.gear = 0 end return r < 0.02 and 0 or math.min(150, 4 + r * 1.5, r * 3.6 / 0.05) end' % pile
+
 @test
 def formation_complete():
-    L = grille(avant=RELANCE); L.execute('run(1)'); assert L.eval('M.on') and L.eval('Depart.on') and L.eval("dits('form_go')") == 1 and 'TOUR DE FORMATION' in L.eval('hud()')
-    assert L.eval('V.top[1]') < 200
-    L.execute('run(30)'); assert L.eval('M.on') and L.eval('RELANCES') == 0
-    L.execute(JUSQUE); assert L.eval('RELANCES') == 1 and L.eval('TR') < 260, L.eval('TR')
-    assert L.eval('M.restart') and not L.eval('M.on') and L.eval('Depart.on') is False
-    for i in range(6):
-        assert abs(L.eval('PLACE[%d]' % i)) < 60, (i, L.eval('PLACE[%d]' % i))   # chacun revenu a sa case
-        assert i == 0 or L.eval('V.top[%d]' % i) >= 1000
-    # grille du jeu : on demande le depart sans repasser par le menu, puis plus rien, meme en roulant longtemps
-    L.execute('run(3)'); assert 2 <= L.eval('DEMANDES') <= 4 and L.eval('M.restart')
-    L.execute('SIM.isInMainMenu = false SIM.isSessionStarted = true run(200)'); assert not L.eval('M.restart') and L.eval('RELANCES') == 1 and L.eval("dits('form_go')") == 1 and not L.eval('M.on')
+    L = grille(avant='SES.laps = 6 COTE = { [2] = -3 }', joueur=gare(0)); L.execute('run(1)'); assert L.eval('M.on') and L.eval('Depart.on') and L.eval("dits('form_go')") == 1 and 'À TOI' in L.eval('hud()')
+    L.execute('run(5)'); assert 'TOUR DE FORMATION' in L.eval('hud()') and 'ATTENDS' not in L.eval('hud()')
+    assert L.eval('ac.getSession(0).laps') == 5 and L.eval('ac.getCar(0).lapCount') == 0, 'le tour de formation ne se voit nulle part'
+    L.execute('run(30)'); assert L.eval('M.on') and L.eval('V.cote[2]') is None
+    L.execute(VERT); assert L.eval('T0') < 260 and not L.eval('M.on') and not L.eval('Depart.on') and L.eval('ABANDONS') == 0 and L.eval('#PUNI') == 0, L.eval('T0')
+    for i in range(6): assert abs(L.eval('PLACE[%d]' % i)) < 0.6, (i, L.eval('PLACE[%d]' % i))   # chacun sur sa case, sans relance ni teleportation
+    assert L.eval('next(V.pose)') is None and L.eval('SIM.isSessionStarted')
+    # la case 2 est a 3 m sur la droite de la trajectoire : l'IA y vient, puis rend la main en douceur
+    assert abs(abs(L.eval('V.cote[2]')) - 3) < 0.01 and L.eval('V.cote[2]') > 0
+    L.execute('run(1)'); assert all(L.eval('V.top[%d]' % i) >= 1000 for i in range(1, 6)) and 0 < L.eval('V.cote[2]') < 3
+    L.execute('run(12)'); assert L.eval('V.cote[2]') == 0 and L.eval('CARS[3].speedKmh') > 100 and L.eval('compte(SANS)') == 0, 'de nouveau solides'
+    # premier tour de course : du vert a la ligne, puis un tour ; le compteur du jeu a un tour de plus
+    L.execute('while CARS[0].tours < 2 do run(0.05) end TL = T run(0.1)'); attendu = (L.eval('TL') - L.eval('T0')) * 1000
+    assert L.eval('ac.getCar(0).lapCount') == 1 and abs(L.eval('ac.getCar(0).previousLapTimeMs') - attendu) < 150, (L.eval('ac.getCar(0).previousLapTimeMs'), attendu)
+    L.execute('run(100)'); assert L.eval("dits('form_go')") == 1 and L.eval("dits('form_vert')") == 1
     # course recommencee par le joueur : nouveau tour de formation
     L.execute('SIM.isSessionStarted = false run(2) SIM.isSessionStarted = true run(2)'); assert L.eval('M.on')
 
 @test
-def formation_menu_bloque():
-    # le jeu reste au menu apres la relance : on rend le menu, puis la course part sans second tour de formation
-    L = grille(avant=RELANCE); L.execute(JUSQUE + ' run(20)'); assert not L.eval('M.restart') and 'retour au menu' in L.eval('log()')
-    L.execute('SIM.isInMainMenu = false SIM.isSessionStarted = true run(5)'); assert not L.eval('M.on') and L.eval("dits('form_go')") == 1
+def formation_un_par_un():
+    # une voiture toutes les 1,5 s, dans l'ordre de la grille ; le joueur, 4e, voit quand partir ; ni feux de course, ni voiture crue bloquee
+    L = grille(avant='for i = 0, 5 do CARS[i].racePosition = i == 0 and 4 or i < 4 and i or i + 1 end', joueur='function(c) return 0 end')
+    L.execute('GO = {} for _ = 1, 200 do run(0.05) for i = 1, 5 do if not GO[i] and CARS[i].speedKmh > 1 then GO[i] = T end end if T < 4 then assert(hud():find("ATTENDS")) elseif T > 4.7 and T < 8 then assert(hud():find("VAS")) end end')
+    go = [L.eval('GO[%d]' % i) for i in range(1, 6)]
+    assert all(abs(g - a) < 0.4 for g, a in zip(go, (0, 1.5, 3, 6, 7.5))) and L.eval('compte(SANS)') == 0 and L.eval('ABANDONS') == 0, go
+    assert L.eval('STORE["gabyStrat.feux"]') == ''
 
 @test
-def formation_refusee():
-    # le jeu refuse de relancer la seance : tout le monde est relache et la course continue
-    for non in ('ac.tryToRestartSession = function() RELANCES = 1 return false end', 'ac.tryToRestartSession = function() RELANCES = 1 return true end'):
-        L = grille(avant=RELANCE + non); L.execute(JUSQUE + ' run(15)'); assert not L.eval('M.restart') and not L.eval('M.on') and 'continue' in L.eval('log()')
-        assert all(L.eval('V.top[%d]' % i) >= 1000 for i in range(1, 6)) and L.eval('V.lock') == 0
+def formation_feux():
+    L = grille(joueur=gare(0)); L.execute('while T < 600 and not log():find("en place") do run(0.05) end run(1)'); assert L.eval('T0') is None and L.eval('T') < 260
+    L.execute('ROUGES = 0 hud() while ROUGES == 0 do run(0.05) hud() end'); assert L.eval('T0') is None
+    L.execute('run(4.1) ROUGES = 0 hud()'); assert L.eval('ROUGES') == 5 and L.eval('T0') is None
+    L.execute(VERT + ' ROUGES = 0 hud()'); assert L.eval('ROUGES') == 0 and L.eval('V.gear') == 0 and L.eval('V.lock') == 0, 'rien ne retient le joueur'
+    # HUD CMRT present : son compte a rebours, et pas nos feux
+    L = grille(joueur=gare(0)); L.execute('F, M0 = {}, nil while not T0 and T < 600 do run(0.05) local v = tonumber(STORE["gabyStrat.feux"]) if v and v < 15000 then STORE["gabyStrat.feuxVus"] = 1 F[#F + 1] = v end if #F > 0 then ROUGES = 0 hud() M0 = math.max(M0 or 0, ROUGES) end end')
+    f = list(L.eval('F').values()); assert 8500 < f[0] <= 8750 and min(f[:-1]) < 100 and f[-1] == 0 and all(b <= a for a, b in zip(f, f[1:])) and f.count(1500) > 3 and L.eval('M0') == 0, f
+    L.execute('run(1)'); assert L.eval('STORE["gabyStrat.feux"]') < -800; L.execute('run(1)'); assert L.eval('STORE["gabyStrat.feux"]') == ''
+
+@test
+def point_mort():
+    # arrete avec un rapport : la case reste et demande le point mort ; au point mort elle disparait, la boite est tenue, puis les feux
+    L = grille(avant='VITESSE = true', joueur=gare(0)); L.execute('while not G.done do run(0.05) end run(2)')
+    assert 'Passe au point mort' in L.eval('hud()') and L.eval('V.gear') == 0
+    L.execute('CARS[0].gear = 0 run(0.1) QUADS = 0 DESSINE()')
+    assert L.eval('QUADS') == 0 and 'EN PLACE' in L.eval('hud()') and 'TA CASE' not in L.eval('hud()') and L.eval('T0') is None
+    L.execute(VERT); assert L.eval('T0') and L.eval('#PUNI') == 0
+    # boite automatique, jamais au point mort : l'arret prolonge suffit
+    L = grille(avant='VITESSE = true', joueur=gare(2)); L.execute(VERT); assert L.eval('T0') < 260 and list(L.eval('PUNI').values()) == ['5DEVANT TA CASE']
+
+@test
+def depart_anticipe():
+    pose = "while T < 600 and not log():find('en place') do run(0.05) end "
+    # il bouge pendant qu'on attend les derniers : la case revient, pas de penalite, et le depart attend qu'il se replace
+    L = grille(joueur=gare(0)); L.execute(pose + 'local c = CARS[0] c.gear = 1 VITESSE = true GRILLE[0] = GRILLE[0] + 1 run(1)')
+    assert 'Passe au point mort' in L.eval('hud()') or 'recule' in L.eval('hud()') or 'Recule' in L.eval('hud()'); assert L.eval('#PUNI') == 0
+    # il part feux allumes : penalite, une seule fois, et la course part quand meme
+    L = grille(joueur=gare(0)); L.execute(pose + 'ROUGES = 0 while ROUGES == 0 do run(0.05) hud() end run(1) JOUEUR = function() return 60 end ' + VERT + ' run(5)')
+    assert L.eval('T0') and list(L.eval('PUNI').values()) == ['DRIVE'], list(L.eval('PUNI').values())
+
+@test
+def joueur_reste_ou_il_est():
+    # trop loin : tant pis, rien d'autre ; trop avance : penalite
+    for pile, puni in ((-4, []), (0.4, []), (2, ['5DEVANT TA CASE']), (12, ['10DEVANT TA CASE'])):
+        L = grille(joueur=gare(pile)); L.execute(VERT)
+        assert abs(L.eval('PLACE[0]') - pile) < 0.4 and list(L.eval('PUNI').values()) == puni, (pile, L.eval('PLACE[0]'), list(L.eval('PUNI').values()))
+    # ne s'arrete pas du tout : depart anticipe
+    L = grille(); L.execute(VERT); assert list(L.eval('PUNI').values()) == ['10CASE DÉPASSÉE']
 
 @test
 def pepin_et_retour():
@@ -173,68 +232,52 @@ def pepin_et_retour():
 
 @test
 def formation_retardataires():
-    # joueur lent, voiture en panne, joueur arrete dans le dernier virage : la relance vient quand meme, vite apres les premiers
-    for joueur, plus in (('function() return 90 end', ''), ('nil', 'CARS[3].panne = true'), ('function(c) return c.dist < 2 * L - 600 and 150 or 0 end', '')):
-        L = grille(avant=RELANCE + plus, joueur=joueur); L.execute(JUSQUE); assert L.eval('RELANCES') == 1 and L.eval('TR') < 430, (joueur, plus, L.eval('TR'))
-    # ligne d'arrivee avant la grille (Monza) : personne n'est arrete 300 m avant sa case
-    L = grille(avant=RELANCE + ' for i = 0, N - 1 do GRILLE[i] = GRILLE[i] - L + 340 CARS[i].dist = GRILLE[i] CARS[i].splinePosition = GRILLE[i] / L CARS[i].position = vec3(0, 0, GRILLE[i]) end')
-    L.execute(JUSQUE); assert all(abs(L.eval('PLACE[%d]' % i)) < 60 for i in range(1, 6)), [L.eval('PLACE[%d]' % i) for i in range(6)]
+    # joueur tres lent, voiture en panne, joueur arrete dans le dernier virage : le depart vient quand meme
+    for joueur, plus in (('function() return 90 end', ''), (gare(0), 'CARS[3].panne = true'), ('function(c) return c.dist < 2 * L - 600 and 150 or 0 end', '')):
+        L = grille(avant=plus, joueur=joueur); L.execute(VERT); assert L.eval('T0') and L.eval('T0') < 500 and L.eval('ABANDONS') == 0, (joueur, plus, L.eval('T0'))
+        if 'CARS[3]' not in plus: assert all(abs(L.eval('PLACE[%d]' % i)) < 0.6 for i in range(1, 6))
+    # ligne d'arrivee avant la grille (Monza) : le tour du jeu est deja commence au vert
+    L = grille(avant=' SES.laps = 6 for i = 0, N - 1 do GRILLE[i] = GRILLE[i] - L + 340 CARS[i].dist = GRILLE[i] CARS[i].splinePosition = GRILLE[i] / L CARS[i].position = vec3(0, 0, GRILLE[i]) end', joueur=gare(0))
+    L.execute(VERT); assert all(abs(L.eval('PLACE[%d]' % i)) < 0.6 for i in range(6)), [L.eval('PLACE[%d]' % i) for i in range(6)]
+    assert L.eval('CARS[0].lapCount') == 1 and L.eval('ac.getCar(0).lapCount') == 0
+    L.execute('while CARS[0].tours < 2 do run(0.05) end TL = T run(0.1)'); assert abs(L.eval('ac.getCar(0).previousLapTimeMs') - (L.eval('TL') - L.eval('T0')) * 1000) < 150
     # joueur trop rapide : gaz coupes
     L = grille(joueur='function() return 300 end'); L.execute('run(10)'); assert L.eval('V.coupe') > 10
 
-# ---- mise en grille : adversaires transparents, cadre de la case, radar
-DESSIN = RELANCE + """ SANS, CACHE, QUADS, FORMES, BIPS = {}, {}, 0, 0, 0
-function V2(x, y) return setmetatable({ x = x, y = y }, { __sub = function(a, b) return V2(a.x - b.x, a.y - b.y) end }) end vec2 = V2
-local mt = getmetatable(vec3()) mt.__add = function(a, b) return vec3(a.x + b.x, a.y + b.y, a.z + b.z) end mt.__mul = function(a, k) return vec3(a.x * k, a.y * k, a.z * k) end
-for i = 0, N - 1 do CARS[i].look = vec3(0, 0, 1) CARS[i].aabbSize = vec3(2, 1, 5.4) CARS[i].aabbCenter = vec3() CARS[i].bodyTransform = {} end
-physics.disableCarCollisions = function(i, v) SANS[i] = v or nil end physics.raycastTrack = function() return 1.5 end
-ac.findNodes = function(n) local i = tonumber(n:match('%d+')) return { setVisible = function(_, v) CACHE[i] = not v or nil end } end
-ac.SimpleMesh = { carShape = function(i) return i end }
-render = { BlendMode = {}, CullMode = {}, DepthMode = {}, on = function(_, f) DESSINE = f end, setBlendMode = function() end, setCullMode = function() end, setDepthMode = function() end,
-  shaderedQuad = function() QUADS = QUADS + 1 end, mesh = function() if PANNE then error('shader') end FORMES = FORMES + 1 return true end }
-ui.drawRect = function() end ui.drawQuadFilled = function() end ui.pushClipRect = function() end ui.popClipRect = function() end
-ui.MediaPlayer = function() local m = {} for _, k in ipairs({ 'setSource', 'setAutoPlay', 'setLooping', 'setVolume', 'setCurrentTime' }) do m[k] = function() return m end end m.play = function() BIPS = BIPS + 1 end return m end
-function compte(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end """
-# le joueur ralentit et s'arrete a PILE metres de sa case
-def gare(pile): return 'function(c) local r = GRILLE[0] + L + (%s) - c.dist return r < 0.02 and 0 or math.min(150, 4 + r * 1.5, r * 3.6 / 0.05) end' % pile
-
+# ---- mise en grille : adversaires sans contact, cadre de la case, radar
 @test
-def grille_fantomes_et_note():
-    L = grille(avant=DESSIN, joueur=gare(0)); L.execute('G = require("grille") run(20) DESSINE()')
+def grille_note():
+    L = grille(avant='VITESSE = true', joueur=gare(0)); L.execute('run(20) DESSINE()')
     assert L.eval('compte(SANS)') == 0 and L.eval('QUADS') == 0, 'rien pendant le tour'
     L.execute('while CARS[0].dist < GRILLE[0] + L - 100 do run(0.05) end DESSINE() run(0.05)')
-    assert L.eval('compte(SANS)') == 5 and L.eval('compte(CACHE)') == 5 and L.eval('SANS[0]') is None and L.eval('FORMES') == 5 and L.eval('QUADS') == 13
+    assert L.eval('compte(SANS)') == 5 and L.eval('compte(CACHE)') == 0 and L.eval('SANS[0]') is None and L.eval('QUADS') == 13
     assert 'TA CASE' in L.eval('hud()') and 'Encore' in L.eval('hud()')
-    L.execute('while V.lock == 0 do run(0.05) end run(0.1)'); assert 'PARFAIT' in L.eval('hud()') and L.eval('G.done.note') == 100 and L.eval('BIPS') > 5
-    L.execute(JUSQUE.replace('0.1', '0.05')); assert L.eval('compte(SANS)') == 5, 'encore sans contact tant que la course n\'est pas remise en place'
-    L.execute('run(0.1)'); assert L.eval('compte(SANS)') == 0 and L.eval('compte(CACHE)') == 0 and L.eval('RELANCES') == 1
-    # mal place : la note baisse ; depasse : on le dit
+    L.execute('while not G.done do run(0.05) end'); assert 'PARFAIT' in L.eval('hud()') and L.eval('G.done.note') == 100 and L.eval('BIPS') > 5
     notes = []
     for pile in (0.8, 2.5, -2):
-        L = grille(avant=DESSIN, joueur=gare(pile)); L.execute('G = require("grille") while V.lock == 0 and T < 400 do run(0.05) end'); notes.append(L.eval('G.done.note'))
+        L = grille(avant='VITESSE = true', joueur=gare(pile)); L.execute('while not G.done and T < 400 do run(0.05) end'); notes.append(L.eval('G.done.note'))
+        assert ('pénalité' in L.eval('hud()')) == (pile > 0), pile
     assert 80 < notes[0] < 95 and 40 < notes[1] < 60 and 50 < notes[2] < 70, notes
     # sens : a gauche de la case (+x), on conseille la droite
     L.execute('CARS[0].position = vec3(0.8, 0, GRILLE[0]) CARS[0].look = vec3(0.1, 0, 1) r = G.measure()'); assert L.eval('r.side') > 0 and L.eval('r.angle') > 5 and 'droite' in L.eval('G.advice(r)')
-    L.execute('CARS[0].position = vec3(0, 0, GRILLE[0] + 2) r = G.measure()'); assert 'Trop loin de 2.0' in L.eval('G.advice(r)')
+    L.execute('CARS[0].position = vec3(0, 0, GRILLE[0] + 2) r = G.measure()'); assert 'Trop avancé de 2.0' in L.eval('G.advice(r)')
 
 @test
 def carambolage_traversable():
-    # voiture arretee en plein tour : traversable au bout de 3 s, les autres restent solides, puis tout est rendu a la relance
-    L = grille(avant=DESSIN, joueur=gare(0)); L.execute('run(20) CARS[3].panne = true run(2)'); assert L.eval('compte(SANS)') == 0
+    # voiture arretee en plein tour : traversable au bout de 3 s, les autres restent solides
+    L = grille(joueur=gare(0)); L.execute('run(20) CARS[3].panne = true run(2)'); assert L.eval('compte(SANS)') == 0
     L.execute('run(2)'); assert L.eval('SANS[3]') and L.eval('compte(SANS)') == 1
-    L.execute(JUSQUE + ' run(0.1)'); assert L.eval('compte(SANS)') == 0 and L.eval('compte(CACHE)') == 0
 
 @test
 def grille_toujours_rendue():
-    pres = 'G = require("grille") while CARS[0].dist < GRILLE[0] + L - 100 do run(0.05) end DESSINE() run(0.05)'
-    # relance refusee : les voitures collees au joueur attendent qu'il s'eloigne, les autres redeviennent solides
-    L = grille(avant=DESSIN, joueur=gare(0)); L.execute(pres + ' assert(compte(SANS) == 5) CARS[1].position = vec3(1, 0, CARS[0].position.z) for i = 2, 5 do CARS[i].position = vec3(0, 0, 0) end G.leave()')
-    assert L.eval('compte(SANS)') == 1 and L.eval('CACHE[1]') is True and L.eval('compte(CACHE)') == 1
-    L.execute('SIM.isPaused = true CARS[1].position = vec3(50, 0, 0) M.on = false M.update(0.05, SIM, Radio)'); assert L.eval('compte(SANS)') == 0 and L.eval('compte(CACHE)') == 0
-    # dessin impossible : les adversaires restent visibles, toujours sans contact
-    L = grille(avant=DESSIN + ' PANNE = true', joueur=gare(0)); L.execute(pres); assert L.eval('compte(CACHE)') == 0 and L.eval('compte(SANS)') == 5 and 'dessin' in L.eval('log()')
-    # course recommencee en pleine approche
-    L = grille(avant=DESSIN, joueur=gare(0)); L.execute(pres + ' SIM.isSessionStarted = false run(0.1)'); assert L.eval('compte(SANS)') == 0 and L.eval('compte(CACHE)') == 0
+    # erreur en plein placement : tout le monde est relache ; les voitures l'une dans l'autre attendent d'etre separees
+    L = grille(joueur=gare(0)); L.execute('while CARS[0].dist < GRILLE[0] + L - 100 do run(0.05) end DESSINE() run(0.05) assert(compte(SANS) == 5)')
+    L.execute('for i = 0, 5 do CARS[i].position = vec3(0, 0, i * 20) end CARS[1].position = vec3(1, 0, 1) G.leave()'); assert L.eval('compte(SANS)') == 1
+    L.execute('CARS[1].position = vec3(50, 0, 0) SIM.isPaused = true M.on = false M.update(0.05, SIM, Radio)'); assert L.eval('compte(SANS)') == 0
+    L = grille(joueur=gare(0)); L.execute('run(20) local f = G.update G.update = function() error("panne") end run(0.1) G.update = f run(1)')
+    assert not L.eval('M.on') and 'erreur' in L.eval('log()') and all(L.eval('V.top[%d]' % i) >= 1000 for i in range(1, 6))
+    # dessin impossible : le reste continue
+    L = grille(avant='PANNE = true', joueur=gare(0)); L.execute('while CARS[0].dist < GRILLE[0] + L - 100 do run(0.05) end DESSINE() run(0.05)'); assert 'dessin' in L.eval('log()') and L.eval('compte(SANS)') == 5
 
 @test
 def formation_absente():
