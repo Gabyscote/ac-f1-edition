@@ -5,6 +5,7 @@
 -- a la retraite. Elle bloquait aussi les drapeaux jaunes d'AC (drapeau vert force) en essais et en qualifs. Maintenant c'est ici que tout se decide :
 --   1) une voiture arretee = drapeau jaune a cet endroit, et rien d'autre ;
 --   2) VSC seulement si la piste reste vraiment bouchee (voir C.vsc*), avec un nombre limite par course.
+--   En course, sous un jaune : on leve le pied et on ne double pas, toi et les IA (voir updateYellow). Sinon, penalite.
 --   3) drapeau bleu : voiture sur le point de prendre un tour, ou classe plus rapide en endurance. Les IA doublees levent un peu le pied.
 -- Nuzzi (corrige par le launcher, marque F1E_DC) execute la VSC decidee ici et montre ses drapeaux bleus ; la ou il ne tourne pas (sprint,
 -- endurance, course perso), ce module le fait.
@@ -19,6 +20,14 @@ local C = {
   stopSpeed = 16,       -- km/h : en dessous, la voiture est consideree comme arretee
   goSpeed = 40,         -- km/h : au dessus, elle est repartie
   yellowAfter = 2.5,    -- s a l'arret avant le jaune (un tete-a-queue rattrape ne compte pas)
+  raceOn = 4,           -- ... en course, voiture arretee sur la piste
+  raceOff = 6,          -- ... en course, hors de la piste : souvent elle repart seule
+  again = 30, againOff = 12, -- s : hors piste, au meme endroit qu'un jaune fini depuis moins de 30 s, il faut 12 s
+  slowFrom = 300, slowTo = 40, -- m avant et apres l'incident : la, on leve le pied et on ne double pas
+  slowOne = 0.9, slowTwo = 0.75, slowMin = 90, -- vitesse gardee par les IA (jaune, double jaune), jamais sous 90 km/h
+  notice = 3,           -- s de jaune avant d'arriver dans la zone : moins que ca, tu n'es pas juge sur ta vitesse
+  back = 8, backAi = 6, -- s pour rendre une place prise sous jaune
+  pen = 5,              -- s de penalite
   zone = 350,           -- m : les voitures arretees plus pres que ca forment un seul incident
   linger = 2,           -- s de jaune en plus une fois la zone degagee
   flagAhead = 1500,     -- m : drapeau agite dans le HUD quand l'incident est a moins que ca devant toi
@@ -29,8 +38,8 @@ local C = {
   vscThree = 6,         -- s : trois voitures ou plus au meme endroit
   vscGap = 180,         -- s minimum entre deux VSC
   vscMin = 20, vscMax = 75, -- duree (s) avant l'annonce de la fin
-  clearRace = 20,       -- s a l'arret avant de degager une IA vers les stands (course)
-  clearFree = 25,       -- ... en essais et en qualifs
+  clearRace = 20,       -- s a l'arret avant l'abandon d'une IA (course)
+  clearFree = 25,       -- ... avant son retour au stand, d'ou elle repart (essais et qualifs)
   blueOn = 1.2,         -- s : drapeau bleu quand la voiture qui double est plus pres que ca (45 m au moins)
   blueOff = 2,          -- s : fin du drapeau si elle retombe plus loin
   blueLap = 0.75,       -- gaz max d'une IA qui se fait prendre un tour (valeur de Nuzzi)
@@ -58,7 +67,9 @@ local function release(i)
 end
 
 -- l'accelerateur de cette voiture est-il deja limite ici (VSC, drapeau bleu) ?
-function D.tient(i) return S.capped[i] ~= nil or S.blue[i] ~= nil end
+function D.tient(i) return S.capped[i] ~= nil or S.blue[i] ~= nil or S.slow[i] ~= nil or S.rend[i] ~= nil end
+-- cette voiture est-elle dans une zone de drapeau jaune ? (combat.lua : pas de depassement)
+function D.jaune(i) return S.slow[i] ~= nil or S.rend[i] ~= nil end
 
 -- « aucun drapeau » rend la main au jeu mais laisse le dernier affiche (jaune ou bleu jusqu'a l'arrivee, vu en jeu) :
 -- on remet donc le vert, puis on rend la main au passage suivant. Quand Nuzzi tourne, il garde le vert comme lui.
@@ -67,15 +78,27 @@ local function clearFlag(nuzzi)
   return not nuzzi
 end
 
+-- zones jaunes : tout le monde est relache
+local function freeYellow()
+  for _, t in ipairs({ S.slow, S.rend }) do
+    for i in pairs(t) do if i > 0 and not S.capped[i] then pcall(physics.setAITopSpeed, i, 1e9); pcall(physics.setAIThrottleLimit, i, S.blue[i] and S.blue[i].limit or 1) end end
+  end
+  S.slow, S.rend, S.pass = {}, {}, {}
+end
+-- retour en arriere : les places prises et les zones d'avant n'existent plus
+function D.jump() freeYellow() end
+
 function D.reset()
   local rendre = false
   if S then
+    freeYellow()
     for i in pairs(S.capped) do release(i) end
     for i in pairs(S.blue) do if i > 0 then pcall(physics.setAIThrottleLimit, i, 1) end end
+    for i in pairs(S.out) do pcall(physics.setGentleStop, i, false); pcall(physics.setAIThrottleLimit, i, 1) end
     rendre = S.rendre or false
     if S.flag then rendre = clearFlag(S.nuzziSeen) end
   end
-  S = { t = 0, acc = 0, cars = {}, inc = {}, nextId = 1, pub = {}, capped = {}, blue = {}, blueT = {}, rendre = rendre, pace = {}, vsc = nil, vscCount = 0, vscEnd = -999, vmax = 0, flag = false, ack = nil, ackT = -99, nuzziSeen = false }
+  S = { slow = {}, rend = {}, pass = {}, old = {}, told = 0, nYel = 0, yelT = 0, t = 0, acc = 0, cars = {}, out = {}, inc = {}, nextId = 1, pub = {}, capped = {}, blue = {}, blueT = {}, rendre = rendre, pace = {}, vsc = nil, vscCount = 0, vscEnd = -999, vmax = 0, flag = false, ack = nil, ackT = -99, nuzziSeen = false }
   D.track = newTrack()
   store('dcVsc', 0); store('dcText', '')
 end
@@ -144,6 +167,7 @@ local function watchCars(dt, sim, race, scCar, clear)
     if c and i ~= scCar and i ~= ghost and c.isActive ~= false then
       local st = S.cars[i]
       if not st then st = { t = 0, moved = false }; S.cars[i] = st end
+      if S.out[i] then pcall(physics.setAIThrottleLimit, i, 0); pcall(physics.setGentleStop, i, true) end -- abandon : elle reste au stand
       if c.isInPitlane or c.isInPit or c.isRaceFinished then st.t = 0; st.moved = false
       else
         local v = c.speedKmh
@@ -152,28 +176,39 @@ local function watchCars(dt, sim, race, scCar, clear)
         elseif v < C.stopSpeed and st.moved then st.t = st.t + dt end
         st.s = c.splinePosition % 1
         st.on = (c.wheelsOutside or 0) <= 2
-        -- IA coincee : retour aux stands, elle repart ensuite. Les voitures ne s'empilent plus au meme endroit.
+        -- IA coincee. En course : abandon, degats gardes. En essais et en qualifs : retour au stand, d'ou elle peut repartir.
         if clear and i > 0 and c.isAIControlled ~= false and st.t > (race and C.clearRace or C.clearFree) then
           st.t = 0; st.moved = false
-          pcall(physics.teleportCarTo, i, ac.SpawnSet.Pits)
-          ac.log('[F1E direction] ' .. tostring(ac.getDriverName(i)) .. ' coincee : renvoyee aux stands')
+          if race then S.out[i] = true end
+          pcall(physics.teleportCarTo, i, ac.SpawnSet.Pits, race == true)
+          ac.log('[F1E direction] ' .. tostring(ac.getDriverName(i)) .. ' coincee : ' .. (race and 'abandon' or 'renvoyee aux stands'))
         end
       end
     end
   end
 end
 
-local function updateIncidents(sim)
+-- s a l'arret avant le jaune
+local function patience(st, race, L)
+  if not race then return C.yellowAfter end
+  if st.on then return C.raceOn end
+  for _, o in ipairs(S.old) do if S.t - o.t < C.again and gapM(o.s, st.s, L) <= C.zone then return C.againOff end end
+  return C.raceOff
+end
+local function updateIncidents(sim, race)
   local L = (sim.trackLengthM or 0) > 500 and sim.trackLengthM or 5000
   for _, e in ipairs(S.inc) do e.cars = {}; e.tMax = 0; e.on = false; e.ai = 0 end
   for i = 0, sim.carsCount - 1 do
     local st = S.cars[i]
-    if st and st.t >= C.yellowAfter then
+    if st and st.t > 0 and st.s then
       local best
       for _, e in ipairs(S.inc) do local g = gapM(e.s, st.s, L); if g <= C.zone and (not best or g < best.g) then best = { e = e, g = g } end end
       local e = best and best.e
+      -- deja un jaune ici : elle s'y ajoute vite ; sinon il faut attendre
+      if st.t < (e and C.yellowAfter or patience(st, race, L)) then goto next end
       if not e then
-        e = { id = S.nextId, s = st.s, cars = {}, tMax = 0, on = false, ai = 0 }
+        S.nYel = S.nYel + 1
+        e = { t0 = S.t, id = S.nextId, s = st.s, cars = {}, tMax = 0, on = false, ai = 0 }
         S.nextId = S.nextId + 1
         e.sector, e.turn, e.name, e.where = placeOf(sim, st.s)
         S.inc[#S.inc + 1] = e
@@ -184,8 +219,19 @@ local function updateIncidents(sim)
       if i > 0 then e.ai = e.ai + 1; e.tMax = math.max(e.tMax, st.t); if st.on then e.on = true end end
       e.seen = S.t
     end
+    ::next::
   end
-  for k = #S.inc, 1, -1 do if S.t - (S.inc[k].seen or 0) > C.linger then table.remove(S.inc, k) end end
+  for k = #S.inc, 1, -1 do
+    local e = S.inc[k]
+    if S.t - (e.seen or 0) > C.linger then
+      table.remove(S.inc, k)
+      S.old[#S.old + 1] = { s = e.s, t = S.t }
+      if #S.old > 6 then table.remove(S.old, 1) end
+      S.yelT = S.yelT + S.t - e.t0
+      -- pour juger en jeu s'il y en a trop
+      ac.log(string.format('[F1E direction] fin du jaune, %s ; %d depuis le debut, %.0f s en tout', e.where, S.nYel, S.yelT))
+    end
+  end
 end
 
 -- ---------- VSC ----------
@@ -315,6 +361,90 @@ local function updateBlue(sim, scCar)
   S.blue = new
 end
 
+-- ---------- drapeaux jaunes : lever le pied, ne pas doubler (course) ----------
+-- S.slow[i] : voiture dans une zone, { e = incident, v0 = vitesse a l'entree, ... } ; S.pass['a:b'] : a a pris la place de b sous jaune
+local function ahead(a, b, L) return ((b.splinePosition - a.splinePosition + 0.5) % 1 - 0.5) * L end   -- m de b devant a
+local function updateYellow(dt, sim, scCar)
+  if S.vsc or nuzziRuns() and tonumber(ac.load('gabyStrat.dcVsc') or 0) > 0 or ac.load('gabyStrat.sc') == 1 then
+    if next(S.slow) or next(S.rend) or next(S.pass) then freeYellow() end
+    return
+  end
+  if #S.inc == 0 and not next(S.slow) and not next(S.pass) then return end
+  local L = (sim.trackLengthM or 0) > 500 and sim.trackLengthM or 5000
+  local ghost = tonumber(D.cfg.MPGHOST or -1) or -1
+  local run = {}
+  for i = 0, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if c and i ~= scCar and i ~= ghost and c.isActive ~= false and not S.out[i] and not (c.isInPitlane or c.isInPit or c.isRaceFinished or c.isRetired) and c.speedKmh > C.goSpeed then run[i] = c end
+  end
+  -- 1) qui est dans une zone ?
+  for i = 0, sim.carsCount - 1 do
+    local c, z, e, d = run[i], S.slow[i], nil, nil
+    if c then
+      for _, x in ipairs(S.inc) do
+        local k = ((x.s - c.splinePosition + 0.5) % 1 - 0.5) * L
+        if k < C.slowFrom and k > -C.slowTo and (not d or k < d) then e, d = x, k end
+      end
+    end
+    if z and z.e ~= e then
+      -- sortie : le joueur a-t-il leve le pied ? Seulement s'il a vu le jaune a temps et traverse toute la zone, incident encore la
+      if i == 0 and c and z.judge and z.d < 0 and S.t - (z.e.seen or 0) < 0.3 and z.lift < 0.3 and z.vmin > z.v0 * 0.92 then
+        if D.penalty then D.penalty(0, C.pen, 'vite') end
+        ac.log('[F1E direction] joueur : pas leve le pied sous jaune')
+      end
+      if i > 0 then pcall(physics.setAITopSpeed, i, 1e9); pcall(physics.setAIThrottleLimit, i, S.blue[i] and S.blue[i].limit or 1) end
+      z = nil
+    end
+    if e and not z then
+      z = { e = e, v0 = c.speedKmh, vmin = c.speedKmh, cap = c.speedKmh, lift = 0, d = d, judge = d > C.slowFrom * 0.6 and S.t - e.t0 >= C.notice, before = {} }
+      for j, b in pairs(run) do
+        local g = j ~= i and ahead(c, b, L)
+        -- doubler une voiture sous drapeau bleu reste permis
+        if g and g > 0 and g < 200 and not (S.blue[j] and S.blue[j].by == i) then z.before[j] = true end
+      end
+    end
+    S.slow[i] = z
+    if z then
+      z.d, z.vmin = d, math.min(z.vmin, c.speedKmh)
+      if (c.gas or 0) < 0.5 then z.lift = z.lift + dt end
+      -- 2) depassements
+      for j in pairs(z.before) do
+        local b = run[j]
+        -- sortie, arretee ou bien plus lente (abimee, elle laisse passer) : ce n'est pas un depassement
+        if not b or b.speedKmh < 60 or b.speedKmh < c.speedKmh * 0.7 or (b.wheelsOutside or 0) > 2 then z.before[j] = nil
+        elseif ahead(c, b, L) < -5 then
+          z.before[j] = nil
+          S.pass[i .. ':' .. j] = { a = i, b = j, t = 0 }
+          if i == 0 and D.tell then D.tell('DÉPASSÉ SOUS JAUNE : REDONNE LA PLACE') end
+        end
+      end
+      if i > 0 then
+        local double = #z.e.cars >= 2 or z.e.on
+        z.cap = math.max(math.min(z.v0, C.slowMin), z.v0 * (double and C.slowTwo or C.slowOne), z.cap - 25 * dt)
+        pcall(physics.setAITopSpeed, i, z.cap)
+        pcall(physics.setAIThrottleLimit, i, math.min(c.speedKmh > z.cap + 4 and 0.2 or 0.8, S.blue[i] and S.blue[i].limit or 1))
+      end
+    end
+  end
+  -- 3) places a rendre
+  local rend = {}
+  for k, p in pairs(S.pass) do
+    local a, b = run[p.a], run[p.b]
+    p.t = p.t + dt
+    if not a or not b or b.speedKmh < 60 or (b.wheelsOutside or 0) > 2 or ahead(a, b, L) > 0 then S.pass[k] = nil
+    elseif p.t >= (p.a == 0 and C.back or C.backAi) then
+      S.pass[k] = nil
+      ac.log('[F1E direction] ' .. (p.a == 0 and 'joueur' or tostring(ac.getDriverName(p.a))) .. ' a double sous jaune')
+      if D.penalty then D.penalty(p.a, C.pen, 'double') end
+    elseif p.a > 0 then rend[p.a] = true; pcall(physics.setAIThrottleLimit, p.a, 0.35) end
+  end
+  for i in pairs(S.rend) do if not rend[i] and not S.slow[i] then pcall(physics.setAIThrottleLimit, i, S.blue[i] and S.blue[i].limit or 1) end end
+  S.rend = rend
+  -- rappel de la regle : deux fois par course, pas plus
+  local z = S.slow[0]
+  if z and S.told < 2 and not z.e.told and z.d > 80 then z.e.told = true; S.told = S.told + 1; if D.tell then D.tell('DRAPEAU JAUNE : LÈVE LE PIED, NE DOUBLE PAS') end end
+end
+
 -- ---------- etat publie ----------
 local function publish(sim, race)
   local T = D.track
@@ -377,9 +507,9 @@ function D.update(dt, sim, opts)
   local step = S.acc; S.acc = 0
   if race and S.t < C.raceQuiet then return end
   watchCars(step, sim, race, opts.scCar or -1, opts.clear or not race)
-  updateIncidents(sim)
+  updateIncidents(sim, race)
   if race then updateVsc(sim, ac.getSession(sim.currentSessionIndex)) end
-  if race then updateBlue(sim, opts.scCar or -1) end
+  if race then updateBlue(sim, opts.scCar or -1); updateYellow(step, sim, opts.scCar or -1) end
   publish(sim, race)
   if race then applyLimit(step, sim, opts.scCar or -1) end
 end

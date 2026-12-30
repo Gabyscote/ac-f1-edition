@@ -49,6 +49,8 @@ function debrief(rep) {
   if (rep.penalty && rep.penalty.infractions) out.push(rep.penalty.exitSeconds ? 'Les limites de piste nous ont coûté ' + rep.penalty.exitSeconds + ' s. À corriger.' : rep.penalty.infractions + ' avertissement(s) pour les limites de piste, attention.');
   if (rep.penalty && rep.penalty.contactSeconds) out.push('Contacts dont tu es responsable : +' + rep.penalty.contactSeconds + ' s.');
   if (rep.penalty && rep.penalty.gridSeconds) out.push('Départ (devant ta case, ou drive-through pas fait) : +' + rep.penalty.gridSeconds + ' s.');
+  if (rep.penalty && rep.penalty.yellowSeconds) out.push('Drapeau jaune pas respecté : +' + rep.penalty.yellowSeconds + ' s.');
+  if (rep.penalty && rep.penalty.servedSeconds) out.push('Pénalités faites pendant l\'arrêt au stand : ' + rep.penalty.servedSeconds + ' s, pas ajoutées à l\'arrivée.');
   if (rep.penalty && rep.penalty.tyreSeconds) out.push('Un seul type de pneus utilisé : +' + rep.penalty.tyreSeconds + ' s (il faut deux types différents).');
   else if (me.cuts > 2) out.push(me.cuts + ' tours invalidés pour les limites de piste.');
   if (me.pits === 0 && me.laps && me.laps.length > 20) out.push('Aucun arrêt sur une course longue : risqué, surveille l\'usure.');
@@ -79,7 +81,7 @@ function reportView(rep, compact) {
     tile('Rythme (médiane)', fmtT(me.pace), mate && mate.pace ? mate.name.split(' ').pop() + ' : ' + fmtT(mate.pace) : ''),
     mate ? tile('Vs coéquipier (rythme)', paceGap == null ? '—' : (paceGap <= 0 ? '−' : '+') + Math.abs(paceGap).toFixed(3).replace('.', ',') + ' s', mate.name + (mate.dnf ? ' (abandon)' : ' · P' + mate.finish), paceGap == null ? '' : paceGap <= 0 ? 'okc' : 'red') : null,
     tile('Stratégie', me.pits + ' arrêt' + (me.pits > 1 ? 's' : ''), me.stints.map(x => ((TY[x.tyre] || x.tyre) ? (TY[x.tyre] || x.tyre) + ' ' : '') + x.laps + ' tours').join(' → ')),
-    rep.penalty ? tile('Sorties (' + rep.penalty.tolerance + ' tolérées)', rep.penalty.infractions + ' / ' + rep.penalty.tolerance, rep.penalty.seconds ? 'Pénalité : +' + rep.penalty.seconds + ' s au temps final' + ' (' + [['limites de piste', 'exitSeconds'], ['contacts', 'contactSeconds'], ['pneus', 'tyreSeconds'], ['départ', 'gridSeconds']].filter(x => rep.penalty[x[1]]).map(x => x[0] + ' ' + rep.penalty[x[1]] + ' s').join(', ') + ')' : 'Aucune pénalité', rep.penalty.seconds ? 'red' : 'okc')
+    rep.penalty ? tile('Sorties (' + rep.penalty.tolerance + ' tolérées)', rep.penalty.infractions + ' / ' + rep.penalty.tolerance, rep.penalty.seconds ? 'Pénalité : +' + rep.penalty.seconds + ' s au temps final' + ' (' + [['limites de piste', 'exitSeconds'], ['contacts', 'contactSeconds'], ['pneus', 'tyreSeconds'], ['départ', 'gridSeconds'], ['drapeau jaune', 'yellowSeconds'], ['déjà faites au stand', 'servedSeconds']].filter(x => rep.penalty[x[1]]).map(x => x[0] + ' ' + rep.penalty[x[1]] + ' s').join(', ') + ')' : 'Aucune pénalité', rep.penalty.seconds ? 'red' : 'okc')
       : me.cuts ? tile('Limites de piste', me.cuts + ' tour' + (me.cuts > 1 ? 's' : ''), 'non valide' + (me.cuts > 1 ? 's' : '') + ' (piste coupée)', 'red') : null));
   const db = debrief(rep);
 

@@ -1,10 +1,12 @@
 -- Qualifications en trois phases dans une seule seance d'Assetto Corsa (AC F1 Edition).
--- A la fin de Q1 et de Q2, les tours deja commences vont au bout, puis les derniers rentrent au stand et n'en ressortent plus.
+-- A la fin de Q1 et de Q2, les tours deja commences vont au bout, puis les derniers rentrent au stand en roulant et n'en ressortent plus.
 -- Les chronos se gardent d'une phase a l'autre : la grille que le jeu construit seul est donc toujours la bonne.
 -- Globale dans l'appli principale : script.update est pres de la limite de 60 variables externes de LuaJIT.
 local Q = { state = { on = false, stage = 0, out = {} } }
 local MIN_CARS = 6
 local WAIT_MAX = 150      -- s : attente maximale des tours en cours apres le drapeau
+local HOME_MAX = 180      -- s : une voiture eliminee qui n'est toujours pas a son stand y est posee
+local HOME_SPEED = 200    -- km/h au plus sur ce tour de rentree
 local SKIP_AFTER = 12     -- s : le joueur elimine lit son resultat, puis la course arrive
 
 local conf, S = nil, nil
@@ -22,7 +24,7 @@ function Q.cuts(n)
 end
 
 local function release()
-  if S then for i in pairs(S.parked) do pcall(physics.setAINoInput, i, false) end end
+  if S then for i in pairs(S.parked) do pcall(physics.setAINoInput, i, false); if S.home[i] then pcall(physics.setAITopSpeed, i, 1e9) end end end
   S = nil
   Q.state = { on = false, stage = 0, out = {} }
   if ac.store then pcall(ac.store, 'gabyStrat.quali', '') end
@@ -54,7 +56,7 @@ end
 local function start(sim, excl, dur)
   local n = 0
   for i = 0, sim.carsCount - 1 do local c = ac.getCar(i); if c and i ~= excl and c.isConnected ~= false then n = n + 1 end end
-  S = { idx = sim.currentSessionIndex, n = n, parked = {}, laps = {}, t0 = {}, wait = nil, skipT = nil, acc = 1, last = 0 }
+  S = { idx = sim.currentSessionIndex, n = n, parked = {}, home = {}, laps = {}, t0 = {}, wait = nil, skipT = nil, acc = 1, last = 0 }
   if n < MIN_CARS then S.off = true; return end
   local q2, q3 = Q.cuts(n)
   S.keep = { q2, q3 }
@@ -128,8 +130,18 @@ function Q.update(dt, sim, radio, excl)
     S.acc = 0
     for i in pairs(S.parked) do
       local c = ac.getCar(i)
-      if c and not c.isInPitlane and not c.isInPit then pcall(physics.teleportCarTo, i, ac.SpawnSet.Pits) end
-      pcall(physics.setAINoInput, i, true)
+      if c and not c.isInPit then
+        -- elle rentre par la piste, sans gener. La demande d'arret attend un quart de tour : plus tot, le jeu pose la voiture au stand
+        local h = S.home[i] or { t = now }
+        S.home[i] = h
+        if now - h.t > HOME_MAX then
+          pcall(physics.teleportCarTo, i, ac.SpawnSet.Pits)
+          pcall(physics.setAINoInput, i, true)
+        else
+          pcall(physics.setAITopSpeed, i, HOME_SPEED)
+          if not h.asked and not c.isInPitlane and (c.splinePosition or 0) >= 0.25 then h.asked = true; pcall(physics.setAIPitStopRequest, i, true) end
+        end
+      else pcall(physics.setAINoInput, i, true) end
     end
   end
   -- le joueur elimine n'attend pas la fin : la course arrive

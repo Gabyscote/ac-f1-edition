@@ -66,7 +66,7 @@ local V = {}; V.__index = V; V.__sub = function(a, b) return setmetatable({ x = 
 function vec(x, z) return setmetatable({ x = x, y = 0, z = z }, V) end
 for i = 0, 2 do
   CARS[i] = soft({ index = i, d = 60 - i * 20, v = 60, t0 = 0, lapCount = 0, isInPitlane = false, isInPit = false, isRetired = false, isRaceFinished = false, isConnected = true, isActive = true, isAIControlled = i > 0,
-    wheelsOutside = 0, previousLapTimeMs = 0, bestLapTimeMs = 0, isLastLapValid = true, compoundIndex = 0, racePosition = i + 1, fuel = 50, lapTimeMs = 0, engineLifeLeft = 1000, gear = 5, rpm = 10000, rpmLimiter = 12000, brake = 0, gas = 1, fuelPerLap = 2, gapToFront = 1, wheels = setmetatable({}, { __index = function() return { tyreWear = 0.1, tyreCoreTemperature = 90 } end }), localVelocity = vec(0, 50), look = vec(0, 1), aiLevel = 95, aiAggression = 0.3, collidedWith = 0 })
+    wheelsOutside = 0, previousLapTimeMs = 0, bestLapTimeMs = 0, suspensionDamage = { [0] = 0, 0, 0, 0 }, isLastLapValid = true, compoundIndex = 0, racePosition = i + 1, fuel = 50, lapTimeMs = 0, engineLifeLeft = 1000, gear = 5, rpm = 10000, rpmLimiter = 12000, brake = 0, gas = 1, fuelPerLap = 2, gapToFront = 1, wheels = setmetatable({}, { __index = function() return { tyreWear = 0.1, tyreCoreTemperature = 90 } end }), localVelocity = vec(0, 50), look = vec(0, 1), aiLevel = 95, aiAggression = 0.3, collidedWith = 0 })
   CARS[i].worldToLocal = { transformPoint = function(_, p) return vec(p.x - CARS[i].position.x, p.z - CARS[i].position.z) end }
 end
 function place(i) local c = CARS[i]; c.splinePosition, c.speedKmh, c.position, c.velocity = (c.d / LEN) % 1, c.v * 3.6, vec(0, c.d), vec(0, c.v) end
