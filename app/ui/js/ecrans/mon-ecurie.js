@@ -1,7 +1,24 @@
 'use strict';
-// Mode Mon Ecurie : creation.
+// Mode Mon Ecurie : tes ecuries, puis l'assistant de creation.
 
+const teamSaves = () => (STATE.saves || []).filter(x => x.type === 'myteam').sort((a, b) => (b.updated || 0) - (a.updated || 0));
+// tes ecuries deja creees d'abord ; l'assistant ne s'ouvre seul que s'il n'y en a aucune
 async function renderMyTeam() {
+  await loadState();
+  const mine = teamSaves();
+  if (!mine.length) return renderNewTeam();
+  crumbs('Accueil', 'Mon Écurie');
+  view(h('h1', null, 'Mon Écurie'), h('div', { class: 'sub' }, 'Reprends ton écurie là où tu l\'as laissée, ou pars de zéro avec une nouvelle.'),
+    h('div', { class: 'cland' },
+      h('div', { class: 'cl-main' }, saveTile(mine[0])),
+      h('div', { class: 'cl-side' },
+        h('div', { class: 'mtile big cl-new', tabindex: 0, onclick: () => { FX.play('select'); renderNewTeam(); } },
+          h('span', { class: 'tag' }, 'NOUVELLE ÉCURIE'), h('span', { class: 'ic' }, icon('team', 40)),
+          h('div', { class: 'tt' }, 'Fonder une autre écurie'), h('div', { class: 'dd' }, 'Ta livrée, ton coéquipier, tes courses. Tes écuries actuelles sont gardées.'), h('i', { class: 'bar' })),
+        mine.length > 1 ? h('div', { class: 'cl-more' }, h('h3', null, 'Tes autres écuries'), h('div', { class: 'sgrid sm' }, mine.slice(1).map(s => saveTile(s)))) : null)));
+}
+
+async function renderNewTeam() {
   crumbs('Accueil', 'Mon Écurie');
   const W = { step: 0, pack: null, name: 'Mon Écurie', color: '#00b4ff', chassis: null, livery: null, mate: null, friend: { name: '', number: '' }, level: 'normal', format: 100, rounds: null, st: Object.assign({}, STATE.settings), free: null, own: null };
   // ton ecurie, reconnue dans tes livrees installees
@@ -83,7 +100,7 @@ async function renderMyTeam() {
       ...raceSections(W.st, { vie: true }), ['Aides et dégâts', h('div', { class: 'muted small mb' }, 'Gardés avec la carrière : tu peux avoir des dégâts différents d\'une carrière à l\'autre. Modifiables plus tard dans l\'onglet Réglages de la carrière.'), assistsPanel(W.st)]]));
     }
     body.append(h('div', { class: 'footer-actions' },
-      (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),
+      (BACK = W.step > 0 ? () => { W.step--; draw(); } : teamSaves().length ? renderMyTeam : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),
       W.step > 0 && W.step < 5 ? h('button', { class: 'btn pri', disabled: W.step === 4 && W.rounds.length !== target, onclick: () => safe(async () => {
         if (W.step === 1) await loadOwn();
         if (W.step === 2 && !W.livery) return toast('Choisis une livrée');
