@@ -61,7 +61,7 @@ function patchBatteryApp(acRoot) {
 // ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
 // Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
 // du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
-const CMRT_VER = 'F1E_CMRT_V22';
+const CMRT_VER = 'F1E_CMRT_V23';
 const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
 function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
@@ -121,6 +121,8 @@ function patchCmrt(acRoot) {
   r.flags = cmrtFile(acRoot, 'flags/first.lua', (t, nl) => rep(t, /elseif race_flag == ac\.FlagType\.Caution then/,
     'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0) > 0 then -- ' + CMRT_VER)
     ?.replace(/elseif race_flag == ac\.FlagType\.Start then/, 'elseif race_flag == ac.FlagType.Start and tonumber(ac.load and ac.load(\'gabyStrat.grille\') or 0) ~= 1 then')
+    // debut de seance : la bande verte attend le vrai depart quand il y a un tour de formation
+    ?.replace(/if session_started and not prev_session_started then/, 'if session_started and not prev_session_started and tonumber(ac.load and ac.load(\'gabyStrat.grille\') or 0) ~= 1 then')
     // le gong du depart suit le meme compte a rebours, et resonne aussi pour ce depart-la
     ?.replace(/local time_to_start = sim\.timeToSessionStart/, 'local time_to_start = (F1E_FEUX or function(s) return s.timeToSessionStart end)(sim)').replace(/if not race_start_sound_played then/, 'if not race_start_sound_played or F1E_FEUX_NOUS then'));
   // drapeau rouge decide par l'appli Strategie IA : ajoute au fichier en place (les retouches faites a la main sont gardees)

@@ -109,7 +109,7 @@ test('feux et gong de CMRT : ils suivent le compte a rebours du depart apres le 
   if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
   const j = jeu();
   j.put('CMRT-Complete-HUD/fullscreen/first.lua', ['local mod = {}', 'local function race_startup_animation()', '    if SemaphoresEnabled == false then return end', '    local sim_info = ac.getSim()', '    VU = sim_info.timeToSessionStart', 'end', 'function mod.main() race_startup_animation() end', 'return mod', ''].join('\n'));
-  j.put('CMRT-Complete-HUD/flags/first.lua', ['local module = {}', 'local prev_time_to_start, race_start_sound_played = 0, true', 'function module.main(race_flag)', '    local sim = ac.getSim()', '    if race_flag == 1 then', '        return 1', '    elseif race_flag == ac.FlagType.Caution then', '        return 2', '    end',
+  j.put('CMRT-Complete-HUD/flags/first.lua', ['local module = {}', 'local prev_time_to_start, race_start_sound_played = 0, true', 'function module.main(race_flag)', '    local sim = ac.getSim()', '    local session_started, prev_session_started = true, false', '    VERT = false', '    if session_started and not prev_session_started then', '        VERT = true', '    end', '    if race_flag == 1 then', '        return 1', '    elseif race_flag == ac.FlagType.Caution then', '        return 2', '    end',
     '    local time_to_start = sim.timeToSessionStart', '    if time_to_start ~= nil and time_to_start > 0 and time_to_start <= 100 and prev_time_to_start > 100 then', '        if not race_start_sound_played then', '            race_start_sound_played = true', '            GONG = (GONG or 0) + 1', '        end', '    end', '    prev_time_to_start = time_to_start', 'end', 'return module', ''].join('\n'));
   lancer(j);
   const r = cp.spawnSync(py, ['-c', `
@@ -130,6 +130,8 @@ f('CMRT-Complete-HUD.lua'); full, flags = f('fullscreen/first.lua'), f('flags/fi
 def vu(v):
   if v is not None: L.execute("STORE['gabyStrat.feux'] = " + v)
   full.main(); flags.main(0); return [g.VU, g.GONG, L.eval("STORE['gabyStrat.feuxVus']")]
+flags.main(0); assert g.VERT
+L.execute("STORE['gabyStrat.grille'] = 1"); flags.main(0); assert not g.VERT, 'pas de bande verte pendant le tour de formation'
 print(vu(None), vu('8000'), vu('80'), vu('-300'), vu("''"))
 `, j.root], { encoding: 'utf8' });
   assert.strictEqual(r.status, 0, r.stderr);
