@@ -48,6 +48,7 @@ Degats = require('degats')   -- crevaisons et roues arrachees (globale : meme ra
 Fin = require('fin')         -- nos scenes a la place du menu de fin du jeu (globale : meme raison)
 Final = require('final')     -- classement final puis retour au launcher (globale : meme raison)
 Place = require('place')     -- panneaux a deplacer et a verrouiller (globale : meme raison)
+Lecteur = require('lecteur') -- musique du joueur : titre en cours et touches (globale : meme raison)
 Garage = require('garage')   -- menu d'avant la piste, assis dans la voiture (globale : meme raison)
 
 local VERSION = '1.7'
@@ -1611,7 +1612,9 @@ function script.update(dt)
   end
   errLogged.__lua, errLogged.__top, errLogged.__topName = 0, 0, nil
   safeRun('resume', Resume.update, dt, sim)
+  safeRun('musique en jeu', Lecteur.update, dt, sim)
   if sim.isReplayActive or sim.isReplayOnlyMode then Arrivee.stop(); Terminer.stop(); Tableau.stop(); Retour.stop(); Degats.replay(); Final.stop(); Garage.stop(); safeRun('moments', Moments.update, dt, sim); return end
+  safeRun('place', Place.update, dt)
   if sim.isOnlineRace then return end
   safeRun('mode photo', modePhoto, dt, sim)
   if not data then loadData() end
@@ -1643,7 +1646,6 @@ function script.update(dt)
   end
 
   Tour.poll()
-  safeRun('place', Place.update, dt)
   safeRun('garage', Garage.update, dt, sim)
   safeRun('retour', Retour.update, dt, sim)
   if Retour.on then return end -- la course est figee : aucun autre module ne doit y toucher

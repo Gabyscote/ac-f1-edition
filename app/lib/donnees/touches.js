@@ -17,6 +17,12 @@ const GLOBALES = [
     u('cmrt.complete/Leaderboard Extended Toggle', 'Affichage : classement détaillé'),
     ...['Laisse passer', 'Garde ta position', 'N\'attaque pas', 'Augmente le rythme', 'Attaque', 'Course libre'].map(ordre),
   ] },
+  { titre: 'Ta musique', actions: [ // lecteur.lua
+    u('gaby.f1e/Musique precedente', 'Morceau précédent', 'Spotify, Apple Music, YouTube Music : l\'appli qui joue en ce moment'),
+    u('gaby.f1e/Musique pause', 'Lecture, pause'),
+    u('gaby.f1e/Musique suivante', 'Morceau suivant'),
+    paire('musique-son', 'Son de la musique', 'gaby.f1e/Musique moins fort', 'gaby.f1e/Musique plus fort', 'La musique seulement, pas le jeu. Reste appuyé pour continuer'),
+  ] },
   { titre: 'Conduite et jeu', actions: [
     { id: 'rapports', nom: 'Changer de rapport', touches: [{ sect: 'GEARDN', t: '−' }, { sect: 'GEARUP', t: '+' }] },
     u('HANDBRAKE', 'Frein à main'),

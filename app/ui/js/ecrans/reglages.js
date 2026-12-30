@@ -28,6 +28,7 @@ function renderSettings() {
       h('label', { class: 'f' }, 'Commentateur de la présentation', seg([[true, 'Oui'], [false, 'Non']], st.commentateur !== false, v => { st.commentateur = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Menu avant de prendre la piste', seg([[true, 'Dans la voiture'], [false, 'Celui du jeu']], st.garage !== false, v => { st.garage = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Cinématique quand tu termines la course', seg([[true, 'Oui'], [false, 'Non']], st.cutscene !== false, v => { st.cutscene = (v === true || v === 'true'); })),
+      h('label', { class: 'f' }, 'Ta musique en course : titre affiché 5 s et touches (page Touches)', seg([[true, 'Oui'], [false, 'Non']], st.lecteur !== false, v => { st.lecteur = (v === true || v === 'true'); })),
       h('label', { class: 'f' }, 'Retours en arrière par course (touche J)', seg([[0, 'Aucun'], [1, '1'], [3, '3'], [5, '5'], [-1, 'Infini']], +st.retours || 0, v => { st.retours = +v; })),
       h('label', { class: 'f' }, 'Crevaisons et roues arrachées sur un choc', seg([[0, 'Non'], [1, 'Léger'], [2, 'Réaliste'], [3, 'Sévère']], st.degats != null ? +st.degats : 2, v => { st.degats = +v; })),
       h('label', { class: 'f' }, 'Carrosserie qui se déforme (expérimental)', seg([[true, 'Oui'], [false, 'Non']], st.carrosserie !== false, v => { st.carrosserie = (v === true || v === 'true'); })),
