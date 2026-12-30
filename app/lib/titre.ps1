@@ -34,8 +34,11 @@ $avant = ''; $dit = $null; $cle = ''; $image = ''; $relire = @(); $album = ''; $
 while ($true) {
   $o = @{ titre = '' }
   try {
+    # la musique du launcher lui-meme (fenetre Edge ou Chrome sur 127.0.0.1) ne compte pas
+    $tous = @($gestion.GetSessions()) | Where-Object { $_.SourceAppUserModelId -notmatch '127\.0\.0\.1' }
     $s = $gestion.GetCurrentSession()
-    if ($null -eq $s -or $s.GetPlaybackInfo().PlaybackStatus -ne 'Playing') { $j = @($gestion.GetSessions()) | Where-Object { $_.GetPlaybackInfo().PlaybackStatus -eq 'Playing' } | Select-Object -First 1; if ($j) { $s = $j } }
+    if ($s -and $s.SourceAppUserModelId -match '127\.0\.0\.1') { $s = $tous | Select-Object -First 1 }
+    if ($null -eq $s -or $s.GetPlaybackInfo().PlaybackStatus -ne 'Playing') { $j = $tous | Where-Object { $_.GetPlaybackInfo().PlaybackStatus -eq 'Playing' } | Select-Object -First 1; if ($j) { $s = $j } }
     if ($s) {
       $p = Attendre ($s.TryGetMediaPropertiesAsync()) $typeInfos
       if ($p.Title) {
