@@ -8,6 +8,7 @@ local F = { on = false }
 local okS, Style = pcall(require, 'cmrtstyle')
 local Grille = require('grille')   -- fin du tour : adversaires sans contact, cadre de la case, radar de placement
 local FREE = 1000
+-- gap : s entre deux voitures au depart du tour, dans l'ordre de la grille (demande de gaby : de la place pour chauffer ses pneus) ;
 -- moved : m parcourus qui font un depart
 -- jam : s a l'arret en plein tour avant qu'une voiture devienne traversable ; ghost : m avant sa case ou les adversaires ne genent plus ;
 -- line : m avant sa case ou l'IA se decale vers sa file ; still : s a l'arret avant de lire le point mort ; neutral : s a l'arret qui en tiennent lieu ; park : m ou l'arret compte ;
@@ -15,12 +16,12 @@ local FREE = 1000
 -- settle : s avant les feux ; lights : s du compte a rebours du HUD CMRT, tous rouges a la fin ; red : s ou s'allume le premier rouge ; still4 : s avant la fin
 -- ou le compte s'arrete un temps tire au sort, feux tous rouges ; ahead, far2 : m devant sa case pour +5 s, +10 s ; ramp : s pour quitter sa file ; wake : s ou l'on surveille les departs
 local C = { near = 300, line = 220, park = 60, late = 45, lateMe = 60, max = 480, hold = 1.5, ghost = 400, still = 0.8, neutral = 10, moved = 0.5, jam = 3, gone = 25,
-  settle = 1, lights = 8.75, red = 2.2, still4 = 1.5, ahead = 0.6, far2 = 8, ramp = 4, wake = 8 }
+  gap = 1.5, clear = 4, settle = 1, lights = 8.75, red = 2.2, still4 = 1.5, ahead = 0.6, far2 = 8, ramp = 4, wake = 8 }
 F.config = C
 local enabled, S = false, nil
 
 local function say(radio, prio, fam) if radio then pcall(radio.push, prio, { { f = fam } }, fam, 30) end end
-local function setOn(v) F.on = v; if Depart then Depart.on = v end end -- comme le depart lance : ni drapeaux, ni combats, ni voitures lentes
+local function setOn(v) F.on = v; pcall(ac.store, 'gabyStrat.formation', v and 1 or 0); if Depart then Depart.on = v end end -- comme le depart lance : ni drapeaux, ni combats, ni voitures lentes
 local function car(i) return Tour and Tour.car(i) or ac.getCar(i) end
 local function shift(v)
   if not Tour then return end
@@ -33,7 +34,12 @@ function F.pending() return F.on or enabled and S ~= nil and S.phase == 'grille'
 -- compte a rebours donne au HUD CMRT a la place de celui du jeu (ms, negatif apres le vert ; '' = rien) : app/lib/apps.js
 local function lights(ms) pcall(ac.store, 'gabyStrat.feux', ms and math.floor(ms) or '') end
 -- arret sur la grille : le jeu croit a des voitures en panne et sort le jaune ; meme methode que direction.lua pour le cacher puis le rendre
-local function flag(hide) pcall(function() physics.overrideRacingFlag(hide and ac.FlagType.Start or ac.FlagType.None) end) end
+-- grille : pendant ce temps, le HUD n'affiche pas « drapeau vert » (gabyStrat.grille). Apres le feu vert, on garde C.clear s : le jeu voit
+-- encore des voitures presque arretees (jaune de 1,5 s vu en jeu).
+local function flag(hide, grid)
+  pcall(function() physics.overrideRacingFlag(hide and ac.FlagType.Start or ac.FlagType.None) end)
+  pcall(ac.store, 'gabyStrat.grille', grid and 1 or 0)
+end
 
 local function free(i) pcall(physics.setAITopSpeed, i, FREE); pcall(physics.setAIThrottleLimit, i, 1); pcall(physics.setAICaution, i, 1); pcall(physics.setAIStopCounter, i, 0) end
 local function side(i, k) local g = S.slot[i]; if g and g.side then pcall(physics.setAISplineAbsoluteOffset, i, g.side * k, k > 0) end end
@@ -123,7 +129,7 @@ local function mine(dt, c, g, left, L)
     lights()
   end
   if left < math.min(C.ghost, L * 0.15) and g.run > 0.5 then
-    if not S.close then S.close = true; flag(true) end
+    S.close = true
     Grille.open(g)
   end
   S.still = S.close and left < C.park and c.speedKmh < 1.5 and (S.still or 0) + dt or 0
@@ -134,25 +140,37 @@ local function mine(dt, c, g, left, L)
     S.seat, S.spot = Grille.measure(), c.position:clone()
     ac.log(string.format('[F1E formation] joueur en place (%s)', c.gear == 0 and 'point mort' or 'arret prolonge'))
     Grille.close()
-  elseif not S.placed[0] and c.speedKmh > S.cap * 1.2 + 3 then pcall(physics.forceUserThrottleFor, 0.25, 0) end
+  elseif not S.placed[0] and c.speedKmh > S.cap * 1.5 + 3 then pcall(physics.forceUserThrottleFor, 0.25, 0) end
 end
 
 local function lap(dt, sim, sc)
   local L = (sim.trackLengthM or 0) > 500 and sim.trackLengthM or 5000
+  if S.t > 2 and not S.dim then S.dim = true; lights() end   -- le compte a rebours du jeu est passe
   local all, first, tail = true, track(sim, sc)
   for i = 0, sim.carsCount - 1 do
     local c, g = ac.getCar(i), S.slot[i]
     if c and g and i ~= sc then
       local left = (1 - g.run) * L
-      S.stuck[i] = c.speedKmh < 5 and S.t > 10 and (S.stuck[i] or 0) + dt or 0
+      S.stuck[i] = c.speedKmh < 5 and S.t > g.go + 10 and (S.stuck[i] or 0) + dt or 0
       if i > 0 and S.stuck[i] > C.jam then Grille.ghost(i) end
+      if i > 0 then pcall(physics.preventAIFromRetiring, i) end
       if i == 0 then mine(dt, c, g, left, L)
-      elseif S.placed[i] then hold(i)
+      elseif S.placed[i] or S.t < g.go then hold(i)
+      elseif not g.off then g.off = true; free(i); pcall(physics.engageGear, i, 1)
       elseif left < 0.2 then S.placed[i] = true; S.late = S.late or 0; hold(i)
       else
         -- celles de devant ralentissent quand le peloton s'etire, pour que tout le monde arrive ensemble sur la grille
         local top = i == first and S.cap * 0.88 or S.cap
-        if g.p > 0.2 then top = math.max(45, top - math.max(0, (g.p - tail) * L - 12 * sim.carsCount - 40) * 0.5) end
+        -- (d'abord l'ecart pris au depart, puis il se resserre dans la derniere partie du tour)
+        local wide = math.min(L * 0.35, C.gap * S.cap / 3.6 * sim.carsCount)
+        local room = 12 * sim.carsCount + 40
+        room = math.max(room, room + (wide - room) * math.max(0, math.min(1, (0.85 - g.p) / 0.25)))
+        if g.p > 0.2 then top = math.max(45, top - math.max(0, (g.p - tail) * L - room) * 0.5) end
+        -- on ne double pas : chacun suit la voiture partie juste avant lui (contact vu en jeu), sauf si elle est arretee ou perdue loin derriere
+        local fg = g.front and not S.placed[g.front] and (S.stuck[g.front] or 0) < 2 and S.slot[g.front]
+        local sep = 14 + 14 * math.max(0, math.min(1, (0.85 - g.p) / 0.25))   -- de quoi chauffer ses pneus, puis serre pour la grille
+        local gap = fg and fg.p and (fg.p - g.p) * L
+        if gap and gap > -40 and gap < 60 then top = math.min(top, math.max(30, ac.getCar(g.front).speedKmh + (gap - sep) * 1.5)) end
         if left < C.near then top = math.min(top, 14 + left * 0.35) end
         pcall(physics.setAITopSpeed, i, top)
         pcall(physics.setAIThrottleLimit, i, c.speedKmh < 30 and (left < C.near and 0.5 or 1) or 0.7)
@@ -160,7 +178,10 @@ local function lap(dt, sim, sc)
         if left < C.line and g.run > 0.5 then side(i, math.min(1, (C.line - left) / 130)) end
         -- derniers metres : freinage doux jusqu'a la case
         local v, vmax = c.speedKmh / 3.6, math.sqrt(3 * left) + 0.8
-        if left < 40 and v > vmax and c.velocity then
+        -- bloquee tout pres de sa case (vu une fois en jeu, 20 m avant) : elle y roule au pas
+        if left < 60 and g.run > 0.5 and S.stuck[i] > C.jam and c.look then
+          pcall(physics.engageGear, i, 1); physics.setCarVelocity(i, vec3(c.look.x * 3, c.look.y * 3, c.look.z * 3))
+        elseif left < 40 and v > vmax and c.velocity then
           local k = vmax / v
           physics.setCarVelocity(i, vec3(c.velocity.x * k, c.velocity.y * k, c.velocity.z * k))
         end
@@ -173,7 +194,7 @@ local function lap(dt, sim, sc)
   if S.late then S.late = S.late + dt end
   S.all = all and (S.all or 0) + dt or nil
   -- tout le monde est la, ou les derniers tardent trop
-  return (S.all or 0) > C.hold or (S.late or 0) > (S.placed[0] and C.late or C.lateMe) or S.t > C.max
+  return (S.all or 0) > C.hold or (S.late or 0) > (S.placed[0] and C.late or C.lateMe) or S.t > C.max + S.last
 end
 
 -- feu vert : le joueur part d'ou il est. Devant sa case, il est puni ; derriere, il a seulement perdu des metres.
@@ -190,11 +211,19 @@ end
 local function green(sim, radio)
   pcall(judge)
   chronoStart(sim)
+  -- une IA ne sait pas zigzaguer pour chauffer ses pneus : elle part avec des pneus aussi chauds que les tiens, jamais plus
+  pcall(function()
+    local w = ac.getCar(0).wheels
+    local mine = (w[0].tyreCoreTemperature + w[1].tyreCoreTemperature + w[2].tyreCoreTemperature + w[3].tyreCoreTemperature) / 4
+    for i in pairs(S.slot) do
+      if i > 0 and ac.getCar(i).wheels[0].tyreCoreTemperature < mine then physics.setTyresTemperature(i, ac.Wheel.All, mine) end
+    end
+  end)
   S.phase, S.p, S.react = 'vert', 0, {}
   for i in pairs(S.slot) do
     if i > 0 then S.react[i] = S.placed[i] and 0.15 + 0.35 * math.random() or 0 end
   end
-  setOn(false); lights(0); flag(false)
+  setOn(false); lights(0); flag(true)
   Grille.leave()
   say(radio, 4, 'form_vert')
   ac.log('[F1E formation] feu vert')
@@ -203,6 +232,7 @@ end
 -- juste apres le vert : chaque IA part a son temps de reaction, puis quitte sa file en douceur ; une voiture restee sur place est relancee
 local function away(dt, sc)
   S.p = S.p + dt
+  if S.p > C.clear and not S.clear then S.clear = true; flag(false) end
   if S.p < 1.2 then lights(-1000 * S.p) elseif not S.dark then S.dark = true; lights() end
   for i, at in pairs(S.react) do
     if i ~= sc then
@@ -220,7 +250,7 @@ local function away(dt, sc)
 end
 
 local function note(sim, sc)
-  S = { t = 0, phase = 'grille', slot = {}, placed = {}, stuck = {}, lead = 1 }
+  S = { t = 0, phase = 'grille', slot = {}, placed = {}, stuck = {}, lead = 1, last = 0 }
   local L, best = (sim.trackLengthM or 0) > 500 and sim.trackLengthM or 5000, 999
   for i = 0, sim.carsCount - 1 do
     local c = ac.getCar(i)
@@ -238,6 +268,11 @@ local function note(sim, sc)
       end)
     end
   end
+  -- l'ordre de la grille, une voiture apres l'autre
+  local line = {}
+  for i in pairs(S.slot) do line[#line + 1] = { i = i, p = ac.getCar(i).racePosition or 999 } end
+  table.sort(line, function(a, b) if a.p ~= b.p then return a.p < b.p end return a.i < b.i end)
+  for k, e in ipairs(line) do S.slot[e.i].go = (k - 1) * C.gap; S.slot[e.i].front = k > 1 and line[k - 1].i or nil; S.last = S.slot[e.i].go end
 end
 
 function F.update(dt, sim, radio, sc)
@@ -250,20 +285,21 @@ function F.update(dt, sim, radio, sc)
     if F.on then stop(sim) end
     Grille.reset()
     if physics.allowed() and not (Tour and Tour.on and S and S.phase == 'grille') then shift('1') end
+    if physics.allowed() then lights(99999); pcall(ac.store, 'gabyStrat.grille', 1); pcall(ac.store, 'gabyStrat.formation', 1) end   -- les feux de CMRT attendent le vrai depart
     note(sim, sc)   -- avant les feux : on note la case de chacun
     return
   end
   if not S then return end   -- appli rechargee en pleine course : Tour garde ce qui etait publie
   if S.phase == 'vert' then
     local ok, err = pcall(away, dt, sc)
-    if not ok then for i in pairs(S.react) do free(i); side(i, 0) end; S.phase = 'fini'; ac.log('[F1E formation] erreur : ' .. tostring(err)) end
+    if not ok then for i in pairs(S.react) do free(i); side(i, 0) end; S.phase = 'fini'; flag(false); ac.log('[F1E formation] erreur : ' .. tostring(err)) end
   end
   if S.phase == 'vert' or S.phase == 'fini' then pcall(chronoFollow) return end
   if S.phase == 'grille' then
-    if not physics.allowed() then S.phase = 'fini'; shift('0'); ac.log('[F1E formation] pas possible sur ce circuit'); return end
+    if not physics.allowed() then S.phase = 'fini'; shift('0'); lights(); setOn(false); flag(false); ac.log('[F1E formation] pas possible sur ce circuit'); return end
     S.phase = 'tour'
     S.cap = math.max(100, math.min(200, (sim.trackLengthM or 5000) / 130 * 3.6))
-    setOn(true)
+    setOn(true); flag(true, true)   -- voitures a l'arret qui attendent leur tour : pas de jaune
     say(radio, 4, 'form_go')
   end
   local ok, err = pcall(function()
@@ -295,8 +331,22 @@ local function draw()
       ui.drawRectFilled(vec2(a - 34 * u, y + 16 * u), vec2(a + 34 * u, y + 84 * u), k <= n and rgbm(1, 0.05, 0.03, 1) or rgbm(0.16, 0.16, 0.18, 1), 34 * u)
     end
   end
-  if S.phase == 'vert' then return end
+  if S.phase == 'vert' or S.jump then return end
   if S.close and Grille.hud(u) then return end
+  -- debut du tour : on attend son tour, feu rouge, puis feu vert
+  local wait = not S.placed[0] and S.slot[0] and S.slot[0].go - (S.phase == 'grille' and 0 or S.t)
+  if wait and wait > -4 then
+    local go = wait <= 0 and S.phase == 'tour'
+    local a, b = go and 'À TOI, VAS-Y' or 'TOUR DE FORMATION : ATTENDS', go and 'Chauffe tes pneus et garde ta position' or S.phase == 'grille' and 'Les voitures partent une par une'
+      or string.format('Tu pars dans %d s', math.ceil(wait))
+    local x, y = Place.at('course', 460 * u, 64 * u)
+    ui.drawRectFilled(vec2(x, y), vec2(x + 460 * u, y + 64 * u), rgbm(0, 0, 0, 0.72), 4 * u)
+    ui.drawRectFilled(vec2(x + 14 * u, y + 14 * u), vec2(x + 50 * u, y + 50 * u), go and rgbm(0.1, 0.9, 0.25, 1) or rgbm(1, 0.05, 0.03, 1), 18 * u)
+    local sa = 22 * u * math.min(1, 370 * u / math.max(1, Style.measure(a, 22 * u, 'bold')))
+    Style.text(a, sa, vec2(x + 66 * u, y + 6 * u), rgbm(1, 1, 1, 1), 'bold')
+    Style.text(b, 15 * u, vec2(x + 66 * u, y + 36 * u), rgbm(0.8, 0.82, 0.86, 1), 'med')
+    return
+  end
   local t = S.placed[0] and 'EN PLACE' or 'TOUR DE FORMATION'
   local r = S.seat
   local h = r and r.along < -C.ahead and string.format('%.1f m devant ta case : pénalité au départ', -r.along) or r and 'Place notée ' .. r.note .. ' / 100, le départ arrive' or S.placed[0] and 'Le départ arrive' or 'Garde ta position et reviens sur ta case'
@@ -308,7 +358,7 @@ local function draw()
 end
 pcall(function()
   ui.onExclusiveHUD(function(mode)
-    if mode == 'game' and okS and S and (F.on or S.phase == 'vert' and S.p < 2) then pcall(draw) end
+    if mode == 'game' and okS and S and (F.on or S.phase == 'vert' and S.p < 2 or enabled and S.phase == 'grille' and Tour and Tour.on and (ac.getSim().timeToSessionStart or 1e9) < 12000) then pcall(draw) end
   end, true)
 end)
 pcall(ac.onRelease, function() stop() end)

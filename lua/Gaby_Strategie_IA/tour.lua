@@ -17,16 +17,30 @@ end
 -- le HUD n'appelle pas poll : son horloge (Time) change a chaque image
 local function fresh() if Time ~= at then at = Time; T.poll() end end
 
+-- meilleur tour : celui du jeu vaut parfois son premier tour, compte depuis la ligne et non depuis le feu vert ; first = ce tour, tel quel
+local first, rest, count = {}, {}, {}
+local function best(c)
+  local i, n, b, last = c.index, c.lapCount, c.bestLapTimeMs, c.previousLapTimeMs
+  if n < 2 then first[i], rest[i], count[i] = nil, nil, nil return 0 end
+  if n ~= count[i] then
+    count[i] = n
+    if c.isLastLapValid ~= false and last > 0 then
+      if n == 2 then first[i], rest[i] = last, nil else rest[i] = math.min(rest[i] or last, last) end
+    end
+  end
+  if not first[i] then return b end
+  return math.min(first[i] + (add[i] or 0), b ~= first[i] and b > 0 and b or rest[i] or 1e9)
+end
 local NUL = setmetatable({}, { __index = function() return 0 end })   -- aucun secteur
 local READ = {
   lapCount = function(c) return math.max(0, c.lapCount - 1) end,
   sessionLapCount = function(c) return math.max(0, c.sessionLapCount - 1) end,
   previousLapTimeMs = function(c)
     local n = c.lapCount
-    if n < 2 then return 0 end
+    if n < 2 or c.previousLapTimeMs <= 0 then return 0 end
     return c.previousLapTimeMs + (n == 2 and add[c.index] or 0)
   end,
-  bestLapTimeMs = function(c) return c.lapCount < 2 and 0 or c.bestLapTimeMs end,
+  bestLapTimeMs = best,
   lastSplits = function(c) return c.lapCount < 2 and NUL or c.lastSplits end,   -- le HUD CMRT en refait le « dernier tour » quand celui-ci vaut 0
   lapTimeMs = function(c) return c.lapCount == 1 and math.max(0, c.lapTimeMs + (add[c.index] or 0)) or c.lapTimeMs end,
 }

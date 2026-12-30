@@ -61,7 +61,7 @@ function patchBatteryApp(acRoot) {
 // ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
 // Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
 // du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
-const CMRT_VER = 'F1E_CMRT_V19';
+const CMRT_VER = 'F1E_CMRT_V23';
 const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
 function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
@@ -87,7 +87,9 @@ function patchCmrt(acRoot) {
     '    if f1eFeux ~= f1eVoulu then f1eFeux = f1eVoulu; pcall(ac.disableExtraHUDElements, \'startingLights\', f1eVoulu) end', ''].join(nl))
     // depart apres le tour de formation : la seance n'est pas relancee, le compte a rebours vient de notre appli (formation.lua)
     ?.replace(/(local function race_startup_animation\(\)[^]*?\n)([ \t]*)local sim_info = ac\.getSim\(\)/, (m, a, sp) => a + sp + 'local sim_info = { raceSessionType = ac.getSim().raceSessionType, timeToSessionStart = (F1E_FEUX or function(s) return s.timeToSessionStart end)(ac.getSim()) } -- ' + CMRT_VER + ' : depart du tour de formation' + nl
-      + sp + 'if F1E_FEUX_NOUS then ac.store(\'gabyStrat.feuxVus\', 1) end'));
+      + sp + 'if F1E_FEUX_NOUS then ac.store(\'gabyStrat.feuxVus\', 1) end')
+    // ses sons (feux et depart) sont coupes par defaut : toujours joues pour ce depart-la
+    .replace(/\bAudio_SemaphoresOnEnabled\b(?!\s*=[^=])/g, '(Audio_SemaphoresOnEnabled or F1E_FEUX_NOUS)'));
   // 1) fausse penalite d'entree des stands
   r.pit = cmrtFile(acRoot, 'pit/first.lua', (t, nl) => rep(t, /local fake_penalty_active = are_tyres_worn_for_pit_widget\(\)[^\r\n]*/,
     'local fake_penalty_active = false -- ' + CMRT_VER + ' : fausse penalite d\'entree des stands coupee par AC F1 Edition'));
@@ -107,13 +109,20 @@ function patchCmrt(acRoot) {
     '    -- ' + CMRT_VER + ' : safety car / VSC de Nuzzi (ce ne sont pas des drapeaux d\'AC)',
     '    do',
     '        local f1eSc = ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0',
+    '        if tonumber(ac.load and ac.load(\'gabyStrat.grille\') or 0) == 1 then flag_text = \'\' end -- mise en grille : pas de « drapeau vert »',
     '        if f1eSc > 0 and flagtype ~= ac.FlagType.Finished then',
     '            flag_text = f1eSc == 2 and \'VIRTUAL SAFETY CAR\' or \'SAFETY CAR\'; flag_background = colors.YELLOW; flagtext_color = colors.BLACK',
     '        end',
-    '    end', ''].join(nl) + '$2'), nl));
+    '    end', ''].join(nl) + '$2')
+    // tour de formation : l'en-tete l'ecrit a la place du numero de tour (demande de gaby)
+    ?.replace(/( *)local lap_text = "Lap:"/, '$1local f1eForm = tonumber(ac.load(\'gabyStrat.formation\') or 0) == 1 -- ' + CMRT_VER + nl + '$1local lap_text = f1eForm and "Tour de formation" or "Lap:"')
+    .replace(/( *)local race_lap_string = string\.format\("%d \/ %d"[^\r\n]*/, (m, sp) => m + nl + sp + 'if f1eForm then race_lap_string = "" end'), nl));
   // 4) drapeaux : la safety car / VSC de Nuzzi s'affiche en drapeau jaune
   r.flags = cmrtFile(acRoot, 'flags/first.lua', (t, nl) => rep(t, /elseif race_flag == ac\.FlagType\.Caution then/,
     'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0) > 0 then -- ' + CMRT_VER)
+    ?.replace(/elseif race_flag == ac\.FlagType\.Start then/, 'elseif race_flag == ac.FlagType.Start and tonumber(ac.load and ac.load(\'gabyStrat.grille\') or 0) ~= 1 then')
+    // debut de seance : la bande verte attend le vrai depart quand il y a un tour de formation
+    ?.replace(/if session_started and not prev_session_started then/, 'if session_started and not prev_session_started and tonumber(ac.load and ac.load(\'gabyStrat.grille\') or 0) ~= 1 then')
     // le gong du depart suit le meme compte a rebours, et resonne aussi pour ce depart-la
     ?.replace(/local time_to_start = sim\.timeToSessionStart/, 'local time_to_start = (F1E_FEUX or function(s) return s.timeToSessionStart end)(sim)').replace(/if not race_start_sound_played then/, 'if not race_start_sound_played or F1E_FEUX_NOUS then'));
   // drapeau rouge decide par l'appli Strategie IA : ajoute au fichier en place (les retouches faites a la main sont gardees)
@@ -245,8 +254,20 @@ function patchCmrtArrivee(acRoot) {
 // Tour de formation : le classement du HUD passe par tour.lua, et un temps retire (0) ne devient plus « meilleur tour »
 function patchCmrtMeilleur(acRoot) {
   return cmrtEnPlace(acRoot, 'common/players.lua', t => {
+    // l'ordre du jeu (session.leaderboard) donne les voitures telles quelles : memes cases, voitures vues par tour.lua
+    const jeu = 'leaderboard_to_return = simple_sort(session.leaderboard)', tete = 'local function sort_table(to_sort)\n';
     const lu = /t\.car = c\n( *)t\.bestLapTimeMs = c\.bestLapTimeMs\n/, record = /if car_data\.isLastLapValid then(\n *local old_best = )/;
     if (!lu.test(t) || !record.test(t)) return null;
+    if (t.includes(jeu) && t.includes(tete)) t = t.replace(jeu, 'leaderboard_to_return = f1eTour(simple_sort(session.leaderboard))').replace(tete, () => [
+      'local function f1eTour(list)',
+      '    if type(list) ~= \'table\' or tostring(ac.load(\'gabyStrat.tour\') or \'0\'):sub(1, 1) ~= \'1\' then return list end',
+      '    local out = {}',
+      '    for k, e in pairs(list) do',
+      '        local c = e.car and ac.getCar(e.car.index)',
+      '        out[k] = c and setmetatable({ car = c, bestLapTimeMs = c.bestLapTimeMs }, { __index = e }) or e',
+      '    end',
+      '    return setmetatable(out, getmetatable(list)) -- longueur comptee a partir de 0, comme simple_sort',
+      'end', '', tete].join('\n'));
     return t.replace(lu, 't.car = ac.getCar(c.index) or c -- F1E_TOUR_CHRONO\n$1t.bestLapTimeMs = t.car.bestLapTimeMs\n')
       .replace(record, 'if car_data.isLastLapValid and car_data.previousLapTimeMs > 0 then$1');
   }, 'F1E_TOUR_CHRONO');

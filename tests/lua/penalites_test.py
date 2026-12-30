@@ -125,7 +125,7 @@ STAND = 'function stand(arret) CARS[0].isInPitlane = true CARS[0].speedKmh = 80 
 def vol(cfg='DC_ONLY=1\nPENALTIES=1\n'):
     L, app = monde(cfg); L.execute(STAND + 'run(15) Formation.jump() run(1)'); return L, app, L.globals().STORE
 L, app, S = vol()
-verifie('depart anticipe : drive-through annonce, pas de secondes', S['gabyStrat.dt'] == 'DRIVE-THROUGH · ENCORE 3 TOURS' and 'DRIVE-THROUGH' in S['gabyStrat.msg'] and S['gabyStrat.pen'] == '0|0', (S['gabyStrat.dt'], S['gabyStrat.msg'], S['gabyStrat.pen']))
+verifie('depart anticipe : drive-through annonce, pas de secondes', S['gabyStrat.dt'] == 'DRIVE-THROUGH · 3 TOURS' and 'DRIVE-THROUGH' in S['gabyStrat.msg'] and S['gabyStrat.pen'] == '0|0', (S['gabyStrat.dt'], S['gabyStrat.msg'], S['gabyStrat.pen']))
 L.execute('ligne(1) ligne(2)'); verifie('dernier tour pour le faire', S['gabyStrat.dt'] == 'DRIVE-THROUGH · CE TOUR-CI', S['gabyStrat.dt'])
 verifie('garde dans le fichier de course', '"dt":0' in open(app + '/f1e_race.json').read())
 L.execute('stand(true)'); verifie('arret au stand : il reste a faire', S['gabyStrat.dt'] == 'DRIVE-THROUGH · CE TOUR-CI', S['gabyStrat.dt'])
