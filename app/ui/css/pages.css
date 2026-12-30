@@ -280,14 +280,6 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 .aff-e i { position: absolute; display: grid; place-items: start; padding: 5px 7px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.35); font-style: normal; overflow: hidden; }
 .aff-e span { font-size: 12px; line-height: 1.15; color: #fff; }
 
-/* vitrine : la place libre des ecrans courts */
-.vitrine { position: absolute; left: var(--safe); right: var(--safe); display: flex; align-items: stretch; justify-content: space-between; gap: 40px; pointer-events: none; }
-#view:has(> .vitrine) { position: relative; }
-.vitrine img { height: 100%; aspect-ratio: 16 / 9; object-fit: cover; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%); }
-.vt-t { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-width: 0; }
-.vt-t span { font: 700 13px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--red2, var(--red)); }
-.vt-t b { font: italic 800 clamp(30px, 4.6vh, 54px)/1.02 var(--cond); text-transform: uppercase; } .vt-t small { font-size: 15px; color: var(--mut); }
-#view > .vitrine { animation: none; }
 
 /* casque du moment : ligne avant la course, fenetre de choix, volet des reglages */
 .cq-l { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
