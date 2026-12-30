@@ -75,6 +75,7 @@ require('../graphismes').init({ data: DATA, docsAc: () => CFG.docsAc });
 require('../carrosserie').init({ data: DATA, docsAc: () => CFG.docsAc, acRoot: () => CFG.acRoot });
 require('../ia').init({ data: DATA, docsAc: () => CFG.docsAc, acRoot: () => CFG.acRoot, rentree: () => store.settings().finLauncher !== false });
 require('../affichage').init({ data: DATA, docsAc: () => CFG.docsAc, acRoot: () => CFG.acRoot, S });
+require('../lecteur').init({ actif: () => store.settings().lecteur !== false, port: PORT });
 require('../replays').init({ data: DATA, docsAc: () => CFG.docsAc });
 require('../cameras').init({ data: DATA, docsAc: () => CFG.docsAc, acRoot: () => CFG.acRoot });
 Object.assign(module.exports, { S, CFG, DATA, store, PORT, APP, VERSION, BUILD, ROOT });

@@ -46,8 +46,8 @@ test('commentateur : ne dit que ce qui est connu', () => {
   assert.deepStrictEqual(d.lignes, [[4], [3, 2], [1, 0]], 'du fond vers la pole'); assert.deepStrictEqual(P.lignes(Array.from({ length: 30 }))[9], [2, 1, 0]);
   assert.strictEqual(t.circuit, undefined); assert.strictEqual(t.pneus, undefined);
   assert.match(t.titre, /pour le Grand Prix de Monaco ! Huitième manche/);
-  assert.strictEqual(t.lignes.length, 3); assert.match(t.lignes[0], /Cinquième, Pilote 5/); assert.match(t.lignes[2], /pole position, Pilote 1 !$/);
-  assert.match(textes(Object.assign({}, d, { engages: true })).carton, /engagés/);
+  assert.strictEqual(t.lignes.length, 3); assert.match(t.lignes[0], /En cinquième position, Pilote 5/); assert.match(t.lignes[2], /première ligne : Pilote 2, et en pole position, Pilote 1 !$/);
+  assert.match(textes(Object.assign({}, d, { lignes: [[2, 1, 0]] })).lignes[0], /^En troisième position, Pilote 3\. Deuxième, Pilote 2\. Et en pole position, Pilote 1 !$/);
 });
 test('musiques du joueur : celles de son dossier, sinon celle du launcher', () => {
   const M = require('../app/lib/musiques'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-mus-'));
@@ -56,6 +56,25 @@ test('musiques du joueur : celles de son dossier, sinon celle du launcher', () =
   assert.deepStrictEqual(M.avant(d), { url: '/musique-perso/avant-course', grille: 105.6, boucle: [141.6, 180] });
   assert.strictEqual(M.jeu(d, { musicVol: 0 }).musiqueVol, 0); assert.ok(M.jeu(d, {}).musiqueFin.endsWith('fin-de-course.mp3'));
 });
+test('photos : la photo detouree en pleine taille, sinon l\'image livree avec la voiture', () => {
+  const { photo } = require('../app/lib/photogrille'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-pho-')), dos = path.join(d, 'acrender', 'auto', 'bleue');
+  assert.deepStrictEqual(photo(d, 'auto', 'bleue'), { image: '/img/car/auto/bleue/preview.jpg?pleine=1' });
+  fs.mkdirSync(dos, { recursive: true }); for (const f of ['000.jpg', '000_a.jpg']) fs.writeFileSync(path.join(dos, f), 'x'); fs.writeFileSync(path.join(dos, 'meta.json'), '{"detour":true}');
+  const p = photo(d, 'auto', 'bleue'); assert.match(p.image, /^\/img\/acrender\/auto\/bleue\/000\.jpg\?v=\d+$/); assert.match(p.fond, /000_a\.jpg/);
+  assert.deepStrictEqual(photo(d, 'auto', 'repeinte', 'bleue'), p, 'livree repeinte au lancement : la photo de celle d\'origine');
+});
+test('virages : accents lus dans les deux ecritures', () => {
+  const T = require('../app/lib/tours'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-vir-')), dos = path.join(d, 'content', 'tracks', 'rbr', 'data'); fs.mkdirSync(dos, { recursive: true });
+  for (const e of ['utf8', 'latin1']) { fs.writeFileSync(path.join(dos, 'sections.ini'), '[SECTION_0]\nIN=0.1\nOUT=0.2\nTEXT=Würth\n', e); assert.strictEqual(T.readTurns(d, 'rbr', '')[0].name, 'Würth', e); }
+});
+test('week-end : le jeu appelle, le launcher joue, le jeu reprend', () => {
+  const G = require('../app/lib/grilleenjeu'); assert.strictEqual(G.appel(), null); assert.strictEqual(G.jeu({ etat: 1 }).phase, 'fini');
+  assert.strictEqual(G.jeu({ ordre: [2, 0, 1] }).phase, 'appel'); const a = G.appel(); assert.deepStrictEqual(a.ordre, [2, 0, 1]);
+  assert.strictEqual(G.launcher({ id: a.id - 1, phase: 'joue' }).ok, false); assert.ok(G.launcher({ id: a.id, phase: 'joue' }).ok); assert.strictEqual(G.appel(), null, 'une seule fois');
+  assert.strictEqual(G.jeu({ etat: 1 }).phase, 'joue'); G.launcher({ id: a.id, phase: 'fini' }); assert.strictEqual(G.jeu({ etat: 1 }).phase, 'fini');
+  G.jeu({ ordre: [0] }); G.jeu({ abandon: 1 }); assert.strictEqual(G.appel(), null, 'passee dans le jeu');
+  assert.deepStrictEqual(P.parOrdre([2, 9, 0, 2], ['a', 'b', 'c']), ['c', 'a', 'b'], 'voiture de securite ignoree, oubliee remise a la fin');
+});
 module.exports = { ovale };
 
 // ---- la route, avec le vrai serveur
@@ -63,6 +82,7 @@ test('route : grille complete, circuit installe, partie inchangee ; endurance au
   const cp = require('child_process'), PORT = +process.env.F1E_ESSAI_PORT || 19500 + Math.floor(Math.random() * 90), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-pres-')), base = 'http://127.0.0.1:' + PORT;
   require('./aide/faux-ac').build(path.join(tmp, 'ac'));
   fs.mkdirSync(path.join(tmp, 'docs', 'cfg'), { recursive: true });
+  fs.mkdirSync(path.join(tmp, 'ac', 'apps', 'lua', 'Gaby_Strategie_IA'), { recursive: true });
   const tracks = path.join(tmp, 'ac', 'content', 'tracks'), pistes = fs.readdirSync(tracks, { recursive: true }).filter(f => f.endsWith('fast_lane.ai'));
   for (const f of pistes) {
     fs.writeFileSync(path.join(tracks, f), ovale());
@@ -91,6 +111,12 @@ test('route : grille complete, circuit installe, partie inchangee ; endurance au
     assert.strictEqual((await fetch(base + '/musique-perso/avant-course')).status, 404); assert.strictEqual((await fetch(base + '/commentaire/x.wav')).status, 404);
     assert.strictEqual(p.pneus.length, 5);
     assert.ok(p.circuit.infos[0].lignes.every(l => l[0] !== 'Ton record'));
+    // week-end : rien avant les essais ni les qualifs ; la course, demandee par le jeu, avec la vraie grille
+    const we = await api('/new/championship', { packId: pack.id, team, seat: 0, settings: { format: 'qr' } });
+    assert.deepStrictEqual((await api('/save/' + we.id + '/presentation')).p, { plusTard: true });
+    await api('/save/' + we.id + '/launch', {}); const noms = (await api('/save/' + we.id + '/event')).event.entries.map(e => e.name), ordre = noms.map((x, i) => i).reverse();
+    const q = (await api('/save/' + we.id + '/presentation?ordre=' + ordre.join(','))).p; assert.deepStrictEqual(q.grille.map(g => g.name), noms.slice().reverse()); assert.strictEqual(q.seance, 'Course'); assert.strictEqual(q.titreGrille, 'Grille de départ');
+    assert.match(fs.readFileSync(path.join(tmp, 'ac', 'apps', 'lua', 'Gaby_Strategie_IA', 'f1e_ia.ini'), 'utf8'), /^PRESENTATION=1/m);
     // F1E_ESSAI_PORT et F1E_GARDE (ms) : pour regarder l'ecran soi-meme
     if (process.env.F1E_GARDE) await new Promise(r => setTimeout(r, +process.env.F1E_GARDE));
   } finally { srv.kill(); }

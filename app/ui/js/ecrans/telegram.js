@@ -7,8 +7,6 @@ const tgOpen = url => API.post('/open-url', { url }).catch(() => window.open(url
 const tgSize = n => !n ? '' : n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(1) + ' Go' : n >= 1024 ** 2 ? Math.round(n / 1024 ** 2) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko';
 const tgDate = d => { if (!d) return ''; const x = new Date(d); return x.getDate() + ' ' + MONTHS[x.getMonth()] + ' ' + x.getFullYear(); };
 const TG_KIND = { car: 'Voiture', track: 'Circuit', trackext: 'Extension circuit', skin: 'Skin', pure: 'Pure', filter: 'Filtre', other: 'Autre' };
-const tgItemLabel = i => i.type === 'car' ? 'Voiture · ' + i.name : i.type === 'track' ? 'Circuit · ' + i.name : i.name;
-const TG_STATE = { waitbase: 'En attente du circuit de base', download: 'Téléchargement', verify: 'Vérification', ready: 'Prêt à installer', refused: 'Refusé', error: 'Erreur', done: 'Installé' };
 function tgPager(page, pages, set) {
   return h('div', { class: 'row pkpager' }, pages > 1 ? [h('button', { class: 'btn sm', disabled: page === 0, onclick: () => set(page - 1) }, '‹'), h('span', { class: 'muted' }, (page + 1) + ' / ' + pages), h('button', { class: 'btn sm', disabled: page >= pages - 1, onclick: () => set(page + 1) }, '›')] : null);
 }
@@ -20,7 +18,7 @@ async function renderTgFinder(srcSwitch) {
   const input = h('input', { type: 'search', class: 'fdq', placeholder: 'Ex. : F1 2005, Monza 1966, Spa, Pure, filtre…', value: TGF.q });
   const res = h('div', { class: 'fdres' });
   const info = h('div', { class: 'muted small tginfo' });
-  const dlBtn = h('button', { class: 'btn sm', onclick: () => safe(() => tgJobsModal()) });
+  const dlBtn = h('button', { class: 'btn sm', onclick: () => go('#/installer') });
   const setDl = jobs => { const act = jobs.filter(j => j.state === 'download' || j.state === 'verify').length, ready = jobs.filter(j => j.state === 'ready').length;
     dlBtn.replaceChildren('Téléchargements', act || ready ? h('span', { class: 'tgbadge' + (ready ? ' rdy' : '') }, String(act + ready)) : null); };
   setDl(st.jobs);
@@ -153,74 +151,6 @@ async function tgSetupModal(onClose) {
   document.body.append(ov);
 }
 
-// ------------------------------------------------------------------ telechargements et installation
-async function tgJobsModal() {
-  let tab = 'jobs', page = 0, st = await API.get('/v2/tg/status');
-  const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) close(); } });
-  const body = h('div', { class: 'tgjobs' }), tabs = h('div');
-  let timer = null;
-  const close = () => { clearInterval(timer); ov.remove(); };
-  const picks = {};
-  function jobRow(j) {
-    const pct = j.total ? Math.min(100, Math.round(j.done / j.total * 100)) : 0;
-    const head = h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, j.title), h('div', { class: 'muted small' }, (TG_STATE[j.state] || j.state) + (j.state === 'download' ? ' · ' + tgSize(j.done) + (j.total ? ' / ' + tgSize(j.total) + ' (' + pct + ' %)' : '') : ''))),
-      j.state !== 'done' ? h('button', { class: 'btn sm ghost', onclick: () => safe(async () => { await API.post('/v2/tg/cancel', { job: j.id }); refresh(); }) }, j.state === 'download' || j.state === 'verify' ? 'Annuler' : 'Effacer') : null);
-    const parts = [head];
-    if (j.state === 'download') parts.push(h('div', { class: 'tgbar2' }, h('i', { style: { width: (j.total ? pct : 8) + '%' } })));
-    if (j.error) parts.push(h('div', { class: 'tgerr small' }, j.error));
-    if (j.state === 'waitbase') parts.push(h('div', { class: 'row' }, h('div', { class: 'grow muted small' }, 'Installe d\'abord le circuit de base, puis reviens ici.'),
-      h('button', { class: 'btn sm pri', onclick: () => safe(async () => { st = await API.post('/v2/tg/recheck', { job: j.id }); draw(); toast(st.jobs.find(x => x.id === j.id).state === 'ready' ? 'Circuit trouvé : l\'extension est prête à installer' : 'Circuit de base toujours absent'); }) }, 'Réessayer')));
-    const an = j.analysis;
-    if (an && an.problems.length && j.state !== 'waitbase') parts.push(h('div', { class: 'tgerr small' }, an.problems.join(' · ')));
-    if (j.state === 'ready' && an) {
-      const sel = picks[j.id] = picks[j.id] || Object.fromEntries(an.items.map(i => [i.type + ':' + i.id, true]));
-      for (const i of an.items) if (i.mode === 'needsBase') sel[i.type + ':' + i.id] = false;
-      const where = i => i.type === 'pure' ? 'apps, extension, system' : i.pack ? (i.dest ? 'system\\cfg\\ppfilters' : 'extension, system') : i.type === 'filter' ? 'system\\cfg\\ppfilters\\' + i.file : i.ext === 'csp' ? 'extension\\config\\tracks\\' + i.file : 'content\\' + (i.type === 'car' ? 'cars' : 'tracks') + '\\' + i.id;
-      const note = i => i.type === 'pure' ? (i.installed ? 'tu as la ' + i.installed + ', copiée par-dessus (fichiers remplacés sauvegardés)' : 'nouvelle installation') : i.type === 'filter' ? (i.exists ? 'déjà là : sauvegardé avant remplacement' : '') : i.mode === 'needsBase' ? 'circuit de base « ' + i.base + ' » pas installé : installe-le d\'abord' : i.mode === 'merge' ? 'ajoutée par-dessus le circuit, les fichiers remplacés sont sauvegardés' : i.exists ? 'déjà là : sauvegardée avant remplacement' : '';
-      parts.push(h('div', { class: 'tgitems' }, an.items.slice(0, 6).map(i => h('label', { class: 'pkit' + (i.mode === 'needsBase' ? ' off' : i.exists ? ' part' : ''), title: note(i) }, h('input', { type: 'checkbox', disabled: i.mode === 'needsBase', checked: sel[i.type + ':' + i.id], onchange: e => { sel[i.type + ':' + i.id] = e.target.checked; } }),
-        h('div', { class: 'grow' }, h('b', null, tgItemLabel(i)), h('div', { class: 'muted small' }, where(i) + ' · ' + tgSize(i.size) + (note(i) ? ' · ' + note(i) : ''))))),
-        an.items.length > 6 ? h('div', { class: 'muted small' }, '+ ' + (an.items.length - 6) + ' autres (installés aussi)') : null),
-      an.extras.length ? h('div', { class: 'muted small' }, 'Ignoré (à installer à la main si besoin) : ' + an.extras.join(', ')) : null,
-      h('div', { class: 'row' }, h('div', { class: 'grow' }), h('button', { class: 'btn sm pri', onclick: () => {
-        const pick = Object.entries(sel).filter(([, v]) => v).map(([k]) => k).concat(an.items.slice(6).filter(i => i.mode !== 'needsBase').map(i => i.type + ':' + i.id));
-        if (!pick.length) return toast('Coche au moins un élément');
-        if (!confirm('Installer ' + pick.length + ' élément' + (pick.length > 1 ? 's' : '') + ' dans Assetto Corsa ?' + (an.items.some(i => i.type === 'trackext' && sel[i.type + ':' + i.id]) ? '\n\nLes extensions sont ajoutées par-dessus leur circuit, sans l\'écraser.' : '') + (an.items.some(i => i.exists && sel[i.type + ':' + i.id]) ? '\n\nTout fichier remplacé est sauvegardé dans _ac_paddock_sauvegardes.' : ''))) return;
-        safe(async () => { st = await API.post('/v2/tg/install', { job: j.id, pick }); FX.play('select'); toast('Installé : ' + pick.length + ' élément' + (pick.length > 1 ? 's' : '') + '. Le launcher relit ton contenu.', true); draw(); });
-      } }, 'Installer')));
-    }
-    if (j.state === 'done' && j.installed) parts.push(h('div', { class: 'tgok small' }, '✓ ' + j.installed.map(i => i.name).join(', ')));
-    return h('div', { class: 'tgjob ' + j.state }, parts);
-  }
-  function histRow(r) {
-    return h('div', { class: 'pkit' + (r.removed ? '' : ' ok') }, h('span', { class: 'st' }, r.removed ? '—' : '✓'),
-      h('div', { class: 'grow' }, h('b', null, tgItemLabel(r)), h('div', { class: 'muted small' }, tgDate(r.at) + (r.removed ? ' · retiré' : '') + (r.source && r.source.title ? ' · ' + r.source.title : ''))),
-      !r.removed ? h('button', { class: 'btn sm ghost', title: 'Déplacé dans content\\_ac_paddock_retirees (rien n\'est effacé)' + (r.backup ? ', l\'ancienne version revient' : ''), onclick: () => {
-        if (confirm('Retirer « ' + r.name + ' » du jeu ?\n\n' + (r.mode === 'merge' ? 'Seuls les fichiers de l\'extension sont enlevés (déplacés dans content\\_ac_paddock_retirees), le circuit reste.' : 'Il est déplacé dans content\\_ac_paddock_retirees (rien n\'est effacé).') + (r.backup ? '\nLes fichiers qu\'il avait remplacés sont remis.' : ''))) safe(async () => { st = await API.post('/v2/tg/remove', { type: r.type, id: r.id, at: r.at }); toast('Retiré', true); draw(); });
-      } }, 'Retirer') : null);
-  }
-  function draw() {
-    tabs.replaceChildren(seg([['jobs', 'En cours (' + st.jobs.length + ')'], ['hist', 'Installés (' + st.history.filter(r => !r.removed).length + ')']], tab, v => { tab = v; page = 0; draw(); }));
-    const list = tab === 'jobs' ? st.jobs : st.history;
-    const per = tab === 'jobs' ? 3 : 8, pages = Math.max(1, Math.ceil(list.length / per));
-    page = Math.min(page, pages - 1);
-    const items = list.slice(page * per, page * per + per);
-    body.replaceChildren(items.length ? h('div', { class: tab === 'jobs' ? 'tgjoblist' : 'pklist tghist' }, items.map(tab === 'jobs' ? jobRow : histRow))
-      : h('div', { class: 'empty' }, tab === 'jobs' ? 'Aucun téléchargement. Lance-en un depuis les résultats.' : 'Rien d\'installé par le launcher pour l\'instant.'),
-    tgPager(page, pages, p => { page = p; draw(); }));
-  }
-  async function refresh() { st = await API.get('/v2/tg/status'); draw(); }
-  // rafraichit pendant les telechargements, sans redessiner une liste ou l'on coche
-  timer = setInterval(() => { if (tab === 'jobs' && st.jobs.some(j => j.state === 'download' || j.state === 'verify')) refresh().catch(() => {}); }, 1000);
-  ov.append(h('div', { class: 'modal rmodal tgmodal', style: { '--cc': '#2aabee' } },
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'gm-k' }, 'Trouver › Telegram'), h('h2', null, 'Téléchargements')), tabs, h('button', { class: 'icob', title: 'Fermer', onclick: close }, icon('close', 18))),
-    st.account.authorized && !st.python.fast ? h('div', { class: 'row tgfast' }, h('div', { class: 'grow small' }, '⚡ Les fichiers Telegram peuvent aller plusieurs fois plus vite avec le module gratuit cryptg.'),
-      h('button', { class: 'btn sm pri', onclick: e => { e.target.disabled = true; e.target.textContent = 'Installation…'; safe(async () => { await API.post('/v2/tg/module', {}); toast('Téléchargements accélérés (pour les prochains)', true); e.target.closest('.tgfast').remove(); }).finally(() => { e.target.disabled = false; }); } }, 'Accélérer')) : null,
-    h('p', { class: 'muted small' }, 'Chaque archive est ouverte et vérifiée avant toute installation : seules les voitures et les circuits reconnus sont proposés, et une archive qui contient des programmes est refusée.'),
-    body));
-  draw();
-  document.body.append(ov);
-}
-
 // ------------------------------------------------------------------ extension de circuit : le circuit de base d'abord
 async function tgExtModal(it, dl) {
   const info = await API.get('/v2/tg/base?title=' + encodeURIComponent(it.title));
@@ -249,6 +179,6 @@ async function tgExtModal(it, dl) {
     step('2', 'L\'extension', h('div', { class: 'pkit' }, h('div', { class: 'grow' }, h('b', null, it.title), h('div', { class: 'muted small' }, [it.channelTitle, it.file && it.file.size ? tgSize(it.file.size) : '', tgDate(it.date)].filter(Boolean).join(' · '))),
       extDl ? h('button', { class: 'btn sm pri', onclick: () => dl(extDl) }, 'Télécharger') : it.needLogin ? h('span', { class: 'muted small' }, 'Connecte ton compte Telegram') : null),
       h('p', { class: 'muted small' }, 'Si l\'extension arrive avant le circuit, elle attend dans « Téléchargements » : installe le circuit, puis « Réessayer ».')),
-    h('div', { class: 'row mt' }, h('div', { class: 'grow' }), h('button', { class: 'btn', onclick: () => ov.remove() }, 'Fermer'), h('button', { class: 'btn pri', onclick: () => { ov.remove(); safe(() => tgJobsModal()); } }, 'Voir les téléchargements'))));
+    h('div', { class: 'row mt' }, h('div', { class: 'grow' }), h('button', { class: 'btn', onclick: () => ov.remove() }, 'Fermer'), h('button', { class: 'btn pri', onclick: () => { ov.remove(); go('#/installer'); } }, 'Voir les téléchargements'))));
   document.body.append(ov);
 }

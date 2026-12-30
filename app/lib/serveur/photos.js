@@ -167,7 +167,7 @@ function launchRender(carId, items, fast, calib, bench) {
     sessions: [{ type: 'P', minutes: 60, name: 'Practice' }], entries: [{ model: carId, skin: items[0].renderSkin || items[0].skin, name: 'Rendu 360', nat: '', natName: '' }],
     penalties: false, trackState: 'optimum', geo: L && L.geo, base }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
   const st = store.settings();
-  try { Apps.clearLauncherState(CFG.acRoot, { track, car: carId }); } catch (e) { /* */ } // pas de menu Nuzzi sur les photos
+  try { Apps.clearLauncherState(CFG.acRoot, { track, car: carId, photos: true }); } catch (e) { /* */ } // pas de menu Nuzzi sur les photos
   Game.launch({ iniText: built.text, iniFile: path.join(DATA, 'courses', 'rendu_' + Date.now() + '.ini'), acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe, photo: true });
   return { started: true, n: items.length };
 }
@@ -247,7 +247,7 @@ function photographier(voitures, reglage, essai) {
   const built = RI.build({ track: g.track, layout: g.layout, circuitId: null, date: '2024-06-21', hour: (reglage && reglage.heure) || 16, timeMult: 1, weather: 'clear', weatherSeed: 'rendu',
     sessions: [{ type: 'R', laps: 99, name: 'Race' }], entries: [{ car: joueur.id, items: [{ skin: Object.keys(joueur.skins)[0] }] }].concat(liste).map((v, i) => ({ model: v.car, skin: v.items[0].renderSkin || v.items[0].skin, name: 'Photo ' + i, nat: '', natName: '' })),
     startingPosition: 1, penalties: false, jumpStart: 0, trackState: 'optimum', geo: g.geo, base }, { weatherName: weatherNameMapper(), weatherController: CFG.weatherController });
-  try { for (const v of liste) Apps.clearLauncherState(CFG.acRoot, { track: g.track, car: v.car }); } catch (e) { /* */ } // pas de menu Nuzzi sur les photos
+  try { for (const v of liste) Apps.clearLauncherState(CFG.acRoot, { track: g.track, car: v.car, photos: true }); } catch (e) { /* */ } // pas de menu Nuzzi sur les photos
   Game.launch({ iniText: built.text, iniFile: path.join(DATA, 'courses', 'rendu_' + Date.now() + '.ini'), acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: store.settings().launchMethod || 'cm', cmExe: CFG.cmExe, photo: true });
   return { started: true, n: liste.reduce((m, v) => m + v.items.length, 0) };
 }

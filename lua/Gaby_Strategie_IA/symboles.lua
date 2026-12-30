@@ -47,7 +47,11 @@ function M.of(sect, def)
     if x ~= '' and (PAD[x] or DPAD[x] or PADCOL[x]) then return M.pad(x) end
   elseif m == 'WHEEL' then
     local b, j = tonumber(get(sect, 'BUTTON')) or -1, math.max(0, tonumber(get(sect, 'JOY')) or 0)
-    if b >= 0 then return { t = shapes[j .. ':' .. b] or 'rond', n = tostring(b + 1) } end
+    if b >= 0 then
+      local s, m = { t = shapes[j .. ':' .. b] or 'rond', n = tostring(b + 1) }, tonumber(get(sect, 'BUTTON_MODIFICATOR')) or -1
+      if m >= 0 then s.avec = { t = shapes[j .. ':' .. m] or 'rond', n = tostring(m + 1) } end -- bouton a garder enfonce
+      return s
+    end
     if (tonumber(get(sect, '__CM_POV')) or -1) >= 0 then return { t = 'croix', a = tonumber(get(sect, '__CM_POV_DIR')) or 0 } end
   end
   local k = get(sect, 'KEY')
@@ -60,6 +64,7 @@ end
 local function capText(s) return s.t == 'key' and 0.44 or 0.42 end
 function M.width(s, size)
   if type(s) == 'string' then return Style.measure(s, size * 0.66, 'med') end
+  if s.avec then return size * 2 + Style.measure('+', size * 0.66, 'med') + size * 0.2 end
   if (s.t == 'key' or s.t == 'pad' and not PADCOL[s.n]) and s.n then return math.max(size * 0.84, Style.measure(s.n, size * capText(s), 'bold') + size * 0.5) end
   return size
 end
@@ -82,6 +87,12 @@ function M.draw(s, x, y, size, col)
   col = col or Style.C.WHITE
   local k, w = size / 32, M.width(s, size)
   if type(s) == 'string' then Style.text(s, size * 0.66, vec2(x, y + size * 0.13), col, 'med') return w end
+  if s.avec then
+    M.draw(s.avec, x, y, size, col)
+    M.draw('+', x + size * 1.1, y, size, col)
+    M.draw({ t = s.t, n = s.n }, x + w - size, y, size, col)
+    return w
+  end
   local function P(px, py) return vec2(x + px * k, y + py * k) end
   local soft = Style.fade(col, 0.55)
   if s.t == 'palette-g' or s.t == 'palette-d' then

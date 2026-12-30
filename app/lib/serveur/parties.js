@@ -63,7 +63,7 @@ function createSave(type, body) {
     const pack = c.packs.find(p => p.id === body.packId);
     if (!pack) throw new Error('Saison introuvable');
     save.myteam = Modes.ECURIE.found(c, body, pack);
-    startTeamSeason(c, save, pack, { car: body.chassisCar || pack.teams[pack.teams.length - 1].car, skin: body.liverySkin });
+    startTeamSeason(c, save, pack, { car: body.chassisCar || pack.teams[pack.teams.length - 1].car, skin: body.liverySkin, rounds: body.rounds });
     save.name = save.name || (save.myteam.name + ' — ' + save.season.label);
   } else if (type === 'career') {
     const tpl = body.template ? Modes.careerTemplates(c, body.cat).find(t => t.id === body.template) : null;
@@ -89,7 +89,10 @@ function createSave(type, body) {
 function startTeamSeason(c, save, pack, o) {
   const mt = save.myteam;
   const cfg = Modes.ECURIE.seasonSetup(c, mt, pack, Object.assign({ fillSeat: (cfg, tid, i) => Modes.fillSeat(c, cfg, pack, tid, i) }, o));
-  const rounds = mt.format < 100 ? Modes.pickRounds(Modes.buildCalendar(c, pack.year, 'F1', pack).rounds, mt.format) : null;
+  // courses choisies par le joueur ; sans choix, reparties sur l'annee selon le format
+  const full = mt.format < 100 ? Modes.buildCalendar(c, pack.year, 'F1', pack).rounds : [];
+  const want = (Array.isArray(o.rounds) ? o.rounds : []).filter(e => full.some(r => r.event === e && r.status !== 'missing'));
+  const rounds = mt.format < 100 ? (want.length ? want : Modes.pickRounds(full, mt.format)) : null;
   save.season = Modes.newSeason(c, { packId: pack.id, team: 'myteam', seat: 0, cfg, rounds });
   Modes.ECURIE.startSeason(save, pack);
 }

@@ -119,42 +119,49 @@ function infos(ci, titre, lignes, avecDrs) {
   if (!avecDrs) ci.drs = [];
 }
 function complet(p) { p.lignes = lignes(p.grille); p.voix = Commentaire.textes(p); return p; }
-const image = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
+const { photo } = require('./photogrille');
+// La presentation montre la course : elle n'a lieu qu'avant elle. S'il reste des essais ou des qualifs, elle est jouee plus tard, avec la vraie
+// grille (ordre : numeros des voitures dans le jeu, envoyes par garage.lua ; voir grilleenjeu.js).
+const PLUS_TARD = { plusTard: true };
+const parOrdre = (ordre, l) => { const vus = new Set(ordre.filter(i => l[i])); return [...vus].map(i => l[i]).concat(l.filter((x, i) => !vus.has(i))); };
 const disposition = (content, r) => ((content.tracks[r.track] || {}).layouts || {})[r.layout || ''];
 
 // ctx, acRoot : ceux du serveur ; tours : seances notees en jeu (tours.js), pour ton record et les secteurs du circuit
-function donnees(ctx, acRoot, save, tours) {
+function donnees(ctx, acRoot, save, tours, { ordre, data } = {}) {
   if (!save.season) return null;
   const copie = JSON.parse(JSON.stringify(save)), ns = Modes.nextStep(copie); // preparer une course change la partie : on travaille sur une copie
-  if (!ns || ns.step === 'qualif') return null;
-  const ev = Modes.prepareEvent(ctx, copie), s = copie.season, cat = s.level || 'F1', sd = SER.get(cat) || {}, f1 = cat === 'F1' || cat === 'F1X', r = s.calendar[ns.roundIdx], c = CI.circuit(r.event) || {};
-  const lay = disposition(ctx.content, r), ci = circuit(acRoot, r, lay), course = ev.sessions.find(x => x.type === 'R'), qualif = ev.sessions.some(x => x.type === 'Q'), saison = save.type !== 'quick';
+  if (!ns) return null;
+  if (ns.step === 'qualif') return PLUS_TARD;
+  const lance = ordre && save.pending && save.pending.entries, ev = lance ? save.pending : Modes.prepareEvent(ctx, copie);
+  if (!lance && ev.sessions.some(x => x.type !== 'R')) return PLUS_TARD;
+  const s = copie.season, cat = s.level || 'F1', sd = SER.get(cat) || {}, f1 = cat === 'F1' || cat === 'F1X', r = s.calendar[ns.roundIdx], c = CI.circuit(r.event) || {};
+  const lay = disposition(ctx.content, r), ci = circuit(acRoot, r, lay), course = ev.sessions.find(x => x.type === 'R'), saison = save.type !== 'quick';
   const { ms, secteurs } = mesTours(tours, r, cat.toLowerCase()); if (secteurs) ci.secteurs = secteurs;
   const m = ci.long || (lay && lay.length) || (r.km || c.km || 0) * 1000, manche = saison ? r.round || ns.roundIdx + 1 : null;
   infos(ci, manche ? 'Manche ' + manche : r.gp, [m && ['Longueur du tour', km(m), 'km'], course && ['Nombre de tours', course.laps], m && course && ['Distance de la course', km(m * course.laps, 1), 'km'], ms && ['Ton record', texteChrono(ms)]], f1 ? s.year >= 2011 && s.year < 2026 : !!sd.drs);
-  const ordre = s.calendar[ns.roundIdx].gridUsed, par = {};
+  const grille = s.calendar[ns.roundIdx].gridUsed, par = {};
   ev.entries.forEach(e => { par[e.id] = e; });
-  const liste = qualif ? ev.entries.slice().sort((a, b) => (b.teamRating || 0) - (a.teamRating || 0)) : (ordre || ev.entries.map(e => e.id)).map(id => par[id]).filter(Boolean);
+  const liste = lance ? parOrdre(ordre, ev.entries) : (grille || ev.entries.map(e => e.id)).map(id => par[id]).filter(Boolean);
   const fabricant = MARQUES.fabricant(cat, s.year), g = f1 || cat === 'CLASSIC' ? pneus(s.year, r.event) : { pneus: pneusSerie(cat), gammes: [] };
   g.pneus = g.pneus.map(p => Object.assign({ marque: fabricant }, p));
   return complet(Object.assign({
     marque: MARQUES.nom(cat), fabricant, titrePneus: f1 ? 'Pneus du Grand Prix' : 'Pneus de la course', serie: (f1 ? 'Saison' : sd.title || cat) + ' ' + s.year, gp: r.gp, annee: s.year, manche, pays: r.country || c.country || '',
-    seance: qualif ? 'Qualifications et course' : ns.step === 'sprint' ? 'Sprint' : 'Course', tours: course ? course.laps : 0, recordMs: ms, engages: qualif, titreGrille: qualif ? 'Les engagés' : 'Grille de départ', circuit: ci,
-    grille: liste.map((e, i) => ({ pos: i + 1, name: e.name, team: e.teamName || '', color: e.color || null, numero: String(e.number || ''), me: !!e.isPlayer, image: image(e.model, e.skin) })),
+    seance: ns.step === 'sprint' ? 'Sprint' : 'Course', tours: course ? course.laps : 0, recordMs: ms, titreGrille: 'Grille de départ', circuit: ci,
+    grille: liste.map((e, i) => ({ pos: i + 1, name: e.name, team: e.teamName || '', color: e.color || null, numero: String(e.number || ''), me: !!e.isPlayer, ...photo(data, e.model, e.skin, e.livree) })),
   }, g));
 }
 // Endurance et GT : roster = les voitures dans l'ordre de la grille ; une gomme par categorie, chez son fabricant
-function enduranceDonnees({ content, acRoot, s, rd, roster, classes, hours, tours }) {
+function enduranceDonnees({ content, acRoot, s, rd, roster, classes, hours, tours, data }) {
   const c = CI.circuit(rd.event) || {}, lay = disposition(content, rd), ci = circuit(acRoot, Object.assign({}, rd, { name: rd.trackName }), lay), an = +String(rd.date || s.year).slice(0, 4), gt = s.category === 'gt', saison = s.type !== 'quick';
   const { ms, secteurs } = mesTours(tours, rd, gt ? 'gt' : 'endurance'); if (secteurs) ci.secteurs = secteurs;
   const la = classes.filter(k => roster.some(e => e.cls === k.id)), label = {}; la.forEach(k => { label[k.id] = k; });
-  const m = ci.long || (lay && lay.length) || (c.km || 0) * 1000, qualif = !!s.cfg.quali;
+  const m = ci.long || (lay && lay.length) || (c.km || 0) * 1000;
   infos(ci, saison ? 'Manche ' + rd.round : rd.name, [m && ['Longueur du tour', km(m), 'km'], ['Durée de la course', String(hours).replace('.', ','), 'h'], ['Voitures', roster.length], ms && ['Ton record', texteChrono(ms)]], false);
   const P = la.map(k => ({ nom: la.length > 1 ? k.label : 'Slick', role: 'Piste sèche', gomme: '', couleur: la.length > 1 ? k.color : '#ffd21f', marque: MARQUES.fabricant(gt ? 'gt' : k.id, an) })), un = [...new Set(P.map(p => p.marque))], commun = un.length === 1 ? un[0] : '';
   return complet({
     marque: MARQUES.nom(gt ? 'gt' : 'endurance'), fabricant: commun, titrePneus: 'Pneus de la course', serie: 'Saison ' + an, gp: rd.name, annee: an, manche: saison ? rd.round : null, pays: c.country || '',
-    seance: qualif ? 'Qualifications et course' : 'Course', heures: hours, recordMs: ms, engages: qualif, titreGrille: qualif ? 'Les engagés' : 'Grille de départ', circuit: ci, gammes: [], pneus: [Object.assign({ marque: commun }, PLUIE)].concat(P),
-    grille: roster.map((e, i) => ({ pos: i + 1, name: e.name, team: e.team || e.carName || '', cls: la.length > 1 ? label[e.cls].label : '', color: la.length > 1 ? label[e.cls].color : null, numero: String(e.number || ''), me: !!e.isPlayer, image: image(e.car, e.skin) })),
+    seance: 'Course', heures: hours, recordMs: ms, titreGrille: 'Grille de départ', circuit: ci, gammes: [], pneus: [Object.assign({ marque: commun }, PLUIE)].concat(P),
+    grille: roster.map((e, i) => ({ pos: i + 1, name: e.name, team: e.team || e.carName || '', cls: la.length > 1 ? label[e.cls].label : '', color: la.length > 1 ? label[e.cls].color : null, numero: String(e.number || ''), me: !!e.isPlayer, ...photo(data, e.car, e.skin) })),
   });
 }
-module.exports = { donnees, enduranceDonnees, lireLigne, reguliers, virages, pneus, lignes };
+module.exports = { PLUS_TARD, parOrdre, donnees, enduranceDonnees, lireLigne, reguliers, virages, pneus, lignes };

@@ -51,6 +51,13 @@ def tout_se_dessine_dans_sa_largeur():
       for _, k in ipairs({ 13, 32, 65, 97, 112, 200 }) do essai(Sym.key(k)) end
       for _, x in ipairs({ 'A', 'B', 'X', 'Y', 'LSHOULDER', 'START', 'LT', 'DPAD_UP' }) do essai(Sym.pad(x)) end''')
 
+@test
+def deuxieme_fonction():
+    L = monde(dict(ROUE, D={'JOY': '0', 'BUTTON': '13', 'BUTTON_MODIFICATOR': '11'}, E={'JOY': '0', 'BUTTON': '13', 'BUTTON_MODIFICATOR': '-1'}))
+    assert sym(L, 'D') == 'molette-moins 14' and L.eval('Sym.of("D").avec.n') == '12' and L.eval('Sym.of("E").avec') is None
+    L.execute('OUT = {} local w = Sym.draw(Sym.of("D"), 100, 200, 40) assert(w == Sym.width(Sym.of("D"), 40))')
+    o = [list(x.values()) for x in L.eval('OUT').values()]; assert [x[1] for x in o if x[0] == 'text'] == ['12', '+', '14']
+
 def retour(ini, formes=FORMES):
     L = monde(ini, formes)
     L.execute('''Place = require('place') Retour = require('retour') Retour.configure({ RETOURS = 3, FORMES = FORMES })

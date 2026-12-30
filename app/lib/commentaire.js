@@ -8,11 +8,16 @@ const liste = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.lengt
 const virgule = (x, n) => String(+x.toFixed(n)).replace('.', ',');
 const chrono = ms => { const m = Math.floor(ms / 60000), s = Math.floor(ms % 60000 / 1000), k = Math.floor(ms % 1000 / 100); return (m ? m + (m > 1 ? ' minutes ' : ' minute ') : '') + s + ' secondes ' + k; };
 
-// une ligne de la grille, de la moins bien placee a la mieux placee ; courte, pour garder le meme rythme partout
+// une ligne de la grille, de la moins bien placee a la mieux placee ; courte, pour garder le meme rythme partout.
+// Les tournures changent d'une ligne a l'autre : une liste recitee toujours pareil sonne robot.
+const maj = x => x.charAt(0).toUpperCase() + x.slice(1);
+const DEUX = [(a, b) => `${maj(ord(a.pos))}, ${a.name}, et juste devant, ${b.name}.`, (a, b) => `En ${ord(a.pos)} position, ${a.name} ; ${ord(b.pos)}, ${b.name}.`,
+  (a, b) => `${a.name} partira ${ord(a.pos)}, derrière ${b.name}.`, (a, b) => `À la ${ord(a.pos)} place, ${a.name}. ${b.name} est ${ord(b.pos)}.`];
 function ligne(d, l, i) {
-  const maj = x => x.charAt(0).toUpperCase() + x.slice(1), par = l.map(k => d.grille[k]);
-  if (d.engages) return liste(par.map(g => g.name)) + '.';
-  return par.map((g, k) => g.pos === 1 ? `Et en pole position, ${g.name} !` : `${k ? maj(ord(g.pos)) : [maj(ord(g.pos)), 'En ' + ord(g.pos) + ' position', 'À la ' + ord(g.pos) + ' place'][i % 3]}, ${g.name}.`).join(' ');
+  const par = l.map(k => d.grille[k]), n = par.length, tete = par[n - 1];
+  if (tete.pos === 1 && n === 2) return `Et en première ligne : ${par[0].name}, et en pole position, ${tete.name} !`;
+  if (n === 2) return DEUX[i % DEUX.length](par[0], tete);
+  return par.map((g, k) => `${g.pos === 1 ? 'Et en pole position' : k ? maj(ord(g.pos)) : 'En ' + ord(g.pos) + ' position'}, ${g.name}${g.pos === 1 ? ' !' : '.'}`).join(' ');
 }
 function textes(d) {
   const c = d.circuit, out = {};
@@ -32,9 +37,9 @@ function textes(d) {
     }
   }
   if (d.grille.length) {
-    out.carton = d.engages ? 'Et voici les engagés.' : 'Et voici la grille de départ, du fond du peloton jusqu\'à la pole.';
+    out.carton = 'Et voici la grille de départ, du fond du peloton jusqu\'à la pole.';
     if (d.grille.length <= 26) out.lignes = (d.lignes || []).map((l, i) => ligne(d, l, i)); // grand plateau : les images seules, sinon c'est trop long
-    out.grille = (d.engages ? 'Place aux qualifications !' : 'Tout le monde est en place, le départ est proche !');
+    out.grille = 'Tout le monde est en place, le départ est proche !';
   }
   return out;
 }

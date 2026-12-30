@@ -58,3 +58,9 @@ test('Catégories et Showroom annoncent le même nombre de voitures', () => {
   assert.strictEqual(fam.gt, 2); assert.strictEqual(cat.gt, fam.gt);
   assert.deepStrictEqual(PACKS.carsOf(S, 'gt'), ['gt_a'], 'ce que « Retirer » deplace ne change pas');
 });
+
+test('listes deroulantes : le volet ouvert a son fond sombre, pas le blanc du navigateur', () => {
+  const css = require('fs').readFileSync(require('path').join(__dirname, '../app/ui/css/base.css'), 'utf8');
+  assert.match(css, /^select \{[^}]*color-scheme: dark/m);
+  assert.match(css, /^option, optgroup \{[^}]*background-color: #[0-9a-f]{6}; color: #[0-9a-f]{6}/m);
+});
