@@ -1,0 +1,38 @@
+/* « Installer un mod » : zone de depot, liste des depots a gauche, contenu reconnu a droite */
+.inst-veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(3,4,6,.86); pointer-events: none; }
+.inst-veil > div { display: grid; justify-items: center; gap: 12px; padding: 60px 90px; border: 3px dashed var(--red); background: rgba(14,15,20,.92); }
+.inst-veil b { font: 700 34px/1.1 var(--cond); text-transform: uppercase; }
+.inst-veil span { color: #b9bdc7; }
+.inst-drop { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 16px 18px; border: 2px dashed rgba(255,255,255,.22); background: rgba(10,11,15,.6); }
+.inst-drop b { font: 700 17px/1.2 var(--cond); }
+.inst-drop:not(.big) > .row { flex: 1 0 100%; gap: 10px; } .inst-drop:not(.big) .btn { flex: 1; }
+.inst-drop.big { flex: 1; flex-direction: column; justify-content: center; text-align: center; gap: 20px; }
+.inst-drop.big .grow { flex: none; max-width: 640px; }
+.inst-drop.big b { display: block; font-size: 32px; text-transform: uppercase; margin-bottom: 10px; }
+.inst-drop.big .small { font-size: 15px; }
+.inst-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(330px, 27%) minmax(0, 1fr); gap: 20px; }
+.inst-l, .inst-r { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+.inst-l .cp-list, .inst-r .cp-list, .inst-pick .cp-list { flex: 1; min-height: 0; }
+.inst-r { padding: 18px 20px; background: var(--panel); border: 1px solid var(--line); }
+.inst-j { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 14px; background: rgba(255,255,255,.04); border: 1px solid var(--line); border-left: 4px solid #777; cursor: pointer; min-width: 0; overflow: hidden; }
+.inst-j b, .inst-j span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inst-j:hover { border-color: rgba(255,255,255,.35); }
+.inst-j.on { background: rgba(255,255,255,.13); }
+.inst-j.ready { border-left-color: #f5c400; } .inst-j.done { border-left-color: #3ddc84; } .inst-j.error, .inst-j.refused { border-left-color: #e10600; } .inst-j.upload, .inst-j.download, .inst-j.verify { border-left-color: #2aabee; }
+.inst-j .tgbar2 { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
+.inst-dh, .inst-f { flex: none; display: flex; align-items: center; gap: 12px; }
+.inst-dh .grow { min-width: 0; }
+.inst-dh h2 { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tgbar2.fat { height: 10px; }
+.inst-i { display: flex; align-items: center; gap: 14px; padding: 6px 14px; background: rgba(255,255,255,.04); border: 1px solid var(--line); border-left: 4px solid var(--cc); min-width: 0; }
+.inst-i.off { opacity: .62; }
+.inst-i label.grow { display: flex; align-items: center; gap: 12px; min-width: 0; cursor: pointer; }
+.inst-i .grow { min-width: 0; }
+.inst-i .grow > b, .inst-i .grow > small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inst-i .grow > small { font-size: 13px; }
+.inst-i .fdk { flex: none; width: 98px; text-align: center; background: var(--cc); color: #08090c; }
+.inst-i .sz { flex: none; }
+.inst-i > .btn { flex: none; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inst-sk { flex: none; display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.inst-n { flex: none; color: #f5c400; }
+.inst-pick { height: 460px; display: flex; margin: 14px 0; }
