@@ -276,25 +276,36 @@ const PAD = (() => {
   function cancel() { learning = null; if (capt && !capt.fin) capt = null; }
 
   // ---- un seul appui (page Touches) : cb({ vendeur, produit, b | pov }) pour un volant, cb({ x }) pour une manette. pov : 0 gauche, 1 haut, 2 droite, 3 bas
-  let capt = null; // { cb, base, fin } ; fin : on attend que le bouton soit relache avant de rendre la navigation
+  // un bouton du volant garde enfonce pendant qu'on en presse un autre : cb({ ..., b | pov, avec }). Le bouton seul compte donc quand on le relache.
+  let capt = null; // { cb, tenu, base, tient: { pad, b }, fin } ; tenu(objet) : ce bouton est enfonce, on attend la suite ; fin : on attend que le bouton soit relache avant de rendre la navigation
   const ids = gp => { const m = /Vendor: (\w+) Product: (\w+)/i.exec(gp.id) || /^(\w{4})-(\w{4})-/.exec(gp.id) || []; return { vendeur: (m[1] || '').toLowerCase(), produit: (m[2] || '').toLowerCase() }; };
   const appareil = gp => { const i = ids(gp); return i.produit + i.vendeur; }; // comme dans controls.ini
+  const cle = r => r.produit + r.vendeur;
   const croix = gp => { const v = gp.axes[9], i = v == null || v > 1.01 ? -1 : Math.round((v + 1) * 3.5); return [1, -1, 2, -1, 3, -1, 0][i] ?? -1; }; // huit positions sur l'axe 9
-  function capture(cb) { learning = null; capt = { cb, base: {} }; if (!running) requestAnimationFrame(loop); }
+  function capture(cb, tenu) { learning = null; capt = { cb, tenu, base: {} }; if (!running) requestAnimationFrame(loop); }
   function captStep(list) {
     const C = capt;
     if (C.fin) { if (!list.some(gp => gp.buttons.some((b, i) => b.pressed && !(C.base[gp.index] || {})[i]) || gp.mapping !== 'standard' && croix(gp) >= 0)) capt = null; return; }
+    if (C.tient) {
+      const gp = list.find(g => g.index === C.tient.pad), a = C.tient.b;
+      if (!gp) { C.tient = null; return; }
+      const base = C.base[gp.index], i = gp.buttons.findIndex((b, k) => b.pressed && !base[k] && k !== a), pov = croix(gp);
+      if (i < 0 && pov < 0 && gp.buttons[a].pressed) return;
+      C.fin = true;
+      return C.cb(Object.assign(ids(gp), i >= 0 ? { b: i, avec: a } : pov >= 0 ? { pov, avec: a } : { b: a }));
+    }
     for (const gp of list) {
       const base = C.base[gp.index] || (C.base[gp.index] = gp.buttons.map(b => b.pressed)), std = gp.mapping === 'standard';
       gp.buttons.forEach((b, i) => { if (!b.pressed) base[i] = false; }); // deja enfonce au debut (levier en H) : ignore tant qu'il n'est pas relache
       const i = gp.buttons.findIndex((b, k) => b.pressed && !base[k]), pov = std ? -1 : croix(gp);
       if (i < 0 && pov < 0) { C.pret = C.pret || {}; C.pret[gp.index] = true; continue; }
       if (i < 0 && !(C.pret || {})[gp.index]) continue;
+      if (!std && i >= 0 && C.tenu) { C.tient = { pad: gp.index, b: i }; C.tenu(Object.assign(ids(gp), { b: i })); return; }
       C.fin = true;
       C.cb(std ? { x: i } : Object.assign(ids(gp), i >= 0 ? { b: i } : { pov }));
       return;
     }
   }
 
-  return { ACTIONS, setMaps, learn, skip, cancel, capture, appareil, pads, carte: gp => maps[gp.id] || null, set onAction(f) { onAction = f; } };
+  return { ACTIONS, setMaps, learn, skip, cancel, capture, cle, appareil, pads, carte: gp => maps[gp.id] || null, set onAction(f) { onAction = f; } };
 })();

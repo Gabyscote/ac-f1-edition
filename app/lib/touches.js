@@ -3,7 +3,7 @@
 // Trois portees. « globale » : ecrite pour de bon dans controls.ini, comme dans Content Manager. « categorie » et « voiture » : gardees ici, posees par
 // volant.js au lancement et remises apres la course ; la voiture passe devant la categorie, qui passe devant la globale.
 // data/touches.json : { categories: { f1: { DRS: { volant: <touche> } } }, voitures: { <id>: {...} }, formes: { '<appareil>': { <bouton>: <dessin> } } }
-// Une touche : { dev, joy, b } bouton du volant, { dev, joy, pov } croix (0 gauche, 1 haut, 2 droite, 3 bas), { k } clavier (code Windows), { x } manette, 'aucune'.
+// Une touche : { dev, joy, b } bouton du volant, avec { avec } = bouton a garder enfonce en meme temps (« S1 + molette » : une deuxieme fonction, sans declencher la premiere), { dev, joy, pov } croix (0 gauche, 1 haut, 2 droite, 3 bas), { k } clavier (code Windows), { x } manette, 'aucune'.
 const fs = require('fs');
 const path = require('path');
 const U = require('./util');
@@ -46,8 +46,9 @@ function lignes(txt, a, support, t) {
   if (support === 'volant') {
     if (vide || t.pov != null) put('BUTTON', '-1'); else put('BUTTON', String(t.b));
     if (vide || t.pov == null) efface('__CM_POV', '-1'); else { put('__CM_POV', '0'); put('__CM_POV_DIR', String(t.pov)); }
-    efface('BUTTON_MODIFICATOR', '-1'); efface('JOY_MODIFICATOR', '-1');
-    if (!vide) { const d = t.dev && appareils(txt).find(x => x.dev === t.dev); put('JOY', String(d ? d.joy : t.joy || 0)); } // le volant peut avoir change de numero
+    const d = !vide && t.dev && appareils(txt).find(x => x.dev === t.dev), joy = String(d ? d.joy : (!vide && t.joy) || 0); // le volant peut avoir change de numero
+    if (!vide && t.avec != null) { put('BUTTON_MODIFICATOR', String(t.avec)); put('JOY_MODIFICATOR', joy); } else { efface('BUTTON_MODIFICATOR', '-1'); efface('JOY_MODIFICATOR', '-1'); }
+    if (!vide) put('JOY', joy);
   } else if (support === 'clavier') { put('KEY', vide ? '-1' : '0x' + t.k.toString(16).toUpperCase()); efface('KEY_MODIFICATOR', '-1'); }
   else put('XBOXBUTTON', vide ? '' : t.x);
   if (out.length) {
@@ -226,7 +227,7 @@ async function voitures() {
   return { voitures: Object.values(contenu()).map(c => ({ id: c.id, nom: c.name, cat: g(c.id), skin: Object.keys(c.skins || {})[0] || '', propres: !!actionsPropres(c.id), regle: Object.keys(d.voitures[c.id] || {}).length }))
     .sort((a, b) => (b.regle > 0) - (a.regle > 0) || b.propres - a.propres || a.nom.localeCompare(b.nom, 'fr')) };
 }
-// ce que le navigateur a vu : { k } | { vendeur, produit, b | pov } | { x: numero }
+// ce que le navigateur a vu : { k } | { vendeur, produit, b | pov, avec } | { x: numero }
 function traduire(txt, t) {
   if (t && Number.isInteger(t.k) && t.k > 7 && t.k < 255) return ['clavier', { k: t.k }];
   const m = methode(txt);
@@ -237,9 +238,11 @@ function traduire(txt, t) {
   }
   if (!t || !(Number.isInteger(t.b) && t.b >= 0 && t.b < 128) && !(Number.isInteger(t.pov) && t.pov >= 0 && t.pov < 4)) throw new Error('Touche non reconnue');
   if (m !== 'volant') throw new Error('Le jeu est réglé pour ' + (m === 'manette' ? 'la manette' : 'le clavier') + ', pas pour le volant. Change-le dans Content Manager.');
+  if (t.avec != null && t.pov != null) throw new Error('La croix ne marche pas avec un bouton maintenu. Prends une molette ou un autre bouton.');
+  if (t.avec != null && !(Number.isInteger(t.avec) && t.avec >= 0 && t.avec < 128 && t.avec !== t.b)) throw new Error('Touche non reconnue');
   const dev = (String(t.produit || '') + String(t.vendeur || '')).toLowerCase(), a = appareils(txt).find(x => x.dev === dev);
   if (!a) throw new Error('Le jeu ne connaît pas encore ce volant. Règle-le une fois dans Content Manager.');
-  return ['volant', Object.assign({ dev, joy: a.joy }, t.pov != null ? { pov: t.pov } : { b: t.b })];
+  return ['volant', Object.assign({ dev, joy: a.joy }, t.pov != null ? { pov: t.pov } : { b: t.b }, t.avec != null ? { avec: t.avec } : {})];
 }
 // b : { cat, car, sect, geste: 'poser' | 'retirer' | 'habituel', touche }
 async function enregistrer(b) {

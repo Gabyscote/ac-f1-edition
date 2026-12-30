@@ -27,6 +27,8 @@
 .tch-now { display: flex; align-items: center; justify-content: center; gap: 22px; min-height: 76px; margin: 18px 0 14px; }
 .tch-go { font: 700 24px/1.2 var(--cond); margin-bottom: 6px; animation: tchgo 1.6s ease-in-out infinite; }
 @keyframes tchgo { 50% { opacity: .55; } }
+.tch-go .sym { vertical-align: middle; }
+.tch-2 { margin-top: 14px; padding: 10px 14px; border-radius: 8px; background: rgba(255, 255, 255, .06); font-size: 14px; line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) { .tch-go { animation: none; } }
 .tch-v { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; overflow: hidden; text-align: left; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); color: #fff; font: inherit; cursor: pointer; }
 .tch-v:hover, .tch-v:focus-visible, body.kbnav .tch-v.gpf { border-color: #fff; outline: none; }

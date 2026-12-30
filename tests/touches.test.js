@@ -114,6 +114,38 @@ test('page rangee par importance, une seule ligne par fonction, changee partout 
   for (const q of [{ car: 'rss' }, { cat: 'LMP2' }]) { const w = await T.vue(q); assert.ok(!trouve(w, 'BALANCEDN').sects.includes('__EXT_CAR_BRAKE_BIAS_DN')); assert.ok(trouve(w, '__EXT_CAR_BRAKE_BIAS_DN')); }
 });
 
+test('deuxieme fonction : un bouton maintenu et une molette, puis retour a une touche simple', async () => {
+  const j = pc();
+  const v = await T.enregistrer({ sect: 'gaby.f1e/Musique plus fort', geste: 'poser', touche: { ...ROUE, b: 13, avec: 11 } });
+  assert.deepStrictEqual(trouve(v, 'gaby.f1e/Musique plus fort').touches.volant, { dev: 'b696044f', joy: 0, b: 13, avec: 11 });
+  const lit = (...k) => k.map(x => j.val('gaby.f1e/Musique plus fort', x));
+  assert.deepStrictEqual(lit('BUTTON', 'JOY', 'BUTTON_MODIFICATOR', 'JOY_MODIFICATOR'), ['13', '0', '11', '0']);
+  assert.deepStrictEqual([j.val('TCUP', 'BUTTON'), trouve(v, 'TCUP').touches.volant.avec], ['13', undefined], 'la molette seule garde sa fonction');
+  await T.enregistrer({ sect: 'gaby.f1e/Musique plus fort', geste: 'poser', touche: { ...ROUE, b: 2 } });
+  assert.deepStrictEqual(lit('BUTTON', 'BUTTON_MODIFICATOR', 'JOY_MODIFICATOR'), ['2', '-1', '-1']);
+  await assert.rejects(T.enregistrer({ sect: 'DRS', geste: 'poser', touche: { ...ROUE, pov: 1, avec: 11 } }), /croix/);
+  await assert.rejects(T.enregistrer({ sect: 'DRS', geste: 'poser', touche: { ...ROUE, b: 11, avec: 11 } }), /non reconnue/);
+  // pour une seule voiture : posee au lancement, retiree apres
+  const avant = j.lire(); await T.enregistrer({ car: 'rss', sect: 'DRS', geste: 'poser', touche: { ...ROUE, b: 14, avec: 11 } });
+  V.debut({ car: 'rss' }); assert.deepStrictEqual([j.val('DRS', 'BUTTON'), j.val('DRS', 'BUTTON_MODIFICATOR')], ['14', '11']);
+  V.annuler(); assert.strictEqual(j.lire(), avant);
+});
+
+test('page Touches : un bouton seul compte au relachement, tenu avec un autre il donne une deuxieme fonction', () => {
+  const vm = require('vm'), src = fs.readFileSync(path.join(__dirname, '../app/ui/js/socle/son-et-manette.js'), 'utf8');
+  const noeud = () => ({ dataset: {}, classList: { add() {}, remove() {}, toggle() {} } }), images = [];
+  const gp = { index: 0, id: 'T300 (Vendor: 044f Product: b696)', mapping: '', connected: true, buttons: Array.from({ length: 25 }, () => ({ pressed: false })), axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.28] };
+  const c = { window: { addEventListener() {} }, document: { addEventListener() {}, hasFocus: () => true, hidden: false, body: noeud() }, navigator: { getGamepads: () => [gp] }, performance: { now: () => 0 }, setInterval() {}, setTimeout() {}, clearTimeout() {}, requestAnimationFrame: f => images.push(f), console };
+  c.PAD = vm.runInNewContext(src + ';PAD', c);
+  const image = () => { const l = images.splice(0); l.forEach(f => f(0)); }, b = (i, on) => { gp.buttons[i].pressed = on; image(); };
+  const essai = fn => { const vus = [], tenus = []; c.PAD.capture(r => vus.push(r), t => tenus.push(t.b)); image(); fn(vus, tenus); for (const x of gp.buttons) x.pressed = false; gp.axes[9] = 1.28; image(); image(); return JSON.parse(JSON.stringify([vus, tenus])); };
+  const id = { vendeur: '044f', produit: 'b696' };
+  assert.deepStrictEqual(essai(v => { b(13, true); assert.strictEqual(v.length, 0); b(13, false); }), [[{ ...id, b: 13 }], [13]]);
+  assert.deepStrictEqual(essai(() => { b(11, true); b(13, true); b(13, false); b(11, false); }), [[{ ...id, b: 13, avec: 11 }], [11]]);
+  assert.deepStrictEqual(essai(() => { b(11, true); gp.axes[9] = -1; image(); }), [[{ ...id, pov: 1, avec: 11 }], [11]]);
+  assert.deepStrictEqual(essai(() => { gp.axes[9] = -1; image(); }), [[{ ...id, pov: 1 }], []]);
+});
+
 test('symboles dans le jeu', t => {
   const py = process.platform === 'win32' ? 'python' : 'python3';
   if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');

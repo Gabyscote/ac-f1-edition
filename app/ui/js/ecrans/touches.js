@@ -14,6 +14,7 @@ async function renderTouches() {
   // ---- une ligne : nom de l'action, puis une case par touche
   const memeTouche = (x, y) => (x.k ? x.k === y.k : x.x ? x.x === y.x : x.dev === y.dev && x.b === y.b && x.pov === y.pov && x.avec === y.avec);
   const aussi = t => [...new Set(D.groupes.flatMap(g => g.actions).filter(a => a.touches.some(x => x.sect !== t.sect && Object.keys(t.touches).some(s => x.touches[s] && memeTouche(x.touches[s], t.touches[s])))).map(a => a.nom))];
+  const tenuPar = b => D.groupes.flatMap(g => g.actions).filter(a => a.touches.some(x => x.touches.volant && x.touches.volant.b === b && x.touches.volant.avec == null)).map(a => a.nom); // ce que fait deja ce bouton, seul
   const relue = sect => D.groupes.flatMap(g => g.actions).flatMap(a => a.touches).find(t => t.sect === sect);
   function ligne(a, redraw) {
     const de = a.touches.map(t => t.de).find(Boolean), propre = de && (de === 'categorie' ? 'Propre à ' + label(D.portee.cat || D.portee.de) : 'Propre à cette voiture');
@@ -28,15 +29,15 @@ async function renderTouches() {
   // ---- attendre un appui, puis enregistrer
   function changer(a, t, redraw) {
     const p = D.portee, ou = p.car ? p.nom : p.cat && p.cat !== 'toutes' ? label(p.cat) : null, partage = aussi(t);
-    const ov = h('div', { class: 'overlay' }), msg = h('div', { class: 'muted mt' });
+    const ov = h('div', { class: 'overlay' }), msg = h('div', { class: 'muted mt' }), go = h('div', { class: 'tch-go' }, 'Appuie sur la nouvelle touche');
     const fermer = () => { PAD.cancel(); window.removeEventListener('keydown', clavier, true); ov.remove(); };
     const envoyer = (geste, touche, dit) => safe(async () => {
       try { recu(await API.post('/touches', { cat: p.cat, car: p.car, sect: t.sect, geste, touche })); } catch (e) { if (geste === 'poser' && ov.isConnected) { msg.textContent = e.message; FX.play('error'); return attendre(); } throw e; }
-      const n = geste === 'poser' ? aussi(relue(t.sect) || t) : [];
-      fermer(); FX.play('select'); toast(dit + (n.length ? '. Sert aussi à : ' + n.slice(0, 2).join(', ') : ''), true); redraw();
+      const n = geste === 'poser' ? aussi(relue(t.sect) || t) : [], tenu = touche && touche.avec != null ? tenuPar(touche.avec) : [];
+      fermer(); FX.play('select'); toast(dit + (n.length ? '. Sert aussi à : ' + n.slice(0, 2).join(', ') : '') + (tenu.length ? '. Attention, le bouton à maintenir commande déjà : ' + tenu.slice(0, 2).join(', ') : ''), true); redraw();
     });
     const nom = a.nom + (t.t ? ' (' + t.t + ')' : '');
-    const attendre = () => PAD.capture(r => envoyer('poser', r, nom + ' : ' + 'touche changée'));
+    const attendre = () => { go.textContent = 'Appuie sur la nouvelle touche'; PAD.capture(r => envoyer('poser', r, nom + ' : ' + 'touche changée'), b => { go.replaceChildren(symbole({ dev: PAD.cle(b), b: b.b }, 40), ' + … tourne une molette, ou relâche pour ce bouton seul'); }); };
     function clavier(e) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (e.repeat) return;
@@ -46,7 +47,8 @@ async function renderTouches() {
     ov.append(h('div', { class: 'modal tch-m' }, h('div', { class: 'muted' }, ou ? 'Pour ' + ou : 'Pour toutes les voitures'), h('h2', { class: 'mt' }, a.nom, t.t ? h('span', { class: 'red' }, ' ' + t.t) : null),
       h('div', { class: 'tch-now' }, symboles(t.touches, 58).length ? symboles(t.touches, 58) : h('span', { class: 'muted' }, 'Aucune touche pour l\'instant')),
       partage.length ? h('div', { class: 'muted small', style: { marginBottom: '14px' } }, 'Cette touche sert aussi à : ' + partage.slice(0, 4).join(', ')) : null,
-      h('div', { class: 'tch-go' }, 'Appuie sur la nouvelle touche'), h('div', { class: 'muted small' }, D.methode === 'manette' ? 'Un bouton de la manette ou une touche du clavier.' : D.methode === 'clavier' ? 'Une touche du clavier.' : 'Un bouton, une palette, une molette ou la croix du volant, ou une touche du clavier.'), msg,
+      go, h('div', { class: 'muted small' }, D.methode === 'manette' ? 'Un bouton de la manette ou une touche du clavier.' : D.methode === 'clavier' ? 'Une touche du clavier.' : 'Un bouton, une palette, une molette ou la croix du volant, ou une touche du clavier.'),
+      D.methode === 'volant' ? h('div', { class: 'tch-2' }, h('b', null, 'Deuxième fonction : '), 'garde n\'importe quel bouton du volant enfoncé et tourne une molette. Chaque bouton maintenu donne ses propres fonctions aux molettes, et sans lui elles gardent les leurs.') : null, msg,
       h('div', { class: 'row mt2', style: { justifyContent: 'center' } },
         Object.keys(t.touches).length ? h('button', { class: 'btn', onclick: () => envoyer('retirer', null, nom + ' : plus aucune touche') }, 'Retirer la touche') : null,
         t.ici ? h('button', { class: 'btn', onclick: () => envoyer('habituel', null, nom + ' : touche habituelle') }, 'Revenir à la touche habituelle') : null,

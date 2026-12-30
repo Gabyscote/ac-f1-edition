@@ -13,6 +13,7 @@ const FORME_NOM = { rond: 'bouton', 'palette-g': 'palette gauche', 'palette-d': 
 const formeDe = t => ((STATE && STATE.boutons && STATE.boutons[t.dev]) || {})[t.b] || 'rond';
 // le nom en clair : pour l'infobulle, et la ou le dessin seul ne suffit pas
 function nomTouche(t) {
+  if (t.avec != null) return nomTouche({ dev: t.dev, b: t.avec }) + ' maintenu, puis ' + nomTouche(Object.assign({}, t, { avec: null }));
   if (t.k) return 'touche ' + toucheClavier(t.k);
   if (t.x) return t.x in DPAD ? 'croix, ' + SENS[DPAD[t.x]] : 'bouton ' + (PADNOM[t.x] || t.x);
   if (t.pov != null) return 'croix du volant, ' + SENS[t.pov];
