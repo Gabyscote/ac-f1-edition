@@ -21,7 +21,7 @@ F.config = C
 local enabled, S = false, nil
 
 local function say(radio, prio, fam) if radio then pcall(radio.push, prio, { { f = fam } }, fam, 30) end end
-local function setOn(v) F.on = v; if Depart then Depart.on = v end end -- comme le depart lance : ni drapeaux, ni combats, ni voitures lentes
+local function setOn(v) F.on = v; pcall(ac.store, 'gabyStrat.formation', v and 1 or 0); if Depart then Depart.on = v end end -- comme le depart lance : ni drapeaux, ni combats, ni voitures lentes
 local function car(i) return Tour and Tour.car(i) or ac.getCar(i) end
 local function shift(v)
   if not Tour then return end
@@ -285,7 +285,7 @@ function F.update(dt, sim, radio, sc)
     if F.on then stop(sim) end
     Grille.reset()
     if physics.allowed() and not (Tour and Tour.on and S and S.phase == 'grille') then shift('1') end
-    if physics.allowed() then lights(99999); pcall(ac.store, 'gabyStrat.grille', 1) end   -- les feux de CMRT attendent le vrai depart
+    if physics.allowed() then lights(99999); pcall(ac.store, 'gabyStrat.grille', 1); pcall(ac.store, 'gabyStrat.formation', 1) end   -- les feux de CMRT attendent le vrai depart
     note(sim, sc)   -- avant les feux : on note la case de chacun
     return
   end
@@ -296,7 +296,7 @@ function F.update(dt, sim, radio, sc)
   end
   if S.phase == 'vert' or S.phase == 'fini' then pcall(chronoFollow) return end
   if S.phase == 'grille' then
-    if not physics.allowed() then S.phase = 'fini'; shift('0'); lights(); flag(false); ac.log('[F1E formation] pas possible sur ce circuit'); return end
+    if not physics.allowed() then S.phase = 'fini'; shift('0'); lights(); setOn(false); flag(false); ac.log('[F1E formation] pas possible sur ce circuit'); return end
     S.phase = 'tour'
     S.cap = math.max(100, math.min(200, (sim.trackLengthM or 5000) / 130 * 3.6))
     setOn(true); flag(true, true)   -- voitures a l'arret qui attendent leur tour : pas de jaune
@@ -342,7 +342,7 @@ local function draw()
     local x, y = Place.at('course', 460 * u, 64 * u)
     ui.drawRectFilled(vec2(x, y), vec2(x + 460 * u, y + 64 * u), rgbm(0, 0, 0, 0.72), 4 * u)
     ui.drawRectFilled(vec2(x + 14 * u, y + 14 * u), vec2(x + 50 * u, y + 50 * u), go and rgbm(0.1, 0.9, 0.25, 1) or rgbm(1, 0.05, 0.03, 1), 18 * u)
-    local sa = 22 * u * math.min(1, 382 * u / math.max(1, Style.measure(a, 22 * u, 'bold')))
+    local sa = 22 * u * math.min(1, 370 * u / math.max(1, Style.measure(a, 22 * u, 'bold')))
     Style.text(a, sa, vec2(x + 66 * u, y + 6 * u), rgbm(1, 1, 1, 1), 'bold')
     Style.text(b, 15 * u, vec2(x + 66 * u, y + 36 * u), rgbm(0.8, 0.82, 0.86, 1), 'med')
     return

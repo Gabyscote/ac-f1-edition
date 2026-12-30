@@ -44,8 +44,8 @@ const lire = () => nettoyer(O ? U.readJson(fichier(), null) : null);
 const csp = () => path.join(O.docsAc() || '', 'cfg', 'extension', 'new_behaviour.ini');
 const VV = require('./va-et-vient').creer({ nom: 'Pilotage des IA', trace: () => path.join(O.data, 'ia_partie.json'), remplace: () => {} });
 
-// compteur de tours d'origine du jeu (en haut au centre) : il compte le tour de formation comme un tour de course. Cache le temps d'une partie avec
-// tour de formation, puis remis ; le HUD CMRT affiche le bon compte.
+// compteur de tours d'origine du jeu (en haut au centre) : en trop avec le HUD CMRT, et il compte le tour de formation comme un tour de course.
+// Cache pendant les courses du launcher, puis remis.
 const compteur = () => path.join(O.acRoot() || '', 'system', 'cfg', 'session_info.ini');
 const VC = require('./va-et-vient').creer({ nom: 'Compteur de tours', trace: () => path.join(O.data, 'compteur_partie.json'), remplace: () => {} });
 
@@ -57,7 +57,7 @@ function ini(rancune) {
   return out;
 }
 const vives = txt => valeur(txt, 'AI_TWEAKS', 'REDUCE_STABILIZATION') === '1';
-// Debut d'une partie ; o : { enLigne: true } = rien ne change ; { formation: true } = tour de formation. Ne bloque jamais un lancement.
+// Debut d'une partie ; o : { enLigne: true } = rien ne change Ne bloque jamais un lancement.
 function debut(o) {
   if (!O) return;
   VV.essai(() => {
@@ -73,7 +73,7 @@ function debut(o) {
   VC.essai(() => {
     if (Game.isAcRunning()) return;
     VC.nettoyer();
-    if (!o || o.enLigne || !o.formation || !U.exists(compteur())) return;
+    if (o && o.enLigne || !U.exists(compteur()) || !U.exists(path.join(O.acRoot(), 'apps', 'lua', 'CMRT-Complete-HUD'))) return;
     if (valeur(VC.habituel(compteur()), 'OPTIONS', 'RACE_VISIBLE') === '1') VC.poser(compteur(), [{ sect: 'OPTIONS', key: 'RACE_VISIBLE', base: '1', partie: '0' }]);
   });
 }

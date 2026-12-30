@@ -54,7 +54,7 @@ test('la grille et la meteo de la partie d\'avant ne restent pas', () => {
 test('HUD CMRT : le texte du drapeau jaune laisse la place a l\'heure, une seule fois', () => {
   const root = tmp(), f = path.join(root, 'apps/lua/CMRT-Complete-HUD/leaderboard/first.lua');
   for (const nl of ['\n', '\r\n']) {
-    put(f, ['-- F1E_CMRT_V21 F1E_DC', '    ui.dwriteDrawText(real_flag_text, flag_textsize, flag_text_pos, flagtext_color)', '    local x = 1', ''].join(nl));
+    put(f, ['-- F1E_CMRT_V22 F1E_DC', '    ui.dwriteDrawText(real_flag_text, flag_textsize, flag_text_pos, flagtext_color)', '    local x = 1', ''].join(nl));
     assert.strictEqual(Apps.patchCmrt(root).heure, 'modifié');
     const t = fs.readFileSync(f, 'utf8');
     assert.match(t, /F1E_HEURE/); assert.ok(!/^\s*ui\.dwriteDrawText\(real_flag_text/m.test(t));

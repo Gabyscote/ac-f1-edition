@@ -1,4 +1,4 @@
-                -- F1E_CMRT_V21 : penalites (toi et les IA) dans leur colonne, entre le nom et le pneu
+                -- F1E_CMRT_V22 : penalites (toi et les IA) dans leur colonne, entre le nom et le pneu
                 if F1E.pens[data_to_draw.car_index] then
                     local tag = f1ePenTexte(F1E.pens[data_to_draw.car_index])
                     local tl = vec2(name_text_pos.x + space_for_text + 8 * LeaderboardScale, line_tl.y + 6 * LeaderboardScale)

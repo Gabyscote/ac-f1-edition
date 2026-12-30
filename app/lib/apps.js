@@ -61,7 +61,7 @@ function patchBatteryApp(acRoot) {
 // ------------------------------------------------------------------ CMRT HUD : toutes les modifications AC F1 Edition
 // Chaque fichier est reconstruit a partir de son original (.bak_f1e) avec la version courante des corrections : une mise a jour
 // du HUD ou de ces corrections s'applique proprement. Si un bloc n'est plus trouve (HUD mis a jour), ce fichier est laisse tel quel.
-const CMRT_VER = 'F1E_CMRT_V21';
+const CMRT_VER = 'F1E_CMRT_V22';
 const CMRT_SNIP = n => fs.readFileSync(path.join(__dirname, 'cmrt', n), 'utf8').replace(/\r?\n/g, '\n');
 function cmrtFile(acRoot, rel, transform) {
   const file = path.join(acRoot, 'apps', 'lua', 'CMRT-Complete-HUD', ...rel.split('/'));
@@ -113,7 +113,10 @@ function patchCmrt(acRoot) {
     '        if f1eSc > 0 and flagtype ~= ac.FlagType.Finished then',
     '            flag_text = f1eSc == 2 and \'VIRTUAL SAFETY CAR\' or \'SAFETY CAR\'; flag_background = colors.YELLOW; flagtext_color = colors.BLACK',
     '        end',
-    '    end', ''].join(nl) + '$2'), nl));
+    '    end', ''].join(nl) + '$2')
+    // tour de formation : l'en-tete l'ecrit a la place du numero de tour (demande de gaby)
+    ?.replace(/( *)local lap_text = "Lap:"/, '$1local f1eForm = tonumber(ac.load(\'gabyStrat.formation\') or 0) == 1 -- ' + CMRT_VER + nl + '$1local lap_text = f1eForm and "Tour de formation" or "Lap:"')
+    .replace(/( *)local race_lap_string = string\.format\("%d \/ %d"[^\r\n]*/, (m, sp) => m + nl + sp + 'if f1eForm then race_lap_string = "" end'), nl));
   // 4) drapeaux : la safety car / VSC de Nuzzi s'affiche en drapeau jaune
   r.flags = cmrtFile(acRoot, 'flags/first.lua', (t, nl) => rep(t, /elseif race_flag == ac\.FlagType\.Caution then/,
     'elseif race_flag == ac.FlagType.Caution or (ac.load and tonumber(ac.load(\'gabyStrat.sc\') or 0) or 0) > 0 then -- ' + CMRT_VER)

@@ -175,7 +175,7 @@ function launchNext(save, opts) {
   Volant.debut({ car: (ev.entries.find(e => e.isPlayer) || {}).model, cat: CATS.ofLevel(save.season.level) }); // retour de force de la categorie
   Replays.debut({ voitures: ev.entries.length, sessions: ev.sessions, longueur: trackLay && trackLay.length });
   Affichage.debut({ cat: CATS.ofLevel(save.season.level), voitures: ev.entries.length });
-  Ia.debut({ formation });
+  Ia.debut();
   Carrosserie.debut(store.settings().carrosserie !== false);
   Graphismes.debut({ voitures: ev.entries.length, pluie: RI.isWet(built.weather, wPlan && wPlan.phases) });
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
