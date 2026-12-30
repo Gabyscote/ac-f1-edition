@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('assert');
 const cp = require('child_process');
+const vm = require('vm');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -32,6 +33,8 @@ test('interface : index.html ne cite que des fichiers presents, et aucun ecran n
   for (const f of cited) assert.ok(fs.existsSync(path.join(ui, f)), f + ' manquant');
   for (const d of ['js', 'css']) for (const f of fs.readdirSync(path.join(ui, d), { recursive: true })) {
     const rel = d + '/' + f.replace(/\\/g, '/');
+    const src = /\.js$/.test(rel) ? fs.readFileSync(path.join(ui, rel), 'utf8') : '';
+    if (src && !/^import /m.test(src)) new vm.Script(src, { filename: rel }); // une faute de frappe laisserait l'ecran vide
     if (/\.(js|css)$/.test(rel)) assert.ok(cited.includes(rel), rel + ' n\'est pas charge par index.html');
   }
 });

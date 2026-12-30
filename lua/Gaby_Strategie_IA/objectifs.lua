@@ -1,6 +1,6 @@
 -- Fenetre « Objectifs » (facon menu des stands) : missions des essais libres + objectifs du week-end et de la saison,
 -- avec leur etat en direct. Les objectifs viennent du launcher (f1e_objectifs.ini).
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 -- O.launcher : la session vient d'une partie du launcher ; O.career : c'est une carriere (sinon pas d'objectifs du week-end)
 local O = { setup = nil, launcher = false, career = false }
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'

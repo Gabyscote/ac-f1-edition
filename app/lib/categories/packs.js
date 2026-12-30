@@ -7,7 +7,7 @@
 // Etat garde dans data/categories.json : { enabled: { cat: bool }, removed: { cat: [car ids] } }
 const fs = require('fs');
 const path = require('path');
-const SER = require('../data/series');
+const SER = require('../donnees/series');
 const ENDU = require('./endurance');
 const CATS = require('./index');
 

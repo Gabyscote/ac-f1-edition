@@ -152,7 +152,7 @@ module.exports = function telegram(o) {
     const b = SR.baseOf(title);
     if (!b) return { base: null, installed: [] };
     const tracks = (o.content && o.content() && o.content().tracks) || {};
-    const C = (() => { try { return require('../data/circuits').CIRCUITS; } catch (e) { return {}; } })();
+    const C = (() => { try { return require('../donnees/circuits').CIRCUITS; } catch (e) { return {}; } })();
     const n = s => U.stripAccents(String(s || '')).toLowerCase().replace(/[_.+-]+/g, ' ');
     const ids = new Set();
     for (const [key, c] of Object.entries(C)) if (n(key) === b.circuit || n(c.name) === b.circuit) for (const t of c.tracks || []) ids.add(t[0]);

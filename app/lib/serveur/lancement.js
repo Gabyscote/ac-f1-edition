@@ -6,15 +6,17 @@ const U = require('../util');
 const Content = require('../content');
 const Modes = require('../modes');
 const TR = require('../tracks');
-const RU = require('../data/rules');
-const GOMMES = require('../data/gommes');
-const SER = require('../data/series');
+const RU = require('../donnees/rules');
+const GOMMES = require('../donnees/gommes');
+const SER = require('../donnees/series');
 const RI = require('../raceini');
 const Game = require('../game');
 const Liv = require('../liveries');
 const Apps = require('../apps');
+const Musiques = require('../musiques');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
+const Carrosserie = require('../carrosserie');
 const Ia = require('../ia');
 const Affichage = require('../affichage');
 const Replays = require('../replays');
@@ -23,6 +25,7 @@ const { S, store, CFG, ctx, PORT, APP, DATA } = require('./etat');
 const { playerFirstName } = require('./ingenieur');
 const { afterApply, f1Rules, objectivesFor } = require('./suivi');
 const { mpGhostIndex, MP } = require('./duo');
+const VIE = require('../vivant');
 const { skinCasque } = require('./casque');
 
 function weatherNameMapper() {
@@ -77,6 +80,10 @@ function launchNext(save, opts) {
   try { Modes.PU.autoFit(save, Modes.puFull(save)); } catch (e) { /* */ }
   const c = ctx();
   const ev = Modes.prepareEvent(c, save);
+  const suspendu = VIE.banned(save, ev.roundIdx);
+  if (suspendu && !opts.simulate) throw new Error('Ton permis est suspendu : un réserviste court à ta place au ' + (save.season.calendar[ev.roundIdx] || {}).gp + '.');
+  if (suspendu) save.vivantName = store.profile().name;
+  if (suspendu) { try { ev.reserve = (Modes.freeDrivers(c, save.season.cfg, Modes.getPack(c, save.season))[0] || {}).name; } catch (e) { /* « Pilote de reserve » */ } }
   if (opts.simulate) {
     Modes.simulateEvent(save, ev);
     afterApply(save);
@@ -84,6 +91,9 @@ function launchNext(save, opts) {
   }
   const made = prepareSkins(ev);
   const st = save.settings;
+  // tour de formation : le jeu en compte un de plus, l'appli le retire partout ou il se lit : la distance ne change pas (pas avec un depart lance)
+  const course = ev.sessions.find(x => x.type === 'R');
+  const formation = !!st.formation && !!course && course.laps > 0 && !(st.depart === 'lance' && save.season.level === 'INDY');
   const year = save.season.year;
   const isF1 = save.season.level === 'F1';
   const rules = f1Rules(st, year, isF1, ev.step === 'sprint', save.season.level);
@@ -91,7 +101,7 @@ function launchNext(save, opts) {
   rules.scCar = ev.safetyCar ? ev.safetyCar.label : null;
   try {
     // la voiture de securite doit toujours suivre la grille (sinon Nuzzi prend le dernier pilote F1 comme safety car)
-    Apps.applyF1Rules(CFG.acRoot, st.applyNuzzi !== false ? rules : { sc: rules.sc });
+    Apps.applyF1Rules(CFG.acRoot, st.applyNuzzi !== false ? { ...rules, drsLap: rules.drsLap != null && formation ? rules.drsLap + 1 : rules.drsLap } : { sc: rules.sc });
   } catch (e) { console.error('Nuzzi', e.message); }
   // apps Lua autorisees sur ce circuit (arrets et pneus des IA) : sans ca, Nuzzi Pit demande un clic manuel
   let physics = null;
@@ -104,7 +114,7 @@ function launchNext(save, opts) {
   let fuelL = null;
   try {
     const as = assistsOf();
-    const fp = require('../fuel').plan(CFG.acRoot, ev.entries.map(e => e.model), ev.sessions.find(x => x.type === 'R'), trackLay0 && trackLay0.length, as.FUEL_RATE);
+    const fp = require('../fuel').plan(CFG.acRoot, ev.entries.map(e => e.model), (formation ? { ...course, laps: course.laps + 1 } : course), trackLay0 && trackLay0.length, as.FUEL_RATE);
     if (fp) fuelL = fp.litres;
   } catch (e) { console.error('Essence', e.message); }
   ev.f1ePenalties = st.penalties !== false;
@@ -125,7 +135,10 @@ function launchNext(save, opts) {
     if (pl && pl.fail) ev.puFail = pl.fail;
     ev.puLoss = pl ? pl.loss : 0;
   } catch (e) { console.error('Pieces', e.message); }
-  try { Apps.writeAiConfig(CFG.acRoot, { cutscene: store.settings().cutscene !== false, podium: store.settings().podium !== false, final: store.settings().finLauncher !== false, gommes: pneus && pneus.liste, endu: { rolling: st.depart === 'lance' && save.season.level === 'INDY' }, quali: (ev.sessions.find(x => x.type === 'Q') || {}).stages, player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
+  // probleme a gerer pendant la course, et pilotes qui t'en veulent : plus agressifs, places donnees a l'appli
+  ev.pepin = VIE.pepin(save, ev, ev.puFail);
+  const rancune = VIE.applyMoods(save, ev.entries);
+  try { Apps.writeAiConfig(CFG.acRoot, { ...Musiques.jeu(DATA, store.settings()), rancune, pepin: ev.pepin, stands: VIE.mecanos(save), formation, jumpStart: st.jumpStart, cutscene: store.settings().cutscene !== false, final: store.settings().finLauncher !== false, retours: store.settings().retours, degats: store.settings().degats, garage: store.settings().garage, gommes: pneus && pneus.liste, endu: { rolling: st.depart === 'lance' && save.season.level === 'INDY' }, quali: (ev.sessions.find(x => x.type === 'Q') || {}).stages, player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: -1, // maj161 : plus de regles coequipier, il conduit comme les autres IA
     teammate: (() => { const me = ev.entries.find(e => e.isPlayer); return me ? ev.entries.findIndex(e => !e.isPlayer && e.teamId === me.teamId) : -1; })(),
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
@@ -151,7 +164,7 @@ function launchNext(save, opts) {
   const trackLay = S.content.tracks[ev.track] && S.content.tracks[ev.track].layouts[ev.layout || ''];
   const built = RI.build({
     track: ev.track, layout: ev.layout, circuitId: round.circuit !== 'custom' ? round.event : null, date: ev.date, hour: ev.hour,
-    timeMult: st.timeMult || 1, weather: ev.weather, weatherSeed: ev.weatherSeed, sessions: ev.sessions,
+    timeMult: st.timeMult || 1, weather: ev.weather, weatherSeed: ev.weatherSeed, sessions: formation ? ev.sessions.map(x => (x === course ? { ...x, laps: x.laps + 1 } : x)) : ev.sessions,
     entries: ev.entries.map(e => ({ model: e.model, skin: e.isPlayer ? skinCasque(e.model, e.skin) : e.skin, name: e.name, nat: e.nat, natName: e.natName, level: e.level, aggression: e.aggression, ballast: e.ballast, restrictor: e.restrictor }))
       .concat(ev.safetyCar ? [Object.assign({}, ev.safetyCar, { isSafetyCar: true })] : []),
     fuel: fuelL, startingPosition: ev.startingPosition, penalties: false, // penalites de coupe d'AC remplacees par celles du launcher
@@ -163,6 +176,7 @@ function launchNext(save, opts) {
   Replays.debut({ voitures: ev.entries.length, sessions: ev.sessions, longueur: trackLay && trackLay.length });
   Affichage.debut({ cat: CATS.ofLevel(save.season.level), voitures: ev.entries.length });
   Ia.debut();
+  Carrosserie.debut(store.settings().carrosserie !== false);
   Graphismes.debut({ voitures: ev.entries.length, pluie: RI.isWet(built.weather, wPlan && wPlan.phases) });
   const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
   if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher

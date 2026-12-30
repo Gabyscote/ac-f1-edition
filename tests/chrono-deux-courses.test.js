@@ -41,13 +41,13 @@ test.before(async () => {
 test.after(() => { try { srv.kill(); } catch (e) { /* */ } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* */ } });
 
 test('contre-la-montre : une GT3, avec la livree choisie', async () => {
-  const v = await post('/api/tt/car', { car: 'rss_gtm_protech_p92_f6', skin: '88_Gabriel_Roger_Porsche' });
+  const v = await post('/api/tt/car', { car: 'rss_gtm_protech_p92_f6', skin: '88_Alex_Martin_Porsche' });
   assert.strictEqual(v.carInfo.car, 'rss_gtm_protech_p92_f6'); assert.ok(v.carInfo.carName);
   assert.ok(v.circuits.length > 3, 'des circuits sont proposes');
   const c = v.circuits[0];
   const ev = (await post('/api/tt/launch', { track: c.track, layout: c.layout })).event;
   assert.strictEqual(ev.car, 'rss_gtm_protech_p92_f6');
-  assert.match(lastIni(), /MODEL=rss_gtm_protech_p92_f6[\s\S]*SKIN=88_Gabriel_Roger_Porsche/); assert.match(lastIni(), /^CARS=1\b/m);
+  assert.match(lastIni(), /MODEL=rss_gtm_protech_p92_f6[\s\S]*SKIN=88_Alex_Martin_Porsche/); assert.match(lastIni(), /^CARS=1\b/m);
   await post('/api/tt/event/cancel');
 });
 test('contre-la-montre : l\'ancien choix par ecurie marche encore', async () => {

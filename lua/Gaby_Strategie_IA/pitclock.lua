@@ -1,5 +1,5 @@
 -- Chrono des stands : temps passe dans la voie des stands et temps a l'arret (toi)
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local P = { inPit = false, t0 = 0, stopT = 0, stopping = false, lastLane = nil, lastStop = nil, shownUntil = -1, clock = 0, sess = -1 }
 
 local function fmt(s) return (string.format('%.1f', s):gsub('%.', ',')) .. ' s' end

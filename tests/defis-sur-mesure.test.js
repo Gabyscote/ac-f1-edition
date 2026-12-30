@@ -15,13 +15,13 @@ function monde() {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'f1e-def-'));
   const S = { content: { scannedAt: 1, cars: { f1_a: car('f1_a', 'F1 A', ['singleseater'], 4), f1_b: car('f1_b', 'F1 B', ['singleseater'], 20), gt_a: car('gt_a', 'GT A', ['gt3'], 20) },
     tracks: { ks_monza: piste('ks_monza', 24), spa: piste('spa', 30), monaco: piste('monaco', 10), vide: piste('vide', 30, false) } }, packs: [{ cars: ['f1_a', 'f1_b'], teams: [] }] };
-  const o = { S, data, cfg: () => ({}), profile: () => ({ name: 'Gaby Test', nat: 'FRA' }), settings: () => ({ difficulty: 90 }), weatherName: () => n => n };
+  const o = { S, data, cfg: () => ({}), profile: () => ({ name: 'Alex Test', nat: 'FRA' }), settings: () => ({ difficulty: 90 }), weatherName: () => n => n };
   const CP = CPmod(o);
   const vus = [];
   CP.launch = (b, x) => { vus.push([b, x]); return { b, x }; };
   return { S, data, CP, vus, D: DEFIS(Object.assign({ CP }, o)), M: MESURE(Object.assign({ CP }, o)) };
 }
-const rows = (pos, of, x) => Array.from({ length: of }, (_, i) => ({ pos: i + 1, name: i + 1 === pos ? 'Gaby Test' : 'IA ' + i, isPlayer: i + 1 === pos, dnf: false, best: '1:20.' + (100 + i) })).map(r => (r.isPlayer ? Object.assign(r, x) : r));
+const rows = (pos, of, x) => Array.from({ length: of }, (_, i) => ({ pos: i + 1, name: i + 1 === pos ? 'Alex Test' : 'IA ' + i, isPlayer: i + 1 === pos, dnf: false, best: '1:20.' + (100 + i) })).map(r => (r.isPlayer ? Object.assign(r, x) : r));
 
 test('defis : la voiture et le circuit viennent de ce qui est installe, sinon le defi est ferme avec sa raison', () => {
   const { D } = monde(), v = D.view();
@@ -106,7 +106,7 @@ test('sur mesure : manche simulee, puis suppression', () => {
 
 test('course perso : une course de defi ou de championnat garde sa marque et ses adversaires, et previent a la fin', () => {
   const w = monde(), fins = [];
-  const CP = CPmod({ S: w.S, data: w.data, cfg: () => ({ acRoot: w.data, docsAc: w.data }), profile: () => ({ name: 'Gaby Test' }), settings: () => ({}), weatherName: () => n => n, fin: (ev, res) => fins.push([ev, res]) });
+  const CP = CPmod({ S: w.S, data: w.data, cfg: () => ({ acRoot: w.data, docsAc: w.data }), profile: () => ({ name: 'Alex Test' }), settings: () => ({}), weatherName: () => n => n, fin: (ev, res) => fins.push([ev, res]) });
   const c = w.M.create(cfgM());
   const ev = CP.launch({ car: 'gt_a', skin: 's1', track: 'spa', layout: '' }, { champ: c.id, manche: 1, title: 'Mon championnat', entries: c.entries });
   assert.deepStrictEqual([ev.champ, ev.manche, ev.title, ev.entries[3].name], [c.id, 1, 'Mon championnat', c.entries[3].name]);

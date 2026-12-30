@@ -119,4 +119,19 @@ L.execute('SESSION.laps = 0; franchit(0, 5, 90000, true); run(3); franchit(1, 4,
 verifie('course au temps : retardataire fige a son arrivee', tours(app, 1) == 4 and S['gabyStrat.fin'] == '0:1;1:2' and S['gabyStrat.pen'] == '0|0', (tours(app, 1), S['gabyStrat.fin'], S['gabyStrat.pen']))
 L.execute('for i = 0, 1 do franchit(i, 0, 0) end; rec = nil; CB.start(); run(15); cut()')
 verifie('course relancee : les penalites comptent de nouveau', S['gabyStrat.pen'] == '1|0' and S['gabyStrat.fin'] == '', (S['gabyStrat.pen'], S['gabyStrat.fin']))
+
+# --- depart anticipe : drive-through
+STAND = 'function stand(arret) CARS[0].isInPitlane = true CARS[0].speedKmh = 80 run(3) if arret then CARS[0].speedKmh = 0 run(3) end CARS[0].speedKmh = 80 run(3) CARS[0].isInPitlane = false run(4) end function ligne(n) CARS[0].lapCount = n CARS[0].previousLapTimeMs = 90000 run(1) end '
+def vol(cfg='DC_ONLY=1\nPENALTIES=1\n'):
+    L, app = monde(cfg); L.execute(STAND + 'run(15) Formation.jump() run(1)'); return L, app, L.globals().STORE
+L, app, S = vol()
+verifie('depart anticipe : drive-through annonce, pas de secondes', S['gabyStrat.dt'] == 'DRIVE-THROUGH · 3 TOURS' and 'DRIVE-THROUGH' in S['gabyStrat.msg'] and S['gabyStrat.pen'] == '0|0', (S['gabyStrat.dt'], S['gabyStrat.msg'], S['gabyStrat.pen']))
+L.execute('ligne(1) ligne(2)'); verifie('dernier tour pour le faire', S['gabyStrat.dt'] == 'DRIVE-THROUGH · CE TOUR-CI', S['gabyStrat.dt'])
+verifie('garde dans le fichier de course', '"dt":0' in open(app + '/f1e_race.json').read())
+L.execute('stand(true)'); verifie('arret au stand : il reste a faire', S['gabyStrat.dt'] == 'DRIVE-THROUGH · CE TOUR-CI', S['gabyStrat.dt'])
+L.execute('CARS[0].isInPitlane = true ligne(3)'); verifie('ligne passee dans les stands : pas trop tard', S['gabyStrat.dt'] == 'DRIVE-THROUGH EN COURS', S['gabyStrat.dt'])
+L.execute('stand()'); verifie('passage sans arret : fait, rien de plus', S['gabyStrat.dt'] == '' and S['gabyStrat.pen'] == '0|0' and S['gabyStrat.msg'].endswith('FAIT'), (S['gabyStrat.dt'], S['gabyStrat.pen'], S['gabyStrat.msg']))
+L, app, S = vol(); L.execute('ligne(1) ligne(2) ligne(3)'); verifie('pas fait en trois tours : +30 s', S['gabyStrat.dt'] == '' and S['gabyStrat.pen'] == '4|30', (S['gabyStrat.dt'], S['gabyStrat.pen']))
+L, app, S = vol(); L.execute('CARS[0].isRaceFinished = true ligne(1) run(4)'); verifie('course finie avant : +20 s', S['gabyStrat.pen'] == '4|20' and '"grid":20' in open(app + '/f1e_race.json').read(), S['gabyStrat.pen'])
+L, app, S = vol('DC_ONLY=1\nPENALTIES=1\nJUMP=0\n'); verifie('faux depart sans penalite (reglage)', S['gabyStrat.dt'] == '', S['gabyStrat.dt'])
 sys.exit(1 if ko else 0)

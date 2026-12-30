@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const U = require('../util');
-const SER = require('../data/series');
+const SER = require('../donnees/series');
 const CATS = require('../categories');
 const ENDU = require('../categories/endurance');
 const SHOW = require('../categories/showroom');
@@ -19,9 +19,11 @@ const { send, fail, readBody } = require('../core/http');
 module.exports = function v2(o) {
   // o = { S, store, cfg: () => CFG, data, port, version, weatherName: () => fn, contentChanged: () => void }
   const S = o.S, store = o.store;
+  const Musiques = require('../musiques');
   const EM = require('./endurance-mode')({ data: o.data, cfg: o.cfg, content: () => S.content, profile: () => store.profile(), settings: () => store.settings(), playerSkins: () => S.playerSkins, port: o.port, weatherName: o.weatherName, casque: o.casque });
   const COTE = require('./a-cote')({ S, store, EM, ctx: o.ctx, summaryOf: o.summaryOf, cardOf: o.cardOf });
   const CP = require('./course-perso')({ S, data: o.data, port: o.port, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName, casque: o.casque, fin: (ev, res) => (ev.defi ? DEFIS.fin(ev, res) : ev.champ ? MESURE.fin(ev, res) : null) });
+  const PHOTO = require('./mode-photo')({ S, data: o.data, cfg: o.cfg, profile: () => store.profile(), settings: () => store.settings(), weatherName: o.weatherName, casque: o.casque });
   const DEFIS = require('./defis')({ S, data: o.data, CP, profile: () => store.profile(), settings: () => store.settings() });
   const MESURE = require('./sur-mesure')({ S, data: o.data, CP });
 
@@ -142,7 +144,7 @@ module.exports = function v2(o) {
   // records toutes categories confondues, et bilan par circuit
   function records() {
     const l = careers();
-    const m = REC.merge(l), CI = require('../data/circuits');
+    const m = REC.merge(l), CI = require('../donnees/circuits');
     for (const c of m.circuits) { const k = CI.circuit(c.key); if (k) { c.name = k.name || c.name; c.flag = k.flag || c.flag; } }
     return Object.assign({ titles: l.reduce((a, c) => a + c.titles, 0) }, m);
   }
@@ -150,7 +152,7 @@ module.exports = function v2(o) {
   function enduranceContent() {
     const det = S.content ? ENDU.detect(S.content) : {};
     const year = new Date().getFullYear();
-    const TR = require('../tracks'), CI = require('../data/circuits');
+    const TR = require('../tracks'), CI = require('../donnees/circuits');
     const cal = ev => { const t = S.content ? TR.resolve(S.content, ev.event, year, {}) : null; const c = CI.circuit(ev.event) || {};
       return Object.assign({}, ev, { flag: c.flag, circuit: c.name, installed: !!t, track: t && t.track, layout: t && t.layout, trackName: t && t.name, pitboxes: t && t.pitboxes }); };
     return {
@@ -365,6 +367,15 @@ module.exports = function v2(o) {
         const b = await readBody(req), f = { '/sur-mesure': 'create', '/sur-mesure/launch': 'launch', '/sur-mesure/simulate': 'simulate', '/sur-mesure/delete': 'remove' }[p];
         return f ? send(res, 200, MESURE[f](b)) : fail(res, 'Action inconnue', 404);
       }
+      if (p.startsWith('/photo')) {
+        if (req.method !== 'POST') return p === '/photo' ? send(res, 200, PHOTO.view()) : p === '/photo/event' ? send(res, 200, PHOTO.status()) : fail(res, 'Action inconnue', 404);
+        const b = await readBody(req);
+        if (p === '/photo/launch') return send(res, 200, PHOTO.launch(b));
+        if (p === '/photo/finish') return send(res, 200, PHOTO.finish());
+        if (p === '/photo/scene') return send(res, 200, PHOTO.save(b));
+        if (p === '/photo/scene/delete') return send(res, 200, PHOTO.remove(String(b.id || '')));
+        return fail(res, 'Action inconnue', 404);
+      }
       if (p.startsWith('/perso')) {
         // course perso : n'importe quelle voiture, n'importe quel circuit, ses propres regles
         if (p === '/perso') return send(res, 200, CP.view());
@@ -402,6 +413,7 @@ module.exports = function v2(o) {
         const sub = m[2] || '';
         if (!sub) return send(res, 200, EM.view(s));
         if (sub === '/event') return send(res, 200, EM.status(s));
+        if (sub === '/presentation') return send(res, 200, { p: EM.presentation(s, require('../tours')(() => o.cfg().acRoot, o.data).list()), musique: Musiques.avant(o.data) });
         if (sub === '/career') return send(res, 200, EM.careerInfo(s));
         if (req.method !== 'POST') return fail(res, 'Action inconnue', 404);
         const b = await readBody(req);

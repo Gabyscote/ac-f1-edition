@@ -1,8 +1,9 @@
 'use strict';
 // Construction de la grille d'une course : pilotes, ecuries, livrees, niveau IA "F1"
 const U = require('./util');
-const D = require('./data/drivers');
-const RU = require('./data/rules');
+const D = require('./donnees/drivers');
+const RU = require('./donnees/rules');
+const Seasons = require('./seasons');
 
 const DEFAULT_DRIVER_RATING = 78;
 
@@ -201,7 +202,9 @@ function build(opts) {
   // joueur en premier (obligatoire pour AC), puis ordre des ecuries
   entries.sort((a, b) => (b.isPlayer - a.isPlayer));
   // pas assez de stands : les dernieres ecuries adverses restent a l'ecart, jamais le joueur ni son coequipier
-  const dropped = fitBoxes(entries, st.maxCars, e => e.isPlayer || (pe && e.teamId === pe.teamId));
+  // (ni son coequipier habituel, meme quand il court ici comme adversaire)
+  const mots = n => Seasons.tokens(n).join(' '), ami = st.ami ? mots(st.ami.name) : null;
+  const dropped = fitBoxes(entries, st.maxCars, e => e.isPlayer || (pe && e.teamId === pe.teamId) || (ami && mots(e.name) === ami));
   for (const e of entries) e.natName = D.nationName(e.nat) || '';
   return { entries, jobs: jobs.filter(j => entries.includes(j.entry)), dropped };
 }

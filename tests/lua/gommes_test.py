@@ -27,7 +27,7 @@ function noms(txt, gp)
   G.configure({ GOMMES = gp }); TYRES[9] = liste(txt)
   local r = G.of(9); return r and table.concat(r.names, ' ') or 'libre'
 end
-function run(s) for _ = 1, s * 20 do G.update(0.05, SIM, RADIO, -1) end end
+function run(s) for _ = 1, math.floor(s * 20 + 0.5) do G.update(0.05, SIM, RADIO, -1) end end
 '''
 F1_C = 'C5/Soft C5,C4/C4,C3/C3,C2/C2,C1/C1,I/Intermediate,W/Wet'
 F1_2014 = 'C5/UltraSoft,C4/SuperSoft,C3/Soft,C2/Medium,C1/Hard,I/Inter,W/Wet'
@@ -62,13 +62,34 @@ def pluie_et_pneus_speciaux():
 def ia_remise_sur_un_pneu_autorise():
     L = monde(); L.execute("G.configure({ GOMMES = 'C1,C2,C3' }); voiture(0, '%s', 2); voiture(1, '%s', 0); voiture(2, '%s', 5); voiture(3, '%s', 0); CARS[3].isInPitlane = false; run(1)" % ((F1_C,) * 4))
     eq(L.eval('#AI'), 0)                                  # on laisse d'abord le temps au pneu deja demande
-    L.execute('run(3)'); eq(L.eval('CARS[1].compoundIndex'), 2); eq(L.eval('CARS[2].compoundIndex'), 5)
+    L.execute('run(3)'); eq(L.eval('CARS[1].compoundIndex'), 2); eq(L.eval('CARS[2].compoundIndex'), 2)   # intermediaires sur le sec : remplaces
     eq(L.eval('CARS[3].compoundIndex'), 0)                # en piste, on ne change rien
-    L.execute('CARS[3].isInPitlane = true; run(4)'); eq(L.eval('CARS[3].compoundIndex'), 2); eq(L.eval('#AI'), 2)
+    L.execute('CARS[3].isInPitlane = true; run(4)'); eq(L.eval('CARS[3].compoundIndex'), 2); eq(L.eval('#AI'), 3)
+@test
+def ia_en_intermediaires_par_temps_sec():
+    # vu en jeu : l'ordre de monter les slicks s'est perdu, la voiture a fait qualifs et course en intermediaires sur le sec
+    L = monde(); L.execute("G.configure({ GOMMES = 'C2,C3,C4' }); voiture(0, '%s', 2); voiture(1, '%s', 5); voiture(2, '%s', 6); G.want[1] = 1; run(4)" % ((F1_2014,) * 3))
+    eq(L.eval('CARS[1].compoundIndex'), 1); eq(L.eval('CARS[2].compoundIndex') in (1, 2, 3), True)
+    # meme sans liste de gommes pour ce Grand Prix
+    L = monde(); L.execute("G.configure(nil); voiture(0, '%s', 5); voiture(1, '%s', 5); voiture(2, 'I/Inter,W/Wet', 0); run(4)" % (F1_C, F1_C))
+    eq(L.eval('CARS[1].compoundIndex') < 5, True); eq(L.eval('CARS[2].compoundIndex'), 0); eq(L.eval('CARS[0].compoundIndex'), 5)
+@test
+def pluie_on_garde_les_pneus_pluie():
+    for pluie in ('rainWetness = 0.3', 'rainIntensity = 0.1', 'rainWater = 0.5'):
+        L = monde(); L.execute("SIM.%s; G.configure({ GOMMES = 'C1,C2,C3' }); voiture(0, '%s', 2); voiture(1, '%s', 5); voiture(2, '%s', 6); run(6)" % ((pluie,) + (F1_C,) * 3))
+        eq(L.eval('#AI'), 0)
 @test
 def ia_choix_du_launcher_respecte_et_essais_limites():
     L = monde(); L.execute("G.configure({ GOMMES = 'C1,C2,C3' }); voiture(0, '%s', 2); voiture(1, '%s', 0); G.want[1] = 4; SLOW = true; run(60)" % (F1_C, F1_C))
     eq(L.eval('#AI'), 4); eq(L.eval('AI[1][2]'), 4)
+@test
+def ia_arret_d_urgence():
+    # vu en jeu : arret pour degats, Nuzzis Pit App remet la gomme la plus tendre a chaque image jusqu'a la sortie des stands
+    L = monde(); L.execute("G.configure({ GOMMES = 'C2,C3,C4' }); voiture(0, '%s', 2); voiture(1, '%s', 0)" % (F1_C, F1_C))
+    L.execute('for k = 1, 20 * 20 do CARS[1].speedKmh = k > 300 and 60 or 0; CARS[1].compoundIndex = 0; run(0.05) end; CARS[1].compoundIndex = 0')
+    L.execute('CARS[1].isInPitlane = false; run(1.5)'); eq(L.eval('CARS[1].compoundIndex'), 1)
+    # si l'ordre n'est pas suivi, on n'insiste pas en piste
+    L.execute('CARS[1].isInPitlane = true; SLOW = true; CARS[1].compoundIndex = 0; run(3); AI = {}; CARS[1].isInPitlane = false; run(30)'); eq(L.eval('#AI') <= 3, True)
 @test
 def joueur_reglages():
     L = monde(); L.execute("G.configure({ GOMMES = 'C1,C3,C4' }); voiture(0, '%s', 1); EDIT = true; SETUP = { name = 'COMPOUND', value = 1, min = 0, max = 6 }; run(0.5)" % F1_C)

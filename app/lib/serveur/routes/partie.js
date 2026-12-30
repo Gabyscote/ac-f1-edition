@@ -9,19 +9,31 @@ const Game = require('../../game');
 const Steam = require('../../steam');
 const Volant = require('../../volant');
 const Graphismes = require('../../graphismes');
+const Carrosserie = require('../../carrosserie');
 const Ia = require('../../ia');
 const Affichage = require('../../affichage');
 const Replays = require('../../replays');
 const Store = require('../../store');
+const VIE = require('../../vivant');
 const CATS = require('../../categories');
 const CRULES = require('../../categories/rules');
 const { send, readBody, fail } = require('../../core/http');
 const { ctx, store, S, CFG, DATA } = require('../etat');
-const { saveView, gridSizeOf } = require('../vues');
+const { saveView, avantCourse, gridSizeOf } = require('../vues');
 const { createSave, penaltyOpts, summaryOf, startTeamSeason } = require('../parties');
 const { launchNext } = require('../lancement');
 const { archiveDir, eventStatus, afterApply, careerStats, raceSnapshot, archiveSeason } = require('../suivi');
 const { MP } = require('../duo');
+
+// la meme saison, a courir : memes voitures, ecurie, baquet, circuits et traces choisis, sans aucun resultat (recommencer, ou saison suivante d'un championnat)
+const TRACE = ['track', 'layout', 'trackName', 'pitboxes', 'lenKm', 'len', 'weather', 'hour', 'sprint', 'circuit'];
+function memeSaison(old) {
+  const cfg = JSON.parse(JSON.stringify(old.cfg || {})), player = cfg.player; delete cfg.player;
+  const ns = Modes.newSeason(ctx(), { level: old.level, packId: old.packId, year: old.year, car: old.car, team: player && player.team, seat: player && player.seat, cfg, rounds: old.calendar.map(r => r.event) });
+  ns.cfg.player = player;
+  ns.calendar.forEach(r => { const o = old.calendar.find(x => x.event === r.event); if (o) for (const k of TRACE) if (o[k] !== undefined) r[k] = o[k]; });
+  return ns;
+}
 
 module.exports = async function (req, res, url) {
   const p = url.pathname;
@@ -42,7 +54,7 @@ module.exports = async function (req, res, url) {
     save.settings = Object.assign({}, store.settings(), Store.migrate(save.settings || {}));
     const sub = mm[2] || '';
     if (!sub && req.method === 'GET') return send(res, 200, saveView(save));
-    if (sub === '/presentation') return send(res, 200, { p: require('../../presentation').donnees(ctx(), CFG.acRoot, save, require('../../tours')(() => CFG.acRoot, DATA).list()) });
+    if (sub === '/presentation') return send(res, 200, { p: require('../../presentation').donnees(ctx(), CFG.acRoot, save, require('../../tours')(() => CFG.acRoot, DATA).list()), musique: require('../../musiques').avant(DATA) });
     const b = req.method === 'POST' ? await readBody(req) : {};
     if ((mm = sub.match(/^\/archive\/(\d+)$/))) {
       const a = U.readJson(path.join(archiveDir(save.id), (+mm[1]) + '.json'), null);
@@ -151,6 +163,12 @@ module.exports = async function (req, res, url) {
       }
       return send(res, 200, Modes.PU.view(save, full));
     }
+    if (sub === '/avant') return send(res, 200, avantCourse(save));
+    if (sub === '/interview' && req.method === 'POST') {
+      try { VIE.answer(save, +b.n); } catch (e) { return fail(res, e.message); }
+      store.save(save);
+      return send(res, 200, saveView(save));
+    }
     if (sub === '/launch') { const ev = launchNext(save, {}); return send(res, 200, { event: ev, save: saveView(save) }); }
     if (sub === '/simulate') {
       if (save.pending) save.pending = null;
@@ -201,7 +219,7 @@ module.exports = async function (req, res, url) {
       store.save(save);
       return send(res, 200, saveView(save));
     }
-    if (sub === '/event/cancel') { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Ia.annuler(); Affichage.annuler(); Replays.annuler(); try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
+    if (sub === '/event/cancel') { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Carrosserie.annuler(); Ia.annuler(); Affichage.annuler(); Replays.annuler(); try { MP.ghostStop(); } catch (e) { /* */ } save.pending = null; store.save(save); return send(res, 200, saveView(save)); }
     if (sub === '/dev') { Modes.ensureCareerDev(save); const r = Modes.DEV.buy(save, b.area); store.save(save); return send(res, 200, Object.assign(saveView(save), { bought: r })); }
     if ((mm = sub.match(/^\/ecurie\/(piece|installation|sponsor|livree)$/)) && req.method === 'POST') {
       if (!save.myteam) return fail(res, 'Réservé à Mon Écurie');
@@ -294,11 +312,7 @@ module.exports = async function (req, res, url) {
       const old = save.season;
       if (!old) return fail(res, 'Pas de saison');
       if (save.pending && Game.isAcRunning()) return fail(res, 'Assetto Corsa est encore ouvert : ferme-le avant de recommencer.');
-      const cfg = JSON.parse(JSON.stringify(old.cfg || {})); const player = cfg.player; delete cfg.player;
-      const ns = Modes.newSeason(ctx(), { level: old.level, packId: old.packId, year: old.year, car: old.car, team: player && player.team, seat: player && player.seat, cfg, rounds: old.calendar.map(r => r.event) });
-      ns.cfg.player = player;
-      const KEEP = ['track', 'layout', 'trackName', 'pitboxes', 'lenKm', 'len', 'weather', 'hour', 'sprint', 'circuit'];
-      ns.calendar.forEach(r => { const o = old.calendar.find(x => x.event === r.event); if (o) for (const k of KEEP) if (o[k] !== undefined) r[k] = o[k]; });
+      const ns = memeSaison(old);
       ns.label = old.label; ns.trust = 60;
       save.pending = null; save.season = ns; save.seasonOver = false; delete ns.dev;
       try { Modes.ensureCareerDev(save); } catch (e) { /* hors carriere */ }
@@ -342,12 +356,11 @@ module.exports = async function (req, res, url) {
         store.save(save);
         return send(res, 200, Object.assign(saveView(save), { lost }));
       }
-      const prev = save.season;
-      const keep = JSON.parse(JSON.stringify(prev.cfg));
-      const ns = Modes.newSeason(ctx(), { packId: prev.packId, team: keep.player.team, seat: keep.player.seat, cfg: Object.assign(keep, { player: undefined }) });
-      ns.cfg.player = keep.player;
+      const ns = memeSaison(save.season);
+      ns.label = save.season.label;
       save.season = ns;
       save.seasonOver = false;
+      save.summary = summaryOf(save);
       store.save(save);
       return send(res, 200, saveView(save));
     }

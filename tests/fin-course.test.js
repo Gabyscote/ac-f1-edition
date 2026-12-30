@@ -12,6 +12,7 @@ test('etapes : seulement ce qui existe, dans l\'ordre', () => {
   const k = o => plain(finEtapes(o)).map(e => e[0]);
   assert.deepStrictEqual(k({ podium: [1], after: [1], moments: true, virages: true, next: {} }), ['podium', 'classement', 'moments', 'virages', 'suite']);
   assert.deepStrictEqual(k({ podium: [1] }), ['podium'], 'course perso : le podium seul');
+  assert.deepStrictEqual(k({ podium: [1], itw: {}, une: {}, after: [1], next: {} }), ['podium', 'interview', 'journal', 'classement', 'suite']);
   assert.deepStrictEqual(k({ podium: [1], after: [1], over: true }), ['podium', 'classement', 'saison']);
 });
 test('classement : points gagnes et places bougees', () => {

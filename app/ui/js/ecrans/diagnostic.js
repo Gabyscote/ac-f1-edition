@@ -45,19 +45,53 @@ async function updateChip() {
   } catch (e) { /* hors ligne */ }
 }
 
+// Bienvenue : le joueur se presente avant tout le reste, une seule fois (profil.accueil)
+function bienvenue() {
+  if (document.querySelector('.overlay')) return;
+  const p = STATE.profile, neuf = p.name === 'Pilote';
+  const f = { name: neuf ? '' : p.name, number: neuf ? '' : p.number, nat: p.nat };
+  const ov = h('div', { class: 'overlay' });
+  const valider = () => safe(async () => {
+    f.name = f.name.trim();
+    if (!f.name) throw new Error('Écris ton nom de pilote pour continuer');
+    if (!(+f.number >= 1 && +f.number <= 999)) throw new Error('Choisis un numéro entre 1 et 999');
+    const b = { name: f.name, number: +f.number, nat: f.nat, short: f.name.split(/\s+/).pop().slice(0, 3).toUpperCase(), accueil: true };
+    // nouveau nom : les livrees et casques reconnus sont ceux de ce pilote, pas ceux du precedent
+    if (f.name !== p.name) Object.assign(b, { tokens: [], helmets: {}, cspHelmets: {}, helmetsInit: false });
+    await API.post('/profile', b);
+    // sans Content Manager, les courses s'ouvrent directement dans Assetto Corsa
+    if (neuf && !STATE.cm) await API.post('/settings', { launchMethod: 'direct' });
+    await loadState(); ov.remove(); route(); firstRunCheck();
+  });
+  const nom = h('input', { type: 'text', value: f.name, maxlength: 40, placeholder: 'Prénom Nom', oninput: e => { f.name = e.target.value; } });
+  ov.append(h('div', { class: 'modal' }, h('h2', null, neuf ? 'Bienvenue dans AC Paddock' : 'Est-ce bien toi ?'),
+    h('div', { class: 'muted mt' }, neuf ? 'Ici, tout sera à ton nom : ta carrière, tes livrées et tes trophées. Qui prend le volant ?' : 'Vérifie ton pilote. Tes parties et tes réglages sont gardés.'),
+    h('form', { class: 'form mt', onsubmit: e => { e.preventDefault(); valider(); } },
+      h('label', { class: 'f' }, 'Ton nom, affiché en course', nom),
+      h('label', { class: 'f' }, 'Ton numéro', h('input', { type: 'number', min: 1, max: 999, value: f.number, placeholder: '1 à 999', oninput: e => { f.number = e.target.value; } })),
+      h('label', { class: 'f' }, 'Ta nationalité', selectEl(Object.entries(NATS), f.nat, v => { f.nat = v; })),
+      h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', type: 'submit' }, 'Continuer'))),
+    h('div', { class: 'muted small mt' }, 'Ces informations restent sur ton PC. Tu peux les changer quand tu veux dans « Mon pilote ».')));
+  document.body.append(ov); nom.focus();
+}
+
 // Assistant de premier lancement : verifie l'installation une fois par version et dit quoi faire
+const LIENS_MODS = { csp: 'https://acstuff.club/patch/', cm: 'https://acstuff.club/app/' };
 function firstRunCheck() {
+  if (STATE && STATE.profile && !STATE.profile.accueil) return bienvenue();
+  if (document.querySelector('.overlay')) return;
   const KEY = 'f1e_check_v118';
   try { if (localStorage.getItem(KEY)) return; } catch (e) { return; }
   const d = STATE && STATE.diagnostic;
   if (!d || !d.items) return;
-  const todo = d.items.filter(i => !i.ok || i.warn);
+  const items = [{ id: 'cm', label: 'Content Manager', ok: !!STATE.cm, tip: 'Le plus simple pour installer les mods : glisse leur archive dedans.' }].concat(d.items);
+  const todo = items.filter(i => !i.ok || i.warn);
   const ov = h('div', { class: 'overlay' });
   const done = () => { try { localStorage.setItem(KEY, '1'); } catch (e) { /* */ } ov.remove(); };
   ov.append(h('div', { class: 'modal' }, h('h2', null, 'Vérification de ton installation'),
     h('div', { class: 'muted mt' }, todo.length ? (todo.length <= 3 ? 'Presque tout est prêt. Il reste ' + todo.length + ' point' + (todo.length > 1 ? 's' : '') + ' à régler :' : todo.length + ' éléments manquent ou sont à régler :') : 'Tout est prêt : jeu, applis, voix et micro.'),
-    h('table', { class: 'tb mt' }, d.items.map(i => h('tr', null, h('td', null, h('span', { class: 'badge ' + (i.ok && !i.warn ? 'ok' : 'warn') }, i.ok ? (i.warn ? 'à faire' : 'OK') : 'absent')), h('td', null, h('b', null, i.label)), h('td', { class: 'muted small' }, i.ok && !i.warn ? '' : i.tip)))),
-    h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: done }, 'C\'est noté'), h('button', { class: 'btn', onclick: () => { done(); go('#/diag'); } }, 'Ouvrir le diagnostic'))));
+    h('table', { class: 'tb mt' }, items.map(i => h('tr', null, h('td', null, h('span', { class: 'badge ' + (i.ok && !i.warn ? 'ok' : 'warn') }, i.ok ? (i.warn ? 'à faire' : 'OK') : 'absent')), h('td', null, h('b', null, i.label)), h('td', { class: 'muted small' }, i.ok && !i.warn ? '' : i.tip), h('td', null, !i.ok && LIENS_MODS[i.id] ? h('button', { class: 'btn sm', onclick: () => API.post('/open-url', { url: LIENS_MODS[i.id] }) }, 'Télécharger ↗') : null)))),
+    h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: done }, 'C\'est noté'), h('button', { class: 'btn', onclick: () => { done(); go('#/diag'); } }, 'Ouvrir le diagnostic'), h('button', { class: 'btn', onclick: () => { done(); go('#/contenu'); } }, 'Voitures et circuits à installer'))));
   document.body.append(ov);
 }
 

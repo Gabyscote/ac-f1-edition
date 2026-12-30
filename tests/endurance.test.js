@@ -108,6 +108,11 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   assert.strictEqual(created.code, 200, created.body);
   const id = created.json.id;
   assert.strictEqual(created.json.calendar.length, 1); // seul Spa est installe
+  // presentation d'avant-course : ordre par categorie, un fabricant par categorie, partie inchangee
+  const pr = (await req('GET', '/api/v2/endurance/save/' + id + '/presentation')).json.p;
+  assert.strictEqual(pr.marque.a, 'Endurance'); assert.strictEqual(pr.grille.length, created.json.roster.length); assert.strictEqual(pr.grille[0].cls, 'Hypercar'); assert.ok(pr.grille.some(x => x.me));
+  assert.strictEqual(pr.pneus.find(x => x.nom === 'Hypercar').marque, 'Michelin'); assert.strictEqual(pr.voix.lignes.length, pr.lignes.length);
+  assert.deepStrictEqual((await req('GET', '/api/v2/endurance/save/' + id)).json.roster, created.json.roster);
   const launched = await req('POST', '/api/v2/endurance/save/' + id + '/launch', {});
   assert.strictEqual(launched.code, 200, launched.body);
   const ini = fs.readFileSync(launched.json.event.iniFile, 'utf8');
@@ -116,7 +121,7 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   assert.match(ini, /TIME_MULT=12\.0/);
   // depart lance et changement de pilote : proposes d'office, transmis a l'appli en jeu
   assert.strictEqual(created.json.cfg.rules.depart, 'lance'); assert.strictEqual(created.json.cfg.rules.relais, 'nom');
-  const DC = o => require('../app/lib/categories/endurance').rulesIni(o, { id: 'x', roster: [{ name: 'Gaby Test', nat: 'FRA', isPlayer: true }, { name: 'Sam V', mate: true }] });
+  const DC = o => require('../app/lib/categories/endurance').rulesIni(o, { id: 'x', roster: [{ name: 'Alex Test', nat: 'FRA', isPlayer: true }, { name: 'Sam V', mate: true }] });
   assert.deepStrictEqual(DC({ depart: 'lance', relais: 'reel' }).rolling, true); assert.strictEqual(DC({ depart: 'lance', relais: 'reel' }).relay, 2);
   assert.ok(DC({ relais: 'nom' }).copilot && DC({ relais: 'nom' }).copilot !== 'Sam V', 'Sam roule deja dans l\'autre voiture');
   assert.deepStrictEqual([DC({}).rolling, DC({}).relay], [false, 0], 'une partie deja commencee ne change pas');

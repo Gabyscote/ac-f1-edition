@@ -1,5 +1,5 @@
 -- Strategie IA : le "cerveau" (fonctions pures, testables sans le jeu)
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 
 local Brain = {}
 
@@ -41,6 +41,14 @@ function Brain.isWet(shortName, longName)
   end
   local w = ' ' .. (string.gsub(s, '[%(%)%[%]_%-/]', ' ')) .. ' '
   return string.find(w, ' w ', 1, true) ~= nil or string.find(w, ' i ', 1, true) ~= nil
+end
+
+-- Etat de la piste : 0 = sec, 1 = intermediaires, 2 = pluie
+function Brain.wetClass(sim)
+  local w = math.max(sim.rainWetness or 0, (sim.rainIntensity or 0) * 2, (sim.rainWater or 0) * 0.6)
+  if w > 0.55 then return 2 end
+  if w > 0.12 then return 1 end
+  return 0
 end
 
 -- Modele par gomme : ecart de rythme (s/tour), degradation (s/tour par tour d'age), duree de vie (tours)
@@ -227,8 +235,11 @@ function Brain.makePlan(cand, N, settings, rnd)
   return { start = cand.seq[1].index, laps = laps, tyres = tyres, time = cand.time, seq = cand.seq }
 end
 
-function Brain.serialize(plan)
-  return 'start=' .. plan.start .. '|laps=' .. table.concat(plan.laps, ',') .. '|tyres=' .. table.concat(plan.tyres, ',')
+-- shift : tours comptes par le jeu avant le depart (tour de formation) ; Nuzzi Pit lit le compteur du jeu
+function Brain.serialize(plan, shift)
+  local laps = {}
+  for k, l in ipairs(plan.laps) do laps[k] = l + (shift or 0) end
+  return 'start=' .. plan.start .. '|laps=' .. table.concat(laps, ',') .. '|tyres=' .. table.concat(plan.tyres, ',')
 end
 
 -- Prochain arret a faire (index dans plan.laps) quand la voiture a boucle lapCount tours

@@ -10,13 +10,15 @@ const RULES = require('../categories/rules');
 const EC = require('../categories/endu-career');
 const LIFE = require('../categories/endu-life');
 const REC = require('../records');
-const CI = require('../data/circuits');
+const CI = require('../donnees/circuits');
 const TR = require('../tracks');
 const RI = require('../raceini');
 const Game = require('../game');
 const Apps = require('../apps');
+const Musiques = require('../musiques');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
+const Carrosserie = require('../carrosserie');
 const Ia = require('../ia');
 const Affichage = require('../affichage');
 const Replays = require('../replays');
@@ -191,6 +193,26 @@ module.exports = function enduranceMode(o) {
     return out;
   }
 
+  // voitures au depart et ordre de la grille
+  function plateau(s, L) {
+    // les classes rapides partent devant ; le joueur reste CAR_0 pour AC
+    const others = s.roster.slice(1);
+    const order = ENDU.CLASSES.map(c => c.id);
+    others.sort((a, b) => order.indexOf(a.cls) - order.indexOf(b.cls));
+    const roster = [s.roster[0]].concat(others);
+    // pas plus de voitures que de stands : des adversaires de la classe la plus fournie restent a l'ecart, jamais toi ni ton coequipier
+    if (L.pitboxes) GRID.fitBoxes(roster, Math.max(2, L.pitboxes), e => e.isPlayer || e.mate, e => e.cls);
+    return { roster, grid: ENDU.startingGrid(roster) };
+  }
+  // presentation d'avant-course (lib/presentation.js), sur une copie : regarder ne change pas la partie
+  function presentation(partie, tours) {
+    const s = JSON.parse(JSON.stringify(partie)), ri = nextRound(s), content = o.content(), rd = s.calendar[ri], L = rd && content && content.tracks[rd.track] && content.tracks[rd.track].layouts[rd.layout || ''];
+    if (!L) return null;
+    dressTeam(s, rd);
+    const { roster, grid } = plateau(s, L);
+    return require('../presentation').enduranceDonnees({ content, acRoot: o.cfg().acRoot, s, rd, roster: grid.map(i => roster[i]), classes: ENDU.CLASSES, hours: s.cfg.raceHours || rd.hours || 6, tours });
+  }
+
   function launch(s) {
     const ri = nextRound(s);
     if (ri < 0) throw new Error('Championnat terminé');
@@ -202,14 +224,7 @@ module.exports = function enduranceMode(o) {
     const CFG = o.cfg(), st = o.settings() || {};
     const penOn = (s.cfg.rules || {}).penalties !== false;
     dressTeam(s, rd);
-    // les classes rapides partent devant ; le joueur reste CAR_0 pour AC
-    const others = s.roster.slice(1);
-    const order = ENDU.CLASSES.map(c => c.id);
-    others.sort((a, b) => order.indexOf(a.cls) - order.indexOf(b.cls));
-    const roster = [s.roster[0]].concat(others);
-    // pas plus de voitures que de stands : des adversaires de la classe la plus fournie restent a l'ecart, jamais toi ni ton coequipier
-    if (L.pitboxes) GRID.fitBoxes(roster, Math.max(2, L.pitboxes), e => e.isPlayer || e.mate, e => e.cls);
-    const grid = ENDU.startingGrid(roster);
+    const { roster, grid } = plateau(s, L);
     const hours = s.cfg.raceHours || rd.hours || 6;
     const tm = ENDU.timing({ realMinutes: s.cfg.realMinutes, raceHours: hours });
     const sessions = [];
@@ -220,7 +235,7 @@ module.exports = function enduranceMode(o) {
     // applis en jeu : regles neutres (pas de DRS, pas de regles F1 de pneus / pieces / parc ferme)
     try { Apps.applyF1Rules(CFG.acRoot, { drsLap: 999, sc: false, vsc: true }); } catch (e) { /* applis facultatives */ }
     try { Apps.ensureTrackPhysics(CFG.acRoot, rd.track, rd.layout); } catch (e) { /* */ }
-    try { Apps.writeAiConfig(CFG.acRoot, { cutscene: st.cutscene !== false, podium: st.podium !== false, final: st.finLauncher !== false, endu: ENDU.rulesIni(s.cfg.rules || {}, s), player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: penOn, tyreRule: false, mate: -1,
+    try { Apps.writeAiConfig(CFG.acRoot, { ...Musiques.jeu(o.data, st), cutscene: st.cutscene !== false, final: st.finLauncher !== false, retours: st.retours, degats: st.degats, garage: st.garage, endu: ENDU.rulesIni(s.cfg.rules || {}, s), player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: penOn, tyreRule: false, mate: -1,
       baseMult: tm.timeMult, raceMult: tm.timeMult, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto',
       enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, setup: false, parcFerme: false, sprint: false, vsc: (s.cfg.rules || {}).fcy !== false, trackKey: s.id + '_' + ri,
       refuel: true, classes: roster.map(e => e.cls), pts: ENDU.POINTS.length,
@@ -241,6 +256,7 @@ module.exports = function enduranceMode(o) {
     Replays.debut({ voitures: roster.length, sessions, longueur: L.length });
     Affichage.debut({ car: s.roster[0].car, voitures: roster.length });
     Ia.debut();
+    Carrosserie.debut(st.carrosserie !== false);
     Graphismes.debut({ voitures: roster.length, pluie: RI.isWet(built.weather) });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
@@ -328,7 +344,7 @@ module.exports = function enduranceMode(o) {
     return save(s);
   }
 
-  function cancel(s) { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Ia.annuler(); Affichage.annuler(); Replays.annuler(); s.pending = null; return save(s); }
+  function cancel(s) { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Carrosserie.annuler(); Ia.annuler(); Affichage.annuler(); Replays.annuler(); s.pending = null; return save(s); }
 
-  return { list, load, save, create, view, launch, status, apply, simulate, cancel, remove, careerInfo, nextSeason };
+  return { list, load, save, create, view, launch, status, apply, simulate, cancel, remove, careerInfo, nextSeason, presentation };
 };

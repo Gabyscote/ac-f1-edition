@@ -1,6 +1,6 @@
 -- Parc ferme : apres les qualifications, les reglages sont bloques pour la course (comme en F1),
 -- sauf si la meteo change franchement (piste seche -> mouillee ou l'inverse).
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local PF = { enabled = false, key = '', radio = nil }
 local APP_DIR = ac.getFolder(ac.FolderID.ACAppsLua) .. '/Gaby_Strategie_IA'
 local DIR = APP_DIR .. '/data'
@@ -41,6 +41,9 @@ local function load()
   f:close()
   return s, w
 end
+
+-- ce reglage est-il bloque en ce moment ? (menu garage.lua)
+function PF.locked(n) return PF.enabled and snap ~= nil and not freed and sessType == ac.SessionType.Race and snap[n] ~= nil end
 
 function PF.reset()
   sessType, t, freed = nil, 0, false

@@ -1,6 +1,6 @@
 -- Ordres au coequipier : laisser passer, garder sa position, ne pas attaquer, accelerer, attaquer.
 -- Agit sur le niveau et l'agressivite de l'IA du coequipier (via le module de stabilite, qui garde la main sur ces valeurs).
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local T = {}
 
 T.mate = -1

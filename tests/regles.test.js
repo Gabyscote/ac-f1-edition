@@ -4,8 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
 const APP = path.join(__dirname, '..', 'app');
-const RU = require(path.join(APP, 'lib/data/rules'));
-const SER = require(path.join(APP, 'lib/data/series'));
+const RU = require(path.join(APP, 'lib/donnees/rules'));
+const SER = require(path.join(APP, 'lib/donnees/series'));
 const U = require(path.join(APP, 'lib/util'));
 const Game = require(path.join(APP, 'lib/game'));
 

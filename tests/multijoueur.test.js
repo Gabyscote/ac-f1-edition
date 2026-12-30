@@ -64,7 +64,7 @@ test('archives : voiture sans ses livrees, gardees si rien n\'a change, ancienne
   assert.notStrictEqual(t('car_f1_2014.zip'), avant, 'mod mis a jour : archive refaite');
 });
 
-const details = { name: 'AC Paddock', cars: ['f1_2014', 'gt3', 'mod_absent'], track: 'spa-gp', trackBase: 'spa', port: 9600, tport: 9600, cport: 8081, players: { Cars: [
+const details = { name: 'AC Paddock', cars: ['f1_2014', 'gt3', 'mod_absent'], track: 'spa-gp', trackBase: 'spa', port: 9600, tport: 9600, cport: 8081, features: ['EMOJI', 'CLIENT_MESSAGES'], players: { Cars: [
   { Model: 'f1_2014', Skin: 'a', DriverName: 'Ami', IsConnected: true }, { Model: 'f1_2014', Skin: 'b', DriverName: '', IsConnected: false },
   { Model: 'gt3', Skin: 'g', DriverName: 'Autre', IsConnected: true }, { Model: 'mod_absent', Skin: 'm', IsConnected: false }] } };
 
@@ -75,6 +75,9 @@ test('places : libres et prises par modele, circuit et voitures absents signales
   assert.strictEqual(by('gt3').free, 0);
   assert.strictEqual(by('mod_absent').installed, false);
   assert.strictEqual(Salon.places({ cars: [], track: 'monza' }, content).trackInstalled, false);
+  // serveur avec IA (AssettoServer) : le circuit porte la version de CSP demandee
+  const a = Salon.places({ cars: [], track: 'csp/2651/../spa-gp', trackBase: 'csp/2651/../spa' }, content);
+  assert.deepStrictEqual([a.track, a.layout, a.trackInstalled], ['spa', 'gp', true]);
 });
 
 test('entrer avec une voiture : race.ini en ligne, options gardees, refus clairs', async () => {
@@ -88,6 +91,7 @@ test('entrer avec une voiture : race.ini en ligne, options gardees, refus clairs
   const i = U.readIni(f);
   assert.strictEqual(avant, 'f1_2014');
   assert.deepStrictEqual([i.REMOTE.ACTIVE, i.REMOTE.SERVER_IP, i.REMOTE.SERVER_PORT, i.REMOTE.REQUESTED_CAR, i.REMOTE.PASSWORD], ['1', '127.0.0.1', '9600', 'f1_2014', 'secret']);
+  assert.strictEqual(i.REMOTE.__FEATURES, 'EMOJI,CLIENT_MESSAGES'); // sans elles, AssettoServer refuse l'entree
   assert.deepStrictEqual([i.RACE.TRACK, i.RACE.CONFIG_TRACK, i.RACE.CARS, i.CAR_0.SKIN, i.CAR_0.DRIVER_NAME], ['spa', 'gp', '1', 'b', 'Gaby']);
   assert.strictEqual(i.OPTIONS.USE_MPH, '1'); assert.ok(!i.CAR_7 && !i.SESSION_0);
   Salon.fermer(f); assert.deepStrictEqual([U.readIni(f).REMOTE.ACTIVE, U.readIni(f).REMOTE.PASSWORD], ['0', '']);

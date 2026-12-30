@@ -117,7 +117,7 @@
 /* categories */
 .pkt { flex-wrap: nowrap; } .pkt .nm { font-size: 18px; }
 .pst { white-space: nowrap; }
-.pkb { flex-wrap: nowrap; } .pkb .btn { flex: 1; padding-left: 6px; padding-right: 6px; letter-spacing: .06em; white-space: nowrap; }
+.pkb { flex-wrap: nowrap; } .pkb .btn { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; font-size: 10.5px; letter-spacing: .03em; white-space: nowrap; }
 
 /* cartes de voitures : l'image d'abord, a la meme hauteur sur toute la rangee */
 #view .cards > .card:has(> img.pv) { justify-content: flex-start; }
@@ -185,9 +185,10 @@ body[data-page="home"] #persobtn { display: none; } /* la grande tuile la rempla
 .mtile.perso .dd { color: rgba(255,255,255,.92); }
 .mtile.perso .ic { color: #fff; }
 .mtile.perso .tag { background: rgba(0,0,0,.28); }
-.hlinks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.hlinks { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
 .hlinks button { display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; padding: 0 8px; min-width: 0; background: rgba(12,13,18,.82); border: 1px solid rgba(255,255,255,.1); color: #e8eaee; cursor: pointer; font: 700 12.5px/1 var(--cond); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
 .hlinks button:hover, .hlinks button:focus-visible, body.kbnav .hlinks button.gpf { background: #fff; color: var(--ink); outline: none; }
+@media (max-width: 1500px) { .hlinks button { gap: 6px; padding: 0 4px; font-size: 11px; letter-spacing: .02em; } }
 .hlinks .all { border-color: rgba(255,255,255,.34); }
 
 /* menu general : tout sur un ecran, une colonne par sujet */

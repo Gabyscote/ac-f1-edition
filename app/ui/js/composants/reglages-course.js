@@ -75,10 +75,11 @@ function qualiFields(st, f1) {
   return [h('label', { class: 'f' }, 'Format des qualifications (F1 depuis 2006)', selectEl(QUALI_FORMATS, st.qualiFormat || 'single', v => { st.qualiFormat = v; draw(); })), box];
 }
 // tous les reglages d'une course, ranges par sujet : a donner a sections()
-// opts : noWeather (la meteo est choisie ailleurs), redraw (propose un defi, qui change d'autres reglages)
+// opts : noWeather (la meteo est choisie ailleurs), redraw (propose un defi, qui change d'autres reglages), vie (carriere et Mon Ecurie : interviews, permis...)
 function raceSections(st, opts) {
   opts = opts || {};
   const checks = (...l) => h('div', { class: 'fchecks' }, l);
+  const box = (k, label, coupe) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: coupe ? !!st[k] : st[k] !== false, onchange: e => { st[k] = e.target.checked; } }), label); // coupe : arrete par defaut
   return [
     ['Week-end', h('div', { class: 'form' },
       h('label', { class: 'f' }, 'Format du week-end', selectEl(FORMATS.map(f => [f[0], f[1]]), st.format, v => { st.format = v; })),
@@ -128,6 +129,15 @@ function raceSections(st, opts) {
       h('label', { class: 'f' }, 'Volume de la voix', slider(0, 100, st.engineerVolume != null ? st.engineerVolume : 80, v => { st.engineerVolume = v; }, v => v + ' %')),
       checks(
         h('label', { class: 'check', title: 'Pendant les essais libres, l\'ingénieur te donne des missions (tours de référence, validation, relais), mesure la voiture et règle ailerons, équilibre, freins, pressions et carrossage. Le meilleur réglage est enregistré sous « F1E Ingenieur » et rechargé la prochaine fois sur ce circuit.' }, h('input', { type: 'checkbox', checked: st.engineerSetup !== false, onchange: e => { st.engineerSetup = e.target.checked; } }), 'Ingénieur aux essais libres : missions et réglages automatiques de la voiture')))],
+    ['Ambiance', h('div', { class: 'form' },
+      checks(...(opts.vie ? [box('interviews', 'Interviews après la course : tes réponses changent la confiance de l\'écurie, du coéquipier et du rival'),
+        box('journal', 'Une du journal après chaque course'),
+        box('permis', 'Points de permis : à 12 points sur un an, tu manques la course suivante (il faut les pénalités)'),
+        box('rancune', 'Pilotes rancuniers : celui que tu touches s\'en souvient aux courses suivantes (il faut les pénalités)')] : []),
+        box('avantCourse', 'Écran d\'avant-course : ta voiture, le circuit, la grille et l\'enjeu'),
+        box('pepins', 'Problèmes à gérer en course : DRS bloqué, moteur chaud, boîte fragile'),
+        box('standsVivants', 'Arrêts aux stands vivants : écrou coincé ou arrêt parfait, selon tes mécaniciens'),
+        box('formation', 'Tour de formation avant le départ : tu pars d\'où tu t\'es garé, avec tes pneus chauds', true)))],
   ];
 }
 

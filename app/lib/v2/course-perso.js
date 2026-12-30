@@ -6,16 +6,18 @@ const QUALIFS = require('../qualifs');
 // Le lancement passe par Game.launch, qui attend Steam (lib/steam.js) avant d'ouvrir la course.
 const path = require('path');
 const U = require('../util');
-const SER = require('../data/series');
-const RU = require('../data/rules');
-const GOMMES = require('../data/gommes');
+const SER = require('../donnees/series');
+const RU = require('../donnees/rules');
+const GOMMES = require('../donnees/gommes');
 const ENDU = require('../categories/endurance');
 const TR = require('../tracks');
 const RI = require('../raceini');
 const Game = require('../game');
 const Apps = require('../apps');
+const Musiques = require('../musiques');
 const Volant = require('../volant');
 const Graphismes = require('../graphismes');
+const Carrosserie = require('../carrosserie');
 const Ia = require('../ia');
 const Affichage = require('../affichage');
 const Replays = require('../replays');
@@ -261,9 +263,9 @@ module.exports = function coursePerso(o) {
       const idxG = groupIndex(S), anneeF1 = (content.cars[cfg.car] || {}).year;
       const pneus = !free && (cfg.rules || {}).gommesGP !== false && cid && anneeF1 && entries.every(e => groupOf(content.cars[e.model], idxG) === 'f1') ? GOMMES.gommes(anneeF1, cid) : null;
       Apps.applyF1Rules(CFG.acRoot, { drsLap: drsLapOf(grp, content.cars[cfg.car]), sc: false, vsc });
-      Apps.writeAiConfig(CFG.acRoot, { cutscene: st.cutscene !== false, podium: st.podium !== false, final: st.finLauncher !== false, dcOnly: true, gommes: pneus && pneus.annee ? pneus.liste : null, quali: phases, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
+      Apps.writeAiConfig(CFG.acRoot, { ...Musiques.jeu(o.data, st), cutscene: st.cutscene !== false, final: st.finLauncher !== false, retours: st.retours, degats: st.degats, garage: st.garage, dcOnly: true, assist: st.aiAssist != null ? st.aiAssist : 1, gommes: pneus && pneus.annee ? pneus.liste : null, quali: phases, vsc, laps, mode: 'perso', penalties: penOn, tyreRule: false, trackKey: 'perso_' + stamp,
         radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, drsLap: drsLapOf(grp, content.cars[cfg.car]),
-        cat: catId(grp), track: cfg.track, car: cfg.car, setup: false, assist: st.aiAssist != null ? st.aiAssist : 1 });
+        cat: catId(grp), track: cfg.track, car: cfg.car, setup: false });
     } catch (e) { console.error('Direction de course', e.message); }
     try { Apps.ensureTrackPhysics(CFG.acRoot, cfg.track, cfg.layout || ''); } catch (e) { /* facultatif */ }
     try { if (Object.keys(assists).length) Apps.writeAssists(CFG.docsAc, assists); } catch (e) { console.error('Aides', e.message); }
@@ -289,6 +291,7 @@ module.exports = function coursePerso(o) {
     Replays.debut({ voitures: entries.length, sessions, longueur: L.length });
     Affichage.debut({ car: cfg.car, voitures: entries.length });
     Ia.debut();
+    Carrosserie.debut(st.carrosserie !== false);
     Graphismes.debut({ voitures: entries.length, pluie: RI.isWet(built.weather) });
     const info = Game.launch({ iniText: built.text, iniFile, acRoot: CFG.acRoot, docsAc: CFG.docsAc, method: st.launchMethod || 'cm', cmExe: CFG.cmExe });
     if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* */ } }
@@ -369,7 +372,7 @@ module.exports = function coursePerso(o) {
     return view();
   }
   function deletePreset(id) { const d = load(); d.presets = (d.presets || []).filter(p => p.id !== id); persist(d); return view(); }
-  function cancel() { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Ia.annuler(); Affichage.annuler(); Replays.annuler(); const d = load(); d.pending = null; persist(d); return view(); }
+  function cancel() { Steam.cancel(); Volant.annuler(); Graphismes.annuler(); Carrosserie.annuler(); Ia.annuler(); Affichage.annuler(); Replays.annuler(); const d = load(); d.pending = null; persist(d); return view(); }
 
   return { catalog, liveries, view, races, launch, status, finish, cancel, savePreset, deletePreset, buildEntries, GROUPS };
 };

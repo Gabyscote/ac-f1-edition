@@ -5,7 +5,7 @@
 --   * les conseils tiennent compte de la voiture et de la categorie (DRS, ravitaillement, classes, course au temps).
 -- ctx.track = { mode = 'green'|'vsc'|'sc'|'red', phase = 'on'|'ending'|nil, label = 'VSC'|'FCY', limit = km/h, where = texte,
 --   yellows = { { id, s = position 0..1, sector, turn, name, cars = {..}, double, ahead = metres } } }
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 -- Priorites : 3 et plus = ce qui aide a piloter ou a decider, dit en « important seulement » (reglage par defaut).
 --             0 a 2 = ce que l'ecran montre deja (places, ecarts, chronos de course, encouragements), dit seulement en « tout ».
 local I = {}
@@ -347,7 +347,7 @@ local function carHealth(dt, me)
   end
   local flat = false
   for k = 0, 3 do if G(me.wheels[k], 'isBlown', false) == true then flat = true end end
-  if flat and not st.flat then R.push(4, { { f = 'blown' } }, 'crevaison', 60) end
+  if flat and not st.flat and not (Degats and Degats.out(0)) then R.push(4, { { f = 'blown' } }, 'crevaison', 60) end
   st.flat = flat
 end
 
@@ -497,7 +497,7 @@ local function rememberFront(list, idx, pos)
 end
 
 local function tyresAndFuel(dt, sim, ctx, me, left)
-  if me.lapCount < 1 or me.isInPitlane or st.finished then return end
+  if me.lapCount < 1 or me.isInPitlane or me.isRaceFinished then return end
   local used = wearNow(me)
   if not st.wear0 or used < st.wear0 then st.wear0, st.wearLap, st.warnWear = used, me.lapCount + me.splinePosition, 0 end
   local ran = me.lapCount + me.splinePosition - st.wearLap
@@ -555,6 +555,8 @@ local function raceLap(sim, ctx, me, list, idx, pos, a, b, left)
     end
     st.best = lt
   end
+  -- un vainqueur a deja fini : ce passage sur la ligne est ton arrivee, meme avec des tours de retard
+  if togo then for _, e in ipairs(list) do if e.c.lapCount >= total then return end end end
   if togo == 1 then R.push(3, { { f = 'lastlap' } }, 'lastlap', 999); return end
   if st.mode ~= 'green' then return end
   if lap == 1 then R.push(2, posSegs(pos, { { f = 'lap1' } }), 'lap1', 999); rememberFront(list, idx, pos); return end
@@ -586,6 +588,12 @@ local function briefing(dt, sim, ctx, me)
     { f = pos == 1 and 'brief_pole' or pos <= 5 and 'brief_front' or pos <= 12 and 'brief_mid' or 'brief_back' } }, 'brief', 60, { ok = function() return not ac.getSim().isSessionStarted end })
 end
 
+-- a l'arrivee, la position du jeu se trompe si tu as des tours de retard (P3 au lieu de P8) : on lit le classement final
+local function finalPos()
+  local ok, list = pcall(function() return Bilan.ranking() end)
+  for _, r in ipairs(ok and list or {}) do if r.i == 0 then return r.n end end
+end
+
 local function racePart(dt, sim, ctx, me)
   local list, idx = standings(sim, true, scOf(ctx))
   if not idx then return end
@@ -595,9 +603,11 @@ local function racePart(dt, sim, ctx, me)
 
   -- arrivee
   if me.isRaceFinished then
-    if not st.finished then
+    st.finT = (st.finT or 0) + dt
+    if not st.finished and st.finT > 1 then -- le temps que le dernier tour soit compte
       st.finished = true
       R.drop(3)
+      pos = finalPos() or pos
       if pos == 1 then R.push(4, { { f = 'win' } }, 'end', 999)
       elseif pos <= 3 then R.push(4, { { p = pos }, { x = '!' }, { f = 'podium' } }, 'end', 999)
       elseif pos <= cfg('PTS', 10) then R.push(4, { { p = pos }, { x = '.' }, { f = 'points' } }, 'end', 999)

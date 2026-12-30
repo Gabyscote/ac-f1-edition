@@ -53,7 +53,7 @@ function brandBands(car, skin) {
 }
 
 // bandes d'une livree ; sans rien de connu (apercu absent), un degrade de la couleur donnee
-function bandsOf(car, skin, color) { return Couleurs.wanted(car, skin) || require('../data/teams').bandColors(null, 0, color); }
+function bandsOf(car, skin, color) { return Couleurs.wanted(car, skin) || require('../donnees/teams').bandColors(null, 0, color); }
 
 // Lance une seance de rendu pour une voiture et une ou plusieurs de ses livrees
 const skinDirOf = (car, skin) => path.join(CFG.acRoot, 'content', 'cars', car, 'skins', skin);
@@ -299,7 +299,7 @@ function packLiveries(packId) {
   if (!pk) return [];
   const out = [];
   for (const t of pk.teams) {
-    const bands = require('../data/teams').bandColors(t.lineage || t.id, pk.year, t.color);
+    const bands = require('../donnees/teams').bandColors(t.lineage || t.id, pk.year, t.color);
     for (const d of t.drivers) {
       out.push({ car: d.car, skin: d.skin, color: t.color, bands });
       for (const v of Object.values(d.variants || {})) out.push({ car: v.car, skin: v.skin, color: t.color, bands });

@@ -1,5 +1,5 @@
 -- Trace des tours : temps, vitesse, frein et accelerateur tous les ~10 m, pour l'ecran « Où je perds du temps » du launcher.
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 --
 -- Tous tes tours sont gardes (les 40 derniers et le meilleur), et le meilleur tour de chaque adversaire de ta classe.
 -- Un fichier par seance dans data/tours, ecrit quand tu boucles un tour : rien n'est ecrit pendant que tu roules.
@@ -152,6 +152,9 @@ local function follow(i, car, sim, neutral)
     st.k = k + 1
   end
 end
+
+-- retour en arriere : les tours en cours ne sont plus d'un seul tenant
+function T.jump() if S then for _, st in pairs(S.cars) do st.bad = true end end end
 
 function T.update(dt, sim, neutral)
   if not T.cfg or sim.isPaused or sim.isReplayActive then return end

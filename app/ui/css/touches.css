@@ -1,0 +1,40 @@
+/* Symboles des touches (partout dans le launcher) et page Touches */
+.sym { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; }
+.sym svg { display: block; }
+.sym text { font-family: var(--cond); font-weight: 700; letter-spacing: 0; }
+.sym.cap { padding: 0 .55em; border: 1.5px solid currentColor; border-bottom-width: 3.5px; border-radius: 5px; font: 700 13px/1 var(--cond); letter-spacing: 0; white-space: nowrap; }
+.sym.cap.pad { border-bottom-width: 1.5px; border-radius: 999px; }
+.sym2 { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+.hint .sym { margin-right: 7px; }
+.tch { display: flex; flex-direction: column; gap: 14px; height: 100%; min-height: 0; }
+.tch .cp-list { flex: 1; min-height: 0; }
+.tch-h { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; flex: none; }
+.tch-c { font: 700 20px/1 var(--cond); }
+.tch-l { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-width: 0; padding: 0 8px 0 16px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08); }
+.tch-n { min-width: 0; flex: 1; }
+.tch-n b, .tch-n small, .tch-v b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tch-n b { font-weight: 600; font-size: 16px; }
+.tch-n small { margin-top: 3px; font-size: 12.5px; color: var(--mut); }
+.tch-n small:empty { display: none; }
+.tch-de { margin-right: 9px; font-style: normal; font-weight: 700; color: #fff; }
+.tch-k { display: flex; flex: none; gap: 6px; }
+.tch-b { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-width: 84px; height: 44px; padding: 0 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); color: #fff; font: inherit; cursor: pointer; }
+.tch-b:hover, .tch-b:focus-visible, body.kbnav .tch-b.gpf { background: #f4f5f7; color: var(--ink); outline: none; }
+.tch-b.ici { border-color: var(--red); box-shadow: inset 0 -3px 0 var(--red); }
+.tch-s { font: 700 15px/1 var(--cond); opacity: .75; }
+.tch-0 { font-size: 13px; opacity: .55; }
+.modal.tch-m { width: min(680px, 94vw); text-align: center; }
+.tch-now { display: flex; align-items: center; justify-content: center; gap: 22px; min-height: 76px; margin: 18px 0 14px; }
+.tch-go { font: 700 24px/1.2 var(--cond); margin-bottom: 6px; animation: tchgo 1.6s ease-in-out infinite; }
+@keyframes tchgo { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .tch-go { animation: none; } }
+.tch-v { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; overflow: hidden; text-align: left; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); color: #fff; font: inherit; cursor: pointer; }
+.tch-v:hover, .tch-v:focus-visible, body.kbnav .tch-v.gpf { border-color: #fff; outline: none; }
+.tch-v img { flex: 1; min-height: 0; width: 100%; object-fit: cover; }
+.tch-v > span:not(.sym) { flex: none; padding: 9px 12px 10px; min-width: 0; }
+.tch-v small { font-size: 12.5px; color: var(--mut); }
+.tch-v.f { align-items: center; justify-content: center; gap: 10px; }
+.tch-f { display: flex; gap: 10px; margin-top: 20px; }
+.tch-fb { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 6px 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); color: #fff; font: 600 13px/1.25 inherit; font-family: inherit; cursor: pointer; }
+.tch-fb.on, .tch-fb:hover, .tch-fb:focus-visible { border-color: #fff; background: rgba(255,255,255,.12); outline: none; }
+.tch-fb text { font-family: var(--cond); font-weight: 700; }

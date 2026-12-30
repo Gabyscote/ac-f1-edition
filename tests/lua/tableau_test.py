@@ -5,9 +5,8 @@ import lupa.luajit21 as lj
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from arrivee_test import MOCK, APP
 SUITE = r'''
-package.loaded.arrivee = { busy = function() return SCENE end }
-package.loaded.podium = { on = false, seen = function() return VU end }
-P = package.loaded.podium
+package.loaded.terminer = { on = false, ready = function() return VU end }
+P = package.loaded.terminer
 BILAN, M = require('bilan'), require('tableau')
 SES = { type = 3 } SIM.isSessionStarted = false
 ui.drawRectFilled = function(p, q, c) DRAW[#DRAW + 1] = { 'R', p.x, p.y, q.x, q.y, c } end
@@ -70,7 +69,7 @@ def arrivee_signalee_avant_le_compteur():
 
 @test
 def s_efface():
-    for coupure in ('SCENE = true', 'P.on = true', 'VU = true', 'SIM.isInMainMenu = true', 'SIM.isLookingAtSessionResults = true', 'SES.type = 1', 'M.configure(nil)', 'QUITTER()', 'M.stop() BILAN.configure(nil)'):
+    for coupure in ('P.on = true', 'VU = true', 'SIM.isInMainMenu = true', 'SIM.isLookingAtSessionResults = true', 'SES.type = 1', 'M.configure(nil)', 'QUITTER()', 'M.stop() BILAN.configure(nil)'):
         L = monde(); L.execute('avance(372)'); assert actif(L)
         L.execute(coupure + ' if not QUIT then QUIT = true end')
         if 'QUITTER' not in coupure: L.execute('avance(0.1)')

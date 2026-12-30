@@ -1,11 +1,11 @@
 'use strict';
 // Logique des modes de jeu : saisons, manches, resultats, classements, carriere, Mon Ecurie
 const U = require('./util');
-const CI = require('./data/circuits');
-const RU = require('./data/rules');
+const CI = require('./donnees/circuits');
+const RU = require('./donnees/rules');
 const PU = require('./components');
-const T = require('./data/teams');
-const D = require('./data/drivers');
+const T = require('./donnees/teams');
+const D = require('./donnees/drivers');
 const TR = require('./tracks');
 const SIM = require('./sim');
 const GRID = require('./grid');
@@ -13,11 +13,12 @@ const SCAR = require('./safetycar');
 const DEV = require('./dev');
 const EXTRA = require('./extra');
 const ECURIE = require('./ecurie');
+const VIE = require('./vivant');
 const NOMS = require('./noms');
 const OVALES = require('./ovales');
 const QUALIFS = require('./qualifs');
 
-const SER = require('./data/series');
+const SER = require('./donnees/series');
 const JUNIOR_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 
 // ---------------------------------------------------------------- packs
@@ -241,7 +242,7 @@ function prepareEvent(ctx, save, opts) {
   const maxCars = Math.max(2, Math.min(((lay && lay.pitboxes) || round.pitboxes || 40) - (scSpec ? 1 : 0), 40));
   const g = GRID.build({
     pack, cfg: Object.assign({ specialLiveries: st.specialLiveries, liveryPlayer: st.liveryPlayer, liveryMate: st.liveryMate, liveryCustom: st.liveryCustom }, ECURIE.dress(ctx, save, s.cfg, round, st.specialLiveries), { allTeams: st.allTeams }), profile: ctx.profile, circuitId: round.circuit,
-    seed, playerSkins: ctx.playerSkins || [], settings: { difficulty: st.difficulty, spread: st.spread, aggression: st.aggression, maxCars, perfMode: st.perfMode, perfScale: st.perfScale },
+    seed, playerSkins: ctx.playerSkins || [], settings: { difficulty: st.difficulty, spread: st.spread, aggression: st.aggression, maxCars, perfMode: st.perfMode, perfScale: st.perfScale, ami: (ECURIE.proposal(ctx) || {}).mate },
   });
   // manche sur ovale : version ovale de chaque voiture
   OVALES.swap(ctx.content, g.entries, round.track, round.layout, g.jobs);
@@ -367,6 +368,7 @@ function storeResult(save, ev, data) {
       PU.afterGp(save, ev.roundIdx, res, full, tid => tr[tid] != null ? tr[tid] : 90, { played: !!ev.puChecked, puFail: ev.puFail || null, totalLaps: rs && rs.laps || 0 });
     } catch (e) { /* composants : jamais bloquant */ }
   }
+  if (!data.simulated) { try { VIE.afterStep(save, ev, res, data.report && data.report.penalty); } catch (e) { console.error('Vie de pilote', e.message); } }
   afterRound(save, ev.roundIdx);
   return res;
 }
@@ -499,6 +501,7 @@ function adaptiveDifficulty(save, ev, parsed) {
 }
 
 function simulateEvent(save, ev, playerGuess) {
+  if (VIE.banned(save, ev.roundIdx)) VIE.replace(save, ev, ev.reserve); // suspendu : un reserviste prend ta voiture
   const ents = playerGuess != null ? ev.entries.map(e => Object.assign({}, e, { level: e.isPlayer ? playerGuess : e.level })) : simEntries(ev.entries, save);
   const wet = /rain|drizzle|storm/.test(ev.weather || '');
   const hasQ = ev.sessions.some(x => x.type === 'Q');
@@ -573,6 +576,7 @@ function afterRound(save, roundIdx) {
   if (save.career && s.dev) { DEV.afterRound(save, roundIdx, standings(s)); DEV.roundIncome(save, roundIdx); }
   if (save.career) { try { EXTRA.afterRound(save, roundIdx, standings(s)); } catch (e) { /* evenement facultatif */ } }
   if (save.career) { try { updateTrust(save); } catch (e) { /* */ } }
+  try { VIE.afterRound(save, roundIdx, standings(s)); } catch (e) { console.error('Vie de pilote', e.message); }
 }
 
 // Carriere : argent + developpement (ajoute aussi aux carrieres deja commencees)
@@ -777,7 +781,7 @@ function aiMarket(ctx, save, cfg, pack, year) {
     }
   }
   // l'age fait son oeuvre : les jeunes progressent, les anciens declinent puis prennent leur retraite
-  const D = require('./data/drivers');
+  const D = require('./donnees/drivers');
   const pool = GRID.driverPool(pack, cfg.extraDrivers);
   cfg.ratings = cfg.ratings || {};
   const retired = [];
@@ -858,7 +862,7 @@ function updateTrust(save) {
   const pos = st.drivers.findIndex(d => d.id === 'player') + 1 || st.drivers.length;
   const d = EXTRA.mateDuels(s);
   const w = Math.min(1, done / Math.max(4, (s.calendar.length || 20) * 0.4)); // en debut de saison, on juge peu
-  const t = U.clamp(60 + ((s.objective.target - pos) * 5 + (d.me - d.mate) * 4) * w, 0, 100);
+  const t = U.clamp(60 + ((s.objective.target - pos) * 5 + (d.me - d.mate) * 4) * w + (s.trustItw || 0), 0, 100); // + ce que tes interviews ont change
   s.trust = Math.round(t);
   c.feed = c.feed || [];
   if (s.trust < 30 && !c.warned && done >= 3) {

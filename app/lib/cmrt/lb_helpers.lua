@@ -87,9 +87,20 @@ local function f1eIsMate(i)
     local g = F1E.grid[i]
     return g ~= nil and F1E.myTeam ~= nil and F1E.myTeam ~= '' and g.teamId == F1E.myTeam and not g.player
 end
-local function f1ePenSec()
-    local f = ac.load and ac.load('gabyStrat.pen')
-    if type(f) ~= 'string' then return 0 end
-    local _, sec = f:match('^(%d+)|(%d+)')
-    return tonumber(sec) or 0
+-- « DT » : drive-through a faire (gabyStrat.dt), sinon des secondes
+local function f1ePenTexte(v) return type(v) == 'string' and v or '+' .. v .. 's' end
+-- penalites de toutes les voitures (secondes) : toi (gabyStrat.pen) et les IA (gabyStrat.penAll, « voiture:secondes;... »)
+-- F1E.penW : largeur de la colonne des penalites, 0 tant que personne n'en a ; la meme pour toutes les lignes
+local function f1ePenalites(size)
+    local me, all = ac.load('gabyStrat.pen'), ac.load('gabyStrat.penAll')
+    me, all = type(me) == 'string' and me or '', type(all) == 'string' and all or ''
+    local dt = (ac.load('gabyStrat.dt') or '') ~= ''
+    if me ~= F1E.penMe or all ~= F1E.penAll or dt ~= F1E.penDt then
+        F1E.penMe, F1E.penAll, F1E.penDt, F1E.pens = me, all, dt, {}
+        for i, sec in all:gmatch('(%d+):(%d+)') do if tonumber(sec) > 0 then F1E.pens[tonumber(i)] = tonumber(sec) end end
+        local sec = tonumber(me:match('^%d+|(%d+)') or 0)
+        F1E.pens[0] = dt and 'DT' or sec > 0 and sec or nil
+    end
+    F1E.penW = 0
+    for _, sec in pairs(F1E.pens) do F1E.penW = math.max(F1E.penW, ui.measureDWriteText(f1ePenTexte(sec), size * 0.85).x + 14 * LeaderboardScale) end
 end

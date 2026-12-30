@@ -3,7 +3,7 @@
 // La partie principale garde son classement ; chaque course a cote rapporte un bonus (argent, reputation).
 // Chaque championnat a cote est une partie normale, reliee par « parent » (monoplaces) ou « career » (endurance et GT).
 const U = require('../util');
-const SER = require('../data/series');
+const SER = require('../donnees/series');
 const CATS = require('../categories');
 const ENDU = require('../categories/endurance');
 const RULES = require('../categories/rules');

@@ -1,0 +1,55 @@
+{
+ "car": "rss_formula_hybrid_2020",
+ "skin": "a_44_Mercedes-AMG_F1_W11_EQ_Performance",
+ "track": "ks_red_bull_ring",
+ "layout": "layout_gp",
+ "grid": {
+  "mode": "group",
+  "opponents": 11,
+  "list": [
+   {
+    "car": "rss_formula_hybrid_2020",
+    "n": 5
+   }
+  ],
+  "difficulty": 95,
+  "spread": 4,
+  "aggression": 35
+ },
+ "sessions": {
+  "practice": 0,
+  "quali": 4,
+  "raceMode": "laps",
+  "laps": 4,
+  "minutes": 20,
+  "start": "quali"
+ },
+ "conditions": {
+  "weather": "few",
+  "hour": 18,
+  "timeMult": 1,
+  "trackState": "auto",
+  "ambient": "auto"
+ },
+ "rules": {
+  "penalties": true,
+  "vsc": true,
+  "jumpStart": 2
+ },
+ "assists": {
+  "DAMAGE": 100,
+  "VISUALDAMAGE": 1,
+  "TYRE_WEAR": 1,
+  "FUEL_RATE": 1,
+  "TYRE_BLANKETS": 1,
+  "SLIPSTREAM": 1,
+  "ABS": 2,
+  "TRACTION_CONTROL": 2,
+  "STABILITY_CONTROL": 50,
+  "AUTO_CLUTCH": 0,
+  "AUTO_SHIFTER": 0,
+  "AUTO_BLIP": 0,
+  "AUTO_BRAKE": 0,
+  "IDEAL_LINE": 0
+ }
+}

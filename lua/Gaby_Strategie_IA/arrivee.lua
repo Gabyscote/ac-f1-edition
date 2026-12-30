@@ -1,86 +1,62 @@
--- Scene d'arrivee : a la fin de la course, quelques plans facon television sur ta voiture, avec ta place et les premiers arrives.
--- Gabriel Roger & Claude, 2026
+-- Cinematique de fin : quelques plans facon television sur ta voiture, avec ta place et les premiers arrives.
+-- Elle ne part jamais toute seule : terminer.lua la lance quand tu choisis de finir la course.
+-- Gabyscote & Claude, 2026
 --
--- Deroule : ligne passee -> pilote automatique -> trois plans -> la vue du joueur revient -> le volant lui est rendu au calme, et le tour de
--- rentree continue. Si le pilote automatique ou la camera ne repond pas, la scene n'a pas lieu : jamais de voiture sans pilote.
--- ac.store('gabyStrat.scene') : 1 = la scene tient la camera, 2 = vue rendue mais pilote automatique encore actif, 0 = rien.
+-- En piste, le pilote automatique conduit pendant les plans ; a l'arret ou dans les stands, la camera tourne autour de la voiture. Si le pilote
+-- automatique ou la camera ne repond pas, la scene n'a pas lieu : jamais de voiture sans pilote.
+-- ac.store('gabyStrat.scene') : 1 = la fin de course tient la camera, 0 = rien (tenu par terminer.lua).
 local M = {}
 local okS, Style = pcall(require, 'cmrtstyle')
 local Passer = require('passer')
 local okH, Hud = pcall(require, 'hud')
-local Fin = require('fin')
+local Bilan = require('bilan')
 
 local C = {
-  wait = 0.5,                      -- s apres la ligne : le dernier tour est note avant que le pilote automatique n'invalide le suivant
   shots = { 3.5, 4.5, 4.5 },       -- s : bord de piste, tour de la voiture, helicoptere
-  give = 3,                        -- s entre le retour de la vue et celui du volant
-  calm = 8,                        -- s de plus au maximum pour attendre une ligne droite
+  cruise = 130,                    -- km/h au plus en pilote automatique
   hold = 0.6,                      -- s d'appui pour passer (une palette de vitesse ne suffit pas)
 }
 M.config = C
 M.on = false
 local cfg = nil
-local S = nil       -- course suivie
 local V = nil       -- scene en cours
 
 local UP = vec3(0, 1, 0)
 local function smooth(x) x = math.max(0, math.min(1, x)); return x * x * (3 - 2 * x) end
-local function say(t) ac.log('[F1E arrivee] ' .. t) end
-local function flag(v) pcall(ac.store, 'gabyStrat.scene', v) end
-
-local function dropCamera()
-  if not V or not V.cam then return end
-  pcall(function() V.cam:dispose() end)
-  V.cam, V.back = nil, 0
+-- le pilote automatique rentre tranquillement : lance a fond juste apres la ligne, il perdait la voiture au premier virage (vu en jeu)
+local function calm(on)
+  physics.setAITopSpeed(0, on and C.cruise or 1e9)
+  physics.setAIThrottleLimit(0, on and 0.5 or 1)
+  physics.setAICaution(0, on and 3 or 1)
 end
--- fin de la scene, dans tous les cas : vue et volant rendus
-local function finish(why)
+local function say(t) ac.log('[F1E arrivee] ' .. t) end
+
+-- fin de la scene, dans tous les cas : camera et volant rendus
+function M.stop(why)
   if not V then return end
-  dropCamera()
-  if V.auto then pcall(physics.setCarAutopilot, false) end
+  if V.cam then pcall(function() V.cam:dispose() end) end
+  if V.auto then pcall(calm, false); pcall(physics.setCarAutopilot, false) end
   if why then say(why) end
   V, M.on = nil, false
-  flag(0)
 end
-M.stop = finish
-function M.busy() return V ~= nil end -- pilote automatique ou camera encore a la scene
-
-function M.configure(c)
-  finish()
-  flag(0)
-  S = nil
-  cfg = c and tonumber(c.CUTSCENE or 0) == 1 and c or nil
-end
+function M.configure(c) M.stop(); cfg = okS and c and tonumber(c.CUTSCENE or 0) == 1 and c or nil end
 
 -- ---------- ce qui est affiche ----------
-local function cls(i) local s = tostring(cfg.CLS or ''); return s:sub(i + 1, i + 1) end
--- place dans sa classe (endurance), sinon au general
-local function placeOf(sim, i, sc)
-  local me, p, multi = ac.getCar(i), 1, false
-  for k = 0, sim.carsCount - 1 do
-    local c = ac.getCar(k)
-    if c and k ~= i and k ~= sc then
-      if cls(k) ~= cls(i) then multi = true
-      elseif (c.racePosition or 0) > 0 and c.racePosition < me.racePosition then p = p + 1 end
+local function multi() local s = tostring(cfg.CLS or ''); return s ~= '' and s:find('[^' .. s:sub(1, 1) .. ']') ~= nil end -- plusieurs categories en piste
+local function sum(list)
+  local r = { lines = {}, top = {}, title = 'ARRIVÉE', name = tostring(ac.getDriverName(0) or '') }
+  for _, o in ipairs(list) do
+    if o.fin and #r.top < 3 or o.i == 0 then r.top[#r.top + 1] = o end
+    if o.i == 0 then
+      local n, d = o.n, o.start and o.start - o.n or 0
+      r.pos, r.name = n, o.name
+      r.title = n == 1 and 'VICTOIRE' or n <= 3 and 'PODIUM' or n <= (tonumber(cfg.PTS) or 10) and 'DANS LES POINTS' or 'ARRIVÉE'
+      if multi() then r.lines[1] = 'Dans ta catégorie' end
+      if d ~= 0 then r.lines[#r.lines + 1] = math.abs(d) .. (math.abs(d) > 1 and ' places ' or ' place ') .. (d > 0 and 'gagnée' or 'perdue') .. (math.abs(d) > 1 and 's' or '') end
+      if o.d.best then r.lines[#r.lines + 1] = 'Meilleur tour ' .. Style.chrono(o.d.best) end
+      if o.pen > 0 then r.lines[#r.lines + 1] = 'Pénalité de ' .. o.pen .. ' s comprise' end
     end
   end
-  return p, multi
-end
-local function penalty() -- secondes, lues la ou l'appli les publie : « sorties|secondes »
-  local ok, v = pcall(ac.load, 'gabyStrat.pen')
-  return ok and tonumber(tostring(v or ''):match('|(%d+)')) or 0
-end
-local function lapText(ms) return string.format('%d:%06.3f', math.floor(ms / 60000), (ms % 60000) / 1000) end
-local function sum(me)
-  local pos, multi = S.pos, S.multi
-  local pen, d = penalty(), S.grid and S.grid - pos or 0
-  local r = { pos = pos, name = tostring(ac.getDriverName(0) or ''), lines = {} }
-  -- avec une penalite en attente, la place peut encore changer : pas de victoire annoncee trop tot
-  r.title = pen > 0 and 'ARRIVÉE' or pos == 1 and 'VICTOIRE' or pos <= 3 and 'PODIUM' or pos <= (tonumber(cfg.PTS) or 10) and 'DANS LES POINTS' or 'ARRIVÉE'
-  if multi then r.lines[1] = 'Dans ta catégorie' end
-  if d ~= 0 then r.lines[#r.lines + 1] = math.abs(d) .. (math.abs(d) > 1 and ' places ' or ' place ') .. (d > 0 and (math.abs(d) > 1 and 'gagnées' or 'gagnée') or (math.abs(d) > 1 and 'perdues' or 'perdue')) end
-  if (me.bestLapTimeMs or 0) > 0 then r.lines[#r.lines + 1] = 'Meilleur tour ' .. lapText(me.bestLapTimeMs) end
-  if pen > 0 then r.lines[#r.lines + 1] = 'Pénalité de ' .. pen .. ' s à ajouter' end
   return r
 end
 
@@ -145,87 +121,47 @@ local SHOTS = {
   end,
 }
 
+-- a l'arret : la voiture ou tu l'as laissee
+local PARKED = {
+  function(car, k) around(car, 25 + 40 * k, 6 - 0.6 * k, 0.4 + 0.3 * k, 42) end,
+  function(car, k) around(car, 150 - 50 * k, 6.5, 1.1, 45) end,
+  function(car, k) local s = smooth(k); around(car, 200 - 40 * s, 9 + 5 * s, 2 + 5 * s, 42) end,
+}
+
 -- ---------- deroulement ----------
-local function start(sim, me)
-  if sim.isVRMode or me.isInPitlane or me.isInPit or (me.speedKmh or 0) < 60 then return end -- casque : une camera qui bouge seule donne la nausee
-  if not physics.allowed() then return say('pilote automatique indisponible sur ce circuit, pas de scene') end
-  V = { phase = 'auto', t = 0, skip = Passer(C.hold), mode = sim.cameraMode, res = sum(me), auto = true }
-  physics.setCarAutopilot(true)
-end
-
-local function release()
-  dropCamera()
-  V.phase, V.t = 'rendu', 0
-end
-
-local function play(dt, sim, me)
-  V.t = V.t + dt
-  if Fin.menu(sim) or me.isInPitlane then return finish('scene arretee') end
-  if V.phase == 'auto' then
-    if me.isAIControlled then
-      local cam, why = ac.grabCamera('AC Paddock : arrivee')
-      if not cam then return finish('camera indisponible : ' .. tostring(why)) end
-      V.cam, V.phase, V.t, V.shot = cam, 'plans', 0, 1
-      M.on = true
-      flag(1)
-    elseif V.t > 1 then return finish('le pilote automatique n\'a pas repondu, pas de scene') end
-  end
-  if V.phase == 'plans' then
-    if not me.isAIControlled then return finish('pilote automatique coupe, scene arretee') end
-    if V.skip(dt) then return release() end
-    while V.t >= C.shots[V.shot] do
-      V.t, V.shot = V.t - C.shots[V.shot], V.shot + 1
-      if not C.shots[V.shot] then return release() end
-    end
-    return SHOTS[V.shot](me, V.t / C.shots[V.shot])
-  end
-  if V.phase == 'rendu' then
-    if V.back then
-      V.back = V.back + dt
-      if V.back > 0.3 then
-        -- le jeu remet lui-meme la vue d'avant ; s'il est reste en camera libre, on le fait
-        if sim.cameraMode == ac.CameraMode.Free and V.mode ~= ac.CameraMode.Free then ac.setCurrentCamera(V.mode) end
-        V.back = nil
-        flag(2)
-      end
-    end
-    local g = me.acceleration
-    local calm = math.abs(g.x) < 1 and (me.brake or 0) < 0.1
-    if V.t >= C.give and (calm or V.t >= C.give + C.calm) then return finish() end
-  end
-end
-
-function M.update(dt, sim, sc)
-  if not cfg then return end
-  local ses = ac.getSession(sim.currentSessionIndex)
+-- lance la scene ; faux si elle ne peut pas avoir lieu
+function M.start(sim)
   local me = ac.getCar(0)
-  if not me or not ses or ses.type ~= ac.SessionType.Race then if V then finish() end return end
-  if sim.isPaused then return end
-  if not S or not sim.isSessionStarted and S.seen > 0 then finish(); S = { done = false, seen = 0, order = {}, has = {} } end -- aussi quand la course est recommencee
-  if not sim.isSessionStarted then if (me.racePosition or 0) > 0 then S.grid = placeOf(sim, 0, sc) end return end
-  -- ordre d'arrivee, note au passage de la ligne : depasser ensuite n'y change rien
-  for i = 0, sim.carsCount - 1 do
-    local c = ac.getCar(i)
-    if c and i ~= sc and c.isRaceFinished and not S.has[i] then
-      S.has[i] = true
-      S.order[#S.order + 1] = { i = i, pos = c.racePosition or 999, name = tostring(ac.getDriverName(i) or ''), cls = cls(i) }
-      table.sort(S.order, function(a, b) return a.pos < b.pos end)
+  if not cfg or V or sim.isVRMode then return false end -- casque : une camera qui bouge seule donne la nausee
+  local moving = (me.speedKmh or 0) > 30 and not me.isInPitlane and not me.isInPit
+  if moving and not physics.allowed() then say('pilote automatique indisponible sur ce circuit, pas de scene') return false end
+  V = { phase = moving and 'auto' or 'pret', t = 0, skip = Passer(C.hold), res = sum(Bilan.ranking()), auto = moving, shots = moving and SHOTS or PARKED }
+  if moving then physics.setCarAutopilot(true); pcall(calm, true) end
+  return true
+end
+function M.driving() return V ~= nil and V.auto end
+-- vrai tant que la scene dure ; la camera reste sur le dernier plan jusqu'a M.stop
+function M.play(dt)
+  local me = ac.getCar(0)
+  V.t = V.t + dt
+  if V.phase ~= 'plans' then
+    if V.auto and not me.isAIControlled then
+      if V.t > 1 then say('le pilote automatique n\'a pas repondu, pas de scene') return false end
+      return true
+    end
+    local cam, why = ac.grabCamera('AC Paddock : arrivee')
+    if not cam then say('camera indisponible : ' .. tostring(why)) return false end
+    V.cam, V.phase, V.t, V.shot, M.on = cam, 'plans', 0, 1, true
+  end
+  if V.over then V.t = math.min(V.t, C.shots[V.shot]) else
+    if V.auto and not me.isAIControlled then say('pilote automatique coupe, scene arretee') V.over = true
+    elseif V.skip(dt) then V.over = true end
+    while not V.over and V.t >= C.shots[V.shot] do
+      if not C.shots[V.shot + 1] then V.over = true; V.t = C.shots[V.shot] else V.t, V.shot = V.t - C.shots[V.shot], V.shot + 1 end
     end
   end
-  if V then
-    local ok, err = pcall(play, dt, sim, me)
-    if not ok then finish('erreur : ' .. tostring(err)) end
-    return
-  end
-  if S.done then return end
-  if not me.isRaceFinished then S.seen = S.seen + dt return end
-  if S.seen < 5 then S.done = true return end -- appli relancee apres l'arrivee
-  if not S.pos then S.wait = 0; S.pos, S.multi = placeOf(sim, 0, sc) end -- place figee sur la ligne
-  S.wait = S.wait + dt
-  if S.wait < C.wait then return end
-  S.done = true
-  local ok, err = pcall(start, sim, me)
-  if not ok then finish('erreur : ' .. tostring(err)) end
+  V.shots[V.shot](me, V.t / C.shots[V.shot])
+  return not V.over
 end
 
 -- ---------- habillage ----------
@@ -238,14 +174,6 @@ local function draw()
   local u = e.y / 1080
   local left = math.max(90 * u, (e.x - e.y * 2.4) / 2 + 90 * u) -- ecran tres large : on reste vers le centre
   local cr = Hud and okH and Hud.colorOf and Hud.colorOf(0) or RED
-  if V.phase == 'rendu' then
-    local n = math.max(1, math.ceil(C.give - V.t))
-    local t = V.t >= C.give and 'Le volant est à toi dans la prochaine ligne droite' or 'Tu reprends le volant dans ' .. n
-    local w = Style.measure(t, 30 * u, 'bold')
-    ui.drawRectFilled(vec2(e.x / 2 - w / 2 - 28 * u, 150 * u), vec2(e.x / 2 + w / 2 + 28 * u, 212 * u), rgbm(0, 0, 0, 0.78), 6 * u)
-    text(t, 30 * u, e.x / 2 - w / 2, 162 * u, 1, 'bold')
-    return
-  end
   -- fondu tres court a chaque changement de plan
   local dip = math.max(0, 1 - V.t / 0.25)
   if dip > 0 then ui.drawRectFilled(vec2(0, 0), e, rgbm(0, 0, 0, dip)) end
@@ -255,20 +183,11 @@ local function draw()
     local x, y = left - (1 - k) * 60 * u, e.y - 300 * u
     ui.drawRectFilled(vec2(x, y + 6 * u), vec2(x + 8 * u, y + 196 * u), a(cr, k))
     text(V.res.title, 92 * u, x + 34 * u, y - 10 * u, k, 'bold')
-    text('P' .. V.res.pos .. '   ' .. V.res.name, 40 * u, x + 36 * u, y + 98 * u, k, 'bold')
+    text((V.res.pos and 'P' .. V.res.pos .. '   ' or '') .. V.res.name, 40 * u, x + 36 * u, y + 98 * u, k, 'bold')
     text(table.concat(V.res.lines, '   ·   '), 26 * u, x + 36 * u, y + 156 * u, k, 'med', Style.C.GRAY)
   else
-    -- premiers arrives de ta categorie, puis toi ; les suivants s'ajoutent en passant la ligne
-    local list, mine, rank = {}, nil, 0
-    for _, o in ipairs(S.order) do
-      if o.cls == cls(0) then
-        rank = rank + 1
-        local r = { n = o.i == 0 and V.res.pos or rank, name = o.i == 0 and V.res.name or o.name, i = o.i }
-        if o.i == 0 then mine = r end
-        if #list < 3 then list[#list + 1] = r end
-      end
-    end
-    if mine and mine ~= list[1] and mine ~= list[2] and mine ~= list[3] then list[#list + 1] = mine end
+    -- premiers arrives de ta categorie, puis toi
+    local list = V.res.top
     local h = 58 * u
     local y = e.y - 120 * u - #list * h
     text('ARRIVÉE', 40 * u, left, y - 62 * u, 1, 'bold')
@@ -287,14 +206,13 @@ local function draw()
   text(t, 18 * u, e.x - (left + Style.measure(t, 18 * u, 'med')), e.y - 62 * u, 0.7, 'med')
 end
 
-pcall(function()
-  ui.onExclusiveHUD(function(mode)
-    if mode ~= 'game' and mode ~= 'results' or not V or not okS or not M.on then return end
-    local ok, err = pcall(draw)
-    if not ok and not M.err then M.err = true; say('affichage : ' .. tostring(err)) end
-    return V.phase == 'plans' and true or nil -- pendant les plans, ni compteurs ni applis ; ensuite tout revient
-  end, true)
-end)
-pcall(ac.onRelease, function() finish() end)
+-- appele par terminer.lua ; vrai pendant les plans : ni compteurs ni applis
+function M.hud()
+  if not V or V.phase ~= 'plans' then return false end
+  local ok, err = pcall(draw)
+  if not ok and not M.err then M.err = true; say('affichage : ' .. tostring(err)) end
+  return true
+end
+pcall(ac.onRelease, function() M.stop() end)
 
 return M

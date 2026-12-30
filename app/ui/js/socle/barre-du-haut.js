@@ -56,7 +56,12 @@ function hintsUi() {
   const home = (location.hash || '#/') === '#/';
   const tabs = !home && document.querySelector('#view .tab');
   const k = (keys, label, cls) => h('span', { class: 'hint' }, keys.map(x => h('span', { class: 'kb' + (cls ? ' ' + cls : '') + (x.length > 2 ? ' wide' : '') }, x)), label);
-  const out = pad
+  // volant regle pour les menus : ses propres boutons, dessines ; sinon les lettres de la manette
+  const vol = (() => { try { return PAD.pads().filter(g => g.mapping !== 'standard' && PAD.carte(g)).map(g => ({ dev: PAD.appareil(g), m: PAD.carte(g) }))[0]; } catch (e) { return null; } })();
+  const v = (acts, label) => { const l = vol && acts.map(a => vol.m[a]).filter(x => x && x.b != null); return l && l.length === acts.length ? h('span', { class: 'hint' }, l.map(x => symbole({ dev: vol.dev, b: x.b }, 26)), label) : null; };
+  const out = vol
+    ? [v(['ok'], 'Sélectionner'), home ? null : v(['back'], 'Retour'), home ? v(['prevTab', 'nextTab'], 'Catégorie') : tabs ? v(['prevTab', 'nextTab'], 'Onglet') : null, k(['M'], 'Menu')]
+    : pad
     ? [k(['A'], 'Sélectionner'), home ? null : k(['B'], 'Retour'), home ? k(['LB', 'RB'], 'Catégorie', 'r') : tabs ? k(['LB', 'RB'], 'Onglet', 'r') : null, k(['Y'], 'Showroom'), k(['≡'], 'Menu')]
     : [k(['↑↓←→'], 'Naviguer'), k(['Entrée'], 'Sélectionner'), home ? null : k(['Échap'], 'Retour'), home ? k(['Q', 'E'], 'Catégorie', 'r') : null, k(['M'], 'Menu')];
   el.replaceChildren(...out.filter(Boolean));

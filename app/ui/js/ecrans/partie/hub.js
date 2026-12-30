@@ -67,7 +67,7 @@ function hubNext(s, body) {
   const two = s.season.level !== 'F1' && n.steps.includes('sprint');
   const stepLabel = two ? (n.step === 'sprint' ? 'Course courte, grille inversée' : n.step === 'gp' ? 'Course longue' : 'Essais + qualifications') : n.step === 'sprint' ? 'Sprint' : n.step === 'qualif' ? 'Essais + qualifications (grille pénalisée ensuite)' : n.steps.includes('sprint') ? 'Grand Prix (après le sprint)' : n.steps.includes('qualif') ? 'Course (grille avec pénalités)' : 'Week-end';
   const outline = r.track ? '/img/track/' + encodeURIComponent(r.track) + '/' + encodeURIComponent(r.layout || '-') + '/outline.png' : null;
-  const parts = componentsPanel(s, r);
+  const parts = componentsPanel(s, r), vie = viePanel(s);
   body.append(h('div', { class: 'next' },
     h('div', { class: 'gpcard' }, outline ? h('img', { class: 'outline', src: outline, onerror: 'this.remove()' }) : null,
       h('div', { class: 'rnd' }, (s.type === 'quick' ? '' : 'Manche ' + r.round + ' / ' + s.season.calendar.length + ' · ') + stepLabel),
@@ -78,12 +78,15 @@ function hubNext(s, body) {
         s.pending ? null : [h('b', null, 'Casque'), casqueLigne(n.car)],
         h('b', null, 'Format'), h('span', null, (FORMATS.find(f => f[0] === s.settings.format) || FORMATS[0])[1] + ' · ' + s.settings.distancePct + ' % de distance'),
         h('b', null, 'Météo'), h('span', null, wx ? wx[1] : r.weather, n.rainRisk ? h('span', { class: 'muted' }, ' · météo changeante possible en course (' + n.rainRisk + ' %)') : null), h('b', null, 'Niveau IA'), h('span', null, diffLabel(s.settings.difficulty))),
+      n.banned ? h('div', { class: 'mt' }, h('span', { class: 'badge red' }, 'PERMIS SUSPENDU'), ' Trop de points de pénalité : un réserviste court à ta place, tu reviens à la course suivante.') : null,
       h('div', { class: 'row mt2' },
-        h('button', { class: 'btn pri big', onclick: () => launch(s.id) }, 'Lancer ' + (r.resume && r.resume.step === n.step ? (r.resume.at === 'race' ? (n.step === 'sprint' ? 'le sprint (grille de tes qualifs)' : 'la course (grille de tes qualifs)') : 'les qualifications') : n.step === 'sprint' ? (two ? 'la course courte' : 'le sprint') : n.step === 'qualif' ? 'les essais et qualifications' : 'le Grand Prix') + ' ▸'),
-        h('button', { class: 'btn', onclick: () => { if (confirm('Simuler cette séance sans la jouer ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate'); renderHub(s.id); }); } }, 'Simuler'),
+        n.banned ? h('button', { class: 'btn pri big', onclick: () => safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate'); renderHub(s.id); }) }, 'Laisser le réserviste courir ▸')
+          : h('button', { class: 'btn pri big', onclick: () => launch(s.id) }, 'Lancer ' + (r.resume && r.resume.step === n.step ? (r.resume.at === 'race' ? (n.step === 'sprint' ? 'le sprint (grille de tes qualifs)' : 'la course (grille de tes qualifs)') : 'les qualifications') : n.step === 'sprint' ? (two ? 'la course courte' : 'le sprint') : n.step === 'qualif' ? 'les essais et qualifications' : 'le Grand Prix') + ' ▸'),
+        n.banned ? null : h('button', { class: 'btn', onclick: () => { if (confirm('Simuler cette séance sans la jouer ?')) safe(async () => { FX.playSting('time_skip'); await API.post('/save/' + s.id + '/simulate'); renderHub(s.id); }); } }, 'Simuler'),
         h('select', { onchange: e => safe(async () => { await API.post('/save/' + s.id + '/round/' + n.roundIdx, { weather: e.target.value === 'auto' ? 'reset' : e.target.value }); renderHub(s.id); }) },
           WEATHER.map(([v, l]) => h('option', { value: v, selected: (r.weather || 'auto') === v }, 'Météo : ' + l))))),
     sections('partie-course', [
+      vie ? ['Vie de pilote', vie] : null,
       s.briefing ? ['Briefing', h('div', { class: 'panel brief' }, h('h3', null, 'Briefing'), h('div', { class: 'kv mt' }, s.briefing.items.map(it => [h('b', null, it.k), h('span', null, it.v)])))] : null,
       s.feed && s.feed.length ? ['Paddock', h('div', { class: 'panel' }, h('h3', null, 'Dans le paddock'), h('div', { class: 'feed mt' }, s.feed.slice(0, 4).map(feedItem)))] : null,
       s.type === 'quick' ? null : ['Classement', h('div', { class: 'panel' }, h('h3', null, 'Classement pilotes'), s.standings.drivers.length ? h('table', { class: 'tb mt' }, s.standings.drivers.slice(0, 7).map((d, i) => h('tr', { class: d.id === 'player' ? 'me' : '' },

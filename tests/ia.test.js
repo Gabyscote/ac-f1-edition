@@ -51,6 +51,27 @@ test('option de CSP : coupee pour la course, rendue ensuite, jamais touchee sino
   pc(); Ia.debut(); assert.ok(!Ia.vue().vives);
 });
 
+test('tour de rentree : mis avec notre fin de course seulement, puis rendu', () => {
+  const j = pc(INI), rentree = oui => Ia.init({ data: j.d, docsAc: () => j.d, acRoot: () => j.d, rentree: () => oui });
+  rentree(false); Ia.debut(); assert.doesNotMatch(j.lire(), /COOLDOWN/); Ia.annuler();
+  rentree(true); Ia.debut(); assert.match(j.lire(), /\[AI_RACE_COOLDOWN\]\r\nENABLED=1/); assert.match(j.lire(), /ION=0/); assert.match(j.lire(), /\[AI2\]\r\nENABLED=0/);
+  Ia.annuler(); assert.strictEqual(j.lire().trim(), INI.trim());
+  Ia.enregistrer({ style: 'origine' }); Ia.debut(); assert.match(j.lire(), /COOLDOWN\]\r\nENABLED=1/, 'aussi avec les IA d\'origine'); Ia.debut({ enLigne: true }); assert.doesNotMatch(j.lire(), /COOLDOWN/);
+});
+
+test('compteur de tours du jeu : cache quand le HUD CMRT est la, puis rendu', () => {
+  const j = pc(INI), f = path.join(j.d, 'system', 'cfg', 'session_info.ini'), avant = '[OPTIONS]\r\nPRATICE_VISIBLE=1\r\nRACE_VISIBLE=1\r\n';
+  Ia.init({ data: j.d, docsAc: () => j.d, acRoot: () => j.d });
+  Ia.debut(); assert.ok(!fs.existsSync(f), 'fichier absent : jamais cree');
+  fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, avant);
+  const lu = () => fs.readFileSync(f, 'utf8');
+  Ia.debut(); assert.strictEqual(lu(), avant);
+  fs.mkdirSync(path.join(j.d, 'apps', 'lua', 'CMRT-Complete-HUD'), { recursive: true });
+  Ia.debut(); assert.strictEqual(lu(), avant.replace('RACE_VISIBLE=1', 'RACE_VISIBLE=0'));
+  Ia.annuler(); assert.strictEqual(lu(), avant);
+  Ia.debut(); Ia.debut({ enLigne: true }); assert.strictEqual(lu(), avant);
+});
+
 test('bilans des courses : du plus recent au plus ancien, fichier abime ignore', () => {
   const j = pc(), w = (n, t) => fs.writeFileSync(path.join(j.app, 'data', 'ia', n), t);
   w('100.json', '{"at":100,"style":"propre","contacts":2}'); w('300.json', '{"at":300,"style":"perso","contacts":5}'); w('200.json', '{"at":2'); w('x.txt', '');

@@ -138,7 +138,7 @@ const CIRCUIT_NAMES = (() => {
     'catalunya', 'montreal', 'gilles villeneuve', 'singapore', 'marina bay', 'austin', 'cota', 'americas', 'le mans', 'sarthe', 'nurburgring', 'nordschleife', 'daytona', 'sebring', 'fuji',
     'portimao', 'algarve', 'mugello', 'paul ricard', 'castellet', 'hockenheim', 'sepang', 'istanbul', 'sochi', 'kyalami', 'madrid', 'madring', 'valencia', 'brands hatch', 'laguna seca',
     'watkins glen', 'bathurst', 'mount panorama', 'estoril', 'jerez', 'magny cours', 'donington', 'road america', 'road atlanta', 'indianapolis', 'long beach', 'adelaide', 'buenos aires', 'mosport']);
-  try { for (const [id, c] of Object.entries(require('../data/circuits').CIRCUITS)) { set.add(norm(id).replace(/_/g, ' ')); if (c.name) set.add(norm(c.name)); } } catch (e) { /* */ }
+  try { for (const [id, c] of Object.entries(require('../donnees/circuits').CIRCUITS)) { set.add(norm(id).replace(/_/g, ' ')); if (c.name) set.add(norm(c.name)); } } catch (e) { /* */ }
   return Array.from(set).filter(w => w.length > 2);
 })();
 // nom de circuit present dans le texte (le plus long d'abord : « red bull ring » avant « red bull »)

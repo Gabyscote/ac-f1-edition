@@ -4,3 +4,7 @@ voix_bono/
 lua/Gaby_Strategie_IA/data/
 app/data/
 __pycache__/
+# voix enregistrees sur le PC de chaque joueur
+lua/Gaby_Strategie_IA/voice/
+# musiques du joueur
+app/ui/music/

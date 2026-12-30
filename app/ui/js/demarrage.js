@@ -16,5 +16,5 @@ fetch('/api/ping').then(r => r.json()).then(p => { BUILD_SEEN = p.build; }).catc
   if (!ready) { try { view(h('div', { class: 'page' }, h('h1', null, 'Le moteur ne répond pas'), h('div', { class: 'muted' }, 'Ferme cette fenêtre et relance AC Paddock.'), h('button', { class: 'btn mt', onclick: () => location.reload() }, 'Réessayer'))); } catch (e) { /* */ } return; }
   route();
   updateChip(); setInterval(updateChip, 30 * 60 * 1000);
-  try { const mc = await API.get('/missing'); if (mc.missingCount && (location.hash || '#/') === '#/' && !document.querySelector('.overlay') && !(STATE.settings && STATE.settings.hideMissing)) toast(mc.missingCount + ' mod' + (mc.missingCount > 1 ? 's' : '') + ' à installer pour tout avoir : Menu › À installer'); } catch (e) { /* */ }
+  try { const mc = await API.get('/missing'); if (mc.missingCount && STATE.profile.accueil && (location.hash || '#/') === '#/' && !document.querySelector('.overlay') && !(STATE.settings && STATE.settings.hideMissing)) toast(mc.missingCount + ' mod' + (mc.missingCount > 1 ? 's' : '') + ' à installer pour tout avoir : Menu › À installer'); } catch (e) { /* */ }
 })();

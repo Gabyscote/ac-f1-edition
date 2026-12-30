@@ -3,7 +3,7 @@
 // nom, couleur, modes disponibles et ce qui est installe sur ce PC. Les monoplaces (F1, F2, F3, F4, IndyCar,
 // Super Formula, Formula E, F1 classiques) utilisent le moteur historique (lib/modes.js, une serie = un niveau) ;
 // l'endurance et le GT utilisent le moteur multi-classes (lib/categories/endurance.js + lib/v2/endurance-mode.js).
-const SER = require('../data/series');
+const SER = require('../donnees/series');
 const ENDU = require('./endurance');
 
 // modes : career (carriere pilote, commune a toutes les categories), myteam, championship, quick, timetrial, multi,

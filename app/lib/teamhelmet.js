@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const HT = require('./tex/helmetteam');
-const DEF = require('./data/helmetzones');
+const DEF = require('./donnees/helmetzones');
 
 function zonesFor(prof, tpl) {
   const own = (prof.helmetZones || {})[tpl];

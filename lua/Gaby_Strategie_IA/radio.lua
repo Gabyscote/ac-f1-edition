@@ -1,5 +1,5 @@
 -- Radio de l'ingenieur : messages utiles au bon moment, sans repetition, avec voix (synthese Windows) et bips radio
--- Gabriel Roger & Claude, 2026
+-- Gabyscote & Claude, 2026
 local R = {}
 
 local PH = {}

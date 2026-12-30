@@ -31,7 +31,9 @@ function places(details, content) {
     if (s.IsConnected) { g.drivers.push(s.DriverName || 'Pilote'); g.skins.push(s.Skin); } else g.skins.splice(g.free++, 0, s.Skin);
   }
   // « piste-trace » : trackBase n'est donne que si le circuit a plusieurs traces
-  const full = String(details.track || ''), track = details.trackBase || full;
+  // AssettoServer met devant la version de CSP demandee : « csp/2651/../piste »
+  const nu = x => String(x || '').replace(/^csp\/\d+\/(?:.*\/)?/, '');
+  const full = nu(details.track), track = nu(details.trackBase) || full;
   const layout = full !== track && full.startsWith(track + '-') ? full.slice(track.length + 1) : '';
   const L = T[track] && T[track].layouts[layout];
   return { track, layout, trackName: L ? L.name : track, trackInstalled: !!L, cars: [...by.values()], total: slots.length, connected: slots.filter(s => s.IsConnected).length };
@@ -45,6 +47,9 @@ function raceIni(o) { // { base, ip, port, httpPort, serverName, password, car, 
   ini.GHOST_CAR = { RECORDING: 0, PLAYING: 0, SECONDS_ADVANTAGE: 0, LOAD: 0, FILE: '', ENABLED: 0 };
   const name = String(o.name || 'Pilote').replace(/[\r\n]/g, ' ');
   ini.REMOTE = { ACTIVE: 1, SERVER_IP: o.ip, SERVER_PORT: o.port, SERVER_NAME: String(o.serverName || '').replace(/[\r\n]/g, ' '), SERVER_HTTP_PORT: o.httpPort, REQUESTED_CAR: o.car, NAME: name, TEAM: '', GUID: o.guid || '', PASSWORD: o.password || '' };
+  // fonctions de CSP annoncees par le serveur : CSP les renvoie a l'entree, et AssettoServer refuse le joueur sans elles
+  const fonctions = (Array.isArray(o.features) ? o.features : []).filter(x => /^[\w.:-]+$/.test(x));
+  if (fonctions.length) ini.REMOTE.__FEATURES = fonctions.join(',');
   ini.RACE = { TRACK: o.track, CONFIG_TRACK: o.layout || '', MODEL: o.car, MODEL_CONFIG: '', SKIN: o.skin || '', CARS: 1, AI_LEVEL: 100, FIXED_SETUP: 0, PENALTIES: 1, DRIFT_MODE: 0, RACE_LAPS: 0, JUMP_START_PENALTY: 0 };
   ini.CAR_0 = { SETUP: '', SKIN: o.skin || '', MODEL: '-', MODEL_CONFIG: '', BALLAST: 0, RESTRICTOR: 0, DRIVER_NAME: name, NATIONALITY: '', NATION_CODE: o.nat || '' };
   return U.writeIni(ini);
@@ -64,8 +69,9 @@ async function entrer(o) {
   if (!g.installed || !p.trackInstalled) throw new Error((g.installed ? 'Il te manque le circuit' : 'Il te manque cette voiture') + ' : passe par « Content Manager » pour le télécharger.');
   if (!g.free) throw new Error('Plus de place libre avec cette voiture');
   await o.avant(o.car);
+  require('./apps').rendreCircuits(o.acRoot); // le serveur refuse un circuit modifie
   const f = path.join(o.docsAc, 'cfg', 'race.ini');
-  const txt = raceIni({ base: U.readIni(f), ip: o.code.ip, port: d.tport || d.port || 9600, httpPort: d.cport || 8081, serverName: d.name, password: o.code.pw, car: o.car, skin: g.skins[0],
+  const txt = raceIni({ base: U.readIni(f), ip: o.code.ip, port: d.tport || d.port || 9600, httpPort: d.cport || 8081, serverName: d.name, features: d.features, password: o.code.pw, car: o.car, skin: g.skins[0],
     track: p.track, layout: p.layout, name: (o.profile || {}).name, nat: (o.profile || {}).nat, guid: await Steam.guid() });
   if (process.env.F1E_NO_LAUNCH === '1' || process.platform !== 'win32') return { ok: true, simulated: true, ini: txt };
   Direct.ecrireCourse(o.docsAc, txt);

@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { send, fail, serveFile, readBody } = require('../../core/http');
 const { CFG, store } = require('../etat');
-const { ENG, engLog, withPlayerName, champFacts, playerFirstName, MICSTT } = require('../ingenieur');
+const { ENG, engLog, champFacts, playerFirstName, MICSTT } = require('../ingenieur');
 
 module.exports = async function (req, res, url) {
   const p = url.pathname;
@@ -24,11 +24,12 @@ module.exports = async function (req, res, url) {
     const gs = store.settings() || {};
     engLog('question ' + JSON.stringify(String(b.q || '').slice(0, 200)));
     const prof0 = store.profile() || {};
-    try { const rr = await ENG.ask(withPlayerName(b.q), withPlayerName(String(b.facts || '')) + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { player: { name: playerFirstName(), number: prof0.number || '' }, mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null }); engLog('reponse ' + JSON.stringify(rr).slice(0, 400)); return send(res, 200, rr); }
+    try { const rr = await ENG.ask(b.q, String(b.facts || '') + (b.race ? '\n' + champFacts(b.order, !!b.final) : ''), { player: { name: playerFirstName(), number: prof0.number || '' }, mate: b.voice === 'mate', mode: b.mode === 'local' ? 'local' : 'auto', cfg: gs.engineerApiUrl ? { url: gs.engineerApiUrl, key: gs.engineerApiKey, model: gs.engineerApiModel } : null }); engLog('reponse ' + JSON.stringify(rr).slice(0, 400)); return send(res, 200, rr); }
     catch (e) { engLog('erreur IA ' + String(e && e.message || e).slice(0, 400)); return send(res, 200, { error: String(e && e.message || e) }); }
   }
   // micro de l'ingenieur (Whisper) : start / stop -> texte
   if (p === '/api/say' && req.method === 'POST') { const b = await readBody(req); const v = await ENG.say(String(b.text || '').slice(0, 400), !!b.mate, !!b.sansSecours); engLog('voix simple ' + (v ? 'ok' : 'echec')); return send(res, 200, v || { error: 'voix indisponible' }); }
+  if (p === '/api/commentaire' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, { voix: await ENG.commentaire(b.textes) }); }
   if (p === '/api/voix/preparer' && req.method === 'POST') { const b = await readBody(req); return send(res, 200, ENG.words(b.texts)); }
   if (p === '/api/mic/start' && req.method === 'POST') { const r = Object.assign(await MICSTT.start(), MICSTT.state()); engLog('micro start ' + JSON.stringify(r)); return send(res, 200, r); }
   if (p === '/api/mic/stop' && req.method === 'POST') { const b = await readBody(req); const r = await MICSTT.stop(b.prompt); engLog('micro stop ' + JSON.stringify(r)); return send(res, 200, r); }

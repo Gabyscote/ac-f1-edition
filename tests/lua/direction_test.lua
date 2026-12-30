@@ -12,7 +12,8 @@ ac = {
   FlagType = { None = 0, Start = 1, Caution = 2, FasterCar = 12 }, SpawnSet = { Pits = 'PIT' },
 }
 physics = {
-  overrideRacingFlag = function(f) calls.flag = f end,
+  -- comme le vrai jeu : « aucun » rend la main mais laisse le dernier drapeau affiche
+  overrideRacingFlag = function(f) calls.flag = f; if f ~= 0 then calls.vu = f end end,
   setAITopSpeed = function(i, v) calls.top[i] = v end, setAIThrottleLimit = function(i, v) calls.gas[i] = v end, setAICaution = noop,
   forceUserThrottleFor = function() calls.cut = true end,
   teleportCarTo = function(i) calls.tp[#calls.tp + 1] = i; cars[i].isInPit = true; cars[i].speedKmh = 0 end,
@@ -98,7 +99,7 @@ test('essais libres : jaune avec secteur et virage, voitures degagees, jamais de
   assert(y.ahead > 800 and y.ahead < 900, y.ahead); assert(calls.flag == ac.FlagType.Caution)
   assert(store['gabyStrat.dcText'] == 'DOUBLE JAUNE · SECTEUR 3 · VIRAGE 10', store['gabyStrat.dcText'])
   run(15, false); assert(D.track.yellows[1].id == id, 'identifiant stable'); run(12, false)
-  assert(#calls.tp == 3 and #D.track.yellows == 0 and log.vsc == 0 and calls.flag == ac.FlagType.None and store['gabyStrat.dcText'] == '')
+  assert(#calls.tp == 3 and #D.track.yellows == 0 and log.vsc == 0 and calls.vu == ac.FlagType.Start and calls.flag == ac.FlagType.None and store['gabyStrat.dcText'] == '')
 end)
 test('deux endroits differents : deux jaunes, le plus proche devant en premier', function()
   world(10); start(F1); run(60, true); crash(3, 0.2, 4); crash(4, 0.7, 4); run(5, true)
@@ -120,7 +121,15 @@ test('drapeau bleu : un tour de retard, toi et les IA, puis fin', function()
   assert(D.track.blue.car == 1 and D.track.blue.name == 'P1' and calls.flag == ac.FlagType.FasterCar)
   assert(calls.gas[2] == 0.75 and not calls.gas[1] and not calls.gas[3])
   put(1, 6, 0.51); put(3, 6, 0.21); run(1, true)
-  assert(not D.track.blue and calls.flag == ac.FlagType.None and calls.gas[2] == 1)
+  assert(not D.track.blue and calls.vu == ac.FlagType.Start and calls.flag == ac.FlagType.None and calls.gas[2] == 1)
+end)
+test('jaune en course : le drapeau du jeu redevient vert a la fin de l\'incident', function()
+  world(10); start(F1); run(60, true); crash(3, 0.6, 4); run(5, true); assert(calls.vu == ac.FlagType.Caution)
+  cars[3].speedKmh = 120; run(6, true); assert(#D.track.yellows == 0 and calls.vu == ac.FlagType.Start and calls.flag == ac.FlagType.None)
+end)
+test('passage de la ligne : la position repart a zero avant que le tour soit compte, pas de drapeau bleu', function()
+  world(3); start(F1); run(60, true); put(2, 5, 0.3); put(0, 5, 0.004); put(1, 5, 0.999); run(0.2, true); assert(calls.vu ~= ac.FlagType.FasterCar)
+  put(0, 6, 0.006); put(1, 6, 0.001); run(1, true); assert(calls.vu ~= ac.FlagType.FasterCar and not D.track.blue)
 end)
 test('drapeau bleu autour de la ligne, pas au premier tour', function()
   world(4); start(F1); run(60, true); put(0, 5, 0.005); put(1, 5, 0.995); put(2, 5, 0.3); put(3, 4, 0.4); run(1, true); assert(D.track.blue.car == 1)

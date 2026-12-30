@@ -2,7 +2,7 @@
 // Mon Ecurie : partir de zero, developper la voiture piece par piece, sponsors, installations, livrees (normale et speciales) et passage d'une annee a l'autre.
 // La voiture est notee comme celles des autres ecuries (100 = la meilleure de l'annee) : moteur (bride) et chassis (lest) a part.
 const U = require('./util');
-const CI = require('./data/circuits');
+const CI = require('./donnees/circuits');
 const Seasons = require('./seasons');
 const GRID = require('./grid');
 

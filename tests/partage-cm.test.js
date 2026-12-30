@@ -10,7 +10,7 @@ const FIA = ['local virtualSafetyCarEnabled = true', 'local VscSpeedLimit = 150'
   'local additionalTime = 0', 'local vscDuration = nil', 'function SetGreenFlagConditions()', 'end', 'function PollMechanicalFailureAppForAnyRetirement(dt)', 'end',
   'function ManageTriggeringVscAndSafetyCars(dt)', '  vscActive = true', 'end', 'function Etat() return safetyCarEnabled end', '-- fin sans retour a la ligne'].join('\r\n');
 const FLAGS = ['local module = {}', 'function module.main(race_flag)', '    if race_flag == 1 then', '        return 1', '    elseif race_flag == ac.FlagType.Caution then', '        return 2', '    end', 'end', 'return module', ''].join('\n');
-const HUD = ['APPS = {', '    penalty     = "CMRT Penalty",', '}', "local penalty = require('penalty.first')", 'function penaltyHide(dt) end', ''].join('\n');
+const HUD = ['Dt = 0', 'Time = 0', 'APPS = {', '    penalty     = "CMRT Penalty",', '}', "local penalty = require('penalty.first')", 'function penaltyHide(dt) end', ''].join('\n');
 const WIN = n => '[WINDOW_...]\nNAME = ' + n + '\nFUNCTION_MAIN = ' + n.split(' ').pop().toLowerCase() + 'Main\nSIZE = 10, 10\n';
 const MANIF = '[ABOUT]\nNAME = CMRT\n\n' + WIN('CMRT Penalty') + '\n' + WIN('CMRT Dragy') + '\n';
 const MENU = '[ABOUT]\r\nNAME = FIA\r\n\r\n[WINDOW_...]\r\nID = main\r\nNAME = FIA\r\n\r\n[WINDOW_...]\r\nID = settings\r\nNAME = Setup\r\n';
@@ -22,6 +22,7 @@ function jeu() {
   put('Nuzzis_FIA_App/Nuzzis_FIA_App.lua', FIA); put('Nuzzis_FIA_App/manifest.ini', MENU);
   put('CMRT-Complete-HUD/flags/first.lua', FLAGS); put('CMRT-Complete-HUD/CMRT-Complete-HUD.lua', HUD); put('CMRT-Complete-HUD/manifest.ini', MANIF);
   fs.mkdirSync(f('Gaby_Strategie_IA'), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, '../lua/Gaby_Strategie_IA/tour.lua'), f('Gaby_Strategie_IA/tour.lua'));
   return { root, f, put, read: rel => fs.readFileSync(f(rel), 'utf8') };
 }
 const lancer = j => { Apps.applyF1Rules(j.root, { drsLap: 3, sc: false, vsc: true }); Apps.writeAiConfig(j.root, { track: 'montreal', car: 'f1_2018' }); };
@@ -93,4 +94,109 @@ print(g.Etat(), flags.main(0), g.f1eMenuMain is not None, g.APPS.f1menu)
   assert.strictEqual(run('monza', 'f1_2018'), origine); assert.strictEqual(run('montreal', 'autre'), origine); assert.strictEqual(run('montreal', 'f1_2018', 'true'), origine);
   Apps.clearLauncherState(j.root, { online: true }); assert.strictEqual(run('monza', 'autre', 'true'), paddock); assert.strictEqual(run('monza', 'autre'), origine);
   Apps.demarrage(j.root); assert.strictEqual(run('montreal', 'f1_2018'), origine); // jeu ferme puis course lancee depuis Content Manager
+});
+
+test('feux de depart : ceux du jeu sont caches quand ceux du HUD sont allumes, dans une partie AC Paddock seulement', () => {
+  const j = jeu(), orig = ['local function race_startup_animation()', '    if SemaphoresEnabled == false then return end', 'end', ''].join('\n');
+  j.put('CMRT-Complete-HUD/fullscreen/first.lua', orig); lancer(j);
+  const p = P.parts(j.read('CMRT-Complete-HUD/fullscreen/first.lua'));
+  assert.strictEqual(p.origine, orig);
+  assert.match(p.corrige, /^local f1eFeux = nil[^\n]*\nlocal function race_startup_animation\(\)\n    local f1eVoulu = SemaphoresEnabled ~= false\n[^\n]*disableExtraHUDElements, 'startingLights', f1eVoulu[^\n]*\n    if SemaphoresEnabled == false/);
+});
+
+test('feux et gong de CMRT : ils suivent le compte a rebours du depart apres le tour de formation', t => {
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
+  const j = jeu();
+  j.put('CMRT-Complete-HUD/fullscreen/first.lua', ['local mod = {}', 'local function race_startup_animation()', '    if SemaphoresEnabled == false then return end', '    local sim_info = ac.getSim()', '    VU = sim_info.timeToSessionStart', 'end', 'function mod.main() race_startup_animation() end', 'return mod', ''].join('\n'));
+  j.put('CMRT-Complete-HUD/flags/first.lua', ['local module = {}', 'local prev_time_to_start, race_start_sound_played = 0, true', 'function module.main(race_flag)', '    local sim = ac.getSim()', '    local session_started, prev_session_started = true, false', '    VERT = false', '    if session_started and not prev_session_started then', '        VERT = true', '    end', '    if race_flag == 1 then', '        return 1', '    elseif race_flag == ac.FlagType.Caution then', '        return 2', '    end',
+    '    local time_to_start = sim.timeToSessionStart', '    if time_to_start ~= nil and time_to_start > 0 and time_to_start <= 100 and prev_time_to_start > 100 then', '        if not race_start_sound_played then', '            race_start_sound_played = true', '            GONG = (GONG or 0) + 1', '        end', '    end', '    prev_time_to_start = time_to_start', 'end', 'return module', ''].join('\n'));
+  lancer(j);
+  const r = cp.spawnSync(py, ['-c', `
+import sys, lupa.luajit21 as l
+root = sys.argv[1]
+L = l.LuaRuntime()
+L.execute('''STORE = {}
+SIM = { isOnlineRace = false, raceSessionType = 3, timeToSessionStart = -90000 }
+ac = { FolderID = { ACAppsLua = 1 }, SessionType = { Race = 3 }, FlagType = { Caution = 9 }, load = function(k) return STORE[k] end, store = function(k, v) STORE[k] = v end, getSession = function() end, getCar = function() end,
+  getSim = function() return SIM end, disableExtraHUDElements = function() end }
+function require() return {} end''')
+g = L.globals()
+g.ac.getFolder = lambda x: root + '/apps/lua'
+g.ac.getTrackID = lambda: 'montreal'
+g.ac.getCarID = lambda i: 'f1_2018'
+f = lambda n: L.execute(open(root + '/apps/lua/CMRT-Complete-HUD/' + n, encoding='utf8', newline='').read())
+f('CMRT-Complete-HUD.lua'); full, flags = f('fullscreen/first.lua'), f('flags/first.lua')
+def vu(v):
+  if v is not None: L.execute("STORE['gabyStrat.feux'] = " + v)
+  full.main(); flags.main(0); return [g.VU, g.GONG, L.eval("STORE['gabyStrat.feuxVus']")]
+flags.main(0); assert g.VERT
+L.execute("STORE['gabyStrat.grille'] = 1"); flags.main(0); assert not g.VERT, 'pas de bande verte pendant le tour de formation'
+print(vu(None), vu('8000'), vu('80'), vu('-300'), vu("''"))
+`, j.root], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.strictEqual(r.stdout.trim(), '[-90000, None, None] [8000, None, 1] [80, 1, 1] [-300, 1, 1] [-90000, 1, 1]');
+});
+
+test('HUD CMRT : le tour de formation n\'est ni « dernier tour » ni « meilleur tour »', t => {
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
+  const j = jeu();
+  // extraits de common/players.lua du HUD
+  j.put('CMRT-Complete-HUD/common/players.lua', ['local mod, records, liste = {}, {}, {}', 'local function sort_table(to_sort)', '    return to_sort', 'end', 'local function simple_sort(l) return l end', 'function mod.update()', '    local leaderboard_to_return', '    local session = { leaderboard = JEU }', '        local out = {}', '        for i, c in ac.iterateCars.leaderboard() do', '            local t = {}', '            t.car = c', '            t.bestLapTimeMs = c.bestLapTimeMs', '            out[i] = t', '        end', '        liste = out',
+    '        if session.leaderboard then', '            leaderboard_to_return = simple_sort(session.leaderboard)', '            liste = leaderboard_to_return', '        end',
+    '            local car_data = liste[0].car', '            if car_data.isLastLapValid then', '                local old_best = records[0]', '                if old_best == nil or old_best <= 0 or car_data.previousLapTimeMs < old_best then', '                    records[0] = car_data.previousLapTimeMs', '                end', '            end',
+    '        local last = ac.getCar(0).previousLapTimeMs', '        if last <= 0 then', '            local s = ac.getCar(0).lastSplits', '            for i=0, #s-1 do last = last + s[i] end', '        end', '        return last, records[0] or 0, liste[0].bestLapTimeMs', 'end', 'return mod', ''].join('\n'));
+  lancer(j);
+  const r = cp.spawnSync(py, ['-c', `
+import sys, lupa.luajit21 as l
+root = sys.argv[1]
+L = l.LuaRuntime()
+L.execute('''STORE = { ['gabyStrat.tour'] = '1|0:4000' }
+C = { index = 0, lapCount = 1, previousLapTimeMs = 200000, bestLapTimeMs = 200000, lastSplits = { [0] = 90000, 60000, 50000 }, isLastLapValid = true }
+ac = { FolderID = { ACAppsLua = 1 }, SessionType = { Race = 3 }, load = function(k) return STORE[k] end, store = function() end, getSession = function() end, getCar = function(i) return C end,
+  iterateCars = { leaderboard = function() local n = -1 return function() n = n + 1 if n == 0 then return 0, C end end end } }
+function require() return {} end''')
+g = L.globals()
+g.ac.getFolder = lambda x: root + '/apps/lua'
+g.ac.getSim = L.eval('function() return { isOnlineRace = false } end')
+g.ac.getTrackID = lambda: 'montreal'
+g.ac.getCarID = lambda i: 'f1_2018'
+f = lambda n: L.execute(open(root + '/apps/lua/CMRT-Complete-HUD/' + n, encoding='utf8', newline='').read())
+f('CMRT-Complete-HUD.lua'); p = f('common/players.lua')
+def vu(code=''): L.execute('Time = Time + 1 ' + code); return list(p.update())
+print(vu('JEU = { [0] = { car = C, bestLapTimeMs = 200000, laps = 7 } }'), vu('C.lapCount = 2 C.previousLapTimeMs = 80000 C.bestLapTimeMs = 80000'), vu('C.previousLapTimeMs = 0'))
+`, j.root], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(r.stdout.startsWith('[0, 0, 0] [84000, 84000, 84000]'), r.stdout);
+  assert.ok(!/, 0, 84000\]\s*$/.test(r.stdout), 'un temps absent n\'efface pas le record : ' + r.stdout);
+});
+
+test('HUD CMRT : le tour de formation retire de ses tours et de ses chronos, rien d\'autre ne change', t => {
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
+  const j = jeu(); lancer(j);
+  const r = cp.spawnSync(py, ['-c', `
+import sys, lupa.luajit21 as l
+root = sys.argv[1]
+L = l.LuaRuntime()
+L.execute('''STORE = {}
+CARS = { [0] = { index = 0, lapCount = 0, previousLapTimeMs = 0, lapTimeMs = 5000, speedKmh = 88 } }
+SES = { type = 3, laps = 6 }
+ac = { FolderID = { ACAppsLua = 1 }, SessionType = { Race = 3 }, FlagType = { Caution = 9 }, load = function(k) return STORE[k] end, store = function(k, v) STORE[k] = v end, getSession = function() return SES end,
+  getCar = setmetatable({ leaderboard = function() return 'classement' end }, { __call = function(_, i) return CARS[i or 0] end }) }
+function require() return {} end
+function tours() Time = Time + 1 local c = ac.getCar(0) return c.lapCount, c.previousLapTimeMs, ac.getSession(0).laps, c.speedKmh end''')
+g = L.globals()
+g.ac.getFolder = lambda x: root + '/apps/lua'
+g.ac.getSim = L.eval('function() return { isOnlineRace = false } end')
+g.ac.getTrackID = lambda: 'montreal'
+g.ac.getCarID = lambda i: 'f1_2018'
+L.execute(open(root + '/apps/lua/CMRT-Complete-HUD/CMRT-Complete-HUD.lua', encoding='utf8', newline='').read())
+def vu(code=''): L.execute(code); return list(g.tours())
+print(vu(), vu("STORE['gabyStrat.tour'] = '1'"), vu('CARS[0].lapCount = 1 CARS[0].previousLapTimeMs = 200000'), vu("STORE['gabyStrat.tour'] = '1|0:4000' CARS[0].lapCount = 2 CARS[0].previousLapTimeMs = 80000"),
+  vu('CARS[0].lapCount = 3 CARS[0].previousLapTimeMs = 79000'), vu("STORE['gabyStrat.tour'] = '0'"), g.ac.getCar.leaderboard(), L.eval('ac.getCar(7)'))
+`, j.root], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.strictEqual(r.stdout.trim(), '[0, 0, 6, 88] [0, 0, 5, 88] [0, 0, 5, 88] [1, 84000, 5, 88] [2, 79000, 5, 88] [3, 79000, 6, 88] classement None');
 });

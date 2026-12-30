@@ -2,7 +2,7 @@
 // Rien ne defile : chaque ecran tient dans la fenetre (listes en pages, echelle, barre du bas collee).
 
 // ------------------------------------------------------------------ rien ne defile : tout tient sur un ecran
-// Regle de gaby : aucun ecran ne doit defiler. Apres chaque affichage, si la page depasse :
+// Regle : aucun ecran ne doit defiler. Apres chaque affichage, si la page depasse :
 //  1) la scene du showroom se resserre a la hauteur libre ;
 //  2) les listes trop longues (tuiles, cartes, lignes de tableau) passent en pages « ‹ 1 / 3 › »
 //     (molette sur la liste, Page prec. / Page suiv., ou les fleches du bandeau).

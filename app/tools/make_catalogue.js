@@ -1,5 +1,5 @@
 'use strict';
-// Genere catalogue.json : tout le contenu que le launcher utilise chez Gabriel (voitures par saison, circuits, applis).
+// Genere catalogue.json : tout le contenu que le launcher sait utiliser, lu sur le PC de reference (voitures par saison, circuits, applis).
 // Sert a l'ecran « Ce qu'il te manque » chez les autres joueurs.  node tools/make_catalogue.js [cache_contenu.json]
 const fs = require('fs');
 const path = require('path');

@@ -8,6 +8,8 @@ MOCK = r'''
 math.randomseed(7)
 package.path = APP .. '/?.lua;' .. package.path
 STORE, CARS, POSTS, HTTP = {}, {}, {}, {}
+-- les voix sont enregistrees chez chaque joueur : ici, une liste d'essai
+do local ouvrir = io.open; io.open = function(p, m) return ouvrir(p:find('/voice/index.ini', 1, true) and APP .. '/../../tests/lua/voix_index.ini' or p, m) end end
 SIM = { carsCount = 0, currentSessionIndex = 0, isSessionStarted = true, trackLengthM = 5000, rainWetness = 0, sessionTimeLeft = 0 }
 SESSION = { type = 3, laps = 0 }
 TYRES = { [0] = 'S', 'M', 'H', 'I', 'W' }
@@ -49,7 +51,7 @@ function run(s) for _ = 1, math.floor(s * 20 + 0.5) do R.update(0.05, SIM, CTX) 
 function lap(ms) for i = 0, SIM.carsCount - 1 do CARS[i].lapCount = CARS[i].lapCount + 1; CARS[i].previousLapTimeMs = ms or 90000 end end
 function wear(i, w) for k = 0, 3 do CARS[i].wheels[k].tyreWear = w end end
 function said() local t = table.concat(POSTS, '\n'); POSTS = {}; return t end
-function grid() car(0, 'Gaby Test', 3); car(1, 'Lewis Hamilton', 2); car(2, 'Jenson Button', 4); car(3, 'Fernando Alonso', 1); R.level = 2 end
+function grid() car(0, 'Alex Test', 3); car(1, 'Lewis Hamilton', 2); car(2, 'Jenson Button', 4); car(3, 'Fernando Alonso', 1); R.level = 2 end
 '''
 
 def monde(code=''):
@@ -363,6 +365,22 @@ def bilan_apres_l_arrivee_sans_internet():
     assert 'Une place gagnée' in t, t
     t = dit(monde("R.level = 1"), dep + fin % (1, 3))
     assert 'gagnées' not in t, t                                            # radio « important » : le resultat suffit
+
+@test
+def arrivee_avec_des_tours_de_retard():
+    # vu en jeu : a deux tours du vainqueur, le jeu donne P3 en passant la ligne alors que le classement final dit P8
+    L = monde('run(1); said()')
+    t = dit(L, """Bilan = { ranking = function() return { { i = 3, n = 1 }, { i = 1, n = 2 }, { i = 0, n = 8 } } end }
+        CARS[0].racePosition = 3; CARS[0].isRaceFinished = true; run(30)""")
+    assert 'podium' not in t.lower() and 'P8' in t, t
+
+@test
+def pas_de_dernier_tour_quand_la_course_est_finie():
+    # vu en jeu : avec un tour de retard, « Dernier tour » etait dit en passant l'arrivee (le jeu compte le tour une image avant de finir la course)
+    for tete, annonce in ((20, False), (19, True)):
+        L = monde('CTX.laps = 20; CARS[0].lapCount = 18; for i = 1, 3 do CARS[i].lapCount = 19 end; run(1); said()')
+        t = dit(L, "for i = 1, 3 do CARS[i].lapCount = %d end; CARS[0].lapCount = 19; run(15)" % tete)
+        assert ('ernier tour' in t) == annonce, (tete, t)
 
 @test
 def question_connue_sans_attendre_l_ia():

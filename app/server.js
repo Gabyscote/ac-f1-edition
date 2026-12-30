@@ -18,6 +18,7 @@ const { ttView, ttData } = require('./lib/serveur/chrono');
 require('./lib/serveur/photos');
 const { eventStatus } = require('./lib/serveur/suivi');
 const { MP } = require('./lib/serveur/duo');
+const MUSIQUES = require('./lib/musiques');
 const { serveImg, FONDS, MOMENTS } = require('./lib/serveur/services');
 const { openWindow, ensureSteam } = require('./lib/serveur/fenetre');
 const api = require('./lib/serveur/routes');
@@ -33,6 +34,12 @@ function start() {
     if (url.pathname.startsWith('/fonds-perso/')) {
       const m = url.pathname.split('/'); let name = ''; try { name = decodeURIComponent(m[3] || ''); } catch (e) { /* */ }
       const f = m.length === 4 && FONDS.ownFile(m[2], name);
+      if (!f) { res.writeHead(404); return res.end(); }
+      return serveFile(res, f, req);
+    }
+    // musiques du joueur (lib/musiques.js) et phrases du commentateur (lib/engineer.js) : gardees dans les donnees, jamais dans le launcher
+    if (url.pathname.startsWith('/musique-perso/') || url.pathname.startsWith('/commentaire/')) {
+      const [, quoi, nom] = url.pathname.split('/'), f = quoi === 'commentaire' ? ENG.phrase(nom) : MUSIQUES.fichier(DATA, nom);
       if (!f) { res.writeHead(404); return res.end(); }
       return serveFile(res, f, req);
     }
@@ -73,11 +80,20 @@ function start() {
     try { Volant.demarrage(); } catch (e) { console.error('Volant', e.message); }
     Graphismes.demarrage();
     require('./lib/ia').demarrage();
+    require('./lib/carrosserie').demarrage();
     require('./lib/affichage').demarrage();
     Replays.demarrage();
     MOMENTS.watch();
     try { MP.resume(); } catch (e) { /* */ }
-    try { setTimeout(() => VF.maybeRun(), 45000); } catch (e) { /* */ }
+    // premiere installation : les phrases de l'ingenieur ne sont pas fournies, la voix de Windows les enregistre ici, puis la voix naturelle les remplace si elle est disponible
+    const voix = () => {
+      if (process.platform !== 'win32' || process.env.F1E_NO_LAUNCH === '1') return;
+      const V = require('./lib/voice'), dir = V.voiceDir(CFG.acRoot);
+      if (fs.existsSync(path.join(dir, 'index.ini')) || !fs.existsSync(path.dirname(dir))) return VF.maybeRun();
+      if (Game.isAcRunning()) return void setTimeout(voix, 5 * 60 * 1000);
+      V.ensure(CFG.acRoot, [], e => { if (e) console.error('Voix', e.message); else VF.maybeRun(); });
+    };
+    setTimeout(() => { try { voix(); } catch (e) { /* */ } }, 45000);
     // phrases de l'ingenieur pas encore enregistrees : preparees a l'avance, hors course
     setTimeout(() => {
       try {
