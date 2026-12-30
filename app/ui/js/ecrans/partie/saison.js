@@ -45,15 +45,19 @@ function nextTeamSeason(s) {
   const src = (L.find(p => p.id === cur) || {}).source;
   const later = L.filter(p => p.year > y);
   const best = later.slice().sort((a, b) => b.ready - a.ready || a.year - b.year || (b.source === src) - (a.source === src))[0];
-  const st = { id: best ? best.id : cur, format: s.myteam.format || 100 };
+  const st = { id: best ? best.id : cur };
   const info = h('div', { class: 'muted small mt' });
   const tell = () => { const p = L.find(x => x.id === st.id) || {}; info.textContent = (p.id === cur ? 'Même voiture : tu gardes tout ton développement.' : 'Nouvelle voiture : tu perds un niveau en moteur, aérodynamique, châssis et suspension (deux à partir du niveau 4).') + ' Installations et réputation sont gardées, et jusqu\'à 30 M€ de budget.'
     + (p.livery ? ' Livrée ' + s.myteam.name + ' prête' + (p.livery.specials.length ? ', avec ' + p.livery.specials.length + ' livrée' + (p.livery.specials.length > 1 ? 's' : '') + ' spéciale' + (p.livery.specials.length > 1 ? 's' : '') : '') + '.' : ' Pas de livrée ' + s.myteam.name + ' sur cette voiture : une livrée du plateau sera utilisée.'); };
   tell();
   return h('div', { class: 'panel' }, h('h2', null, 'Saison suivante'),
-    h('div', { class: 'row mt' }, selectEl(L.map(p => [p.id, p.year + ' · ' + p.label + (p.ready ? ' · livrée prête' : '') + (p.id === cur ? ' (rejouer)' : '')]), st.id, v => { st.id = v; tell(); }),
-      seg([[25, '25 %'], [50, '50 %'], [75, '75 %'], [100, '100 % des courses']], st.format, v => { st.format = +v; })), info,
-    h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: () => safe(async () => { await API.post('/save/' + s.id + '/next-season', { packId: st.id, format: st.format }); renderHub(s.id, 'team'); }) }, 'Commencer la saison ▸')));
+    h('div', { class: 'row mt' }, selectEl(L.map(p => [p.id, p.year + ' · ' + p.label + (p.ready ? ' · livrée prête' : '') + (p.id === cur ? ' (rejouer)' : '')]), st.id, v => { st.id = v; tell(); })), info,
+    h('div', { class: 'row mt2' }, h('button', { class: 'btn pri', onclick: () => safe(async () => {
+      const pk = await API.get('/pack/' + encodeURIComponent(st.id));
+      const r = await seasonSetupModal('Tes courses pour ' + (pk.title || pk.label), (pk.calendar || []).filter(x => x.status !== 'missing'), s.myteam.format || 100);
+      if (!r) return;
+      await API.post('/save/' + s.id + '/next-season', { packId: st.id, format: r.format, rounds: r.rounds }); renderHub(s.id, 'team');
+    }) }, 'Choisir mes courses ▸')));
 }
 
 function hubSeasonEnd(s, body) {
@@ -146,7 +150,7 @@ function hubCalendar(s, body) {
         h('button', { class: 'btn sm', title: 'Choisir une autre version du circuit (année, ancien tracé) ou un autre circuit', onclick: () => safe(() => trackChoice(s, i)) }, 'Tracé…')) :
         h('button', { class: 'btn sm', style: { marginTop: '6px' }, onclick: () => showRound(s, i) }, 'Résultats'));
   })));
-  const started = cal.some(r => r.status === 'done' || (r.results && (r.results.gp || r.results.sprint)));
+  const started = seasonStarted(s);
   if (!started && (!s.season.level || s.season.level === 'F1')) body.append(h('div', { class: 'panel mt' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', null, 'Saison pas encore commencée'), h('div', { class: 'muted small' }, 'Tu peux encore choisir le pourcentage de la saison et les circuits.')), h('button', { class: 'btn', style: { marginRight: '8px' }, onclick: () => safe(() => changeYear(s)) }, 'Année des voitures…'), h('button', { class: 'btn pri', onclick: () => safe(() => reconfigureSeason(s)) }, 'Format et circuits…'))));
   body.append(h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
     h('button', { class: 'btn', title: 'Efface tous les résultats : mêmes voitures, écurie, circuits et tracés choisis', onclick: () => { if (confirm('Recommencer cette saison de zéro ? Tous les résultats, pièces et développements de la saison seront effacés (voitures, écurie et circuits gardés).')) safe(async () => { await API.post('/save/' + s.id + '/restart'); toast('Saison remise à zéro', true); renderHub(s.id, 'cal'); }); } }, 'Recommencer la saison'),
@@ -172,17 +176,18 @@ async function changeYear(s) {
   renderHub(s.id, 'cal');
 }
 
-async function reconfigureSeason(s) {
+const seasonStarted = s => s.season.calendar.some(r => r.status === 'done' || (r.results && (r.results.gp || r.results.sprint)));
+async function reconfigureSeason(s, tab) {
   const se = s.season;
   let cal;
   if (se.level && se.level !== 'F1') return toast('Disponible pour les saisons de F1');
   const pk = await API.get('/pack/' + encodeURIComponent(se.packId));
   cal = (pk.calendar || []).filter(r => r.status !== 'missing');
-  const r = await seasonSetupModal('Format et circuits — ' + (se.label || ''), cal, (s.career && s.career.format) || 100);
+  const r = await seasonSetupModal('Format et circuits — ' + (se.label || ''), cal, (s.career || s.myteam || {}).format || 100, se.calendar.map(r => r.event));
   if (!r) return;
   await API.post('/save/' + s.id + '/reconfigure', r);
   toast('Saison reconfigurée', true);
-  renderHub(s.id, 'cal');
+  renderHub(s.id, tab || 'cal');
 }
 
 function showRound(s, i) {

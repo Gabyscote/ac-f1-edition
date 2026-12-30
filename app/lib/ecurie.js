@@ -23,10 +23,11 @@ const BUILDINGS = {
   tunnel:    { label: 'Bureau d\'études', desc: 'Pièces 8 % moins chères par niveau', costs: [8, 14, 22] },
   marketing: { label: 'Marketing', desc: 'Sponsors : +12 % par niveau', costs: [6, 11, 18] },
 };
+// une seule voiture dans les points (ou sur le podium) doit deja rapporter plus que le contrat sur, et aucune nettement moins
 const SPONSORS = {
   safe:   { label: 'Contrat sûr', desc: 'La même somme à chaque course', race: 2.4 },
-  points: { label: 'Contrat aux points', desc: 'Une prime pour chaque voiture dans les points', race: 1.2, bonus: 1.1, top: 10 },
-  podium: { label: 'Contrat ambitieux', desc: 'Peu d\'argent, mais une grosse prime par podium', race: 0.5, bonus: 4, top: 3 },
+  points: { label: 'Contrat aux points', desc: 'Une prime pour chaque voiture dans les points', race: 1.2, bonus: 1.8, top: 10 },
+  podium: { label: 'Contrat ambitieux', desc: 'Peu d\'argent, mais une grosse prime pour chaque voiture sur le podium', race: 0.5, bonus: 6, top: 3 },
 };
 const LEVELS = { easy: { budget: 30, behind: 2, rep: 30 }, normal: { budget: 20, behind: 5, rep: 20 }, hard: { budget: 12, behind: 9, rep: 10 } };
 const r1 = x => Math.round(x * 10) / 10;
@@ -486,7 +487,7 @@ function view(ctx, save, pack) {
     areas: Object.entries(AREAS).map(([k, a]) => ({ id: k, label: a.label, desc: a.desc, level: mt.rd[k] || 0, max: MAX, cost: (mt.rd[k] || 0) < MAX ? costOf(mt, k) : null, delay: a.project ? delayOf(mt.rd[k] || 0) : 0,
       busy: mt.projects.some(p => p.area === k), full: !!a.project && mt.projects.length >= slots(mt), effect: effect(k) })),
     buildings: Object.entries(BUILDINGS).map(([k, b]) => ({ id: k, label: b.label, desc: b.desc, level: mt.buildings[k] || 0, max: b.costs.length, cost: b.costs[mt.buildings[k] || 0] || null })),
-    sponsor: mt.sponsor, sponsorLocked: !!mt.sponsor && started(save), sponsors: Object.entries(SPONSORS).map(([k, s]) => Object.assign({ id: k, label: s.label, desc: s.desc }, sponsorValue(save, k))),
+    sponsor: mt.sponsor, sponsorLocked: !!mt.sponsor && started(save), sponsors: Object.entries(SPONSORS).map(([k, s]) => Object.assign({ id: k, label: s.label, desc: s.desc, top: s.top }, sponsorValue(save, k))),
     ledger: (mt.log || []).slice(-12).reverse(),
     car: t.car, skins: liv.player ? liv.player.all.map(x => ({ skin: x.skin, name: x.name })) : [],
     liveries: liv.player ? save.season.calendar.map((r, i) => { const x = forRound(ctx, save, t, r, on); return { i, round: r.round, gp: r.gp, flag: r.flag, circuit: r.circuit || r.event, skin: x.player, special: x.special, manual: x.manual }; }) : [],
@@ -494,4 +495,4 @@ function view(ctx, save, pack) {
   };
 }
 
-module.exports = { AREAS, BUILDINGS, SPONSORS, MAX, CAP, liveries, circuitOf, special, forRound, dress, proposal, packsFor, seasonSetup, found, changeCar, startSeason, restart, nextSeason, ensure, syncMate, apply, perfOf, partsRating, buy, build, sign, setLivery, sideIncome, matesLivery, withoutOurs, standIns, afterRound, finish, view, teamOf };
+module.exports = { AREAS, BUILDINGS, SPONSORS, sponsorValue, MAX, CAP, liveries, circuitOf, special, forRound, dress, proposal, packsFor, seasonSetup, found, changeCar, startSeason, restart, nextSeason, ensure, syncMate, apply, perfOf, partsRating, buy, build, sign, setLivery, sideIncome, matesLivery, withoutOurs, standIns, afterRound, finish, view, teamOf };

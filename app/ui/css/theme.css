@@ -389,6 +389,11 @@ h1.ptitle { font-size: clamp(38px, 5.4vh, 58px); line-height: .98; text-transfor
 #view .cards > .card .ti { font-size: 20px; line-height: 1.08; text-transform: uppercase; }
 #view .cards > .card:hover, body.kbnav #view .cards > .card.gpf { background: linear-gradient(160deg, #fff, #e9eaee); color: var(--ink); border-color: #fff; transform: translateY(-6px); box-shadow: 0 26px 50px -22px rgba(0,0,0,.85); }
 #view .cards > .card:hover .muted, #view .cards > .card:hover .small, #view .cards > .card:hover .kv span, body.kbnav #view .cards > .card.gpf .muted { color: #4a4f5c; }
+/* choix des courses : tout le calendrier d'un coup d'oeil */
+#view .cgrid, .modal .cgrid { grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 8px; }
+#view .cgrid > .card, .modal .cgrid > .card { min-height: 52px; padding: 8px 12px 10px; cursor: pointer; }
+#view .cgrid > .card .ti, .modal .cgrid > .card .ti { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view .cgrid > .card .muted, .modal .cgrid > .card .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #view .cards > .card:hover::after, #view .cards > .card.sel::after, body.kbnav #view .cards > .card.gpf::after { background: var(--red); height: 6px; }
 #view .cards > .card:hover .btn:not(.pri) { background: var(--ink); color: #fff; border-color: var(--ink); }
 /* panneaux et tableaux */

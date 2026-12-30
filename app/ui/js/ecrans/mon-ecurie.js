@@ -3,7 +3,7 @@
 
 async function renderMyTeam() {
   crumbs('Accueil', 'Mon Écurie');
-  const W = { step: 0, pack: null, name: 'Mon Écurie', color: '#00b4ff', chassis: null, livery: null, mate: null, friend: { name: '', number: '' }, level: 'normal', format: 100, st: Object.assign({}, STATE.settings), free: null, own: null };
+  const W = { step: 0, pack: null, name: 'Mon Écurie', color: '#00b4ff', chassis: null, livery: null, mate: null, friend: { name: '', number: '' }, level: 'normal', format: 100, rounds: null, st: Object.assign({}, STATE.settings), free: null, own: null };
   // ton ecurie, reconnue dans tes livrees installees
   const idea = await API.get('/ecurie/proposition').catch(() => null);
   if (idea) { W.name = idea.name; W.color = idea.color; }
@@ -11,7 +11,7 @@ async function renderMyTeam() {
   const pv = (car, skin) => '/img/car/' + encodeURIComponent(car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
 
   async function pick(id, quick) {
-    W.pack = await API.get('/pack/' + encodeURIComponent(id));
+    W.pack = await API.get('/pack/' + encodeURIComponent(id)); W.rounds = null;
     const p = ready.find(x => x.id === id);
     W.chassis = p ? p.livery.car : W.pack.teams[W.pack.teams.length - 1].car;
     W.livery = p ? p.livery.skin : null; W.free = null; W.own = null; W.mate = null;
@@ -27,7 +27,7 @@ async function renderMyTeam() {
   async function draw() {
     const body = h('div');
     view(h('h1', null, 'Mon Écurie'), h('div', { class: 'sub' }, 'Ta propre équipe en F1 : tu pars avec la voiture la plus lente et tu la développes course après course, saison après saison.'),
-      wizardSteps(['Saison', 'Identité & châssis', 'Livrée', 'Coéquipier', 'Réglages'], W.step, i => { if (i < W.step) { W.step = i; draw(); } }), body);
+      wizardSteps(['Saison', 'Identité & châssis', 'Livrée', 'Coéquipier', 'Courses', 'Réglages'], W.step, i => { if (i < W.step) { W.step = i; draw(); } }), body);
     if (W.step === 0) {
       if (ready.length) body.append(h('div', { class: 'panel mb' }, h('h2', null, 'Écurie ' + idea.name), h('div', { class: 'muted small' }, 'Tes livrées sont prêtes sur ces saisons. Choisis celle où ton aventure commence.'),
         h('div', { class: 'row mt', style: { flexWrap: 'wrap' } }, ready.map(p => h('button', { class: 'btn' + (p === ready[0] ? ' pri' : ''), title: p.label, onclick: () => safe(() => pick(p.id, true)) }, p.year + ' · ' + p.label + (p.livery.specials.length ? ' · ' + p.livery.specials.length + ' spéciale' + (p.livery.specials.length > 1 ? 's' : '') : ''))))));
@@ -68,25 +68,30 @@ async function renderMyTeam() {
           W.free.map(d => h('tr', { class: W.mate === d.id ? 'me' : '' }, h('td', null, flag(d.nat), d.name), h('td', { class: 'muted' }, d.team), h('td', null, d.rating ? Math.round(d.rating) : '—'),
             h('td', null, h('button', { class: 'btn sm' + (W.mate === d.id ? ' pri' : ''), onclick: () => { W.mate = d.id; draw(); } }, 'Recruter'))))));
     }
+    const cal = W.pack ? (W.pack.calendar || []).filter(r => r.status !== 'missing') : [], target = formatTarget(cal.length, W.format);
     if (W.step === 4) {
+      if (!W.rounds) W.rounds = target >= cal.length ? cal.map(r => r.event) : [];
+      body.append(h('h2', null, 'Longueur de la saison'), seg([[25, '25 %'], [50, '50 %'], [75, '75 %'], [100, '100 %']], W.format, v => { W.format = +v; W.rounds = null; draw(); }),
+        target < cal.length ? h('div', { class: 'mt2' }, circuitGrid(cal, target, W, draw)) : h('div', { class: 'muted mt' }, 'Les ' + cal.length + ' Grands Prix de la saison seront courus. Choisis un pourcentage plus petit pour sélectionner tes courses.'));
+    }
+    if (W.step === 5) {
       const m = W.mate === 'ami' ? W.friend.name : ((W.free || []).find(d => d.id === W.mate) || {}).name;
       body.append(sections('new-ecurie', [['Ton écurie', h('div', { class: 'split' }, h('div', { class: 'panel' }, h('h2', null, W.name), h('div', { class: 'kv mt' },
-          h('b', null, 'Saison'), h('span', null, W.pack.title || W.pack.label), h('b', null, 'Pilotes'), h('span', null, STATE.profile.name + ' et ' + m)),
-          h('label', { class: 'f mt' }, 'Difficulté', seg([['easy', 'Facile'], ['normal', 'Normal'], ['hard', 'Difficile']], W.level, v => { W.level = v; })),
-          h('label', { class: 'f mt' }, 'Longueur de la saison', seg([[25, '25 %'], [50, '50 %'], [75, '75 %'], [100, '100 %']], W.format, v => { W.format = +v; }))),
+          h('b', null, 'Saison'), h('span', null, W.pack.title || W.pack.label), h('b', null, 'Pilotes'), h('span', null, STATE.profile.name + ' et ' + m), h('b', null, 'Courses'), h('span', null, W.rounds.length + ' sur ' + cal.length)),
+          h('label', { class: 'f mt' }, 'Difficulté', seg([['easy', 'Facile'], ['normal', 'Normal'], ['hard', 'Difficile']], W.level, v => { W.level = v; }))),
         W.livery ? h('div', { class: 'panel' }, h('img', { class: 'pv', src: pv(W.chassis, W.livery), style: { height: '230px' } })) : null)],
       ...raceSections(W.st, { vie: true }), ['Aides et dégâts', h('div', { class: 'muted small mb' }, 'Gardés avec la carrière : tu peux avoir des dégâts différents d\'une carrière à l\'autre. Modifiables plus tard dans l\'onglet Réglages de la carrière.'), assistsPanel(W.st)]]));
     }
     body.append(h('div', { class: 'footer-actions' },
       (BACK = W.step > 0 ? () => { W.step--; draw(); } : null, W.step > 0 ? h('button', { class: 'btn ghost', onclick: () => { W.step--; draw(); } }, '◂ Étape précédente') : h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil')),
-      W.step > 0 && W.step < 4 ? h('button', { class: 'btn pri', onclick: () => safe(async () => {
+      W.step > 0 && W.step < 5 ? h('button', { class: 'btn pri', disabled: W.step === 4 && W.rounds.length !== target, onclick: () => safe(async () => {
         if (W.step === 1) await loadOwn();
         if (W.step === 2 && !W.livery) return toast('Choisis une livrée');
         if (W.step === 3 && !W.mate) return toast('Choisis un coéquipier');
         W.step++; draw();
       }) }, 'Suivant ▸') : null,
-      W.step === 4 ? h('button', { class: 'btn pri big', onclick: () => safe(async () => {
-        const s = await API.post('/new/myteam', { packId: W.pack.id, teamName: W.name, color: W.color, chassisCar: W.chassis, liverySkin: W.livery, teammate: W.mate === 'ami' ? null : W.mate, customMate: W.mate === 'ami' ? W.friend : null, level: W.level, format: W.format, settings: W.st });
+      W.step === 5 ? h('button', { class: 'btn pri big', onclick: () => safe(async () => {
+        const s = await API.post('/new/myteam', { packId: W.pack.id, teamName: W.name, color: W.color, chassisCar: W.chassis, liverySkin: W.livery, teammate: W.mate === 'ami' ? null : W.mate, customMate: W.mate === 'ami' ? W.friend : null, level: W.level, format: W.format, rounds: W.rounds, settings: W.st });
         await loadState(); HUB_TAB = 'team'; go('#/partie/' + s.id);
       }) }, 'Fonder l\'écurie ▸') : null));
   }

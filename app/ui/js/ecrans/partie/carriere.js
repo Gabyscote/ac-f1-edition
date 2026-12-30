@@ -108,7 +108,7 @@ function hubMyTeam(s, body) {
     h('button', { class: 'btn sm pri', disabled: b.cost == null || e.budget < b.cost, onclick: () => act('installation', { id: b.id }, () => b.label + ' agrandi') }, b.cost == null ? 'Max' : b.cost + ' M€')))));
   const spons = h('div', null, h('div', { class: 'muted small mb' }, e.sponsorLocked ? 'Contrat signé pour toute la saison.' : 'À choisir avant la première course (sans choix : le contrat sûr). Les montants montent avec ta réputation.'),
     h('div', { class: 'cards' }, e.sponsors.map(x => h('div', { class: 'card' + (e.sponsor === x.id ? ' sel' : ''), onclick: () => { if (!e.sponsorLocked) act('sponsor', { id: x.id }, () => 'Sponsor signé : ' + x.label.toLowerCase()); } },
-      h('div', { class: 'ti' }, x.label), h('div', { class: 'muted small' }, x.desc), h('div', { class: 'mt' }, num(x.race) + ' M€ par course' + (x.bonus ? ' + ' + num(x.bonus) + ' M€ de prime' : ''))))));
+      h('div', { class: 'ti' }, x.label), h('div', { class: 'muted small' }, x.desc), x.bonus ? h('div', { class: 'kv mt' }, [0, 1, 2].flatMap(n => [h('b', null, (n || 'Aucune') + ' voiture' + (n > 1 ? 's' : '')), h('span', { style: { whiteSpace: 'nowrap' } }, num(Math.round((x.race + n * x.bonus) * 10) / 10) + ' M€')])) : h('div', { class: 'mt' }, num(x.race) + ' M€ par course, quoi qu\'il arrive')))));
   const pv = skin => '/img/car/' + encodeURIComponent(e.car) + '/' + encodeURIComponent(skin) + '/preview.jpg';
   const livs = e.liveries.length ? h('div', null, h('div', { class: 'muted small mb' }, 'La livrée spéciale se met toute seule à la course qui porte son nom. Tu peux en choisir une autre ici.'),
     h('div', { class: 'cards' }, e.liveries.map(l => h('div', { class: 'card' + (l.special ? ' sel' : '') }, h('img', { class: 'pv', src: pv(l.skin), loading: 'lazy' }),
@@ -119,6 +119,9 @@ function hubMyTeam(s, body) {
     h('td', null, h('span', { class: 'tm' }, h('i', { style: { background: t.color } }), t.name)), h('td', null, h('div', { class: 'bar', style: { width: '260px' } }, h('i', { style: { width: Math.max(4, (t.rating - 60) / 41 * 100) + '%', background: t.color } }))), h('td', { class: 'muted' }, num(Math.round(t.rating * 10) / 10))))));
   const money = h('div', { class: 'panel' }, h('h3', null, 'Derniers mouvements'), h('div', { class: 'muted small' }, e.mate ? 'Salaire de ' + (e.mate.name || 'ton coéquipier') + ' : ' + num(e.mateSalary) + ' M€ par course sur une saison de 16 courses.' : ''), h('div', { class: 'mt' }, ledgerList(e.ledger)));
   body.append(sections('partie-ecurie', [['Développement', h('div', { class: 'split' }, resume, areas)], ['Installations', builds], ['Sponsor', spons], ['Livrées', livs], ['Hiérarchie', order], e.ledger.length ? ['Finances', money] : null, ...statsSections(s)]));
+  // partie deja creee : les courses se choisissent encore tant que la saison n'a pas commence
+  if (!s.seasonOver && !seasonStarted(s)) body.append(h('div', { class: 'footer-actions' }, h('button', { class: 'btn ghost', onclick: () => go('#/') }, '◂ Accueil'),
+    h('button', { class: 'btn', onclick: () => safe(() => reconfigureSeason(s, 'team')) }, 'Choisir mes courses…')));
 }
 
 function hubSettings(s, body) {

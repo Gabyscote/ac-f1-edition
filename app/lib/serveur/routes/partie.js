@@ -249,11 +249,12 @@ module.exports = async function (req, res, url) {
       const full = Modes.buildCalendar(ctx(), se.year, se.level, pk).rounds;
       let evs = Array.isArray(b.rounds) && b.rounds.length ? b.rounds : (b.format && b.format < 100 ? Modes.pickRounds(full, +b.format) : full.map(r => r.event));
       const set = new Set(evs);
-      const cal = full.filter(r => set.has(r.event));
+      const cal = full.filter(r => set.has(r.event)).map(r => se.calendar.find(x => x.event === r.event) || r); // une course gardee garde aussi son trace et sa meteo
       if (!cal.length) return fail(res, 'Aucun circuit choisi');
       cal.forEach((r, i) => { r.round = i + 1; });
       se.calendar = cal;
       if (b.format && save.career) save.career.format = +b.format;
+      if (save.myteam && [25, 50, 75, 100].includes(+b.format)) save.myteam.format = +b.format;
       if (save.summary !== undefined) save.summary = summaryOf(save);
       store.save(save);
       return send(res, 200, saveView(save));
@@ -350,7 +351,7 @@ module.exports = async function (req, res, url) {
         const last = pk.teams[pk.teams.length - 1].car;
         if ([25, 50, 75, 100].includes(+b.format)) save.myteam.format = +b.format;
         const lost = E.nextSeason(save, same);
-        startTeamSeason(ctx(), save, pk, same ? { car: save.myteam.chassis, skin: save.myteam.baseSkin } : it && it.livery ? { car: it.livery.car, skin: it.livery.skin } : { car: last });
+        startTeamSeason(ctx(), save, pk, Object.assign({ rounds: b.rounds }, same ? { car: save.myteam.chassis, skin: save.myteam.baseSkin } : it && it.livery ? { car: it.livery.car, skin: it.livery.skin } : { car: last }));
         save.seasonOver = false;
         save.summary = summaryOf(save);
         store.save(save);

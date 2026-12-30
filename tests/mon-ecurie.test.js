@@ -207,3 +207,29 @@ test('championnat : saison suivante avec la meme ecurie et le meme calendrier', 
   assert.ok(faits.includes('F1'), faits.join());
   if (process.env.F1E_VOIR) console.log('verifie', faits.join(' '));
 });
+
+test('sponsors : le risque paie des la premiere voiture dans les points, quelle que soit la longueur de la saison', () => {
+  const E = require('../app/lib/ecurie');
+  for (const n of [24, 12, 6, 1]) for (const rep of [10, 60, 100]) {
+    const mt = { rep, start: 80, ref: 100, buildings: { factory: 0, tunnel: 0, marketing: 0 } };
+    const v = k => E.sponsorValue({ myteam: mt, season: { calendar: Array(n).fill({}) } }, k), safe = v('safe').race;
+    assert.ok(v('points').race < safe && v('points').race + v('points').bonus > safe);
+    assert.ok(v('podium').race < v('points').race && v('podium').race + v('podium').bonus > v('points').race + 2 * v('points').bonus);
+  }
+});
+
+test('saison a 50 % : les courses choisies sont gardees, a la creation, avant le depart et l\'annee suivante', async () => {
+  const pk = (await req('GET', '/api/ecurie/proposition')).json.packs[0];
+  const all = (await req('GET', '/api/pack/' + encodeURIComponent(pk.id))).json.calendar.filter(r => r.status !== 'missing').map(r => r.event);
+  const half = Math.round(all.length / 2), last = all.slice(-half), first = all.slice(0, half), evs = s => s.season.calendar.map(r => r.event);
+  const make = o => post('/api/new/myteam', Object.assign({ packId: pk.id, teamName: 'Porsche', chassisCar: pk.livery.car, liverySkin: pk.livery.skin, customMate: { name: 'Hugo Durand', number: '8' }, settings: { format: 'race' } }, o));
+  assert.strictEqual((await make({ format: 50 })).season.calendar.length, half, 'sans choix : reparties');
+  let s = await make({ format: 50, rounds: last });
+  assert.deepStrictEqual(evs(s), last);
+  const url = '/api/save/' + s.id;
+  s = await post(url + '/reconfigure', { format: 50, rounds: first });
+  assert.deepStrictEqual(evs(s), first); assert.strictEqual(s.myteam.format, 50);
+  while (!s.seasonOver) { await post(url + '/launch'); s = await post(url + '/event/apply', { mode: 'simulate' }); }
+  s = await post(url + '/next-season', { packId: pk.id, format: 50, rounds: last });
+  assert.deepStrictEqual(evs(s), last);
+});
