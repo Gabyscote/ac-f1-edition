@@ -216,10 +216,25 @@ async function vue(p) {
     const l = t.sects.map(une), x = l.find(y => Object.keys(y.touches).length) || l[0], pose = l.filter(y => Object.keys(y.touches).length);
     return Object.assign({ sect: t.sects[0], sects: t.sects, t: t.t, varie: pose.some(y => JSON.stringify(y.touches) !== JSON.stringify(x.touches)) }, x, { ici: l.some(y => y.ici) });
   };
-  const g = O.S.content ? CP().GROUPS : [];
+  const g = O.S.content ? CP().GROUPS : [], posees = groups.map(x => ({ id: x.id, titre: x.titre, actions: x.actions.map(a => ({ id: a.id, nom: a.nom, aide: a.aide, touches: a.touches.map(touche) })) }));
   return { ok: !!txt, methode: m, appareils: appareils(txt), formes: formes(), portee: { cat: p.cat || null, car: p.car || null, nom: p.car ? contenu()[p.car].name : null, propres: p.car ? !!actionsPropres(p.car) : null, de: cat || null },
-    groupes: groups.map(x => ({ id: x.id, titre: x.titre, actions: x.actions.map(a => ({ id: a.id, nom: a.nom, aide: a.aide, touches: a.touches.map(touche) })) })),
+    groupes: posees, occupes: occupes(txt, d, ou ? posees.flatMap(x => x.actions) : reunir(Object.keys(contenu()), true), !ou, g),
     categories: g.filter(x => G[x.id] || d.categories[x.id]).map(x => ({ id: x.id, label: x.label, color: x.color, regle: Object.keys(d.categories[x.id] || {}).length })), dernier: V.dernier() };
+}
+// a quoi sert chaque bouton du volant : [{ dev, b | pov, avec, noms }]. actions : les lignes de la page ; pour toutes les voitures, on ajoute les
+// fonctions rares, les touches propres a une categorie ou a une voiture, et ce que la page ne connait pas.
+function occupes(txt, d, actions, partout, categories) {
+  const out = {}, vus = new Set();
+  const note = (t, nom) => { if (!t || t === 'aucune') return; const k = [t.dev, t.b, t.pov, t.avec].join('/'), e = out[k] || (out[k] = Object.assign({}, t, { noms: [] })); if (!e.noms.includes(nom)) e.noms.push(nom); };
+  const nom = (a, t) => a.nom + (t.t ? ' ' + t.t : ''), parSect = {};
+  for (const a of actions) for (const t of a.touches) { for (const s of t.sects) { vus.add(s); parSect[s] = parSect[s] || nom(a, t); } if (!partout) note(t.touches && t.touches.volant, nom(a, t)); }
+  if (partout) {
+    for (const a of actions) for (const t of a.touches) for (const s of t.sects) note(lues(txt, s).volant, nom(a, t));
+    for (const [genre, de] of [['categories', id => (categories.find(c => c.id === id) || {}).label], ['voitures', id => (contenu()[id] || {}).name]])
+      for (const [id, l] of Object.entries(d[genre])) for (const [s, t] of Object.entries(l)) if (de(id)) note(t.volant, (parSect[s] || 'Autre commande') + ' (' + de(id) + ')');
+  }
+  if (partout) for (const s of Object.keys(sectionsIni(txt))) if (!vus.has(s)) note(lues(txt, s).volant, 'Autre commande du jeu');
+  return Object.values(out);
 }
 async function voitures() {
   await charger();

@@ -199,12 +199,14 @@ const PAD = (() => {
   }
   function pads() { return Array.from((navigator.getGamepads && navigator.getGamepads()) || []).filter(Boolean); }
 
+  let suspendu = false; // le volant ne commande plus le launcher : le joueur essaie ses boutons (page Touches)
   function loop() {
     running = true;
     const now = performance.now();
     const list = pads();
     if (capt) captStep(list);
     else if (learning) learnStep(list);
+    else if (suspendu && document.hasFocus() && !document.hidden) for (const gp of list) { const m = mapFor(gp), st = prev[gp.id] || (prev[gp.id] = {}); if (m) for (const [act] of LOOP) { st[act] = active(gp, m[act]); hold[gp.id + act] = 1e15; } } // rien ne part, pas meme en reprenant bouton enfonce
     else if (document.hasFocus() && !document.hidden) {
       for (const gp of list) {
         const m = mapFor(gp);
@@ -307,5 +309,5 @@ const PAD = (() => {
     }
   }
 
-  return { ACTIONS, setMaps, learn, skip, cancel, capture, cle, appareil, pads, carte: gp => maps[gp.id] || null, set onAction(f) { onAction = f; } };
+  return { ACTIONS, setMaps, learn, skip, cancel, capture, cle, appareil, croix, pads, suspendre(on) { suspendu = on; }, carte: gp => maps[gp.id] || null, set onAction(f) { onAction = f; } };
 })();

@@ -9,7 +9,7 @@ async function renderTouches() {
   if (!D.ok) return fullPage({ title: 'Touches' }, emptyBox('Commandes du jeu introuvables', 'Règle d\'abord ton volant une fois dans Content Manager. Le launcher partira de ces touches.', 'Vérifier les dossiers', '#/reglages'));
   const cats = D.categories, label = id => (cats.find(c => c.id === id) || {}).label || 'cette catégorie';
   const vues = { base: h('div', { class: 'tch' }), importantes: h('div', { class: 'tch' }), utiles: h('div', { class: 'tch' }), formes: h('div', { class: 'tch' }) };
-  const recu = r => { D = r; if (STATE) STATE.boutons = r.formes; hintsUi(); };
+  const recu = r => { D = r; if (STATE) STATE.boutons = r.formes; hintsUi(); bandeau(); };
 
   // ---- une ligne : nom de l'action, puis une case par touche
   const memeTouche = (x, y) => (x.k ? x.k === y.k : x.x ? x.x === y.x : x.dev === y.dev && x.b === y.b && x.pov === y.pov && x.avec === y.avec);
@@ -24,7 +24,46 @@ async function renderTouches() {
       h('div', { class: 'tch-k' }, a.touches.map(t => h('button', { class: 'tch-b' + (t.ici ? ' ici' : ''), title: 'Changer : ' + a.nom + (t.t ? ' (' + t.t + ')' : ''), onclick: () => changer(a, t, redraw) },
         t.t ? h('span', { class: 'tch-s' }, t.t) : null, symboles(t.touches).length ? symboles(t.touches) : h('span', { class: 'tch-0' }, 'Aucune')))));
   }
-  const liste = (actions, key, redraw) => cpPaged(actions, a => ligne(a, redraw), { state: TCH, key, w: 520, h: 54, cls: 'rows', count: n => n + (n > 1 ? ' actions' : ' action') });
+  const liste = (actions, key, redraw) => cpPaged(actions, a => ligne(a, redraw), { state: TCH, key, w: 520, h: 50, cls: 'rows', count: n => n + (n > 1 ? ' actions' : ' action') });
+
+  // ---- tous les boutons du volant, au bas de la page : un voyant plein = deja utilise ; le numero s'allume quand le bouton est enfonce
+  const volantDe = () => { const l = D.appareils.filter(a => (D.formes[a.dev] && Object.keys(D.formes[a.dev]).length) || a.joy === 0); return l.find(x => x.dev === TCH.dev) || l[0]; };
+  const padDe = dev => PAD.pads().find(g => PAD.appareil(g) === dev);
+  const nombre = dev => { const g = padDe(dev); return Math.max(25, g ? g.buttons.length : 0, ...Object.keys(D.formes[dev] || {}).map(k => +k + 1)); };
+  // ce que commande un bouton (b) ou la croix (null), en clair
+  const usages = (dev, b) => [...new Set(D.occupes.filter(o => o.dev === dev && (b == null ? o.pov != null : o.b === b || o.avec === b)).flatMap(o => o.noms.map(n => (b != null && o.avec === b ? 'À maintenir : ' : '') + n + (o.avec != null && o.b === b ? ' (bouton ' + (o.avec + 1) + ' maintenu)' : ''))))];
+  const barre = h('div', { class: 'tch-bv' }), bulle = h('div', { class: 'tch-bi' });
+  let essai = null; // le volant ne fait qu'allumer les numeros : { fin }
+  const finEssai = () => { if (!essai) return; essai = null; PAD.suspendre(false); window.removeEventListener('keydown', echap, true); if (barre.isConnected) bandeau(); };
+  const echap = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); finEssai(); } };
+  const debutEssai = () => { essai = { fin: performance.now() + 20000 }; PAD.suspendre(true); window.addEventListener('keydown', echap, true); FX.play('select'); bandeau(); };
+  function bandeau() {
+    const a = D.methode === 'volant' && volantDe();
+    if (!a) return barre.replaceChildren();
+    const cell = (b, dessin, nom) => { const u = usages(a.dev, b); return h('button', { class: 'tch-c' + (u.length ? ' pris' : ''), 'data-b': b == null ? 'croix' : b, title: nom + ' : ' + (u.length ? u.join(', ') : 'libre'), onclick: () => (b == null ? montrer(null) : choisir(a.dev, b)) }, dessin); };
+    barre.replaceChildren(h('button', { class: 'btn tch-e' + (essai ? ' pri' : ''), onclick: () => (essai ? finEssai() : debutEssai()) }, essai ? 'Terminer' : 'Tester mes boutons'),
+      h('div', { class: 'tch-cs' }, Array.from({ length: nombre(a.dev) }, (_, b) => cell(b, String(b + 1), 'Bouton ' + (b + 1))), cell(null, '✚', 'Croix du volant')), bulle);
+    if (essai) { bulle.replaceChildren('Appuie sur ton volant : le numéro s\'allume. Échap pour terminer.'); bulle.className = 'tch-bi on'; } else bulle.className = 'tch-bi';
+  }
+  function montrer(b) {
+    const a = volantDe(), u = usages(a.dev, b);
+    bulle.replaceChildren(h('b', null, b == null ? 'Croix du volant' : 'Bouton ' + (b + 1)), ' : ' + (u.length ? u.slice(0, 4).join(', ') + (u.length > 4 ? ' et ' + (u.length - 4) + ' autres' : '') : 'libre')); bulle.className = 'tch-bi on';
+    clearTimeout(bulle.t); bulle.t = setTimeout(() => { if (!essai) bulle.className = 'tch-bi'; }, 4000);
+  }
+  const lus = {}; // numero -> jusqu'a quand il reste allume : le cran d'une molette ne dure qu'un instant
+  function veille() {
+    if (!barre.isConnected) return finEssai();
+    const a = D.methode === 'volant' && volantDe(), g = a && document.hasFocus() && padDe(a.dev), t = performance.now();
+    if (g) {
+      const bas = g.buttons.flatMap((b, i) => (b.pressed ? [i] : [])); if (PAD.croix(g) >= 0) bas.push('croix');
+      if (barre.childElementCount && g.buttons.length > (nombre.vu || 25)) bandeau();
+      nombre.vu = Math.max(25, g.buttons.length);
+      for (const b of bas) { if (!(lus[b] > t)) { montrer(b === 'croix' ? null : b); if (essai) essai.fin = t + 20000; } lus[b] = t + 450; }
+      barre.querySelectorAll('.tch-c').forEach(c => c.classList.toggle('bas', lus[c.dataset.b] > t));
+    }
+    if (essai && t > essai.fin) finEssai();
+    requestAnimationFrame(veille);
+  }
 
   // ---- attendre un appui, puis enregistrer
   function changer(a, t, redraw) {
@@ -88,29 +127,29 @@ async function renderTouches() {
     };
     dessine();
   }
+  // un bouton : a quoi il sert, et son dessin
+  function choisir(dev, b) {
+    const f = D.formes[dev] || {}, u = usages(dev, b), ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
+    const met = forme => safe(async () => { const r = await API.post('/touches/forme', { appareil: dev, bouton: b, forme }); D.formes = r.formes; if (STATE) STATE.boutons = r.formes; ov.remove(); FX.play('select'); hintsUi(); redraw(); });
+    ov.append(h('div', { class: 'modal tch-m' }, h('h2', null, 'Bouton ' + (b + 1) + ' du volant'), h('div', { class: 'tch-u' }, u.length ? u.map(x => h('span', null, x)) : h('span', { class: 'libre' }, 'Libre')),
+      h('div', { class: 'muted small' }, 'À quoi ressemble-t-il sur ton volant ?'),
+      h('div', { class: 'tch-f' }, Object.keys(FORME_NOM).map(k => h('button', { class: 'tch-fb' + ((f[b] || 'rond') === k ? ' on' : ''), onclick: () => met(k) }, h('span', { html: '<svg viewBox="0 0 32 32" width="54" height="54">' + dessinForme(k, b + 1) + '</svg>' }), FORME_NOM[k][0].toUpperCase() + FORME_NOM[k].slice(1)))),
+      h('div', { class: 'row mt2', style: { justifyContent: 'center' } }, h('button', { class: 'btn', onclick: () => met(null) }, 'Laisser le launcher deviner'), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Fermer'))));
+    document.body.append(ov);
+  }
   function dFormes() {
-    const ap = D.appareils.filter(a => (D.formes[a.dev] && Object.keys(D.formes[a.dev]).length) || a.joy === 0);
-    const a = ap.find(x => x.dev === TCH.dev) || ap[0];
+    const ap = D.appareils.filter(x => (D.formes[x.dev] && Object.keys(D.formes[x.dev]).length) || x.joy === 0), a = volantDe();
     if (!a) return vues.formes.replaceChildren(emptyBox('Aucun volant', 'Le jeu ne connaît pas encore de volant.'));
-    const f = D.formes[a.dev] || {}, pad = PAD.pads().find(g => PAD.appareil(g) === a.dev), n = Math.max(25, pad ? pad.buttons.length : 0, ...Object.keys(f).map(k => +k + 1));
-    const choisir = b => {
-      const ov = h('div', { class: 'overlay', onclick: e => { if (e.target === ov) ov.remove(); } });
-      const met = forme => safe(async () => { const r = await API.post('/touches/forme', { appareil: a.dev, bouton: b, forme }); D.formes = r.formes; if (STATE) STATE.boutons = r.formes; ov.remove(); FX.play('select'); hintsUi(); dFormes(); });
-      ov.append(h('div', { class: 'modal tch-m' }, h('h2', null, 'Bouton ' + (b + 1) + ' du volant'), h('div', { class: 'muted small mt' }, 'À quoi ressemble-t-il sur ton volant ?'),
-        h('div', { class: 'tch-f' }, Object.keys(FORME_NOM).map(k => h('button', { class: 'tch-fb' + ((f[b] || 'rond') === k ? ' on' : ''), onclick: () => met(k) }, h('span', { html: '<svg viewBox="0 0 32 32" width="54" height="54">' + dessinForme(k, b + 1) + '</svg>' }), FORME_NOM[k][0].toUpperCase() + FORME_NOM[k].slice(1)))),
-        h('div', { class: 'row mt2', style: { justifyContent: 'center' } }, h('button', { class: 'btn', onclick: () => met(null) }, 'Laisser le launcher deviner'), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Fermer'))));
-      document.body.append(ov);
-    };
-    const trouver = h('button', { class: 'btn pri', onclick: () => { trouver.textContent = 'Appuie sur un bouton du volant…'; PAD.capture(r => { if (trouver.isConnected) { trouver.textContent = 'Trouver un bouton'; if (r.b != null) choisir(r.b); else toast('La croix est déjà dessinée toute seule', true); } }); } }, 'Trouver un bouton');
-    vues.formes.replaceChildren(h('div', { class: 'tch-h' }, trouver, ap.length > 1 ? cpChips(ap.map(x => [x.dev, x.nom]), a.dev, id => { TCH.dev = id; dFormes(); }) : null, h('span', { class: 'muted small' }, 'Le launcher devine la forme de chaque bouton. Corrige ici celles qui ne ressemblent pas : les symboles changent partout, en course aussi.')),
-      cpPaged(Array.from({ length: n }, (_, i) => i), b => h('button', { class: 'tch-v f', onclick: () => choisir(b) }, symbole({ dev: a.dev, b }, 50), h('small', null, FORME_NOM[f[b] || 'rond'])), { state: TCH, key: 'pf', w: 170, h: 120, count: x => x + ' boutons' }));
+    const tous = Array.from({ length: nombre(a.dev) }, (_, i) => i), libres = tous.filter(b => !usages(a.dev, b).length);
+    vues.formes.replaceChildren(h('div', { class: 'tch-h' }, cpChips([[false, 'Tous'], [true, 'Libres', null, libres.length]], !!TCH.libres, v => { TCH.libres = v; TCH.pf = 0; dFormes(); }), ap.length > 1 ? cpChips(ap.map(x => [x.dev, x.nom]), a.dev, id => { TCH.dev = id; bandeau(); dFormes(); }) : null, h('span', { class: 'muted small' }, 'Choisis un bouton pour voir tout ce qu\'il commande, ou pour corriger son dessin.')),
+      cpPaged(TCH.libres ? libres : tous, b => { const u = usages(a.dev, b); return h('button', { class: 'tch-v f' + (u.length ? ' pris' : ''), title: u.join(', ') || 'Libre', onclick: () => choisir(a.dev, b) }, symbole({ dev: a.dev, b }, 44), h('small', null, u.length ? u[0] + (u.length > 1 ? ' + ' + (u.length - 1) : '') : 'Libre')); }, { state: TCH, key: 'pf', w: 150, h: 100, empty: 'Tous les boutons servent déjà.', count: x => x + (x > 1 ? ' boutons' : ' bouton') }));
   }
   const last = D.dernier && D.dernier.touches === 'remplace' ? 'À la dernière course, Content Manager a remis ses propres touches pour cette voiture.' : '';
   const ONGLETS = { base: () => dNiveau('base'), importantes: () => dNiveau('importantes'), utiles: () => dNiveau('utiles'), formes: dFormes };
   const st = TCH.st || (TCH.st = { tab: 'base' });
-  function redraw() { tour++; PAD.cancel(); corps(); safe(() => ONGLETS[st.tab]()); }
+  function redraw() { finEssai(); tour++; PAD.cancel(); corps(); safe(() => ONGLETS[st.tab]()); }
   let corps = () => {};
-  const o = { title: 'Touches', sub: last || 'Choisis une action, puis appuie sur le bouton que tu veux.', st, tabs: [['base', 'De base'], ['importantes', 'Importantes'], ['utiles', 'Utiles'], ['formes', 'Dessin des boutons']], redraw: () => redraw() };
+  const o = { title: 'Touches', sub: last || 'Choisis une action, puis appuie sur le bouton que tu veux.', st, tabs: [['base', 'De base'], ['importantes', 'Importantes'], ['utiles', 'Utiles'], ['formes', 'Mes boutons']], redraw: () => redraw(), actions: () => [barre] };
   corps = () => fullPage(o, id => [vues[id]]);
-  redraw();
+  redraw(); bandeau(); veille();
 }

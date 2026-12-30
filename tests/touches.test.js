@@ -146,6 +146,15 @@ test('page Touches : un bouton seul compte au relachement, tenu avec un autre il
   assert.deepStrictEqual(essai(() => { gp.axes[9] = -1; image(); }), [[{ ...id, pov: 1 }], []]);
 });
 
+test('a quoi sert chaque bouton : toutes les voitures, touches d\'une categorie, bouton maintenu, commande inconnue', async () => {
+  pc(INI + '[TRUC]\r\nJOY=0\r\nBUTTON=21\r\n');
+  await T.enregistrer({ cat: 'LMP2', sect: 'DRS', geste: 'poser', touche: { ...ROUE, b: 5 } });
+  await T.enregistrer({ sect: 'gaby.f1e/Musique plus fort', geste: 'poser', touche: { ...ROUE, b: 13, avec: 11 } });
+  const noms = (v, b, avec) => (v.occupes.find(o => o.dev === 'b696044f' && o.b === b && o.avec === avec) || { noms: [] }).noms, v = await T.vue({});
+  assert.deepStrictEqual([noms(v, 9), noms(v, 5), noms(v, 13), noms(v, 13, 11), noms(v, 21), noms(v, 2)], [['DRS, aile mobile'], ['DRS, aile mobile (LMP2)'], ['Antipatinage (TC) +'], ['Son de la musique +'], ['Autre commande du jeu'], []]);
+  const w = await T.vue({ cat: 'LMP2' }); assert.deepStrictEqual([noms(w, 9), noms(w, 5)], [[], ['DRS, aile mobile']]);
+});
+
 test('symboles dans le jeu', t => {
   const py = process.platform === 'win32' ? 'python' : 'python3';
   if (cp.spawnSync(py, ['-c', 'import lupa.luajit21']).status !== 0) return t.skip('python + lupa absents (pip install lupa)');
