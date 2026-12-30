@@ -109,7 +109,8 @@ test('routes v2 : accueil, bibliotheque, endurance de bout en bout', async () =>
   const id = created.json.id;
   assert.strictEqual(created.json.calendar.length, 1); // seul Spa est installe
   // presentation d'avant-course : ordre par categorie, un fabricant par categorie, partie inchangee
-  const pr = (await req('GET', '/api/v2/endurance/save/' + id + '/presentation')).json.p;
+  assert.deepStrictEqual((await req('GET', '/api/v2/endurance/save/' + id + '/presentation')).json.p, { plusTard: true }, 'qualifs d\'abord : la presentation attend la course');
+  const pr = (await req('GET', '/api/v2/endurance/save/' + id + '/presentation?ordre=0')).json.p;
   assert.strictEqual(pr.marque.a, 'Endurance'); assert.strictEqual(pr.grille.length, created.json.roster.length); assert.strictEqual(pr.grille[0].cls, 'Hypercar'); assert.ok(pr.grille.some(x => x.me));
   assert.strictEqual(pr.pneus.find(x => x.nom === 'Hypercar').marque, 'Michelin'); assert.strictEqual(pr.voix.lignes.length, pr.lignes.length);
   assert.deepStrictEqual((await req('GET', '/api/v2/endurance/save/' + id)).json.roster, created.json.roster);

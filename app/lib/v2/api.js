@@ -412,8 +412,8 @@ module.exports = function v2(o) {
         if (!s) return fail(res, 'Partie introuvable', 404);
         const sub = m[2] || '';
         if (!sub) return send(res, 200, EM.view(s));
-        if (sub === '/event') return send(res, 200, EM.status(s));
-        if (sub === '/presentation') return send(res, 200, { p: EM.presentation(s, require('../tours')(() => o.cfg().acRoot, o.data).list()), musique: Musiques.avant(o.data) });
+        if (sub === '/event') return send(res, 200, Object.assign(EM.status(s), { appel: require('../grilleenjeu').appel() }));
+        if (sub === '/presentation') return send(res, 200, { p: EM.presentation(s, require('../tours')(() => o.cfg().acRoot, o.data).list(), url.searchParams.has('ordre') ? url.searchParams.get('ordre').split(',').map(Number) : null), musique: Musiques.avant(o.data) });
         if (sub === '/career') return send(res, 200, EM.careerInfo(s));
         if (req.method !== 'POST') return fail(res, 'Action inconnue', 404);
         const b = await readBody(req);

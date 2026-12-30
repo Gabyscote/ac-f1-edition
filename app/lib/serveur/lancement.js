@@ -58,6 +58,7 @@ function prepareSkins(ev) {
         spec.cspFromSkinIni = Liv.skinIniOf(CFG.acRoot, j.donor.car, j.donor.skin);
       }
       const r = Liv.makeSkin(spec);
+      j.entry.livree = j.entry.skin; // celle d'avant : elle a sa photo, pas celle qu'on vient de peindre
       j.entry.skin = r.id;
       const sk = Content.scanSkin(r.dir, r.id);
       if (S.content.cars[j.car]) S.content.cars[j.car].skins[r.id] = sk;
@@ -138,7 +139,7 @@ function launchNext(save, opts) {
   // probleme a gerer pendant la course, et pilotes qui t'en veulent : plus agressifs, places donnees a l'appli
   ev.pepin = VIE.pepin(save, ev, ev.puFail);
   const rancune = VIE.applyMoods(save, ev.entries);
-  try { Apps.writeAiConfig(CFG.acRoot, { ...Musiques.jeu(DATA, store.settings()), rancune, pepin: ev.pepin, stands: VIE.mecanos(save), formation, jumpStart: st.jumpStart, cutscene: store.settings().cutscene !== false, final: store.settings().finLauncher !== false, retours: store.settings().retours, degats: store.settings().degats, garage: store.settings().garage, gommes: pneus && pneus.liste, endu: { rolling: st.depart === 'lance' && save.season.level === 'INDY' }, quali: (ev.sessions.find(x => x.type === 'Q') || {}).stages, player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
+  try { Apps.writeAiConfig(CFG.acRoot, { ...Musiques.jeu(DATA, store.settings()), rancune, pepin: ev.pepin, stands: VIE.mecanos(save), formation, jumpStart: st.jumpStart, cutscene: store.settings().cutscene !== false, final: store.settings().finLauncher !== false, retours: store.settings().retours, degats: store.settings().degats, garage: store.settings().garage, presentation: store.settings().presentation !== false && ev.sessions.length > 1 && ev.sessions.some(x => x.type === 'R'), gommes: pneus && pneus.liste, endu: { rolling: st.depart === 'lance' && save.season.level === 'INDY' }, quali: (ev.sessions.find(x => x.type === 'Q') || {}).stages, player: playerFirstName(), assist: st.aiAssist != null ? st.aiAssist : 1, stability: st.aiAssist !== 0, fuelRace: fuelL, penalties: ev.f1ePenalties,
     mate: -1, // maj161 : plus de regles coequipier, il conduit comme les autres IA
     teammate: (() => { const me = ev.entries.find(e => e.isPlayer); return me ? ev.entries.findIndex(e => !e.isPlayer && e.teamId === me.teamId) : -1; })(),
     mpGhost: mpGhostIndex(save, ev), puFail: ev.puFail, baseMult: st.timeMult || 1, raceMult: Math.round(Math.min(12, Math.max(1, 100 / (+st.distancePct || 100))) * (st.timeMult || 1) * 100) / 100, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], laps: ((ev.sessions.find(x => x.type === 'R') || {}).laps) || 0,
@@ -182,7 +183,7 @@ function launchNext(save, opts) {
   if (!info.simulated) { try { require('../winhelp').handoff(); } catch (e) { /* ignore */ } } // AC passe devant le launcher
   try { const as = assistsOf(); if (Object.keys(as).length) Apps.enforceAssists(CFG.docsAc, as); } catch (e) { /* ignore */ }
   delete ev.jobs;
-  ev.entries = ev.entries.map(e => ({ id: e.id, name: e.name, nat: e.nat, number: e.number, teamId: e.teamId, teamName: e.teamName, color: e.color, model: e.model, skin: e.skin, level: e.level, aggression: e.aggression, isPlayer: e.isPlayer, ballast: e.ballast, restrictor: e.restrictor }));
+  ev.entries = ev.entries.map(e => ({ id: e.id, name: e.name, nat: e.nat, number: e.number, teamId: e.teamId, teamName: e.teamName, color: e.color, model: e.model, skin: e.skin, livree: e.livree, level: e.level, aggression: e.aggression, isPlayer: e.isPlayer, ballast: e.ballast, restrictor: e.restrictor }));
   save.pending = Object.assign(ev, { status: 'launched', launchedAt: info.started, method: info.method, cm: info.cm, iniFile, weatherLabel: built.weatherLabel + (wPlan ? ' · ' + wPlan.label : ''), weatherKey: built.weather, weatherChange: wPlan ? wPlan.phases : null,
     ambient: built.ambient, road: built.road, startHour: built.startHour, skinsMade: made, sawRunning: false, rules, physics: physics && { ok: physics.ok, changed: !!physics.changed, reason: physics.reason } });
   round.weather = round.weather || (st.weather === 'auto' ? built.weather : round.weather);

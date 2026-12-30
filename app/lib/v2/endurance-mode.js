@@ -205,12 +205,14 @@ module.exports = function enduranceMode(o) {
     return { roster, grid: ENDU.startingGrid(roster) };
   }
   // presentation d'avant-course (lib/presentation.js), sur une copie : regarder ne change pas la partie
-  function presentation(partie, tours) {
+  function presentation(partie, tours, ordre) {
+    const PR = require('../presentation');
+    if (!ordre && (partie.cfg.quali || partie.cfg.practice)) return PR.PLUS_TARD;
     const s = JSON.parse(JSON.stringify(partie)), ri = nextRound(s), content = o.content(), rd = s.calendar[ri], L = rd && content && content.tracks[rd.track] && content.tracks[rd.track].layouts[rd.layout || ''];
     if (!L) return null;
     dressTeam(s, rd);
-    const { roster, grid } = plateau(s, L);
-    return require('../presentation').enduranceDonnees({ content, acRoot: o.cfg().acRoot, s, rd, roster: grid.map(i => roster[i]), classes: ENDU.CLASSES, hours: s.cfg.raceHours || rd.hours || 6, tours });
+    const { roster, grid } = plateau(s, L), lance = ordre && s.pending && s.pending.order && rosterOf(s).filter(Boolean);
+    return PR.enduranceDonnees({ content, acRoot: o.cfg().acRoot, s, rd, data: o.data, roster: lance ? PR.parOrdre(ordre, lance) : grid.map(i => roster[i]), classes: ENDU.CLASSES, hours: s.cfg.raceHours || rd.hours || 6, tours });
   }
 
   function launch(s) {
@@ -235,7 +237,7 @@ module.exports = function enduranceMode(o) {
     // applis en jeu : regles neutres (pas de DRS, pas de regles F1 de pneus / pieces / parc ferme)
     try { Apps.applyF1Rules(CFG.acRoot, { drsLap: 999, sc: false, vsc: true }); } catch (e) { /* applis facultatives */ }
     try { Apps.ensureTrackPhysics(CFG.acRoot, rd.track, rd.layout); } catch (e) { /* */ }
-    try { Apps.writeAiConfig(CFG.acRoot, { ...Musiques.jeu(o.data, st), cutscene: st.cutscene !== false, final: st.finLauncher !== false, retours: st.retours, degats: st.degats, garage: st.garage, endu: ENDU.rulesIni(s.cfg.rules || {}, s), player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: penOn, tyreRule: false, mate: -1,
+    try { Apps.writeAiConfig(CFG.acRoot, { ...Musiques.jeu(o.data, st), cutscene: st.cutscene !== false, final: st.finLauncher !== false, retours: st.retours, degats: st.degats, garage: st.garage, presentation: st.presentation !== false && sessions.length > 1, endu: ENDU.rulesIni(s.cfg.rules || {}, s), player: String((o.profile() || {}).name || '').split(/\s+/)[0], assist: st.aiAssist != null ? st.aiAssist : 1, stability: true, penalties: penOn, tyreRule: false, mate: -1,
       baseMult: tm.timeMult, raceMult: tm.timeMult, radio: ({ all: 2, important: 1, off: 0 })[st.engineerRadio || 'important'], voice: st.engineerVoice !== false, engAi: st.engineerAi || 'auto',
       enginePort: o.port, voiceVol: st.engineerVolume != null ? st.engineerVolume : 80, setup: false, parcFerme: false, sprint: false, vsc: (s.cfg.rules || {}).fcy !== false, trackKey: s.id + '_' + ri,
       refuel: true, classes: roster.map(e => e.cls), pts: ENDU.POINTS.length,

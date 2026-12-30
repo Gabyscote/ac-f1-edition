@@ -35,7 +35,8 @@ function parseTurn(txt) {
 function readTurns(acRoot, track, layout) {
   const out = [];
   try {
-    const ini = U.readIni(path.join(acRoot, 'content', 'tracks', track, layout || '', 'data', 'sections.ini')) || {};
+    const b = fs.readFileSync(path.join(acRoot, 'content', 'tracks', track, layout || '', 'data', 'sections.ini')), u = b.toString('utf8');
+    const ini = U.parseIni(u.includes('\uFFFD') ? b.toString('latin1') : u) || {}; // les deux ecritures existent : « Würth » se lisait « WÃ¼rth »
     for (const s of Object.values(ini)) {
       const t = s && parseTurn(s.TEXT), a = parseFloat(s && s.IN), b = parseFloat(s && s.OUT);
       if (t && isFinite(a) && isFinite(b)) out.push(Object.assign(t, { in: a, out: b }));

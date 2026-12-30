@@ -55,16 +55,21 @@ public class F1EWin {
   [DllImport("user32.dll")] public static extern bool EnumWindows(EP f, IntPtr l);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
-  public static List<IntPtr> Find(string part) {
+  // fenetres « AC Paddock » de ces processus ; aucun processus connu (autre navigateur) : le titre seul
+  public static List<IntPtr> Find(int[] ids) {
     var r = new List<IntPtr>();
-    EnumWindows((h, l) => { if (IsWindowVisible(h)) { var sb = new StringBuilder(512); GetWindowText(h, sb, 512); if (sb.ToString().Contains(part)) r.Add(h); } return true; }, IntPtr.Zero);
+    EnumWindows((h, l) => { if (IsWindowVisible(h)) { var sb = new StringBuilder(512); GetWindowText(h, sb, 512); uint p; GetWindowThreadProcessId(h, out p); if (sb.ToString().StartsWith("AC Paddock") && (ids.Length == 0 || Array.IndexOf(ids, (int)p) >= 0)) r.Add(h); } return true; }, IntPtr.Zero);
     return r;
   }
-  public static void Front(IntPtr h) { keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero); ShowWindow(h, 9); SetForegroundWindow(h); }
+  public static void Front(IntPtr h) { keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero); if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); }
 }`;
+// la fenetre de ce launcher : celle du navigateur ouvert sur son adresse (fenetre.js). Le titre seul ramenait une autre fenetre qui le contenait.
+const FENETRES = "[F1EWin]::Find([int[]]@(Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*--app=http://127.0.0.1:" + (+(process.env.F1E_PORT || 8726)) + "/*' } | ForEach-Object { $_.ProcessId }))";
 let handoffChild = null;
 function handoff() {
   if (!IS_WIN) return;
@@ -76,16 +81,29 @@ function handoff() {
     'while ((Get-Date) -lt $deadline) { $ac = Get-Process acs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; if ($ac) { break }; Start-Sleep -Milliseconds 700 }',
     'if (-not $ac) { exit }',
     'Start-Sleep -Seconds 2',
-    "foreach ($h in [F1EWin]::Find('F1 Edition')) { [F1EWin]::ShowWindow($h, 6) | Out-Null }",
+    "foreach ($h in " + FENETRES + ") { [F1EWin]::ShowWindow($h, 6) | Out-Null }",
     '[F1EWin]::Front($ac.MainWindowHandle)',
     'Start-Sleep -Seconds 3',
     '[F1EWin]::Front($ac.MainWindowHandle)',
     '$ac.WaitForExit()',
     'Start-Sleep -Seconds 1',
-    "foreach ($h in [F1EWin]::Find('F1 Edition')) { [F1EWin]::Front($h) }",
+    "foreach ($h in " + FENETRES + ") { [F1EWin]::Front($h) }",
   ].join('\r\n'));
   handoffChild = cp.spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', f], { windowsHide: true, stdio: 'ignore' });
   handoffChild.on('exit', () => { handoffChild = null; });
 }
 
-module.exports = { expectedWheel, wheelStatus, handoff };
+// passe tout de suite le launcher ou le jeu devant (presentation de la course au milieu d'un week-end)
+function devant(qui) {
+  if (!IS_WIN) return;
+  const launcher = "foreach ($h in " + FENETRES + ") { [F1EWin]::Front($h) }";
+  const f = psFile('devant_' + qui, [
+    "$ErrorActionPreference = 'SilentlyContinue'", "Add-Type -TypeDefinition @'", FOCUS_CS, "'@",
+    ...(qui === 'launcher' ? [launcher, 'Start-Sleep -Milliseconds 600', launcher] : [
+      '$ac = Get-Process acs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; if (-not $ac) { exit }',
+      '[F1EWin]::Front($ac.MainWindowHandle)', "foreach ($h in " + FENETRES + ") { [F1EWin]::ShowWindow($h, 6) | Out-Null }", 'Start-Sleep -Milliseconds 500', '[F1EWin]::Front($ac.MainWindowHandle)']),
+  ].join('\r\n'));
+  try { cp.spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', f], { windowsHide: true, stdio: 'ignore' }).on('error', () => { /* */ }); } catch (e) { /* */ }
+}
+
+module.exports = { expectedWheel, wheelStatus, handoff, devant };
