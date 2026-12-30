@@ -23,6 +23,9 @@ ac = { FolderID = {}, getFolder = function() return '' end, getSim = function() 
   storage = function(k, d) return { get = function() return MEM[k] or d end, set = function(_, v) MEM[k] = v end } end, load = function() end,
   currentlyPlaying = function() return P end, mediaNextTrack = function() MEDIA[#MEDIA + 1] = 'next' end, mediaPreviousTrack = function() MEDIA[#MEDIA + 1] = 'prev' end, mediaPlayPause = function() MEDIA[#MEDIA + 1] = 'play' end,
   ControlButton = function(id) BTN[id] = false return { pressed = function() local v = BTN[id] BTN[id] = false return v end, configured = function() return CONFIGURE == true end } end }
+JOY, INI = {}, {}
+ac.isJoystickButtonPressed = function(j, b) return JOY[j * 1000 + b] == true end
+ac.INIConfig = { controlsConfig = function() return { sections = INI, get = function(_, s, k, d) return INI[s] and INI[s][k] or d end } end }
 JSON = { stringify = function(t) return t end, parse = function(b) return b end }
 web = { post = function(url, _, data, f) WEB[#WEB + 1] = { url = url, source = data.source, pas = data.pas, f = f } end }
 Place, M = require('place'), require('lecteur')
@@ -77,6 +80,22 @@ def son():
     L = monde('CONFIGURE = true'); L.execute("joue('Titre A') run(1)"); assert L.eval('#WEB') == 1 and L.eval('WEB[1].pas') == 0, 'reglage prepare des la premiere musique'
 
 @test
+def bouton_maintenu():
+    ini = "INI['gaby.f1e/Musique plus fort'] = { JOY = '0', BUTTON = '20', BUTTON_MODIFICATOR = '5', JOY_MODIFICATOR = '0' } "
+    L = monde(ini); L.execute("joue('Titre A') run(10) JOY[20] = true run(0.5) JOY[20] = nil run(0.5)"); assert L.eval('#WEB') == 0, 'molette seule'
+    L.execute("JOY[5] = true run(0.5) JOY[20] = true image() JOY[20] = nil run(1)"); assert L.eval('#WEB') == 1 and L.eval('WEB[1].pas') == 5, 'CSP muet : lu par nous'
+    L.execute("WEB[1].f(nil, { body = { ok = true, volume = 55 } }) JOY[20] = true appuie('plus fort') JOY[20] = nil run(1)"); assert L.eval('#WEB') == 2 and L.eval('WEB[2].pas') == 5, 'vu deux fois, compte une fois'
+    L.execute("WEB[2].f(nil, { body = { ok = true, volume = 60 } }) JOY[20] = true image() JOY[20] = nil image() appuie('plus fort') run(1)"); assert L.eval('#WEB') == 3, 'CSP une image apres'
+    assert any('réglée' in t or 'bouton 21 avec 6' in t for t in L.eval('LOG').values())
+
+@test
+def launcher_muet():
+    L = monde(); L.execute("run(1) appuie('plus fort')"); assert L.eval('#WEB') == 1 and L.eval('WEB[1].source') == '', 'aucun titre lu : le son se regle quand meme'
+    L.execute("run(7)")
+    L.execute("appuie('plus fort')"); assert L.eval('#WEB') == 2, 'pas bloque pour le reste de la partie'
+    L.execute("WEB[1].f(nil, { body = { ok = true, volume = 10 } }) run(0.2)"); assert not L.eval("vu('10 %')"), 'vieille reponse ignoree'
+
+@test
 def souris():
     L = monde(); L.execute("joue('Titre A') run(10) MOUSE = { x = 200, y = 850 } run(3)")
     L.execute("run(10)"); assert L.eval('#OUT') == 0, 'souris posee la sans bouger : pas de panneau'
@@ -84,7 +103,7 @@ def souris():
     L.execute('for x = 153, 380, 55 do MOUSE = { x = x, y = 857 } CLICK = 0 image() end')
     assert list(L.eval('MEDIA').values()) == ['prev', 'play', 'next'] and [L.eval('WEB[1].pas'), L.eval('#WEB')] == [-5, 1], list(L.eval('MEDIA').values())
     L.execute('MOUSE = { x = 900, y = 300 } run(6)'); assert L.eval('#OUT') == 0
-    assert L.eval('#LOG') == 0, L.eval('LOG[1]')
+    assert not [t for t in L.eval('LOG').values() if 'affichage' in t], list(L.eval('LOG').values())
 
 def image(png):
     from PIL import Image, ImageDraw, ImageFont

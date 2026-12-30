@@ -16,7 +16,9 @@ test('reglage transmis a chaque partie, jamais pendant les photos', () => {
 
 test('appli de musique reconnue d\'apres la source de Windows', async () => {
   for (const [s, p] of [['Spotify.exe', 'Spotify'], ['SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify', 'Spotify'], ['AppleInc.AppleMusicWin_nzyj5cx40ttqe!App', 'AppleMusic'], ['Chrome', 'chrome'], ['Brave._crx_cinhimbnkk', 'brave'], ['MSEdge', 'msedge'], ['308046B0AF4A39CB', 'firefox'], ['foobar2000.exe', 'foobar2000']]) assert.strictEqual(L.programmes(s)[0], p, s);
-  assert.deepStrictEqual(L.programmes('inconnu'), []); assert.deepStrictEqual(await L.volume('inconnu', 5), { ok: false });
+  for (const s of ['Apple', 'AppleInc.AppleMusicWin_nzyj5cx40ttqa!App']) assert.strictEqual(L.programmes(s)[1], 'AMPLibraryAgent', s);
+  for (const s of ['inconnu', '', undefined]) { const p = L.programmes(s); assert.ok(p.includes('AMPLibraryAgent') && p.includes('Spotify') && !p.includes('chrome')); }
+  if (process.platform !== 'win32') assert.deepStrictEqual(await L.volume('inconnu', 5), { ok: false });
 });
 
 test('memes noms de touches dans le jeu et dans le launcher', () => {
