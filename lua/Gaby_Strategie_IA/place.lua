@@ -10,8 +10,9 @@ local DEF = {
   course = { x = 160, y = 128, w = 460, h = 190, title = 'TOUR DE FORMATION, GRILLE, PROBLÈMES' },
   feux = { x = 0, y = 350, w = 500, h = 100, mid = true, title = 'FEUX DE DÉPART' },
   centre = { x = 0, y = 200, w = 300, h = 90, mid = true, title = 'FIN DE COURSE, RETOUR' },
+  musique = { x = -920, y = 800, w = 372, h = 84, title = 'MUSIQUE' },
 }
-local ORDER = { 'course', 'feux', 'centre' }
+local ORDER = { 'course', 'feux', 'centre', 'musique' }
 local P, drag, seen, clock, last = {}, nil, -10, 0, nil
 
 local function get(id)
@@ -37,10 +38,14 @@ local function line(t, size, x, y, w, col, kind)
 end
 
 -- coin haut gauche ou dessiner un panneau de w x h ; la souris le deplace, un clic droit le verrouille
+local function box(id, w, h)
+  local p, d, e = get(id), DEF[id], ui.windowSize()
+  return math.max(0, math.min(e.x - w, e.x / 2 + p.x * e.y - (d.mid and w / 2 or 0))), math.max(0, math.min(e.y - h, p.y * e.y))
+end
+M.box = box -- la place seule, sans rien prendre a la souris
 local function at(id, w, h)
   local p, d, e = get(id), DEF[id], ui.windowSize()
-  local x = math.max(0, math.min(e.x - w, e.x / 2 + p.x * e.y - (d.mid and w / 2 or 0)))
-  local y = math.max(0, math.min(e.y - h, p.y * e.y))
+  local x, y = box(id, w, h)
   local ok, m = pcall(ui.mouseLocalPos)
   if ok and m then
     local inside = m.x >= x and m.x <= x + w and m.y >= y and m.y <= y + h
