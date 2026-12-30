@@ -18,13 +18,23 @@ const fs = require('fs'), path = require('path'), cp = require('child_process');
 const WIN = process.platform === 'win32';
 const DANGER = /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|scr|msi|msp|jar|lnk|hta|cpl|reg|dll|sys|pif|application|gadget)$/i;
 const safeId = id => typeof id === 'string' && /^[\w.\- ()&+,'!]{1,120}$/.test(id) && !/^\.+$/.test(id);
+// nom de dossier valable sous Windows (livrees : accents, # et crochets permis)
+const plain = n => typeof n === 'string' && n.length > 0 && n.length <= 120 && !/[\\/:*?"<>|\x00-\x1f]/.test(n) && !/^\.+$/.test(n) && !/[. ]$/.test(n);
+// dossiers ou la page « Installer un mod » ajoute des fichiers (lib/telegram/depot.js)
+const DEPOT_DEST = /^(extension|apps[\\/](lua|python)[\\/][\w.\- ()&+,'!]*\w[\w.\- ()&+,'!]*|content[\\/]cars[\\/][\w.\- ()&+,'!]*\w[\w.\- ()&+,'!]*|content[\\/](fonts|driver|gui|texture|objects3D|weather|showroom))$/i;
 const exists = p => { try { fs.accessSync(p); return true; } catch (e) { return false; } };
-const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
+// date et numero : deux sauvegardes de la meme seconde ne se melangent jamais
+let stampN = 0;
+const stamp = () => new Date().toISOString().replace(/[-:.Z]/g, '').replace('T', '-') + '-' + (++stampN);
 
 function find7z() {
   const c = WIN ? [path.join(process.env.ProgramFiles || 'C:\\Program Files', '7-Zip', '7z.exe'), path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', '7-Zip', '7z.exe'),
     path.join(process.env.LOCALAPPDATA || '', 'Programs', '7-Zip', '7z.exe')] : ['/usr/bin/7z', '/usr/bin/7za', '/usr/local/bin/7z'];
   return c.find(exists) || null;
+}
+function findWinrar() {
+  if (!WIN) return null;
+  return [process.env.ProgramFiles || 'C:\\Program Files', process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)'].map(d => path.join(d, 'WinRAR', 'UnRAR.exe')).find(exists) || null;
 }
 function run(cmd, args) {
   return new Promise((resolve, reject) => {
@@ -38,6 +48,8 @@ async function extract(file, dest) {
   const tries = [];
   const z = find7z();
   if (z) tries.push([z, ['x', '-y', '-o' + dest, file]]);
+  const wr = ext === '.rar' && findWinrar();
+  if (wr) tries.push([wr, ['x', '-y', '-o+', '-p-', '-inul', file, dest + path.sep]]);
   if (WIN) {
     tries.push([path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', file, '-C', dest]]);
     if (ext === '.zip') tries.push(['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:F1E_ZIP -DestinationPath $env:F1E_DEST -Force']]);
@@ -53,7 +65,7 @@ async function extract(file, dest) {
       if (fs.readdirSync(dest).length) return;
     } catch (e) { last = e; }
   }
-  if (ext !== '.zip' && !z) throw new Error('Pour ouvrir une archive ' + ext + ', installe 7-Zip (gratuit, 7-zip.org) puis réessaie');
+  if (ext !== '.zip' && !z && !wr) throw new Error('Pour ouvrir une archive ' + ext + ', installe 7-Zip (gratuit, 7-zip.org) puis réessaie');
   throw new Error('Archive illisible ou abîmée' + (last ? ' (' + last.message.slice(0, 160) + ')' : ''));
 }
 
@@ -190,7 +202,7 @@ function filterPack(dir, ext) {
   if (!files.length || !(ext || ents.some(e => e.isDirectory()))) return null;
   return { type: 'filter', pack: true, id: files[0].replace(/\.ini$/i, ''), files };
 }
-const inTops = (rel, tops) => !tops || tops.includes(rel.split(/[\\/]/)[0].toLowerCase());
+const inTops = (rel, tops) => typeof tops === 'function' ? tops(rel) : !tops || tops.includes(rel.split(/[\\/]/)[0].toLowerCase());
 // un .ini de filtre de post-traitement (sections typiques des ppfilters)
 function isFilterIni(file) {
   try { const t = fs.readFileSync(file, 'utf8').slice(0, 20000).toUpperCase(); return /\[(TONEMAPPING|COLOR)\]/.test(t) && /\[(DOF|GLARE|AUTO_EXPOSURE|CHROMATIC_ABERRATION|GODRAYS|HEAT_SHIMMER)\]/.test(t); } catch (e) { return false; }
@@ -241,6 +253,31 @@ function copyDir(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   try { fs.renameSync(from, to); } catch (e) { if (e.code !== 'EXDEV') throw e; fs.cpSync(from, to, { recursive: true }); }
 }
+const subDirs = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name); } catch (e) { return []; } };
+// livrees presentes dans « from » et absentes de « to » : deplacees (immediat, et pas de place perdue)
+function moveSkins(from, to, skip) {
+  const have = new Set(subDirs(to).concat(skip || []).map(x => x.toLowerCase()));
+  for (const s of subDirs(from)) if (!have.has(s.toLowerCase())) copyDir(path.join(from, s), path.join(to, s));
+}
+// pose une voiture. Deja la : l'ancienne part dans les sauvegardes, mais les livrees du joueur restent en place.
+// withSkins === false : aucune livree de l'archive n'est ajoutee a une voiture deja installee.
+function putCar(it, acRoot, source, withSkins) {
+  const to = path.join(acRoot, 'content', 'cars', it.id), there = exists(to);
+  let backup = null;
+  if (there) {
+    if (withSkins === false && subDirs(path.join(to, 'skins')).length) rmrf(path.join(it.src, 'skins'));
+    backup = path.join('_ac_paddock_sauvegardes', 'cars', it.id + '__' + stamp());
+  }
+  const skins = subDirs(path.join(it.src, 'skins'));
+  if (there) copyDir(to, path.join(acRoot, backup));
+  try { copyDir(it.src, to); } catch (e) {
+    // copie interrompue (disque plein…) : l'ancienne version revient
+    rmrf(to); if (backup) copyDir(path.join(acRoot, backup), to);
+    throw e;
+  }
+  if (backup) moveSkins(path.join(acRoot, backup, 'skins'), path.join(to, 'skins'));
+  return { type: 'car', id: it.id, name: it.name, at: Date.now(), backup, skins, source: source || null };
+}
 // installe les elements choisis ; renvoie les lignes d'historique
 function install(an, acRoot, pick, source) {
   if (!acRoot) throw new Error('Dossier d\'Assetto Corsa introuvable');
@@ -272,7 +309,8 @@ function install(an, acRoot, pick, source) {
       done.push({ type: 'trackext', ext: it.ext, id: it.id, name: it.name, at: Date.now(), mode: 'merge', files: r.files, backup: r.replaced.length ? backup : null, source: source || null });
       continue;
     }
-    const d = it.type === 'car' ? 'cars' : 'tracks';
+    if (it.type === 'car') { done.push(putCar(it, acRoot, source)); continue; }
+    const d = 'tracks';
     const to = path.join(acRoot, 'content', d, it.id);
     let backup = null;
     if (exists(to)) {
@@ -287,14 +325,23 @@ function install(an, acRoot, pick, source) {
 // retire un mod installe par le launcher : deplace dans content\_ac_paddock_retirees, remet l'ancienne version
 function remove(rec, acRoot) {
   if (!acRoot) throw new Error('Dossier d\'Assetto Corsa introuvable');
-  if (!rec || !safeId(rec.id)) throw new Error('Élément inconnu');
-  const okBackup = b => b && /^_ac_paddock_sauvegardes[\\/]/.test(b) && !/\.\./.test(b) && exists(path.join(acRoot, b));
+  if (!rec || !(rec.type === 'skin' ? plain : safeId)(rec.id)) throw new Error('Élément inconnu');
+  const okBackup = b => b && /^_ac_paddock_sauvegardes[\\/]/.test(b) && !/(^|[\\/])\.\.([\\/]|$)/.test(b) && exists(path.join(acRoot, b));
+  if (rec.type === 'skin') {
+    if (!safeId(rec.car) || !plain(rec.id)) throw new Error('Élément inconnu');
+    const cur = path.join(acRoot, 'content', 'cars', rec.car, 'skins', rec.id);
+    let retired = null;
+    if (exists(cur)) { retired = path.join('content', '_ac_paddock_retirees', 'skins', rec.car + '__' + rec.id + '__' + stamp()); copyDir(cur, path.join(acRoot, retired)); }
+    const back = okBackup(rec.backup);
+    if (back) copyDir(path.join(acRoot, rec.backup), cur);
+    return { retired, restored: !!back };
+  }
   if (rec.mode === 'merge') {
     // extension : on enleve seulement ses fichiers (deplaces), puis on remet ceux qu'elle avait remplaces
     const DESTS = ['', path.join('system', 'cfg', 'ppfilters')];
-    if (rec.dest != null && !DESTS.includes(rec.dest)) throw new Error('Destination inconnue');
+    if (rec.dest != null && !DESTS.includes(rec.dest) && !DEPOT_DEST.test(rec.dest)) throw new Error('Destination inconnue');
     const dest = rec.dest != null ? path.join(acRoot, rec.dest) : rec.ext === 'csp' ? path.join(acRoot, 'extension', 'config', 'tracks') : path.join(acRoot, 'content', 'tracks', rec.id);
-    const retired = path.join('content', '_ac_paddock_retirees', rec.type === 'trackext' ? 'extensions' : rec.type === 'pure' ? 'pure' : 'filtres', rec.id + '__' + stamp());
+    const retired = path.join('content', '_ac_paddock_retirees', rec.type === 'trackext' ? 'extensions' : ({ pure: 'pure', carext: 'voitures', app: 'apps', files: 'fichiers' })[rec.type] || 'filtres', rec.id + '__' + stamp());
     for (const rel of rec.files || []) {
       if (path.isAbsolute(rel) || /(^|[\\/])\.\.([\\/]|$)/.test(rel)) continue;
       const cur = path.join(dest, rel);
@@ -310,9 +357,13 @@ function remove(rec, acRoot) {
   let retired = null;
   if (exists(cur)) { retired = path.join('content', '_ac_paddock_retirees', d, rec.id + '__' + stamp()); copyDir(cur, path.join(acRoot, retired)); }
   let restored = false;
-  if (okBackup(rec.backup)) { copyDir(path.join(acRoot, rec.backup), cur); restored = true; }
+  if (okBackup(rec.backup)) {
+    copyDir(path.join(acRoot, rec.backup), cur); restored = true;
+    // les livrees du joueur suivent la voiture (celles livrees avec le mod retire partent avec lui)
+    if (d === 'cars' && retired) moveSkins(path.join(acRoot, retired, 'skins'), path.join(cur, 'skins'), rec.skins);
+  }
   return { retired, restored };
 }
 function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) { /* */ } }
 
-module.exports = { extract, analyze, install, remove, isCar, isTrack, find7z, rmrf, safeId, DANGER, pureInfo, cmpVer };
+module.exports = { extract, analyze, install, remove, putCar, mergeInto, copyDir, listRel, dirSize, readName, exists, plain, stamp, subDirs, DEPOT_DEST, isCar, isTrack, find7z, rmrf, safeId, DANGER, pureInfo, cmpVer };

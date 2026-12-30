@@ -69,6 +69,7 @@ function start() {
     } else { console.error(e); process.exit(1); }
   });
   server.keepAliveTimeout = 120000; server.headersTimeout = 125000; // le jeu reutilise la connexion (micro start -> stop)
+  server.requestTimeout = 0; // un gros mod glisse dans le launcher peut mettre plus de 5 minutes a arriver sur un disque lent
   server.listen(PORT, '127.0.0.1', () => {
     setTimeout(() => require('./lib/core/shortcut').ensure(ROOT), 4000); // raccourci du Bureau « AC Paddock »
     const url = 'http://127.0.0.1:' + PORT + '/';

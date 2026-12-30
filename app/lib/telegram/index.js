@@ -9,6 +9,8 @@ const U = require('../util');
 const SR = require('./search');
 const FE = require('./fetch');
 const IN = require('./install');
+const DEPOT = require('./depot');
+const { pipeline } = require('stream/promises');
 const { send, fail, readBody } = require('../core/http');
 
 module.exports = function telegram(o) {
@@ -20,7 +22,7 @@ module.exports = function telegram(o) {
   const conf = () => Object.assign({ channels: [] }, U.readJson(cfgFile, {}));
   const saveConf = c => U.writeJson(cfgFile, c);
   const hist = () => U.readJson(histFile, []);
-  const saveHist = h => U.writeJson(histFile, h.slice(-200));
+  const saveHist = h => U.writeJson(histFile, h.slice(-1000));
   const acRoot = () => (o.cfg() || {}).acRoot;
   let account = { authorized: false, me: null, step: 'off', error: '' };
   const jobs = new Map();
@@ -59,7 +61,7 @@ module.exports = function telegram(o) {
       account: Object.assign({}, account, { worker: W.state() }),
       python: { found: !!p, telethon: !!(p && p.telethon), fast: !!(p && p.cryptg) },
       sevenZip: !!IN.find7z(),
-      jobs: jobsView(), history: hist().slice(-40).reverse(),
+      jobs: jobsView(), history: hist().slice(-300).reverse(),
     };
   }
 
@@ -105,7 +107,7 @@ module.exports = function telegram(o) {
   // ------------------------------------------------------------ telechargements
   function jobsView() {
     return Array.from(jobs.values()).sort((a, b) => b.created - a.created).map(j => ({ id: j.id, title: j.title, state: j.state, done: j.done, total: j.total, error: j.error,
-      file: j.file && path.basename(j.file), analysis: j.analysis && Object.assign({}, j.analysis, { items: j.analysis.items.map(i => Object.assign({}, i, { src: undefined })) }), installed: j.installed }));
+      file: j.file && path.basename(j.file), analysis: j.analysis && Object.assign({}, j.analysis, { items: j.analysis.items.map(i => Object.assign({}, i, { src: undefined, rels: undefined })) }), installed: j.installed, depot: !!j.depot, created: j.created }));
   }
   function startJob(b) {
     if (paidKeys.has(b.link) || paidKeys.has(b.channel + '/' + b.msg)) throw new Error('Mod payant : achète-le sur la boutique de son créateur');
@@ -140,9 +142,60 @@ module.exports = function telegram(o) {
     run().catch(e => { if (j.state !== 'cancel') { j.state = 'error'; j.error = e.message; } IN.rmrf(path.join(work, 'x')); });
     return j;
   }
-  function recheckJob(id) {
+  // ------------------------------------------------------------ fichiers glisses dans le launcher (page « Installer un mod »)
+  // Le navigateur envoie les fichiers un par un ; ils attendent sur le disque du jeu (l'installation est alors un simple deplacement).
+  const waitDir = () => path.join(acRoot(), '_ac_paddock_depot');
+  function startDepot(b) {
+    if (!acRoot() || !fs.existsSync(path.join(acRoot(), 'content'))) throw new Error('Dossier d\'Assetto Corsa introuvable');
+    const id = U.uid('dl'), total = +b.total || 0;
+    let work = path.join(waitDir(), id);
+    try { fs.mkdirSync(path.join(work, 'recu'), { recursive: true }); } catch (e) { work = path.join(dir, 'tmp', id); fs.mkdirSync(path.join(work, 'recu'), { recursive: true }); }
+    let free = Infinity; try { const s = fs.statfsSync(work); free = s.bavail * s.bsize; } catch (e) { /* on essaie quand meme */ }
+    if (free < total * 2) { IN.rmrf(work); throw new Error('Pas assez de place sur le disque du jeu : il reste ' + (free / 1024 ** 3).toFixed(1) + ' Go'); }
+    const j = { id, depot: true, title: String(b.title || 'Fichiers déposés').slice(0, 120), state: 'upload', done: 0, total, created: Date.now(), source: { depot: true }, work, abort: {} };
+    jobs.set(id, j);
+    return j;
+  }
+  const depotJob = id => { const j = jobs.get(id); if (!j || !j.depot || j.state !== 'upload') throw new Error('Dépôt annulé'); return j; };
+  async function depotFile(id, rel, req) {
+    const j = depotJob(id), clean = DEPOT.relPath(rel);
+    if (!clean) throw new Error('Nom de fichier refusé : ' + rel);
+    const to = path.join(j.work, 'recu', clean);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    j.abort.abort = () => req.destroy();
+    req.on('data', c => { j.done += c.length; });
+    await pipeline(req, fs.createWriteStream(to));
+  }
+  function depotEnd(id) {
+    const j = depotJob(id), recu = path.join(j.work, 'recu');
+    j.state = 'verify';
+    const run = async () => {
+      const top = fs.readdirSync(recu);
+      const one = top.length === 1 && DEPOT.ARCHIVE.test(top[0]) && fs.statSync(path.join(recu, top[0])).isFile();
+      j.stage = one ? path.join(j.work, 'x') : recu;
+      if (one) { await IN.extract(path.join(recu, top[0]), j.stage); IN.rmrf(recu); }
+      const an = await DEPOT.inspect(j.stage, acRoot(), j.title);
+      if (j.state === 'verify') setDepot(j, an);
+    };
+    run().catch(e => { if (j.state !== 'cancel') { j.state = 'error'; j.error = e.message; } IN.rmrf(j.work); });
+    return j;
+  }
+  function setDepot(j, an) { j.analysis = an; j.state = an.ok ? 'ready' : an.waitBase ? 'waitbase' : 'refused'; if (j.state === 'refused') IN.rmrf(j.work); }
+  async function installDepot(j, pick, opts) {
+    if (j.busy) throw new Error('Installation déjà en cours');
+    j.busy = true;
+    try {
+      const { done, errors } = DEPOT.install(await DEPOT.inspect(j.stage, acRoot(), j.title), acRoot(), pick, { title: j.title, depot: true }, opts);
+      saveHist(hist().concat(done));
+      j.state = 'done'; j.error = errors.join(' · '); j.installed = done.map(d => ({ type: d.type, id: d.id, name: d.name, car: d.car }));
+      IN.rmrf(j.work);
+    } finally { j.busy = false; if (o.contentChanged) o.contentChanged(); }
+    return j;
+  }
+  async function recheckJob(id) {
     const j = jobs.get(id);
     if (!j || !j.stage || (j.state !== 'waitbase' && j.state !== 'ready')) throw new Error('Rien à revérifier');
+    if (j.depot) { setDepot(j, await DEPOT.inspect(j.stage, acRoot(), j.title)); return j; }
     j.analysis = IN.analyze(j.stage, acRoot());
     j.state = j.analysis.ok ? 'ready' : j.analysis.waitBase ? 'waitbase' : 'refused';
     return j;
@@ -166,9 +219,10 @@ module.exports = function telegram(o) {
     installed.sort((x, y) => y.maker - x.maker);
     return { base: b, installed: installed.slice(0, 6) };
   }
-  function installJob(id, pick) {
+  async function installJob(id, pick, opts) {
     const j = jobs.get(id);
     if (!j || j.state !== 'ready') throw new Error('Rien à installer pour ce téléchargement');
+    if (j.depot) return installDepot(j, pick, opts);
     j.analysis = IN.analyze(j.stage, acRoot()); // reverifie juste avant
     const done = IN.install(j.analysis, acRoot(), pick, Object.assign({ title: j.title }, j.source));
     if (!done.length) throw new Error('Choisis au moins une voiture ou un circuit');
@@ -181,9 +235,11 @@ module.exports = function telegram(o) {
   function cancelJob(id) {
     const j = jobs.get(id);
     if (!j) return;
-    if (j.state === 'download' && j.abort.abort) j.abort.abort();
+    if (j.busy) throw new Error('Installation en cours');
+    const was = j.state;
     j.state = 'cancel';
-    IN.rmrf(path.join(dir, 'tmp', id));
+    if ((was === 'download' || was === 'upload') && j.abort.abort) j.abort.abort();
+    IN.rmrf(j.work || path.join(dir, 'tmp', id));
     jobs.delete(id);
   }
   function removeInstalled(b) {
@@ -197,7 +253,7 @@ module.exports = function telegram(o) {
     return r;
   }
   // au demarrage : dossiers temporaires d'une session precedente
-  setTimeout(() => { try { for (const d of fs.readdirSync(path.join(dir, 'tmp'))) if (!jobs.has(d)) IN.rmrf(path.join(dir, 'tmp', d)); } catch (e) { /* */ } }, 20000).unref();
+  setTimeout(() => { for (const t of [path.join(dir, 'tmp'), acRoot() && waitDir()]) try { for (const d of fs.readdirSync(t)) if (!jobs.has(d)) IN.rmrf(path.join(t, d)); } catch (e) { /* */ } }, 20000).unref();
 
   // ------------------------------------------------------------ routes /api/v2/tg/*
   async function handle(req, res, p, url) {
@@ -208,6 +264,7 @@ module.exports = function telegram(o) {
       if (p === '/tg/base') return send(res, 200, baseInfo(url.searchParams.get('title') || ''));
       if (p === '/tg/dialogs') { if (!account.authorized) throw new Error('Connecte d\'abord ton compte'); return send(res, 200, await tgc('dialogs', {}, 60000)); }
       if (req.method !== 'POST') return fail(res, 'Action inconnue', 404);
+      if (p === '/tg/depot-fichier') { await depotFile(url.searchParams.get('job'), url.searchParams.get('chemin'), req); return send(res, 200, { ok: true }); }
       const b = await readBody(req);
       if (p === '/tg/config') {
         const c = conf();
@@ -255,8 +312,10 @@ module.exports = function telegram(o) {
         if (!b.link && !(b.channel && b.msg)) throw new Error('Rien à télécharger');
         startJob(b); return send(res, 200, jobsView());
       }
-      if (p === '/tg/install') { installJob(String(b.job || ''), Array.isArray(b.pick) ? b.pick.map(String) : null); return send(res, 200, await status()); }
-      if (p === '/tg/recheck') { recheckJob(String(b.job || '')); return send(res, 200, await status()); }
+      if (p === '/tg/depot') return send(res, 200, { job: startDepot(b).id });
+      if (p === '/tg/depot-fin') { depotEnd(String(b.job || '')); return send(res, 200, jobsView()); }
+      if (p === '/tg/install') { await installJob(String(b.job || ''), Array.isArray(b.pick) ? b.pick.map(String) : null, b.opts && typeof b.opts === 'object' ? b.opts : null); return send(res, 200, await status()); }
+      if (p === '/tg/recheck') { await recheckJob(String(b.job || '')); return send(res, 200, await status()); }
       if (p === '/tg/cancel') { cancelJob(String(b.job || '')); return send(res, 200, jobsView()); }
       if (p === '/tg/remove') { const r = removeInstalled(b); return send(res, 200, Object.assign(await status(), { result: r })); }
       return fail(res, 'Action inconnue', 404);
@@ -264,5 +323,5 @@ module.exports = function telegram(o) {
       return fail(res, e, 400);
     }
   }
-  return { handle, search, status, startJob, installJob, baseInfo, recheckJob, cancelJob, removeInstalled, autoConnect, jobs };
+  return { handle, search, status, startJob, startDepot, installJob, baseInfo, recheckJob, cancelJob, removeInstalled, autoConnect, jobs };
 };
