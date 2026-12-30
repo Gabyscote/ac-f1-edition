@@ -14,6 +14,9 @@ local C = {
   step = 5,       -- points de volume par appui
   flash = 1.2,    -- s : icone de l'action
   mouse = 1.5,    -- s : boutons gardes apres le dernier mouvement de souris
+  answer = 6,     -- s : le launcher n'a pas repondu, on n'attend plus
+  twin = 0.15,    -- s : le meme appui vu par CSP puis par nous ne compte qu'une fois
+  logs = 40,      -- lignes de journal par partie
 }
 M.config = C
 local W, H = 372, 84
@@ -23,6 +26,8 @@ local song = nil           -- morceau lu : { title, artist, on, pos, dur, src, d
 local V = { k = 0, till = 0, swap = 1 } -- k : 0 cache, 1 en place ; till : heure (clock) de fin
 local vol = { pend = 0, busy = false, value = nil, err = nil, t = -10 }
 local act, mouse, drawn = nil, { t = -10 }, false
+local logged = 0
+local function note(t) if logged < C.logs then logged = logged + 1; ac.log('[F1E] musique : ' .. t) end end -- custom_shaders_patch.log
 
 -- meme regle que la garde de partage.js : seulement la partie lancee par AC Paddock
 local function load()
@@ -44,11 +49,14 @@ local function did(kind) act = { kind = kind, t = clock }; show() end
 
 -- ---------- actions ----------
 local function send()
-  if vol.busy or not song then return end
-  local d = vol.pend
-  vol.pend, vol.busy = 0, true
+  if vol.busy then return end
+  local d, src = vol.pend, song and song.src or '' -- source vide : le launcher prend l'appli de musique ouverte
+  local id = {}
+  vol.pend, vol.busy, vol.sent = 0, id, clock
   local function done(err, r)
+    if vol.busy ~= id then return end -- reponse trop tardive
     vol.busy = false
+    note(string.format('son %d, source « %s », réponse %s', d, src, tostring(err or r and r.body)))
     local ok, j = pcall(JSON.parse, r and r.body or '')
     if err or not ok or type(j) ~= 'table' then vol.value, vol.err = nil, 'Son : le launcher ne répond pas'
     elseif j.ok then vol.value, vol.err = tonumber(j.volume), nil
@@ -56,8 +64,8 @@ local function send()
     if vol.pend ~= 0 then send() end
   end
   local ok = pcall(web.post, 'http://127.0.0.1:' .. (tonumber(cfg.PORT) or 8726) .. '/api/musique/volume', { ['Content-Type'] = 'application/json' },
-    JSON.stringify({ source = song.src, pas = d }), done)
-  if not ok then vol.busy = false; vol.err = 'Son : le launcher ne répond pas' end
+    JSON.stringify({ source = src, pas = d }), done)
+  if not ok then vol.busy = false; note('web.post refusé'); vol.err = 'Son : le launcher ne répond pas' end
 end
 local function volume(d)
   vol.pend, vol.t = vol.pend + d, clock
@@ -75,13 +83,41 @@ local ACTIONS = {
 M.actions = ACTIONS
 -- noms des sections de controls.ini : les memes que dans app/lib/donnees/touches.js
 local KEYS = { { 'prev', 'Musique precedente' }, { 'play', 'Musique pause' }, { 'next', 'Musique suivante' }, { 'moins', 'Musique moins fort', 0.2 }, { 'plus', 'Musique plus fort', 0.2 } }
+-- « bouton maintenu + molette » lu aussi par nous : rien ne garantit que CSP rende ces combinaisons aux applis (molettes.lua lit le meme fichier)
+local function combo(sect)
+  local ok, ini = pcall(ac.INIConfig.controlsConfig)
+  if not ok or not ini then return nil end
+  local function num(k) return tonumber(ini:get(sect, k, '-1')) or -1 end
+  local b, m = num('BUTTON'), num('BUTTON_MODIFICATOR')
+  if b < 0 or m < 0 or ini:get('HEADER', 'INPUT_METHOD', 'WHEEL') ~= 'WHEEL' then return nil end
+  local j = math.max(0, num('JOY'))
+  local jm = num('JOY_MODIFICATOR')
+  return { j = j, b = b, jm = jm >= 0 and jm or j, m = m, was = true }
+end
 local function buttons()
   btns = {}
   if not ac.ControlButton then return end
   for _, k in ipairs(KEYS) do
-    local ok, b = pcall(ac.ControlButton, 'gaby.f1e/' .. k[2], k[3] and { period = k[3] } or nil) -- son : rester appuye continue
-    if ok and b then btns[#btns + 1] = { b = b, act = k[1] } end
+    local sect = 'gaby.f1e/' .. k[2]
+    local ok, b = pcall(ac.ControlButton, sect, k[3] and { period = k[3] } or nil) -- son : rester appuye continue
+    if ok and b then
+      local x = { b = b, act = k[1], period = k[3], own = combo(sect), t = -10 }
+      btns[#btns + 1] = x
+      note(string.format('%s : %s%s', k[2], b:configured() and 'réglée' or 'pas de touche', x.own and string.format(', bouton %d avec %d tenu', x.own.b + 1, x.own.m + 1) or ''))
+    end
   end
+end
+-- 'csp', 'nous' ou nil ; un appui vu des deux cotes ne part qu'une fois
+local function pressed(x)
+  local by, o = x.b:pressed() and 'csp' or nil, x.own
+  if o then
+    local down = ac.isJoystickButtonPressed(o.j, o.b) and ac.isJoystickButtonPressed(o.jm, o.m)
+    if down and (not o.was or x.period and clock - (o.t or clock) >= x.period) then o.t = clock; by = by or 'nous' end
+    o.was = down
+  end
+  if not by or x.by and x.by ~= by and clock - x.t < C.twin then return nil end
+  x.by, x.t = by, clock
+  return by
 end
 
 -- ---------- lecture ----------
@@ -106,13 +142,17 @@ function M.update(dt, sim)
   if cfg == nil then cfg = load(); if cfg then buttons() end end
   if not cfg then return end
   clock = clock + dt
+  if vol.busy and clock - vol.sent > C.answer then vol.busy = false; vol.value, vol.err = nil, 'Son : le launcher ne répond pas'; note('launcher muet') end
   poll()
   if not drawn and V.till > clock then V.till = V.till + dt -- chargement, pause, menu : le panneau attend d'etre a l'ecran
   else V.k = math.max(0, math.min(1, V.k + (V.till - clock > C.slide and dt or -dt) / C.slide)) end
   drawn = false
   V.swap = math.min(1, V.swap + dt / C.slide)
   if sim.isPaused or Retour and Retour.on then return end -- retour en arriere : le volant sert a remonter le temps
-  for _, x in ipairs(btns) do if x.b:pressed() then ACTIONS[x.act]() end end
+  for _, x in ipairs(btns) do
+    local by = pressed(x)
+    if by then note('appui ' .. x.act .. ' (' .. by .. ')'); ACTIONS[x.act]() end
+  end
 end
 
 -- ---------- dessin ----------
