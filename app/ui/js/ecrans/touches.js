@@ -1,42 +1,39 @@
 'use strict';
-// Touches : chaque action utile du jeu et du launcher, son symbole, et un appui pour la changer. Pour tout, pour une categorie ou pour une voiture.
+// Touches : rangees par importance (de base, importantes, utiles), un appui pour changer. Pour toutes les voitures, ou une categorie, ou une voiture (TCH.cat, TCH.car).
 
-const TCH = { cat: 'toutes', car: null, q: '', fcat: null };
+const TCH = { cat: 'toutes', car: null, q: '', fcat: null, choix: false };
 
 async function renderTouches() {
   crumbs('Accueil', 'Touches');
   let D = await API.get('/touches');
   if (!D.ok) return fullPage({ title: 'Touches' }, emptyBox('Commandes du jeu introuvables', 'Règle d\'abord ton volant une fois dans Content Manager. Le launcher partira de ces touches.', 'Vérifier les dossiers', '#/reglages'));
   const cats = D.categories, label = id => (cats.find(c => c.id === id) || {}).label || 'cette catégorie';
-  const vues = { globales: h('div', { class: 'tch' }), cat: h('div', { class: 'tch' }), car: h('div', { class: 'tch' }), formes: h('div', { class: 'tch' }) };
+  const vues = { base: h('div', { class: 'tch' }), importantes: h('div', { class: 'tch' }), utiles: h('div', { class: 'tch' }), formes: h('div', { class: 'tch' }) };
   const recu = r => { D = r; if (STATE) STATE.boutons = r.formes; hintsUi(); };
 
   // ---- une ligne : nom de l'action, puis une case par touche
-  const cle = t => JSON.stringify(t.volant || t.manette || t.clavier || null);
-  function ligne(a, tous, redraw) {
-    const aussi = a.touches.flatMap(t => ['volant', 'manette', 'clavier'].filter(s => t.touches[s]).flatMap(s => tous.filter(x => !a.touches.includes(x.t) && x.t.touches[s] && memeTouche(x.t.touches[s], t.touches[s])).map(x => x.nom)));
-    const de = a.touches.map(t => t.de).find(Boolean);
+  const memeTouche = (x, y) => (x.k ? x.k === y.k : x.x ? x.x === y.x : x.dev === y.dev && x.b === y.b && x.pov === y.pov && x.avec === y.avec);
+  const aussi = t => [...new Set(D.groupes.flatMap(g => g.actions).filter(a => a.touches.some(x => x.sect !== t.sect && Object.keys(t.touches).some(s => x.touches[s] && memeTouche(x.touches[s], t.touches[s])))).map(a => a.nom))];
+  const relue = sect => D.groupes.flatMap(g => g.actions).flatMap(a => a.touches).find(t => t.sect === sect);
+  function ligne(a, redraw) {
+    const de = a.touches.map(t => t.de).find(Boolean), propre = de && (de === 'categorie' ? 'Propre à ' + label(D.portee.cat || D.portee.de) : 'Propre à cette voiture');
+    const note = propre || (a.touches.some(t => t.varie) ? 'Pas la même touche sur toutes les voitures' : a.aide);
     return h('div', { class: 'tch-l' },
-      h('div', { class: 'tch-n' }, h('b', { title: a.aide || a.nom }, a.nom),
-        h('small', null, de && !(de === 'categorie' && !D.portee.car) ? h('i', { class: 'tch-de' }, de === 'voiture' ? 'Propre à cette voiture' : 'Vient de ' + label(D.portee.de)) : de ? h('i', { class: 'tch-de' }, 'Propre à ' + label(D.portee.cat)) : null,
-          aussi.length ? h('span', { title: 'La même touche sert aussi à : ' + [...new Set(aussi)].join(', ') }, 'Même touche : ' + [...new Set(aussi)].slice(0, 2).join(', ')) : !de && a.aide ? h('span', null, a.aide) : null)),
+      h('div', { class: 'tch-n' }, h('b', { title: a.nom }, a.nom), h('small', null, propre ? h('i', { class: 'tch-de' }, note) : note || null)),
       h('div', { class: 'tch-k' }, a.touches.map(t => h('button', { class: 'tch-b' + (t.ici ? ' ici' : ''), title: 'Changer : ' + a.nom + (t.t ? ' (' + t.t + ')' : ''), onclick: () => changer(a, t, redraw) },
         t.t ? h('span', { class: 'tch-s' }, t.t) : null, symboles(t.touches).length ? symboles(t.touches) : h('span', { class: 'tch-0' }, 'Aucune')))));
   }
-  const memeTouche = (x, y) => (x.k ? x.k === y.k : x.x ? x.x === y.x : x.dev === y.dev && x.b === y.b && x.pov === y.pov && x.avec === y.avec);
-  function liste(actions, key, redraw) {
-    const tous = D.groupes.flatMap(g => g.actions).flatMap(a => a.touches.map(t => ({ t, nom: a.nom + (t.t && t.t.length > 1 ? ' (' + t.t + ')' : '') }))).concat(D.autres.map(x => ({ t: x, nom: x.nom })));
-    return cpPaged(actions, a => ligne(a, tous, redraw), { state: TCH, key, w: 520, h: 58, cls: 'rows', count: n => n + (n > 1 ? ' actions' : ' action') });
-  }
+  const liste = (actions, key, redraw) => cpPaged(actions, a => ligne(a, redraw), { state: TCH, key, w: 520, h: 54, cls: 'rows', count: n => n + (n > 1 ? ' actions' : ' action') });
 
   // ---- attendre un appui, puis enregistrer
   function changer(a, t, redraw) {
-    const p = D.portee, ou = p.car ? p.nom : p.cat && p.cat !== 'toutes' ? label(p.cat) : p.cat ? 'toutes les voitures' : null;
+    const p = D.portee, ou = p.car ? p.nom : p.cat && p.cat !== 'toutes' ? label(p.cat) : null, partage = aussi(t);
     const ov = h('div', { class: 'overlay' }), msg = h('div', { class: 'muted mt' });
     const fermer = () => { PAD.cancel(); window.removeEventListener('keydown', clavier, true); ov.remove(); };
     const envoyer = (geste, touche, dit) => safe(async () => {
       try { recu(await API.post('/touches', { cat: p.cat, car: p.car, sect: t.sect, geste, touche })); } catch (e) { if (geste === 'poser' && ov.isConnected) { msg.textContent = e.message; FX.play('error'); return attendre(); } throw e; }
-      fermer(); FX.play('select'); toast(dit, true); redraw();
+      const n = geste === 'poser' ? aussi(relue(t.sect) || t) : [];
+      fermer(); FX.play('select'); toast(dit + (n.length ? '. Sert aussi à : ' + n.slice(0, 2).join(', ') : ''), true); redraw();
     });
     const nom = a.nom + (t.t ? ' (' + t.t + ')' : '');
     const attendre = () => PAD.capture(r => envoyer('poser', r, nom + ' : ' + 'touche changée'));
@@ -46,8 +43,9 @@ async function renderTouches() {
       if (e.key === 'Escape') return fermer();
       if (!['Shift', 'Control', 'Alt', 'AltGraph', 'Meta'].includes(e.key)) { PAD.cancel(); envoyer('poser', { k: e.keyCode }, nom + ' : touche changée'); }
     }
-    ov.append(h('div', { class: 'modal tch-m' }, h('div', { class: 'muted' }, ou ? 'Pour ' + ou : 'Pour tout le jeu'), h('h2', { class: 'mt' }, a.nom, t.t ? h('span', { class: 'red' }, ' ' + t.t) : null),
+    ov.append(h('div', { class: 'modal tch-m' }, h('div', { class: 'muted' }, ou ? 'Pour ' + ou : 'Pour toutes les voitures'), h('h2', { class: 'mt' }, a.nom, t.t ? h('span', { class: 'red' }, ' ' + t.t) : null),
       h('div', { class: 'tch-now' }, symboles(t.touches, 58).length ? symboles(t.touches, 58) : h('span', { class: 'muted' }, 'Aucune touche pour l\'instant')),
+      partage.length ? h('div', { class: 'muted small', style: { marginBottom: '14px' } }, 'Cette touche sert aussi à : ' + partage.slice(0, 4).join(', ')) : null,
       h('div', { class: 'tch-go' }, 'Appuie sur la nouvelle touche'), h('div', { class: 'muted small' }, D.methode === 'manette' ? 'Un bouton de la manette ou une touche du clavier.' : D.methode === 'clavier' ? 'Une touche du clavier.' : 'Un bouton, une palette, une molette ou la croix du volant, ou une touche du clavier.'), msg,
       h('div', { class: 'row mt2', style: { justifyContent: 'center' } },
         Object.keys(t.touches).length ? h('button', { class: 'btn', onclick: () => envoyer('retirer', null, nom + ' : plus aucune touche') }, 'Retirer la touche') : null,
@@ -59,32 +57,34 @@ async function renderTouches() {
   // ---- onglets
   let tour = 0; // une reponse arrivee apres un changement d'onglet est laissee de cote
   const lire = async q => { const n = ++tour, r = await API.get('/touches' + q); if (n !== tour) return false; recu(r); return true; };
-  async function dGlobales(relu) {
-    if (!relu && !(await lire(''))) return;
-    const noms = D.groupes.map(g => g.titre), g = D.groupes.find(x => x.titre === TCH.g) || D.groupes[0];
-    vues.globales.replaceChildren(cpChips(noms.map(n => [n, n]), g.titre, id => { TCH.g = id; dGlobales(true); }), liste(g.actions, 'pg' + noms.indexOf(g.titre), () => dGlobales(true)));
-  }
-  async function dCat(relu) {
-    if (!relu && !(await lire('?cat=' + encodeURIComponent(TCH.cat)))) return;
-    vues.cat.replaceChildren(cpChips([['toutes', 'Toutes les voitures']].concat(D.categories.map(c => [c.id, c.label, c.color, c.regle || null])), TCH.cat, id => { TCH.cat = id; TCH.pc = 0; dCat(); }),
-      h('div', { class: 'muted small' }, TCH.cat === 'toutes' ? 'Ces touches valent partout, sauf là où une catégorie ou une voiture a la sienne.' : 'Ces touches ne servent qu\'en ' + label(TCH.cat) + '. Le launcher les met en place au départ et remet les autres après la course.'),
-      liste(D.groupes[0].actions, 'pc', () => dCat(true)));
+  const portee = () => (TCH.car ? '?car=' + encodeURIComponent(TCH.car) : TCH.cat !== 'toutes' ? '?cat=' + encodeURIComponent(TCH.cat) : '');
+  const choisirPortee = (cat, car) => { TCH.cat = cat; TCH.car = car; TCH.choix = false; TCH.pu = 0; FX.play('select'); redraw(); };
+  async function dNiveau(id, relu) {
+    if (TCH.choix) return dPortee(id);
+    if (!relu && !(await lire(portee()))) return;
+    const g = D.groupes.filter(x => x.id === id), x = g.find(y => y.titre === TCH.g) || g[0], p = D.portee, tout = !TCH.car && TCH.cat === 'toutes';
+    vues[id].replaceChildren(h('div', { class: 'tch-h' },
+      g.length > 1 ? cpChips(g.map(y => [y.titre, y.titre]), x.titre, t => { TCH.g = t; TCH.pu = 0; dNiveau(id, true); }) : h('span', { class: 'muted small' }, tout ? 'Une ligne par fonction, valable dans toutes les voitures.' : TCH.car && !p.propres ? 'Cette voiture n\'annonce pas ses fonctions : voici les plus courantes.' : 'Ce que tu changes ici ne sert que là. Le reste suit tes touches de toutes les voitures.'),
+      h('div', { class: 'tch-p' }, tout ? null : h('button', { class: 'btn', onclick: () => choisirPortee('toutes', null) }, '◂ Toutes les voitures'),
+        h('button', { class: 'btn' + (tout ? ' ghost' : ' pri'), onclick: () => { TCH.choix = true; FX.play('tab'); redraw(); } }, tout ? 'Régler une seule voiture ou catégorie' : 'Pour : ' + (TCH.car ? p.nom : label(TCH.cat))))),
+    x ? liste(x.actions, id === 'utiles' ? 'pu' : 'p' + id, () => dNiveau(id, true)) : emptyBox('Rien ici', 'Cette voiture n\'a pas de fonction de ce genre.'));
   }
   let autos = null;
-  async function dCar(relu) {
-    if (!TCH.car) {
-      if (!autos) autos = (await API.get('/touches/voitures')).voitures;
-      const q = cpNorm(TCH.q), cs = [...new Set(autos.map(c => c.cat))], l = () => autos.filter(c => (!TCH.fcat || c.cat === TCH.fcat) && (!q || cpNorm(c.nom + ' ' + c.id).includes(q)));
-      const champ = cpSearch(TCH.q, 'Chercher une voiture…', v => { TCH.q = v; TCH.pv = 0; dCar().then(() => { const i = vues.car.querySelector('.cp-q'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }); });
-      return vues.car.replaceChildren(h('div', { class: 'tch-h' }, champ, cpChips([[null, 'Toutes']].concat(cats.filter(c => cs.includes(c.id)).map(c => [c.id, c.label, c.color])), TCH.fcat, id => { TCH.fcat = id; TCH.pv = 0; dCar(); })),
-        cpPaged(l(), c => h('button', { class: 'tch-v', onclick: () => { TCH.car = c.id; TCH.pa = 0; FX.play('select'); safe(dCar); } }, h('img', { src: '/img/car/' + encodeURIComponent(c.id) + '/' + encodeURIComponent(c.skin) + '/preview.jpg', loading: 'lazy', onerror: 'this.style.visibility="hidden"' }),
-          h('span', null, h('b', null, c.nom), h('small', null, c.regle ? c.regle + (c.regle > 1 ? ' touches à elle' : ' touche à elle') : c.propres ? 'A ses propres fonctions' : label(c.cat)))),
+  async function dPortee(id) { // pour qui ? toutes les voitures, une categorie (les pastilles), ou une voiture (les images)
+    const n = ++tour; autos = (await API.get('/touches/voitures')).voitures;
+    const vue = vues[id], cs = new Set(autos.map(c => c.cat));
+    const dessine = () => {
+      if (n !== tour) return; // deja parti ailleurs
+      const q = cpNorm(TCH.q), l = autos.filter(c => (!TCH.fcat || c.cat === TCH.fcat) && (!q || cpNorm(c.nom + ' ' + c.id).includes(q)));
+      const champ = cpSearch(TCH.q, 'Chercher une voiture…', v => { TCH.q = v; TCH.pv = 0; dessine(); const i = vue.querySelector('.cp-q'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } });
+      const c = cats.find(x => x.id === TCH.fcat);
+      vue.replaceChildren(h('div', { class: 'tch-h' }, h('button', { class: 'btn', onclick: () => choisirPortee('toutes', null) }, '◂ Toutes les voitures'), champ, c ? h('button', { class: 'btn pri', onclick: () => choisirPortee(c.id, null) }, 'Toute la catégorie ' + c.label) : h('span', { class: 'muted small' }, 'Choisis une catégorie, ou directement une voiture.')),
+        cpChips([[null, 'Tout voir']].concat(cats.filter(x => cs.has(x.id)).map(x => [x.id, x.label, x.color, x.regle || null])), TCH.fcat, i => { TCH.fcat = i; TCH.pv = 0; dessine(); }),
+        cpPaged(l, x => h('button', { class: 'tch-v', onclick: () => choisirPortee('toutes', x.id) }, h('img', { src: '/img/car/' + encodeURIComponent(x.id) + '/' + encodeURIComponent(x.skin) + '/preview.jpg', loading: 'lazy', onerror: 'this.style.visibility="hidden"' }),
+          h('span', null, h('b', null, x.nom), h('small', null, x.regle ? 'A ses touches à elle' : label(x.cat)))),
         { state: TCH, key: 'pv', w: 250, h: 150, count: n => n + (n > 1 ? ' voitures' : ' voiture') }));
-    }
-    if (!relu && !(await lire('?car=' + encodeURIComponent(TCH.car)))) return;
-    vues.car.replaceChildren(h('div', { class: 'tch-h' }, h('button', { class: 'btn', onclick: () => { TCH.car = null; autos = null; FX.play('tab'); safe(dCar); } }, '◂ Autre voiture'), h('b', { class: 'tch-c' }, D.portee.nom),
-      h('span', { class: 'muted small' }, D.portee.propres ? 'Voici les fonctions que cette voiture a vraiment.' : 'Cette voiture n\'annonce pas ses fonctions : voici les plus courantes.')),
-    liste(D.groupes[0].actions, 'pa', () => dCar(true)));
+    };
+    dessine();
   }
   function dFormes() {
     const ap = D.appareils.filter(a => (D.formes[a.dev] && Object.keys(D.formes[a.dev]).length) || a.joy === 0);
@@ -104,11 +104,11 @@ async function renderTouches() {
       cpPaged(Array.from({ length: n }, (_, i) => i), b => h('button', { class: 'tch-v f', onclick: () => choisir(b) }, symbole({ dev: a.dev, b }, 50), h('small', null, FORME_NOM[f[b] || 'rond'])), { state: TCH, key: 'pf', w: 170, h: 120, count: x => x + ' boutons' }));
   }
   const last = D.dernier && D.dernier.touches === 'remplace' ? 'À la dernière course, Content Manager a remis ses propres touches pour cette voiture.' : '';
-  const ONGLETS = { globales: dGlobales, cat: dCat, car: dCar, formes: dFormes };
-  const st = TCH.st || (TCH.st = { tab: 'globales' });
-  const redraw = () => { PAD.cancel(); corps(); safe(() => ONGLETS[st.tab]()); };
+  const ONGLETS = { base: () => dNiveau('base'), importantes: () => dNiveau('importantes'), utiles: () => dNiveau('utiles'), formes: dFormes };
+  const st = TCH.st || (TCH.st = { tab: 'base' });
+  function redraw() { tour++; PAD.cancel(); corps(); safe(() => ONGLETS[st.tab]()); }
   let corps = () => {};
-  const o = { title: 'Touches', sub: last || 'Choisis une action, puis appuie sur le bouton que tu veux.', st, tabs: [['globales', 'Pour tout'], ['cat', 'Par catégorie'], ['car', 'Par voiture'], ['formes', 'Dessin des boutons']], redraw: () => redraw() };
+  const o = { title: 'Touches', sub: last || 'Choisis une action, puis appuie sur le bouton que tu veux.', st, tabs: [['base', 'De base'], ['importantes', 'Importantes'], ['utiles', 'Utiles'], ['formes', 'Dessin des boutons']], redraw: () => redraw() };
   corps = () => fullPage(o, id => [vues[id]]);
   redraw();
 }

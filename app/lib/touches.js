@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const U = require('./util');
 const V = require('./volant');
-const { GLOBALES, COURANTES, NOMS } = require('./donnees/touches');
+const { GLOBALES, COURANTES, FAMILLES, LIBELLES, ACCESSOIRES, DE_BASE, IMPORTANTES, THEMES } = require('./donnees/touches');
 
 const SUPPORTS = ['volant', 'manette', 'clavier'];
 const FORMES = ['rond', 'palette-g', 'palette-d', 'molette-moins', 'molette-plus'];
@@ -58,7 +58,27 @@ function lignes(txt, a, support, t) {
 }
 
 // ---- actions d'une voiture : extension/ext_car_controls.ini, comme l'appli « Controls » de CSP
-const signe = (l, d) => (l || d).trim();
+const PAR_ALIAS = Object.fromEntries(Object.entries(FAMILLES).flatMap(([k, l]) => l.map(x => [x, k])));
+// meme fonction, meme cle, quelle que soit la voiture : « __EXT_CAR_DiffEntry_UP » et « __EXT_CAR_DIFF_ENTRY_UP »
+function cle(a) {
+  const s = a.touches[0].sect;
+  if (/[/ ]/.test(s)) return s; // nos fonctions
+  const k = brute(a);
+  return PAR_ALIAS[k] || k;
+}
+function brute(a) {
+  let k = a.touches[0].sect.replace(/^__EXT_(CAR_)?/, '');
+  if (a.touches.length > 1) k = k.replace(/_?(DN|UP|DOWN|LESS|MORE|DECREASE|INCREASE)$/, '');
+  return k.replace(/_/g, '').toUpperCase();
+}
+const NOM_DE = Object.fromEntries(GLOBALES.flatMap(g => g.actions).concat(COURANTES).map(a => [cle(a), a]));
+function nommer(a) { // action d'un fichier de voiture : cle et nom francais ; un nom inconnu reste tel quel
+  const acc = a.touches[0].sect.startsWith('__EXT_LIGHT_') || a.touches[0].sect === '__EXT_HAZARDS' ? ACCESSOIRES[a.nom.toLowerCase()] : null;
+  const k = acc ? acc[0] : cle(a);
+  return Object.assign(a, { cle: k, brut: a.nom, nom: (acc && acc[1]) || (NOM_DE[k] || {}).nom || LIBELLES[k] || a.nom });
+}
+const SIGNES = { less: '−', lower: '−', earlier: '−', more: '+', higher: '+', later: '+' };
+const signe = (l, d) => { const x = (l || d).trim(); return SIGNES[x.toLowerCase()] || x; };
 function actionsDuFichier(txt) {
   const out = [];
   for (const [bind, s] of Object.entries(sectionsIni(txt))) {
@@ -67,10 +87,12 @@ function actionsDuFichier(txt) {
     const on = x => x != null && x !== '' && x !== '0';
     const enfant = x => (x.startsWith('__EXT_') || x.startsWith(bind) ? x : bind.startsWith('__EXT_LIGHT_') ? '__EXT_LIGHT_' + x : id + x);
     const touches = [];
-    if (on(s.DN)) touches.push({ sect: enfant(s.DN), t: signe(s.DN_LABEL, '−') });
-    if (on(s.UP)) touches.push({ sect: enfant(s.UP), t: signe(s.UP_LABEL, '+') });
+    const cote = x => (/(^|_)LEFT$/.test(x) ? '◂' : /(^|_)RIGHT$/.test(x) ? '▸' : null);
+    if (on(s.DN)) touches.push({ sect: enfant(s.DN), t: cote(s.DN) || signe(s.DN_LABEL, '−') });
+    if (on(s.UP)) touches.push({ sect: enfant(s.UP), t: cote(s.UP) || signe(s.UP_LABEL, '+') });
+    if (touches.length === 2 && touches[0].t === '▸') touches.reverse();
     if (on(s.ACTIVATION) || (!touches.length && !on(s.POS))) touches.push({ sect: id, t: '' });
-    if (touches.length) out.push({ id, nom: NOMS[s.NAME.toLowerCase()] || s.NAME, touches });
+    if (touches.length) out.push(nommer({ id, nom: s.NAME, touches }));
   }
   return out;
 }
@@ -90,15 +112,40 @@ async function charger() { // des centaines de voitures, sur un disque parfois l
   await Promise.all(Object.keys(contenu()).map(async car => {
     try { const l = actionsDuFichier(await fs.promises.readFile(path.join(O.acRoot() || '', 'content', 'cars', car, 'extension', 'ext_car_controls.ini'), 'utf8')); if (l.length) voitures[car] = l; } catch (e) { /* pas de fichier */ }
   }));
+  // deux fonctions d'une meme voiture ne partagent jamais une ligne : sinon les changer leur donnerait la meme touche
+  const seules = new Set(), rang = a => (NOM_DE[a.cle] && a.touches[0].sect === NOM_DE[a.cle].touches[0].sect ? 0 : brute(a) === a.cle ? 1 : 2);
+  for (const l of Object.values(voitures)) {
+    const par = {}; for (const a of l) (par[a.cle] = par[a.cle] || []).push(a);
+    for (const g of Object.values(par)) if (g.length > 1) for (const a of g.sort((x, y) => rang(x) - rang(y)).slice(1)) seules.add(a.touches[0].sect);
+  }
+  for (const l of Object.values(voitures)) for (const a of l) if (seules.has(a.touches[0].sect)) { const k = brute(a); a.cle = k === a.cle ? a.touches[0].sect : k; a.nom = LIBELLES[k] && LIBELLES[k] !== a.nom ? LIBELLES[k] : a.brut; }
   memoire = { contenu: c, voitures };
 }
 const actionsPropres = car => memoire.voitures[car] || null; // null : la voiture n'a pas de touches a elle
-const actionsVoiture = car => actionsPropres(car) || COURANTES;
-// toutes les actions qu'au moins « min » voitures ont, les plus partagees d'abord
-function reunir(cars, min) {
-  const vu = new Map();
-  for (const c of cars) for (const a of actionsVoiture(c)) { const e = vu.get(a.id); if (e) e.n++; else vu.set(a.id, { a, n: 1 }); }
-  return [...vu.values()].filter(e => e.n >= min).sort((x, y) => y.n - x.n).map(e => e.a);
+// Une ligne par fonction, pour toutes ces voitures ; chaque touche garde les sections de toutes ({ sects }), la plus courante d'abord.
+// tout : aussi les fonctions que moins de 5 voitures ont
+function reunir(cars, tout) {
+  const lignes = new Map();
+  const ajoute = (a, n) => {
+    const k = (a.cle || cle(a)) + '/' + a.touches.length;
+    let e = lignes.get(k);
+    if (!e) lignes.set(k, e = { id: a.cle || cle(a), nom: a.nom, aide: a.aide, n: 0, touches: a.touches.map(t => ({ t: t.t, sects: new Map() })) });
+    e.n += n;
+    a.touches.forEach((t, i) => e.touches[i].sects.set(t.sect, (e.touches[i].sects.get(t.sect) || 0) + n));
+  };
+  for (const g of GLOBALES) for (const a of g.actions) ajoute(a, 1e6);
+  const sans = cars.filter(c => !actionsPropres(c)).length;
+  if (sans) for (const a of COURANTES) ajoute(a, sans);
+  for (const c of cars) for (const a of actionsPropres(c) || []) ajoute(a, 1);
+  return [...lignes.values()].filter(e => tout || e.n >= 5 || NOM_DE[e.id] || DE_BASE.includes(e.id) || IMPORTANTES.includes(e.id)).sort((x, y) => y.n - x.n)
+    .map(e => ({ id: e.id, nom: e.nom, aide: e.aide, touches: e.touches.map(t => ({ t: t.t, sects: [...t.sects].sort((x, y) => y[1] - x[1]).map(x => x[0]) })) }));
+}
+// les trois niveaux de la page
+function niveaux(l) {
+  const range = ids => ids.map(id => l.find(a => a.id === id)).filter(Boolean), reste = l.filter(a => !DE_BASE.includes(a.id) && !IMPORTANTES.includes(a.id));
+  const theme = a => (THEMES.find(([, re]) => re.test(a.id)) || ['Réglages de la voiture'])[0];
+  return [{ id: 'base', titre: 'De base', actions: range(DE_BASE) }, { id: 'importantes', titre: 'Importantes', actions: range(IMPORTANTES) }]
+    .concat(['Réglages de la voiture', 'Feux et écran', 'Menus et équipier', 'Musique', 'Jeu'].map(t => ({ id: 'utiles', titre: t, actions: reste.filter(a => theme(a) === t) })).filter(g => g.actions.length));
 }
 function groupes() { // { categorie: [voitures] }
   const g = V.groupes(), o = {};
@@ -156,19 +203,21 @@ async function vue(p) {
   const txt = V.duJoueur(), d = lire(), G = groupes(), m = methode(txt), ou = portee(p);
   if (p.car && !contenu()[p.car]) throw new Error('Voiture introuvable');
   const cat = p.car ? V.groupes()(p.car) : p.cat;
-  const groups = p.car ? [{ titre: '', actions: actionsVoiture(p.car) }] : p.cat ? [{ titre: '', actions: p.cat === 'toutes' ? reunir(Object.keys(contenu()), 1).filter(a => COURANTES.some(c => c.id === a.id)).concat(reunir(Object.keys(contenu()).filter(actionsPropres), 3).filter(a => !COURANTES.some(c => c.id === a.id))) : reunir(G[p.cat] || [], 1) }] : GLOBALES;
-  const touche = t => {
-    const base = lues(txt, t.sect);
-    if (t.defaut && !V.section(txt, t.sect)) base.clavier = { k: t.defaut };
-    const c = ou && cat && (d.categories[cat] || {})[t.sect], v = ou && p.car && (d.voitures[p.car] || {})[t.sect], o = Object.assign({}, base, c, v);
+  const groups = niveaux(p.car ? reunir([p.car], true) : p.cat && p.cat !== 'toutes' ? reunir(G[p.cat] || [], true) : reunir(Object.keys(contenu()), false));
+  const une = sect => {
+    const base = lues(txt, sect), def = action(sect).defaut;
+    if (def && !V.section(txt, sect)) base.clavier = { k: def };
+    const c = ou && cat && (d.categories[cat] || {})[sect], v = ou && p.car && (d.voitures[p.car] || {})[sect], o = Object.assign({}, base, c, v);
     for (const s of SUPPORTS) if (o[s] === 'aucune' || (s !== 'clavier' && s !== m)) delete o[s];
-    return { sect: t.sect, t: t.t, touches: o, de: v ? 'voiture' : c ? 'categorie' : null, ici: !!(p.car ? v : ou && c) };
+    return { touches: o, de: v ? 'voiture' : c ? 'categorie' : null, ici: !!(p.car ? v : ou && c) };
+  };
+  const touche = t => { // plusieurs noms dans le jeu, une seule case : on montre la premiere qui a une touche
+    const l = t.sects.map(une), x = l.find(y => Object.keys(y.touches).length) || l[0], pose = l.filter(y => Object.keys(y.touches).length);
+    return Object.assign({ sect: t.sects[0], sects: t.sects, t: t.t, varie: pose.some(y => JSON.stringify(y.touches) !== JSON.stringify(x.touches)) }, x, { ici: l.some(y => y.ici) });
   };
   const g = O.S.content ? CP().GROUPS : [];
-  // ce que l'autre moitie de la page commande : pour dire qu'une touche sert deja ailleurs
-  const autres = (p.cat || p.car ? GLOBALES.flatMap(g => g.actions) : COURANTES).flatMap(a => a.touches.map(t => ({ nom: a.nom + (t.t.length > 1 ? ' (' + t.t + ')' : ''), touches: touche(t).touches })));
-  return { ok: !!txt, autres, methode: m, appareils: appareils(txt), formes: formes(), portee: { cat: p.cat || null, car: p.car || null, nom: p.car ? contenu()[p.car].name : null, propres: p.car ? !!actionsPropres(p.car) : null, de: cat || null },
-    groupes: groups.map(x => ({ titre: x.titre, actions: x.actions.map(a => ({ id: a.id, nom: a.nom, aide: a.aide, touches: a.touches.map(touche) })) })),
+  return { ok: !!txt, methode: m, appareils: appareils(txt), formes: formes(), portee: { cat: p.cat || null, car: p.car || null, nom: p.car ? contenu()[p.car].name : null, propres: p.car ? !!actionsPropres(p.car) : null, de: cat || null },
+    groupes: groups.map(x => ({ id: x.id, titre: x.titre, actions: x.actions.map(a => ({ id: a.id, nom: a.nom, aide: a.aide, touches: a.touches.map(touche) })) })),
     categories: g.filter(x => G[x.id] || d.categories[x.id]).map(x => ({ id: x.id, label: x.label, color: x.color, regle: Object.keys(d.categories[x.id] || {}).length })), dernier: V.dernier() };
 }
 async function voitures() {
@@ -195,16 +244,17 @@ function traduire(txt, t) {
 // b : { cat, car, sect, geste: 'poser' | 'retirer' | 'habituel', touche }
 async function enregistrer(b) {
   const ou = portee(b), txt = V.duJoueur(), sect = String(b.sect || '');
-  if (!(await vue(b)).groupes.some(g => g.actions.some(a => a.touches.some(t => t.sect === sect)))) throw new Error('Action inconnue');
+  const t0 = (await vue(b)).groupes.flatMap(g => g.actions).flatMap(a => a.touches).find(t => t.sects.includes(sect));
+  if (!t0) throw new Error('Action inconnue');
   if (!txt) throw new Error('Les commandes du jeu sont introuvables. Règle une fois ton volant dans Content Manager.');
-  const m = methode(txt), a = action(sect), par = {};
+  const m = methode(txt), par = {};
   if (b.geste === 'retirer') { par.clavier = 'aucune'; if (m !== 'clavier') par[m] = 'aucune'; }
   else if (b.geste === 'poser') { const [s, t] = traduire(txt, b.touche); par[s] = t; }
   else if (!(b.geste === 'habituel' && ou)) throw new Error('Geste inconnu');
-  if (!ou) V.modifier(lu => { const out = []; let t = lu; for (const [s, v] of Object.entries(par)) for (const l of lignes(t, a, s, v)) { out.push(l); t = V.poser(t, l.sect, l.key, l.v); } return out; });
+  if (!ou) V.modifier(lu => { const out = []; let t = lu; for (const x of t0.sects) for (const [s, v] of Object.entries(par)) for (const l of lignes(t, action(x), s, v)) { out.push(l); t = V.poser(t, l.sect, l.key, l.v); } return out; });
   else {
     const d = lire(), [genre, id] = ou, tout = Object.assign({}, d[genre][id]);
-    if (b.geste === 'habituel') delete tout[sect]; else tout[sect] = Object.assign({}, tout[sect], par);
+    for (const x of t0.sects) { if (b.geste === 'habituel') delete tout[x]; else tout[x] = Object.assign({}, tout[x], par); }
     if (Object.keys(tout).length) d[genre][id] = tout; else delete d[genre][id];
     U.writeJson(fichier(), d);
   }

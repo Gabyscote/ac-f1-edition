@@ -20,11 +20,11 @@ function pc(ini) {
   V.init({ data: d, docsAc: () => d, S }); T.init({ data: d, acRoot: () => d, S });
   return { d, lire: () => fs.readFileSync(f, 'latin1'), val: (s, k) => V.valeur(fs.readFileSync(f, 'latin1'), s, k) };
 }
-const trouve = (v, sect) => v.groupes.flatMap(g => g.actions).flatMap(a => a.touches).find(t => t.sect === sect);
+const trouve = (v, sect) => v.groupes.flatMap(g => g.actions).flatMap(a => a.touches).find(t => t.sects.includes(sect));
 
 test('touches propres a une voiture : noms, sections, positions laissees de cote', () => {
   const a = T.actionsDuFichier(EXT);
-  assert.deepStrictEqual(a.map(x => [x.nom, x.touches.map(t => t.sect + ' ' + t.t)]), [['Dépassement', ['__EXT_CAR_KERS_OVERTAKE ']], ['Répartition de freinage', ['__EXT_CAR_BRAKE_BIAS_DN −', '__EXT_CAR_BRAKE_BIAS_UP +']], ['Truc rare', ['BALANCEDN −', 'BALANCEUP Avant']], ['Lights', ['__EXT_LIGHT ']]]);
+  assert.deepStrictEqual(a.map(x => [x.nom, x.touches.map(t => t.sect + ' ' + t.t)]), [['Dépassement (KERS, ERS)', ['__EXT_CAR_KERS_OVERTAKE ']], ['Répartition de freinage', ['__EXT_CAR_BRAKE_BIAS_DN −', '__EXT_CAR_BRAKE_BIAS_UP +']], ['Répartition de freinage', ['BALANCEDN −', 'BALANCEUP Avant']], ['Lights', ['__EXT_LIGHT ']]]);
 });
 
 test('globale : ecrite pour de bon, le reste intact, copie de depart gardee', async () => {
@@ -99,6 +99,19 @@ test('dessin des boutons : palettes et molettes reconnues, choix du joueur garde
   assert.match(T.formesIni(), /(^|,)0:9:palette-d(,|$)/); assert.match(T.formesIni(), /(^|,)0:0:rond(,|$)/);
   T.dessiner('b696044f', 0, null); assert.strictEqual(T.formes().b696044f[0], 'palette-g');
   assert.throws(() => T.dessiner('b696044f', 9, 'x'), /inconnu/);
+});
+
+test('page rangee par importance, une seule ligne par fonction, changee partout a la fois', async () => {
+  const j = pc();
+  const v = await T.vue({}), noms = id => v.groupes.filter(g => g.id === id).flatMap(g => g.actions).map(a => a.nom);
+  assert.deepStrictEqual(noms('base').slice(0, 4), ['Changer de rapport', 'DRS, aile mobile', 'Dépassement (KERS, ERS)', 'Répartition de freinage']);
+  assert.ok(noms('base').length <= 12 && noms('importantes').length <= 12 && noms('importantes').includes('Antipatinage (TC)'));
+  const tous = v.groupes.flatMap(g => g.actions).map(a => a.nom); assert.strictEqual(new Set(tous).size, tous.length, 'aucun doublon');
+  assert.deepStrictEqual(trouve(v, 'KERS').sects, ['KERS', '__EXT_CAR_KERS_OVERTAKE']); assert.strictEqual(trouve(v, 'KERS').touches.volant.b, 8, 'touche trouvee sous l\'autre nom');
+  await T.enregistrer({ sect: 'KERS', geste: 'poser', touche: { ...ROUE, b: 4 } });
+  assert.deepStrictEqual([j.val('KERS', 'BUTTON'), j.val('__EXT_CAR_KERS_OVERTAKE', 'BUTTON')], ['4', '4']);
+  // deux reglages d'une meme voiture restent deux lignes, partout
+  for (const q of [{ car: 'rss' }, { cat: 'LMP2' }]) { const w = await T.vue(q); assert.ok(!trouve(w, 'BALANCEDN').sects.includes('__EXT_CAR_BRAKE_BIAS_DN')); assert.ok(trouve(w, '__EXT_CAR_BRAKE_BIAS_DN')); }
 });
 
 test('symboles dans le jeu', t => {
